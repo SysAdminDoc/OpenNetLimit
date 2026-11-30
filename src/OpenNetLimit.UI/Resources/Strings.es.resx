@@ -154,6 +154,12 @@
   <data name="Chart_WindowLabel" xml:space="preserve"><value>ÚLTIMOS 60 SEGUNDOS</value></data>
   <data name="ProcessList_Title" xml:space="preserve"><value>Aplicaciones</value></data>
   <data name="ProcessList_Hint" xml:space="preserve"><value>Haz clic derecho en una aplicación para establecer o quitar un límite.</value></data>
+  <data name="AppLimit_Set" xml:space="preserve"><value>Se puso el límite a {0}: {1}</value></data>
+  <data name="AppLimit_Changed" xml:space="preserve"><value>Se cambió el límite de {0}: {1}</value></data>
+  <data name="AppLimit_Removed" xml:space="preserve"><value>Se quitó el límite de {0}.</value></data>
+  <data name="AppLimit_RemovedMany" xml:space="preserve"><value>Se quitaron los límites de {0}.</value></data>
+  <data name="AppLimit_NothingToRemove" xml:space="preserve"><value>{0} no tiene ningún límite que quitar.</value></data>
+  <data name="AppLimit_RemovedSome" xml:space="preserve"><value>Se quitó el límite de {0}, pero no el de {1}. {2}</value></data>
   <data name="History_Title" xml:space="preserve"><value>Historial de ancho de banda</value></data>
   <data name="History_Subtitle" xml:space="preserve"><value>Revisa los datos recibidos y enviados por aplicación.</value></data>
   <data name="Setup_StepWelcome" xml:space="preserve"><value>Bienvenida</value></data>

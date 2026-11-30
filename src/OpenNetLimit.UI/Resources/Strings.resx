@@ -154,6 +154,12 @@
   <data name="Chart_WindowLabel" xml:space="preserve"><value>LAST 60 SECONDS</value></data>
   <data name="ProcessList_Title" xml:space="preserve"><value>Applications</value></data>
   <data name="ProcessList_Hint" xml:space="preserve"><value>Right-click an application to set or remove a bandwidth limit.</value></data>
+  <data name="AppLimit_Set" xml:space="preserve"><value>Set the limit on {0}: {1}</value></data>
+  <data name="AppLimit_Changed" xml:space="preserve"><value>Changed the limit on {0}: {1}</value></data>
+  <data name="AppLimit_Removed" xml:space="preserve"><value>Removed the limit on {0}.</value></data>
+  <data name="AppLimit_RemovedMany" xml:space="preserve"><value>Removed the limits on {0}.</value></data>
+  <data name="AppLimit_NothingToRemove" xml:space="preserve"><value>{0} has no limit to remove.</value></data>
+  <data name="AppLimit_RemovedSome" xml:space="preserve"><value>Removed the limit on {0}, but not on {1}. {2}</value></data>
   <data name="History_Title" xml:space="preserve"><value>Bandwidth history</value></data>
   <data name="History_Subtitle" xml:space="preserve"><value>Review received and sent data by application.</value></data>
   <data name="Setup_StepWelcome" xml:space="preserve"><value>Welcome</value></data>

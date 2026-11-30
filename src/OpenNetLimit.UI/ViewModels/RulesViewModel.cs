@@ -410,9 +410,14 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     }
 
     /// <summary>Sends a change. Returns what went wrong, or null when the service said ok.</summary>
-    private async Task<string?> SendWriteAsync(string command)
+    private async Task<string?> SendWriteAsync(string command) => WriteErrorOf(await _send(command));
+
+    /// <summary>
+    /// What went wrong with a change, from the service's reply to it, or null when it said ok.
+    /// A reply that's neither ok nor an error counts as the change not going through.
+    /// </summary>
+    internal static string? WriteErrorOf(string? reply)
     {
-        var reply = await _send(command);
         if (ErrorOf(reply) is { } error)
             return error;
         return reply is not null && IsOk(reply) ? null : LocalizationManager.Text("Rules_NoService");
@@ -586,7 +591,8 @@ public sealed class RuleRow
         rule.ServiceName is { } service ? LocalizationManager.Format("Rules_ServiceTarget", service)
         : rule.ProcessPath ?? rule.ProcessName ?? string.Empty;
 
-    private static string LimitOf(BandwidthRule rule)
+    /// <summary>The rates a Limit rule holds the app to, in the directions it limits.</summary>
+    internal static string LimitOf(BandwidthRule rule)
     {
         var down = rule.Direction is RuleDirection.Upload ? 0 : rule.DownloadBytesPerSecond;
         var up = rule.Direction is RuleDirection.Download ? 0 : rule.UploadBytesPerSecond;

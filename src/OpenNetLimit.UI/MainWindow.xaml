@@ -224,6 +224,20 @@
                                 <StackPanel>
                                     <TextBlock Text="{loc:Loc ProcessList_Title}" Style="{StaticResource SectionTitle}"/>
                                     <TextBlock Text="{loc:Loc ProcessList_Hint}" Style="{StaticResource SectionSubtitle}"/>
+                                    <TextBlock Text="{Binding LimitMessage}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                               Visibility="{Binding HasLimitMessage, Converter={StaticResource BoolToVisibility}}"
+                                               AutomationProperties.LiveSetting="Polite">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding LimitMessageIsError}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                 </StackPanel>
                                 <TextBlock Grid.Column="1" Text="{Binding ActiveRulesDisplay}" Style="{StaticResource EyebrowText}"
                                            VerticalAlignment="Center"/>

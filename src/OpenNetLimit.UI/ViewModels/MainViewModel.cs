@@ -202,6 +202,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     private readonly PcLimitCard _pcLimitCard = new();
+    private readonly AppLimitActions _appLimits;
 
     /// <summary>The limit every app shares, as the service last reported it.</summary>
     public WholePcLimit PcLimit => _pcLimitCard.Limit;
@@ -380,6 +381,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
         HistoryViewModel = new HistoryViewModel(_client);
         RulesViewModel = new RulesViewModel(command => _client.SendCommandAsync(command));
+        _appLimits = new AppLimitActions(command => _client.SendCommandAsync(command));
 
         _statusTracker.Changed += ApplyStatus;
         ThemeManager.ThemeChanged += OnThemeChanged;
@@ -564,6 +566,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             // Whatever kept the last change from taking was about a service that's gone since.
             OnPcLimitChanged(_pcLimitCard.Reconnected());
+            ClearLimitMessage();
             _reconnectTimer.Stop();
             _pollTimer.Start();
             await PollServiceAsync();
@@ -743,57 +746,47 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     /// limited by its path.
     /// </summary>
     public async Task SetLimitAsync(string processName, long downloadBytesPerSec, long uploadBytesPerSec,
-        string? serviceName = null, string? processPath = null)
-    {
-        if (_client.State != ConnectionState.Connected) return;
-
-        var rulesJson = await _client.SendCommandAsync("RULES");
-        BandwidthRule? existingRule = null;
-        if (rulesJson is not null)
-        {
-            try
-            {
-                var rules = JsonSerializer.Deserialize<List<BandwidthRule>>(rulesJson, JsonOptions);
-                existingRule = rules is null ? null : LimitMenu.ExistingLimit(rules, processName, serviceName, processPath);
-            }
-            catch { }
-        }
-
-        if (existingRule is not null)
-        {
-            existingRule.DownloadBytesPerSecond = downloadBytesPerSec;
-            existingRule.UploadBytesPerSecond = uploadBytesPerSec;
-            var json = JsonSerializer.Serialize(existingRule, JsonOptions);
-            await _client.SendCommandAsync($"UPDATE_RULE {json}");
-        }
-        else
-        {
-            var rule = LimitMenu.NewLimit(processName, serviceName, downloadBytesPerSec, uploadBytesPerSec, processPath);
-            var json = JsonSerializer.Serialize(rule, JsonOptions);
-            await _client.SendCommandAsync($"ADD_RULE {json}");
-        }
-    }
+        string? serviceName = null, string? processPath = null) =>
+        ShowLimitOutcome(await _appLimits.SetAsync(processName, downloadBytesPerSec, uploadBytesPerSec, serviceName, processPath));
 
     /// <summary>Removes the rules on the program and on any service running in it.</summary>
     public async Task RemoveLimitAsync(string processName, IReadOnlyList<string>? services = null,
-        string? processPath = null)
+        string? processPath = null) =>
+        ShowLimitOutcome(await _appLimits.RemoveAsync(processName, services, processPath));
+
+    private string? _limitMessage;
+
+    /// <summary>What the last Set limit or Remove limit did, or why it didn't, for the Applications card.</summary>
+    public string? LimitMessage
     {
-        if (_client.State != ConnectionState.Connected) return;
-
-        var rulesJson = await _client.SendCommandAsync("RULES");
-        if (rulesJson is null) return;
-
-        try
+        get => _limitMessage;
+        private set
         {
-            var rules = JsonSerializer.Deserialize<List<BandwidthRule>>(rulesJson, JsonOptions);
-            if (rules is null) return;
-
-            foreach (var rule in LimitMenu.RulesFor(rules, processName, services, processPath).ToList())
-            {
-                await _client.SendCommandAsync($"REMOVE_RULE {rule.Id}");
-            }
+            if (SetField(ref _limitMessage, value))
+                OnPropertyChanged(nameof(HasLimitMessage));
         }
-        catch { }
+    }
+
+    public bool HasLimitMessage => LimitMessage is not null;
+
+    private bool _limitMessageIsError;
+    public bool LimitMessageIsError
+    {
+        get => _limitMessageIsError;
+        private set => SetField(ref _limitMessageIsError, value);
+    }
+
+    private void ShowLimitOutcome(LimitOutcome outcome)
+    {
+        LimitMessageIsError = outcome.IsError;
+        LimitMessage = outcome.Message;
+    }
+
+    /// <summary>A message about a service that's gone, or in a language no longer shown, goes.</summary>
+    private void ClearLimitMessage()
+    {
+        LimitMessage = null;
+        LimitMessageIsError = false;
     }
 
     public void ToggleTheme()
@@ -820,6 +813,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     private void RefreshLocalizedStrings()
     {
         ApplyStatus(_statusTracker.Current);
+        // Worded in the language it was set in. The next change words its own.
+        ClearLimitMessage();
         OnLimitMenuChanged();
         UpdateRulesAccess();
         RulesViewModel.Relocalize();
@@ -864,6 +859,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     private void OnDisconnected()
     {
         _pollTimer.Stop();
+        ClearLimitMessage();
         _statusTracker.Disconnected();
         ApplyEngineStatus(null, announceUnload: false);
         if (!_reconnectTimer.IsEnabled)
