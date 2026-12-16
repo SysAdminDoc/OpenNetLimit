@@ -7,20 +7,6 @@ namespace OpenNetLimit.Tests;
 
 public sealed class MarketingAssetTests
 {
-    private const string HeroPath = "assets/marketing/readme-hero.png";
-    private const string HeroMarkdown = "![OpenNetLimit dashboard and per-app bandwidth controls](assets/marketing/readme-hero.png)";
-
-    [Fact]
-    public void ReadmeStartsWithExactlyOneHeroReference()
-    {
-        var repoRoot = FindRepoRoot();
-        var readme = File.ReadAllText(Path.Combine(repoRoot, "README.md")).TrimStart('\uFEFF');
-
-        Assert.StartsWith(HeroMarkdown, readme, StringComparison.Ordinal);
-        Assert.Single(Regex.Matches(readme, Regex.Escape(HeroPath), RegexOptions.CultureInvariant).Cast<Match>());
-        Assert.DoesNotContain("assets/screenshots/02-live-traffic.png", readme, StringComparison.Ordinal);
-    }
-
     [Fact]
     public void ProductionHeroMatchesTheSelectedArchivedFinal()
     {

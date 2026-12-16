@@ -1,4 +1,4 @@
-![OpenNetLimit dashboard and per-app bandwidth controls](assets/marketing/readme-hero.png)
+![OpenNetLimit's main window, with live download and upload rates above the per-app table and its limits](assets/screenshots/02-live-traffic.png)
 
 <h1 align="center">OpenNetLimit</h1>
 
