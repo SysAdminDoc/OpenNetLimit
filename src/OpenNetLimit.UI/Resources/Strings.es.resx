@@ -126,6 +126,13 @@
   <data name="Updates_Tooltip" xml:space="preserve"><value>Busca una versión nueva en GitHub una vez al día. No descarga nada.</value></data>
   <data name="Update_Available" xml:space="preserve"><value>La versión {0} está disponible</value></data>
   <data name="Update_Available_Tooltip" xml:space="preserve"><value>Abrir la página de la versión</value></data>
+  <data name="Diagnose_Button" xml:space="preserve"><value>Archivo de diagnóstico</value></data>
+  <data name="Diagnose_Tooltip" xml:space="preserve"><value>Guarda los detalles del servicio, el controlador y Windows en un .zip para adjuntarlo a un informe de error y luego lo muestra en su carpeta. Los nombres de aplicaciones, las direcciones y las claves no se incluyen.</value></data>
+  <data name="Diagnose_Working" xml:space="preserve"><value>Creando el archivo de diagnóstico…</value></data>
+  <data name="Diagnose_Saved" xml:space="preserve"><value>Se guardó {0}.</value></data>
+  <data name="Diagnose_SavedWithWarnings" xml:space="preserve"><value>Se guardó {0}. Se omitió lo que no se pudo leer: {1}</value></data>
+  <data name="Diagnose_Failed" xml:space="preserve"><value>No se pudo crear el archivo de diagnóstico: {0}</value></data>
+  <data name="Diagnose_CantShow" xml:space="preserve"><value>No se pudo abrir su carpeta: {0}</value></data>
   <data name="TrafficSummary_Automation" xml:space="preserve"><value>Resumen de trafico</value></data>
   <data name="Tab_Realtime" xml:space="preserve"><value>Tiempo real</value></data>
   <data name="Tab_History" xml:space="preserve"><value>Historial</value></data>

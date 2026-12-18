@@ -778,8 +778,28 @@
                     <TextBlock Text="{Binding RecentAlertsDisplay}" Foreground="{DynamicResource MutedTextBrush}"/>
                     <Border Width="1" Height="14" Background="{DynamicResource BorderBrush}" Margin="12,0"/>
                     <TextBlock Text="{Binding PermissionModeDisplay}" Foreground="{DynamicResource MutedTextBrush}"/>
+                    <Border Width="1" Height="14" Background="{DynamicResource BorderBrush}" Margin="12,0"
+                            Visibility="{Binding HasDiagnosticsMessage, Converter={StaticResource BoolToVisibility}}"/>
+                    <TextBlock Text="{Binding DiagnosticsMessage}" MaxWidth="460" TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding DiagnosticsDetail}"
+                               Visibility="{Binding HasDiagnosticsMessage, Converter={StaticResource BoolToVisibility}}"
+                               AutomationProperties.LiveSetting="Polite">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding DiagnosticsMessageIsError}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <Button Content="{loc:Loc Diagnose_Button}" Style="{StaticResource CompactButton}"
+                            Margin="0,0,8,0" Click="OnMakeDiagnostics" IsEnabled="{Binding CanMakeDiagnostics}"
+                            ToolTip="{loc:Loc Diagnose_Tooltip}" ToolTipService.ShowOnDisabled="True"/>
                     <Button Content="{Binding UpdateAvailableDisplay}" Style="{StaticResource CompactButton}"
                             Margin="0,0,8,0" Click="OnOpenReleasePage"
                             Visibility="{Binding IsUpdateAvailable, Converter={StaticResource BoolToVisibility}}"

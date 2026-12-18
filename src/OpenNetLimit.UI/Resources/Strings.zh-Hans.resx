@@ -127,6 +127,13 @@
   <data name="Updates_Tooltip" xml:space="preserve"><value>每天在 GitHub 检查一次新版本，不会自动下载。</value></data>
   <data name="Update_Available" xml:space="preserve"><value>有新版本 {0} 可用</value></data>
   <data name="Update_Available_Tooltip" xml:space="preserve"><value>打开发布页面</value></data>
+  <data name="Diagnose_Button" xml:space="preserve"><value>诊断文件</value></data>
+  <data name="Diagnose_Tooltip" xml:space="preserve"><value>将服务、驱动和 Windows 的详细信息保存为 .zip 文件，方便附在问题报告里，然后在所在文件夹中显示。应用名称、地址和密钥不会包含在内。</value></data>
+  <data name="Diagnose_Working" xml:space="preserve"><value>正在生成诊断文件…</value></data>
+  <data name="Diagnose_Saved" xml:space="preserve"><value>已保存 {0}。</value></data>
+  <data name="Diagnose_SavedWithWarnings" xml:space="preserve"><value>已保存 {0}。无法读取的部分已略过：{1}</value></data>
+  <data name="Diagnose_Failed" xml:space="preserve"><value>无法生成诊断文件：{0}</value></data>
+  <data name="Diagnose_CantShow" xml:space="preserve"><value>无法打开所在文件夹：{0}</value></data>
   <data name="TrafficSummary_Automation" xml:space="preserve"><value>流量汇总</value></data>
   <data name="Tab_Realtime" xml:space="preserve"><value>实时</value></data>
   <data name="Tab_History" xml:space="preserve"><value>历史</value></data>

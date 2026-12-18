@@ -529,6 +529,60 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    private bool _makingDiagnostics;
+    public bool CanMakeDiagnostics => !_makingDiagnostics;
+
+    private DiagnosticsOutcome? _diagnostics;
+
+    /// <summary>What the Diagnostics file button did: where the file went, what it left out, or why it failed.</summary>
+    public string? DiagnosticsMessage => _diagnostics?.Message;
+    public bool HasDiagnosticsMessage => _diagnostics is not null;
+    public bool DiagnosticsMessageIsError => _diagnostics?.IsError == true;
+
+    /// <summary>The message with each part left out on its own line, for the tooltip.</summary>
+    public string? DiagnosticsDetail => _diagnostics is null ? null
+        : _diagnostics.Warnings.Count == 0 ? _diagnostics.Message
+        : string.Join(Environment.NewLine, new[] { _diagnostics.Message, string.Empty }.Concat(_diagnostics.Warnings));
+
+    private void ShowDiagnostics(DiagnosticsOutcome? outcome)
+    {
+        _diagnostics = outcome;
+        OnPropertyChanged(nameof(DiagnosticsMessage));
+        OnPropertyChanged(nameof(HasDiagnosticsMessage));
+        OnPropertyChanged(nameof(DiagnosticsMessageIsError));
+        OnPropertyChanged(nameof(DiagnosticsDetail));
+    }
+
+    /// <summary>
+    /// Makes the diagnostics file <c>onl diagnose</c> makes and shows it in Explorer. It works with
+    /// the service gone too: what the service would have said is named as left out.
+    /// </summary>
+    public async Task MakeDiagnosticsFileAsync()
+    {
+        if (_makingDiagnostics)
+            return;
+        _makingDiagnostics = true;
+        OnPropertyChanged(nameof(CanMakeDiagnostics));
+        ShowDiagnostics(new DiagnosticsOutcome(LocalizationManager.Text("Diagnose_Working"), IsError: false, []));
+        try
+        {
+            // The file is made off the window's thread, and the pipe is asked from this one, as the polls do.
+            var window = Dispatcher.CurrentDispatcher;
+            var file = new DiagnosticsFile(
+                command => window.InvokeAsync(() => _client.SendCommandAsync(command)).Task.Unwrap(),
+                ShowInExplorer);
+            ShowDiagnostics(await file.CreateAsync());
+        }
+        finally
+        {
+            _makingDiagnostics = false;
+            OnPropertyChanged(nameof(CanMakeDiagnostics));
+        }
+    }
+
+    private static void ShowInExplorer(string path) =>
+        Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true })?.Dispose();
+
     private void ApplyMarketingFixture()
     {
         IsAdmin = true;
@@ -1055,6 +1109,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         ApplyStatus(_statusTracker.Current);
         ClearLimitMessage();
+        if (!_makingDiagnostics)
+            ShowDiagnostics(null);
         OnLimitMenuChanged();
         UpdateRulesAccess();
         RulesViewModel.Relocalize();

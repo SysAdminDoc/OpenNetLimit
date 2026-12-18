@@ -388,6 +388,8 @@ public partial class MainWindow : Window
         _viewModel.ToggleUpdates();
     }
 
+    private async void OnMakeDiagnostics(object sender, RoutedEventArgs e) => await _viewModel.MakeDiagnosticsFileAsync();
+
     private void OnOpenReleasePage(object sender, RoutedEventArgs e)
     {
         _viewModel.OpenReleasePage();

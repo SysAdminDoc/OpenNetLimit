@@ -126,6 +126,13 @@
   <data name="Updates_Tooltip" xml:space="preserve"><value>Checks GitHub once a day for a new release. Nothing is downloaded.</value></data>
   <data name="Update_Available" xml:space="preserve"><value>Version {0} is available</value></data>
   <data name="Update_Available_Tooltip" xml:space="preserve"><value>Open the release page</value></data>
+  <data name="Diagnose_Button" xml:space="preserve"><value>Diagnostics file</value></data>
+  <data name="Diagnose_Tooltip" xml:space="preserve"><value>Saves the service, driver and Windows details in a .zip to attach to a bug report, then shows it in its folder. App names, addresses and keys are left out.</value></data>
+  <data name="Diagnose_Working" xml:space="preserve"><value>Making the diagnostics file…</value></data>
+  <data name="Diagnose_Saved" xml:space="preserve"><value>Saved {0}.</value></data>
+  <data name="Diagnose_SavedWithWarnings" xml:space="preserve"><value>Saved {0}. Left out what couldn't be read: {1}</value></data>
+  <data name="Diagnose_Failed" xml:space="preserve"><value>Couldn't make the diagnostics file: {0}</value></data>
+  <data name="Diagnose_CantShow" xml:space="preserve"><value>Couldn't open its folder: {0}</value></data>
   <data name="TrafficSummary_Automation" xml:space="preserve"><value>Traffic summary</value></data>
   <data name="Tab_Realtime" xml:space="preserve"><value>Real-time</value></data>
   <data name="Tab_History" xml:space="preserve"><value>History</value></data>
