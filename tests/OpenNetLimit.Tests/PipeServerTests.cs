@@ -241,10 +241,7 @@ public class PipeServerTests
         try
         {
             using var stats = new TrafficStatsDb(dbPath);
-            stats.RecordSnapshot(new TrafficSnapshot
-            {
-                Processes = [new ProcessTrafficInfo { ProcessId = 1, ProcessName = "steam", CurrentDownloadBytesPerSecond = 4096 }]
-            });
+            stats.RecordUsage(TrafficStatsDbTests.Usage(("steam", 4096, 0)));
             var controlPlane = new ControlPlaneState { StatsProvider = stats };
             var server = CreateServer(new RuleEngine(), new RecordingLogger(), "unused", controlPlane);
 
@@ -367,8 +364,160 @@ public class PipeServerTests
         Assert.Contains("\"uploadBytesPerSecond\":2048", read);
     }
 
+    [Fact]
+    public async Task AskMode_ReadsForAnyone_ButOnlyAnAdminChangesOrAnswers()
+    {
+        Assert.False(IpcProtocol.RequiresAdmin("ASK"));
+        Assert.False(IpcProtocol.RequiresAdmin("CONNECTIONS"));
+        Assert.True(IpcProtocol.RequiresAdmin("SET_ASK_MODE"));
+        Assert.True(IpcProtocol.RequiresAdmin("ASK_ANSWER"));
+
+        bool enabled = false;
+        AskAnswer? answered = null;
+        var controlPlane = new ControlPlaneState
+        {
+            AskStatusProvider = () => new AskStatus { Enabled = enabled },
+            AskModeHandler = on => new AskStatus { Enabled = enabled = on },
+            AskAnswerHandler = answer => { answered = answer; return new AskStatus { Enabled = enabled }; }
+        };
+        var server = CreateServer(new RuleEngine(), new RecordingLogger(), "unused", controlPlane);
+
+        var on = await server.ProcessCommandAsync("SET_ASK_MODE", """{"enabled":true}""", CancellationToken.None);
+        var read = await server.ProcessCommandAsync("ASK", string.Empty, CancellationToken.None);
+        var id = Guid.NewGuid();
+        await server.ProcessCommandAsync("ASK_ANSWER", $$"""{"id":"{{id}}","choice":"Block"}""", CancellationToken.None);
+        var noId = await server.ProcessCommandAsync("ASK_ANSWER", """{"choice":"Block"}""", CancellationToken.None);
+        var noSetting = await server.ProcessCommandAsync("SET_ASK_MODE", "{}", CancellationToken.None);
+
+        Assert.True(enabled);
+        Assert.Equal(on, read);
+        Assert.Contains("\"enabled\":true", read);
+        Assert.Equal(id, answered!.Id);
+        Assert.Equal(AskChoice.Block, answered.Choice);
+        Assert.Contains("\"error\"", noId);
+        Assert.Contains("\"error\"", noSetting);
+    }
+
+    [Fact]
+    public async Task Connections_OfOneProcessOrAll()
+    {
+        uint? asked = 0;
+        var controlPlane = new ControlPlaneState
+        {
+            OpenConnectionsProvider = pid => { asked = pid; return [new OpenConnection { ProcessId = 7, RemotePort = 443 }]; }
+        };
+        var server = CreateServer(new RuleEngine(), new RecordingLogger(), "unused", controlPlane);
+
+        var one = await server.ProcessCommandAsync("CONNECTIONS", "7", CancellationToken.None);
+        Assert.Equal(7u, asked);
+        await server.ProcessCommandAsync("CONNECTIONS", string.Empty, CancellationToken.None);
+        Assert.Null(asked);
+        var bad = await server.ProcessCommandAsync("CONNECTIONS", "chrome", CancellationToken.None);
+
+        Assert.Contains("\"remotePort\":443", one);
+        Assert.Contains("\"error\"", bad);
+    }
+
+    [Fact]
+    public async Task AClientPastTheCap_IsToldBusy_AndTheNextOneGetsInOnceThereIsRoom()
+    {
+        var pipeName = $"OpenNetLimit-test-{Guid.NewGuid():N}";
+        var server = CreateServer(new RuleEngine(), new RecordingLogger(), pipeName, maxClients: 1);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var serving = server.StartAsync(cts.Token);
+
+        var first = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut);
+        await first.ConnectAsync(5000, cts.Token);
+        var firstReader = new StreamReader(first, Encoding.UTF8);
+        var firstWriter = new StreamWriter(first, Encoding.UTF8) { AutoFlush = true };
+        await firstWriter.WriteLineAsync("STATUS");
+        Assert.DoesNotContain("busy", await firstReader.ReadLineAsync(cts.Token));
+
+        // The one slot is taken, yet there's still an instance to connect to, and it says why.
+        Assert.Contains("busy", await SendOnce(pipeName, "STATUS", cts.Token));
+
+        firstWriter.Dispose();
+        firstReader.Dispose();
+        first.Dispose();
+
+        // The first client's handler lets its slot go once it sees the hang-up.
+        string? reply = null;
+        for (int attempt = 0; attempt < 50; attempt++)
+        {
+            reply = await SendOnce(pipeName, "STATUS", cts.Token);
+            if (reply is not null && !reply.Contains("busy", StringComparison.Ordinal))
+                break;
+            await Task.Delay(100, cts.Token);
+        }
+        Assert.NotNull(reply);
+        Assert.DoesNotContain("busy", reply);
+
+        cts.Cancel();
+        await serving;
+    }
+
+    [Fact]
+    public async Task AClientThatSaysNothing_IsClosedAtTheDeadline_AndFreesItsSlot()
+    {
+        var pipeName = $"OpenNetLimit-test-{Guid.NewGuid():N}";
+        var server = CreateServer(new RuleEngine(), new RecordingLogger(), pipeName, maxClients: 1,
+            firstLineDeadline: TimeSpan.FromMilliseconds(300));
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var serving = server.StartAsync(cts.Token);
+
+        using (var silent = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut))
+        {
+            await silent.ConnectAsync(5000, cts.Token);
+            using var reader = new StreamReader(silent, Encoding.UTF8);
+            // The server hangs up: the read ends with nothing, or with the pipe broken.
+            string? said;
+            try
+            {
+                said = await reader.ReadLineAsync(cts.Token).AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+            }
+            catch (IOException)
+            {
+                said = null;
+            }
+            Assert.Null(said);
+        }
+
+        string? reply = null;
+        for (int attempt = 0; attempt < 50; attempt++)
+        {
+            reply = await SendOnce(pipeName, "STATUS", cts.Token);
+            if (reply is not null && !reply.Contains("busy", StringComparison.Ordinal))
+                break;
+            await Task.Delay(100, cts.Token);
+        }
+        Assert.NotNull(reply);
+        Assert.DoesNotContain("busy", reply);
+
+        cts.Cancel();
+        await serving;
+    }
+
+    /// <summary>Connects as the UI does, sends one line and reads one back. Null when the pipe closed first.</summary>
+    private static async Task<string?> SendOnce(string pipeName, string line, CancellationToken ct)
+    {
+        using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut);
+        await client.ConnectAsync(5000, ct);
+        using var reader = new StreamReader(client, Encoding.UTF8);
+        using var writer = new StreamWriter(client, Encoding.UTF8) { AutoFlush = true };
+        try
+        {
+            await writer.WriteLineAsync(line);
+            return await reader.ReadLineAsync(ct);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
     private static PipeServer CreateServer(RuleEngine rules, RecordingLogger logger, string pipeName,
-        ControlPlaneState? controlPlane = null, BandwidthAlertTracker? alerts = null)
+        ControlPlaneState? controlPlane = null, BandwidthAlertTracker? alerts = null,
+        int maxClients = 64, TimeSpan? firstLineDeadline = null)
     {
         var monitor = new TrafficMonitor();
         return new PipeServer(
@@ -381,8 +530,33 @@ public class PipeServerTests
             new PluginManager(new PluginOptions(), NullLogger<PluginManager>.Instance),
             logger)
         {
-            PipeName = pipeName
+            PipeName = pipeName,
+            MaxClients = maxClients,
+            FirstLineDeadline = firstLineDeadline ?? TimeSpan.FromSeconds(10)
         };
+    }
+
+    [Fact]
+    public async Task ReadLineBoundedAsync_RejectsOversizedInputWithoutBufferingEverything()
+    {
+        using var reader = new StringReader(new string('A', 200) + "\n");
+        var (line, tooLong) = await PipeServer.ReadLineBoundedAsync(reader, 64, CancellationToken.None);
+
+        Assert.True(tooLong);
+        Assert.Null(line);
+    }
+
+    [Fact]
+    public async Task ReadLineBoundedAsync_ReadsNormalAndExactLengthLines()
+    {
+        using var reader = new StringReader("STATUS\r\n" + new string('B', 16) + "\r\n");
+        var first = await PipeServer.ReadLineBoundedAsync(reader, 16, CancellationToken.None);
+        var second = await PipeServer.ReadLineBoundedAsync(reader, 16, CancellationToken.None);
+        var eof = await PipeServer.ReadLineBoundedAsync(reader, 16, CancellationToken.None);
+
+        Assert.Equal(("STATUS", false), first);
+        Assert.Equal((new string('B', 16), false), second);
+        Assert.Equal((null, false), eof);
     }
 
     private sealed class RecordingLogger : ILogger<PipeServer>

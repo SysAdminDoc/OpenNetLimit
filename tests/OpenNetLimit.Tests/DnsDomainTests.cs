@@ -166,6 +166,122 @@ public class DnsDomainTests
         Assert.NotNull(records);
     }
 
+    [Fact]
+    public void DnsResponseParser_ResolvesCnameAliasesForARecords()
+    {
+        var ip = IPAddress.Parse("142.250.72.206");
+        var ms = new System.IO.MemoryStream();
+        var writer = new System.IO.BinaryWriter(ms);
+
+        writer.Write((ushort)0x1234);
+        writer.Write(SwapBytes((ushort)0x8180));
+        writer.Write(SwapBytes((ushort)1)); // QDCOUNT
+        writer.Write(SwapBytes((ushort)2)); // ANCOUNT (CNAME + A)
+        writer.Write(SwapBytes((ushort)0));
+        writer.Write(SwapBytes((ushort)0));
+
+        // Question: www.youtube.com A
+        WriteDnsName(writer, "www.youtube.com");
+        writer.Write(SwapBytes((ushort)1));
+        writer.Write(SwapBytes((ushort)1));
+
+        // Answer 1: www.youtube.com CNAME youtube-ui.l.google.com
+        WriteDnsName(writer, "www.youtube.com");
+        writer.Write(SwapBytes((ushort)5)); // CNAME
+        writer.Write(SwapBytes((ushort)1));
+        writer.Write(SwapBytes((uint)300));
+        var cnameTarget = new System.IO.MemoryStream();
+        WriteDnsName(new System.IO.BinaryWriter(cnameTarget), "youtube-ui.l.google.com");
+        var targetBytes = cnameTarget.ToArray();
+        writer.Write(SwapBytes((ushort)targetBytes.Length));
+        writer.Write(targetBytes);
+
+        // Answer 2: youtube-ui.l.google.com A 142.250.72.206
+        WriteDnsName(writer, "youtube-ui.l.google.com");
+        writer.Write(SwapBytes((ushort)1)); // A
+        writer.Write(SwapBytes((ushort)1));
+        writer.Write(SwapBytes((uint)300));
+        writer.Write(SwapBytes((ushort)4));
+        writer.Write(ip.GetAddressBytes());
+
+        var records = DnsResponseParser.ParseResponse(ms.ToArray());
+        Assert.Contains(records, r => r.Domain == "www.youtube.com" && r.Address.Equals(ip) && r.IsAlias);
+        Assert.Contains(records, r => r.Domain == "youtube-ui.l.google.com" && r.Address.Equals(ip) && !r.IsAlias);
+        // The address record's own name comes last, so a cache written record by record keeps it.
+        Assert.Equal("youtube-ui.l.google.com", records[^1].Domain);
+
+        var cache = new DnsDomainCache();
+        cache.RecordResponse(records);
+        Assert.Equal("youtube-ui.l.google.com", cache.LookupDomain(ip));
+        Assert.Equal(new[] { "youtube-ui.l.google.com", "www.youtube.com" }, cache.LookupDomains(ip)!);
+
+        // A rule on either name matches the address.
+        var names = cache.LookupDomains(ip);
+        var onAlias = new BandwidthRule { ProcessName = "test", DnsDomainFilter = "www.youtube.com" };
+        var onCanonical = new BandwidthRule { ProcessName = "test", DnsDomainFilter = "*.google.com" };
+        var onOther = new BandwidthRule { ProcessName = "test", DnsDomainFilter = "example.com" };
+        Assert.True(onAlias.MatchesDomain(cache.LookupDomain(ip), names));
+        Assert.True(onCanonical.MatchesDomain(cache.LookupDomain(ip), names));
+        Assert.False(onOther.MatchesDomain(cache.LookupDomain(ip), names));
+        Assert.False(onAlias.MatchesDomain(cache.LookupDomain(ip)));
+    }
+
+    [Fact]
+    public void DnsResponseParser_ManyAliasesForManyAddresses_StaysWithinItsCaps()
+    {
+        // 200 aliases all pointing at one name with 100 addresses: once every alias went with
+        // every address, 20,000 records from one packet.
+        const int aliasCount = 200;
+        const int addressCount = 100;
+        var ms = new System.IO.MemoryStream();
+        var writer = new System.IO.BinaryWriter(ms);
+        writer.Write((ushort)0x1234);
+        writer.Write(SwapBytes((ushort)0x8180));
+        writer.Write(SwapBytes((ushort)0)); // QDCOUNT
+        writer.Write(SwapBytes((ushort)(aliasCount + addressCount)));
+        writer.Write(SwapBytes((ushort)0));
+        writer.Write(SwapBytes((ushort)0));
+
+        var target = new System.IO.MemoryStream();
+        WriteDnsName(new System.IO.BinaryWriter(target), "cdn.example.net");
+        var targetBytes = target.ToArray();
+        for (int i = 0; i < aliasCount; i++)
+        {
+            WriteDnsName(writer, $"a{i}.example.com");
+            writer.Write(SwapBytes((ushort)5)); // CNAME
+            writer.Write(SwapBytes((ushort)1));
+            writer.Write(SwapBytes((uint)300));
+            writer.Write(SwapBytes((ushort)targetBytes.Length));
+            writer.Write(targetBytes);
+        }
+        for (int i = 0; i < addressCount; i++)
+        {
+            WriteDnsName(writer, "cdn.example.net");
+            writer.Write(SwapBytes((ushort)1)); // A
+            writer.Write(SwapBytes((ushort)1));
+            writer.Write(SwapBytes((uint)300));
+            writer.Write(SwapBytes((ushort)4));
+            writer.Write(new byte[] { 10, 0, (byte)(i >> 8), (byte)i });
+        }
+
+        var records = DnsResponseParser.ParseResponse(ms.ToArray());
+
+        Assert.True(records.Count <= DnsResponseParser.MaxRecords);
+        Assert.All(records.GroupBy(r => r.Address), group =>
+        {
+            Assert.True(group.Count(r => r.IsAlias) <= DnsResponseParser.MaxAliasesPerAddress);
+            // Every address that made it in has its own record, last of its group.
+            Assert.Equal("cdn.example.net", group.Last().Domain);
+            Assert.False(group.Last().IsAlias);
+        });
+
+        var cache = new DnsDomainCache();
+        cache.RecordResponse(records);
+        var first = new IPAddress(new byte[] { 10, 0, 0, 0 });
+        Assert.Equal("cdn.example.net", cache.LookupDomain(first));
+        Assert.True(cache.LookupDomains(first)!.Count <= DnsDomainCache.MaxNamesPerAddress);
+    }
+
     private static byte[] BuildDnsResponseAAAA(string domain, IPAddress ipv6)
     {
         var ms = new System.IO.MemoryStream();

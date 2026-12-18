@@ -6,6 +6,21 @@ namespace OpenNetLimit.Engine.Monitoring;
 
 public static class DnsResponseParser
 {
+    /// <summary>
+    /// The most records one response gives. Each address record also brought in every alias that
+    /// led to it, so one 64 KB response of many CNAMEs pointing at many addresses came to millions
+    /// of records, each one a write to the domain cache on the packet loop.
+    /// </summary>
+    internal const int MaxRecords = 64;
+
+    /// <summary>The most aliases kept for one address, besides the name its address record has.</summary>
+    internal const int MaxAliasesPerAddress = DnsDomainCache.MaxNamesPerAddress - 1;
+
+    /// <summary>
+    /// The address records in <paramref name="payload"/>, each one's aliases (CNAMEs that led to
+    /// it, marked <see cref="DnsRecord.IsAlias"/>) just before it. The record that owns the
+    /// address comes last, so a cache written in order keeps that name for it.
+    /// </summary>
     public static List<DnsRecord> ParseResponse(ReadOnlySpan<byte> payload)
     {
         var records = new List<DnsRecord>();
@@ -34,7 +49,11 @@ public static class DnsResponseParser
             offset += 4; // QTYPE + QCLASS
         }
 
-        // Parse answer section
+        // Parse answer section. Track CNAME aliases so A/AAAA records are mapped to both the
+        // canonical name and the originally queried alias(es) (e.g. www.youtube.com -> CDN).
+        Dictionary<string, List<string>>? cnameAliases = null;
+        var addressRecords = new List<DnsRecord>();
+
         for (int i = 0; i < anCount && offset < payload.Length; i++)
         {
             var nameResult = ReadName(payload, offset);
@@ -57,15 +76,63 @@ public static class DnsResponseParser
             if (type == 1 && rdLength == 4) // A record
             {
                 var ip = new IPAddress(payload.Slice(offset, 4));
-                records.Add(new DnsRecord(name, ip, TimeSpan.FromSeconds(Math.Max(ttl, 60))));
+                addressRecords.Add(new DnsRecord(name, ip, TimeSpan.FromSeconds(Math.Max(ttl, 60))));
             }
             else if (type == 28 && rdLength == 16) // AAAA record
             {
                 var ip = new IPAddress(payload.Slice(offset, 16));
-                records.Add(new DnsRecord(name, ip, TimeSpan.FromSeconds(Math.Max(ttl, 60))));
+                addressRecords.Add(new DnsRecord(name, ip, TimeSpan.FromSeconds(Math.Max(ttl, 60))));
+            }
+            else if (type == 5 && rdLength > 0) // CNAME record
+            {
+                var targetResult = ReadName(payload, offset);
+                if (targetResult is { } target && !string.IsNullOrEmpty(target.name) && !string.IsNullOrEmpty(name))
+                {
+                    cnameAliases ??= new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+                    if (!cnameAliases.TryGetValue(target.name, out var aliases))
+                        cnameAliases[target.name] = aliases = [];
+                    aliases.Add(name);
+                }
             }
 
             offset += rdLength;
+        }
+
+        foreach (var record in addressRecords)
+        {
+            // Room for this record and its aliases, or nothing more fits.
+            int room = MaxRecords - records.Count - 1;
+            if (room < 0)
+                break;
+            if (cnameAliases is not null && room > 0)
+            {
+                // Walk back through the CNAMEs that led here (bounded, so a loop ends) and put
+                // each alias before the address record, nearest first.
+                int limit = Math.Min(room, MaxAliasesPerAddress);
+                int added = 0;
+                var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { record.Domain };
+                var queue = new Queue<string>();
+                queue.Enqueue(record.Domain);
+                int steps = 0;
+                while (queue.Count > 0 && steps++ < 16 && added < limit)
+                {
+                    var current = queue.Dequeue();
+                    if (!cnameAliases.TryGetValue(current, out var aliases))
+                        continue;
+                    foreach (var alias in aliases)
+                    {
+                        if (added >= limit)
+                            break;
+                        if (visited.Add(alias))
+                        {
+                            records.Add(new DnsRecord(alias, record.Address, record.Ttl, IsAlias: true));
+                            queue.Enqueue(alias);
+                            added++;
+                        }
+                    }
+                }
+            }
+            records.Add(record);
         }
 
         return records;
@@ -127,4 +194,7 @@ public static class DnsResponseParser
     }
 }
 
-public readonly record struct DnsRecord(string Domain, IPAddress Address, TimeSpan Ttl);
+/// <param name="IsAlias">
+/// The name is a CNAME that led to the address, not the name the address record has.
+/// </param>
+public readonly record struct DnsRecord(string Domain, IPAddress Address, TimeSpan Ttl, bool IsAlias = false);

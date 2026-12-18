@@ -37,6 +37,25 @@ public class VirusTotalVerifierTests : IDisposable
         Assert.Equal(ProcessVerificationStatus.FileNotFound, result.Status);
     }
 
+    [Theory]
+    [InlineData(@"\\attacker\share\evil.exe")]
+    [InlineData("//attacker/share/evil.exe")]
+    [InlineData(@"\\.\PhysicalDrive0")]
+    [InlineData(@"\\?\C:\Windows\System32\cmd.exe")]
+    [InlineData(@"\??\C:\Windows\System32\cmd.exe")]
+    [InlineData(@"relative\path.exe")]
+    public async Task VerifyFileAsync_RejectsUncDeviceAndRelativePaths(string path)
+    {
+        var verifier = new VirusTotalVerifier(
+            new VirusTotalOptions { ApiKey = "key" },
+            NullLogger<VirusTotalVerifier>.Instance,
+            new HttpClient(new StubHandler(_ => throw new InvalidOperationException("should not call"))));
+
+        var result = await verifier.VerifyFileAsync(path);
+
+        Assert.Equal(ProcessVerificationStatus.AccessDenied, result.Status);
+    }
+
     [Fact]
     public async Task VerifyFileAsync_QueriesVirusTotalBySha256()
     {
@@ -108,6 +127,82 @@ public class VirusTotalVerifierTests : IDisposable
         Assert.Equal(ProcessVerificationStatus.Unknown, second.Status);
         Assert.True(second.FromCache);
         Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task VerifyFileAsync_WhenVirusTotalTimesOut_AnswersWithAnError()
+    {
+        await File.WriteAllTextAsync(_tempFile, "slow lookup");
+        // What HttpClient throws when its own Timeout passes: the caller's token isn't cancelled.
+        var httpClient = new HttpClient(new StubHandler(_ =>
+            throw new TaskCanceledException("timed out", new TimeoutException())))
+        {
+            BaseAddress = new Uri("https://www.virustotal.com/api/v3/")
+        };
+        var verifier = new VirusTotalVerifier(
+            new VirusTotalOptions { ApiKey = "key" },
+            NullLogger<VirusTotalVerifier>.Instance,
+            httpClient);
+
+        var result = await verifier.VerifyFileAsync(_tempFile);
+
+        Assert.Equal(ProcessVerificationStatus.Error, result.Status);
+        Assert.Contains("in time", result.Error);
+    }
+
+    [Fact]
+    public async Task VerifyFileAsync_WhenTheCallerCancels_StillThrows()
+    {
+        await File.WriteAllTextAsync(_tempFile, "cancelled lookup");
+        using var cts = new CancellationTokenSource();
+        var httpClient = new HttpClient(new StubHandler(_ =>
+        {
+            cts.Cancel();
+            throw new OperationCanceledException(cts.Token);
+        }))
+        {
+            BaseAddress = new Uri("https://www.virustotal.com/api/v3/")
+        };
+        var verifier = new VirusTotalVerifier(
+            new VirusTotalOptions { ApiKey = "key" },
+            NullLogger<VirusTotalVerifier>.Instance,
+            httpClient);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => verifier.VerifyFileAsync(_tempFile, cts.Token));
+    }
+
+    [Fact]
+    public async Task VerifyFileAsync_RejectsAFolderLinkThatLeadsToANetworkShare()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"onl_vt_link_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        var link = Path.Combine(folder, "share");
+        try
+        {
+            try
+            {
+                Directory.CreateSymbolicLink(link, @"\\127.0.0.1\c$\Windows");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Symbolic links need Developer Mode or elevation.
+                Assert.Skip($"Can't create a symbolic link here: {ex.Message}");
+            }
+            var verifier = new VirusTotalVerifier(
+                new VirusTotalOptions { ApiKey = "key" },
+                NullLogger<VirusTotalVerifier>.Instance,
+                new HttpClient(new StubHandler(_ => throw new InvalidOperationException("should not call"))));
+
+            var result = await verifier.VerifyFileAsync(Path.Combine(link, "notepad.exe"));
+
+            // Turned away before anything on the share is opened.
+            Assert.Equal(ProcessVerificationStatus.AccessDenied, result.Status);
+        }
+        finally
+        {
+            try { Directory.Delete(link); } catch { }
+            try { Directory.Delete(folder); } catch { }
+        }
     }
 
     public void Dispose()

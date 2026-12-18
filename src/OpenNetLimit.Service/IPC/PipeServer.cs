@@ -20,6 +20,14 @@ namespace OpenNetLimit.Service.IPC;
 
 public class PipeServer
 {
+    internal const int MaxRequestLineLength = 65536;
+
+    /// <summary>The most clients turned away at once. Past it a connection is just closed.</summary>
+    private const int MaxRefusing = 16;
+
+    /// <summary>How long a turned-away client has to send its request before it's closed without an answer.</summary>
+    private static readonly TimeSpan RefusalDeadline = TimeSpan.FromSeconds(2);
+
     private readonly ITrafficMonitor _trafficMonitor;
     private readonly IRuleEngine _ruleEngine;
     private readonly BandwidthAlertTracker _alertTracker;
@@ -28,6 +36,9 @@ public class PipeServer
     private readonly IGeoIpResolver _geoIpResolver;
     private readonly PluginManager _pluginManager;
     private readonly ILogger<PipeServer> _logger;
+    private int _clients;
+    private int _nonAdminClients;
+    private int _refusing;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -58,25 +69,114 @@ public class PipeServer
     /// <summary>Tests serve on a pipe of their own so they never meet an installed service.</summary>
     internal string PipeName { get; init; } = IpcProtocol.PipeName;
 
+    /// <summary>The most clients served at once. One more is answered "busy" and closed.</summary>
+    internal int MaxClients { get; init; } = 64;
+
+    /// <summary>
+    /// The most clients without admin rights served at once, so the rest of
+    /// <see cref="MaxClients"/> stays free for an elevated UI or CLI.
+    /// </summary>
+    internal int MaxNonAdminClients { get; init; } = 48;
+
+    /// <summary>How long a new client has to send its first request before it's closed.</summary>
+    internal TimeSpan FirstLineDeadline { get; init; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Serves clients until <paramref name="ct"/> is cancelled. An instance always listens: the
+    /// next one opens as soon as a client connects, whether or not there's room to serve it.
+    /// Waiting for a free slot first meant 64 idle connections from any local user left nothing
+    /// to connect to, so the UI couldn't even learn the engine was up.
+    /// </summary>
     public async Task StartAsync(CancellationToken ct)
     {
         bool isFirst = true;
         while (!ct.IsCancellationRequested)
         {
-            var pipe = CreateSecurePipe(PipeName, isFirst);
+            NamedPipeServerStream pipe;
+            try
+            {
+                pipe = CreateSecurePipe(PipeName, isFirst);
+            }
+            catch (IOException ex) when (!isFirst)
+            {
+                // A later instance that wouldn't open (out of resources for a moment) is tried
+                // again, since the clients already served still hold theirs.
+                _logger.LogWarning(ex, "Couldn't open another IPC pipe instance, trying again");
+                try { await Task.Delay(TimeSpan.FromSeconds(1), ct); }
+                catch (OperationCanceledException) { break; }
+                continue;
+            }
             isFirst = false;
 
             try
             {
                 await pipe.WaitForConnectionAsync(ct);
-                _ = Task.Run(() => HandleClient(pipe, ct), ct);
             }
             catch (OperationCanceledException)
             {
                 pipe.Dispose();
                 break;
             }
+            catch (IOException ex)
+            {
+                // A client that hung up as it connected. The next instance listens as usual.
+                pipe.Dispose();
+                _logger.LogDebug(ex, "IPC client left while connecting");
+                continue;
+            }
+            catch
+            {
+                pipe.Dispose();
+                throw;
+            }
+
+            if (Interlocked.Increment(ref _clients) > MaxClients)
+            {
+                Interlocked.Decrement(ref _clients);
+                Refuse(pipe, ct);
+                continue;
+            }
+            _ = Task.Run(() => HandleClient(pipe, ct), CancellationToken.None);
         }
+    }
+
+    /// <summary>
+    /// Answers "busy" to a client past the cap, after its request so it reads the answer, then
+    /// closes. One that sends nothing in time is closed unanswered, and once
+    /// <see cref="MaxRefusing"/> are being turned away the rest are closed at once.
+    /// </summary>
+    private void Refuse(NamedPipeServerStream pipe, CancellationToken ct)
+    {
+        if (Interlocked.Increment(ref _refusing) > MaxRefusing)
+        {
+            Interlocked.Decrement(ref _refusing);
+            pipe.Dispose();
+            return;
+        }
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using (pipe)
+                {
+                    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    deadline.CancelAfter(RefusalDeadline);
+                    using var reader = new StreamReader(pipe, Encoding.UTF8);
+                    using var writer = new StreamWriter(pipe, Encoding.UTF8) { AutoFlush = true };
+                    var (line, tooLong) = await ReadLineBoundedAsync(reader, MaxRequestLineLength, deadline.Token);
+                    if (line is not null || tooLong)
+                        await writer.WriteLineAsync(ErrorResponse("busy: too many clients, try again shortly").AsMemory(), deadline.Token);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException)
+            {
+                // It hung up, or sent nothing in time.
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _refusing);
+            }
+        }, CancellationToken.None);
     }
 
     internal static NamedPipeServerStream CreateSecurePipe(bool firstInstance = false) =>
@@ -135,6 +235,7 @@ public class PipeServer
     private async Task HandleClient(NamedPipeServerStream pipe, CancellationToken ct)
     {
         string clientIdentity = "unknown";
+        bool countedNonAdmin = false;
         try
         {
             using (pipe)
@@ -145,7 +246,33 @@ public class PipeServer
 
                 while (pipe.IsConnected && !ct.IsCancellationRequested)
                 {
-                    var line = await reader.ReadLineAsync(ct);
+                    string? line;
+                    bool tooLong;
+                    if (clientIsAdmin is null)
+                    {
+                        // A client that connects and says nothing held its slot forever, and
+                        // enough of them shut everyone out.
+                        using var firstLine = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        firstLine.CancelAfter(FirstLineDeadline);
+                        try
+                        {
+                            (line, tooLong) = await ReadLineBoundedAsync(reader, MaxRequestLineLength, firstLine.Token);
+                        }
+                        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                        {
+                            _logger.LogDebug("IPC client sent nothing within {Deadline}, closing it", FirstLineDeadline);
+                            break;
+                        }
+                    }
+                    else
+                    {
+                        (line, tooLong) = await ReadLineBoundedAsync(reader, MaxRequestLineLength, ct);
+                    }
+                    if (tooLong)
+                    {
+                        await writer.WriteLineAsync(ErrorResponse("request too large"));
+                        break;
+                    }
                     if (line is null) break;
 
                     // Windows only lets a pipe server impersonate its client after reading data
@@ -156,10 +283,19 @@ public class PipeServer
                         clientIdentity = GetClientIdentity(pipe);
                         clientIsAdmin = IsClientAdmin(pipe);
                         _logger.LogInformation("IPC client connected: {Identity} (admin={IsAdmin})", clientIdentity, clientIsAdmin);
+                        if (clientIsAdmin == false)
+                        {
+                            countedNonAdmin = true;
+                            if (Interlocked.Increment(ref _nonAdminClients) > MaxNonAdminClients)
+                            {
+                                await writer.WriteLineAsync(ErrorResponse("busy: too many clients, try again shortly"));
+                                break;
+                            }
+                        }
                     }
                     bool isAdmin = clientIsAdmin.Value;
 
-                    if (string.IsNullOrWhiteSpace(line) || line.Length > 65536)
+                    if (string.IsNullOrWhiteSpace(line))
                     {
                         await writer.WriteLineAsync(ErrorResponse("invalid request"));
                         continue;
@@ -182,14 +318,77 @@ public class PipeServer
                     }
 
                     var payload = parts.Length > 1 ? parts[1] : string.Empty;
-                    var response = await ProcessCommandAsync(action, payload, ct);
+                    string response;
+                    try
+                    {
+                        response = await ProcessCommandAsync(action, payload, ct);
+                    }
+                    catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+                    {
+                        // Something the command waited on gave up (a lookup's own timeout). That
+                        // used to end the connection with no answer, so the client hung waiting.
+                        _logger.LogWarning(ex, "IPC command {Command} timed out", action);
+                        response = ErrorResponse("timed out");
+                    }
                     await writer.WriteLineAsync(response);
                 }
             }
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // The service is stopping.
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning(ex, "IPC client error for {Identity}", clientIdentity);
+        }
+        finally
+        {
+            if (countedNonAdmin)
+                Interlocked.Decrement(ref _nonAdminClients);
+            Interlocked.Decrement(ref _clients);
+        }
+    }
+
+    /// <summary>
+    /// Reads one LF/CRLF-delimited line without ever buffering more than <paramref name="maxLength"/>
+    /// characters, preventing an unprivileged local user from exhausting service memory.
+    /// </summary>
+    internal static async Task<(string? Line, bool TooLong)> ReadLineBoundedAsync(
+        TextReader reader, int maxLength, CancellationToken ct)
+    {
+        var sb = new StringBuilder(Math.Min(maxLength, 256));
+        var buffer = new char[1];
+        bool sawAny = false;
+
+        while (true)
+        {
+            int read = await reader.ReadAsync(buffer.AsMemory(0, 1), ct);
+            if (read == 0)
+                return sawAny ? (sb.ToString(), false) : (null, false);
+
+            sawAny = true;
+            char ch = buffer[0];
+            if (ch == '\n')
+            {
+                if (sb.Length > 0 && sb[^1] == '\r')
+                    sb.Length--;
+                return (sb.ToString(), false);
+            }
+
+            if (sb.Length >= maxLength)
+            {
+                // Allow a trailing '\r' right before '\n' at exact limit without false positives.
+                if (ch == '\r' && sb.Length == maxLength)
+                {
+                    int next = await reader.ReadAsync(buffer.AsMemory(0, 1), ct);
+                    if (next == 0 || buffer[0] == '\n')
+                        return (sb.ToString(), false);
+                }
+                return (null, true);
+            }
+
+            sb.Append(ch);
         }
     }
 
@@ -266,6 +465,10 @@ public class PipeServer
             "PC_LIMIT" => Task.FromResult(JsonSerializer.Serialize(_controlPlane.GetPcLimit(), JsonOptions)),
             "SET_PC_LIMIT" => Task.FromResult(SetPcLimit(payload)),
             "CHANGE_PC_LIMIT" => Task.FromResult(ChangePcLimit(payload)),
+            "CONNECTIONS" => Task.FromResult(GetOpenConnections(payload)),
+            "ASK" => Task.FromResult(JsonSerializer.Serialize(_controlPlane.GetAskStatus(), JsonOptions)),
+            "SET_ASK_MODE" => Task.FromResult(SetAskMode(payload)),
+            "ASK_ANSWER" => Task.FromResult(AnswerAsk(payload)),
             _ => Task.FromResult(ErrorResponse("unknown command"))
         };
     }
@@ -297,6 +500,66 @@ public class PipeServer
     }
 
     private sealed record PauseRequest(bool StayPaused);
+
+    /// <summary>One process's connections when the payload is its ID, every process's when it's empty.</summary>
+    private string GetOpenConnections(string payload)
+    {
+        uint? processId = null;
+        if (!string.IsNullOrWhiteSpace(payload))
+        {
+            if (!uint.TryParse(payload.Trim(), out var id))
+                return ErrorResponse("give a process ID, or nothing for every process");
+            processId = id;
+        }
+        return JsonSerializer.Serialize(_controlPlane.GetOpenConnections(processId), JsonOptions);
+    }
+
+    private string SetAskMode(string payload)
+    {
+        if (_controlPlane.AskModeHandler is not { } set)
+            return ErrorResponse("engine control unavailable");
+        try
+        {
+            var request = JsonSerializer.Deserialize<AskModeRequest>(payload, AnyCase);
+            if (request?.Enabled is not { } enabled)
+                return ErrorResponse("say whether Ask mode is on: {\"enabled\": true} or {\"enabled\": false}");
+            return JsonSerializer.Serialize(set(enabled), JsonOptions);
+        }
+        catch (JsonException ex)
+        {
+            return ErrorResponse($"invalid JSON: {ex.Message}");
+        }
+        catch (InvalidOperationException ex)
+        {
+            return ErrorResponse(ex.Message);
+        }
+    }
+
+    private sealed record AskModeRequest(bool? Enabled);
+
+    /// <summary>Field names in any case, like the whole-PC limit takes them.</summary>
+    private static readonly JsonSerializerOptions AnyCase = new(JsonOptions) { PropertyNameCaseInsensitive = true };
+
+    private string AnswerAsk(string payload)
+    {
+        if (_controlPlane.AskAnswerHandler is not { } answer)
+            return ErrorResponse("engine control unavailable");
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<AskAnswer>(payload, AnyCase);
+            if (parsed is null || parsed.Id == Guid.Empty)
+                return ErrorResponse("say which prompt this answers (id)");
+            return JsonSerializer.Serialize(answer(parsed), JsonOptions);
+        }
+        catch (JsonException ex)
+        {
+            return ErrorResponse($"invalid JSON: {ex.Message}");
+        }
+        catch (Exception ex) when (ex is KeyNotFoundException or ArgumentException or InvalidOperationException)
+        {
+            return ErrorResponse(ex.Message);
+        }
+    }
 
     private string SetPcLimit(string payload)
     {
@@ -455,24 +718,25 @@ public class PipeServer
 
     private string GetStatsHourly(string payload)
     {
-        if (_controlPlane.StatsProvider is null) return ErrorResponse("stats unavailable");
+        // Read once: a service stop takes it away between two reads.
+        if (_controlPlane.StatsProvider is not { } stats) return ErrorResponse("stats unavailable");
         var processName = string.IsNullOrWhiteSpace(payload) ? null : ProcessNames.Normalize(payload);
-        var entries = _controlPlane.StatsProvider.GetHourlyStats(processName);
+        var entries = stats.GetHourlyStats(processName);
         return JsonSerializer.Serialize(entries, JsonOptions);
     }
 
     private string GetStatsDaily(string payload)
     {
-        if (_controlPlane.StatsProvider is null) return ErrorResponse("stats unavailable");
+        if (_controlPlane.StatsProvider is not { } stats) return ErrorResponse("stats unavailable");
         var processName = string.IsNullOrWhiteSpace(payload) ? null : ProcessNames.Normalize(payload);
-        var entries = _controlPlane.StatsProvider.GetDailyStats(processName);
+        var entries = stats.GetDailyStats(processName);
         return JsonSerializer.Serialize(entries, JsonOptions);
     }
 
     private string GetStatsTop()
     {
-        if (_controlPlane.StatsProvider is null) return ErrorResponse("stats unavailable");
-        var entries = _controlPlane.StatsProvider.GetTopProcesses();
+        if (_controlPlane.StatsProvider is not { } stats) return ErrorResponse("stats unavailable");
+        var entries = stats.GetTopProcesses();
         return JsonSerializer.Serialize(entries, JsonOptions);
     }
 
@@ -503,8 +767,5 @@ public class PipeServer
     }
 
     private static string ErrorResponse(string message) =>
-        JsonSerializer.Serialize(new { error = message }, new JsonSerializerOptions
-        {
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-        });
+        JsonSerializer.Serialize(new { error = message }, JsonOptions);
 }

@@ -8,6 +8,8 @@ namespace OpenNetLimit.Service.Geo;
 
 public sealed class FreeIpApiGeoIpResolver : IGeoIpResolver, IDisposable
 {
+    private const int MaxCacheEntries = 4096;
+
     private readonly GeoIpOptions _options;
     private readonly ILogger<FreeIpApiGeoIpResolver> _logger;
     private readonly HttpClient _httpClient;
@@ -23,7 +25,11 @@ public sealed class FreeIpApiGeoIpResolver : IGeoIpResolver, IDisposable
     {
         _options = options;
         _logger = logger;
-        _httpClient = httpClient ?? new HttpClient { BaseAddress = options.Endpoint };
+        _httpClient = httpClient ?? new HttpClient
+        {
+            BaseAddress = options.Endpoint,
+            Timeout = TimeSpan.FromSeconds(10)
+        };
         _ownsHttpClient = httpClient is null;
     }
 
@@ -52,17 +58,18 @@ public sealed class FreeIpApiGeoIpResolver : IGeoIpResolver, IDisposable
 
             var json = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
             var result = Parse(ip, json);
-            _cache[ip] = Copy(result);
+            CacheResult(ip, result);
             return result;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             throw;
         }
         catch (Exception ex)
         {
+            // HttpClient's own timeout is an OperationCanceledException too, not the caller cancelling.
             _logger.LogWarning(ex, "GeoIP lookup failed for {IpAddress}", ip);
-            return Error(ip, ex.Message);
+            return Error(ip, ex is OperationCanceledException ? "GeoIP provider didn't answer in time" : ex.Message);
         }
     }
 
@@ -75,22 +82,46 @@ public sealed class FreeIpApiGeoIpResolver : IGeoIpResolver, IDisposable
     public IReadOnlyList<GeoIpInfo> GetCachedResults() =>
         _cache.Values.Select(Copy).OrderByDescending(g => g.CheckedAt).ToList();
 
+    private void CacheResult(string ip, GeoIpInfo result)
+    {
+        if (_cache.Count >= MaxCacheEntries)
+        {
+            var now = DateTime.UtcNow;
+            foreach (var (key, entry) in _cache)
+            {
+                if (now - entry.CheckedAt >= _options.CacheDuration)
+                    _cache.TryRemove(key, out _);
+            }
+            if (_cache.Count >= MaxCacheEntries)
+            {
+                foreach (var oldest in _cache.OrderBy(kv => kv.Value.CheckedAt).Take(_cache.Count - MaxCacheEntries + 1).Select(kv => kv.Key).ToList())
+                    _cache.TryRemove(oldest, out _);
+            }
+        }
+        _cache[ip] = Copy(result);
+    }
+
     internal static bool IsNonPublicAddress(IPAddress ipAddress)
     {
+        if (ipAddress.IsIPv4MappedToIPv6)
+            return IsNonPublicAddress(ipAddress.MapToIPv4());
+
         if (IPAddress.IsLoopback(ipAddress))
             return true;
 
+        var bytes = ipAddress.GetAddressBytes();
         if (ipAddress.AddressFamily == AddressFamily.InterNetworkV6)
             return ipAddress.IsIPv6LinkLocal
                 || ipAddress.IsIPv6Multicast
                 || ipAddress.IsIPv6SiteLocal
                 || ipAddress.Equals(IPAddress.IPv6None)
                 || ipAddress.Equals(IPAddress.IPv6Any)
-                || ipAddress.GetAddressBytes()[0] == 0xfd
-                || ipAddress.GetAddressBytes()[0] == 0xfc;
+                || (bytes[0] & 0xFE) == 0xFC
+                || (bytes[0] == 0x00 && bytes[1] == 0x64 && bytes[2] == 0xFF && bytes[3] == 0x9B);
 
-        var bytes = ipAddress.GetAddressBytes();
-        return bytes[0] == 10
+        return bytes[0] == 0
+            || bytes[0] == 10
+            || (bytes[0] == 100 && bytes[1] >= 64 && bytes[1] <= 127)
             || bytes[0] == 127
             || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
             || (bytes[0] == 192 && bytes[1] == 168)

@@ -248,6 +248,45 @@ public class RestApiServerTests
         await Assert.ThrowsAsync<ObjectDisposedException>(async () => await made[0].WaitTurnAsync(CancellationToken.None));
     }
 
+    [Fact]
+    public async Task AFullTableOfBusyClients_TurnsANewOneAway_InsteadOfForgettingAGuesser()
+    {
+        var (_, router, options) = CreateRouter();
+        using var server = new RestApiServer(router, options, NullLogger<RestApiServer>.Instance,
+            ManualLimits, () => _nowMs, refillEvery: null) { MaxClients = 2 };
+
+        for (int i = 0; i < RestClientLimits.WrongKeyBurst; i++)
+            Assert.Equal(401, (await AddRule(server, i, key: "guess", client: "192.168.1.20")).StatusCode);
+        _nowMs += 1000;
+        Assert.Equal(201, (await AddRule(server, 0, client: "192.168.1.30")).StatusCode);
+        _nowMs += 1000;
+
+        var newcomer = await AddRule(server, 1, client: "192.168.1.40");
+        Assert.Equal(429, newcomer.StatusCode);
+        Assert.Contains("too many clients", newcomer.Body);
+        // Forgetting the guesser to make room would have handed it a fresh set of tries.
+        Assert.Equal(429, (await AddRule(server, 2, key: "guess", client: "192.168.1.20")).StatusCode);
+
+        // Once the clients in the table have gone quiet, there's room again.
+        _nowMs += (long)RestApiServer.IdleClient.TotalMilliseconds;
+        Assert.Equal(201, (await AddRule(server, 3, client: "192.168.1.40")).StatusCode);
+    }
+
+    [Fact]
+    public async Task AFullTable_StillLetsThisPCsOwnProgramsIn()
+    {
+        var (_, router, options) = CreateRouter();
+        using var server = new RestApiServer(router, options, NullLogger<RestApiServer>.Instance,
+            ManualLimits, () => _nowMs, refillEvery: null) { MaxClients = 1 };
+        Assert.Equal(201, (await AddRule(server, 0, client: "192.168.1.20")).StatusCode);
+
+        var local = await server.HandleAsync(RestApiServer.ClientKey(IPAddress.Loopback),
+            new RestApiRequest("GET", "/api/v1/status", string.Empty, string.Empty, true, null),
+            () => Task.FromResult(string.Empty), CancellationToken.None);
+
+        Assert.Equal(200, local.StatusCode);
+    }
+
     [Theory]
     [InlineData("127.0.0.1", "loopback")]
     [InlineData("127.0.0.2", "loopback")]
@@ -261,5 +300,14 @@ public class RestApiServerTests
     public void ClientKey_GroupsTheAddressesOneMachineCanSendFrom(string address, string client)
     {
         Assert.Equal(client, RestApiServer.ClientKey(IPAddress.Parse(address)));
+    }
+
+    [Fact]
+    public void IsLoopback_FailsClosedWhenRemoteAddressIsNull()
+    {
+        Assert.False(RestApiServer.IsLoopback((IPAddress?)null));
+        Assert.True(RestApiServer.IsLoopback(IPAddress.Loopback));
+        Assert.True(RestApiServer.IsLoopback(IPAddress.IPv6Loopback));
+        Assert.False(RestApiServer.IsLoopback(IPAddress.Parse("192.168.1.10")));
     }
 }

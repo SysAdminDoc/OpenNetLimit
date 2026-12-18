@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -8,6 +9,14 @@ namespace OpenNetLimit.Service.API;
 public sealed class RestApiServer : BackgroundService
 {
     private const long MaxBodyBytes = 1024 * 1024;
+    private const string LoopbackClient = "loopback";
+    private static readonly TimeSpan BodyReadTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>How long Windows waits for a request's headers before dropping the connection.</summary>
+    private static readonly TimeSpan HeaderWait = TimeSpan.FromSeconds(30);
+
+    /// <summary>How often a full client table is searched for quiet clients, at most.</summary>
+    private static readonly TimeSpan FullTableScanEvery = TimeSpan.FromSeconds(1);
 
     /// <summary>
     /// A client quiet this long is forgotten. Its wrong-key budget has filled back up long before,
@@ -27,7 +36,15 @@ public sealed class RestApiServer : BackgroundService
     private readonly Dictionary<string, RestClientLimits> _clients = [];
     private Timer? _refillTimer;
     private long _lastPruneMs;
+    private long _nextFullTableScanMs;
     private bool _disposed;
+
+    /// <summary>
+    /// The most clients tracked at once. Past it a new one is turned away until a tracked one
+    /// goes quiet, the PC's own programs excepted. Forgetting a busy client to make room handed
+    /// it a fresh wrong-key budget, so a guesser cycling addresses never ran out of tries.
+    /// </summary>
+    internal int MaxClients { get; init; } = 4096;
 
     public RestApiServer(RestApiRouter router, RestApiOptions options, ILogger<RestApiServer> logger)
         : this(router, options, logger, () => new RestClientLimits(), () => Environment.TickCount64,
@@ -63,6 +80,7 @@ public sealed class RestApiServer : BackgroundService
         try
         {
             listener.Start();
+            SetTimeouts(listener);
             _logger.LogInformation("REST API listening on {Urls}", string.Join(", ", _options.Urls));
             if (_options.RemoteEnabled)
                 _logger.LogWarning("Remote REST API is enabled; requests must include X-OpenNetLimit-Key");
@@ -94,6 +112,25 @@ public sealed class RestApiServer : BackgroundService
         }
     }
 
+    /// <summary>
+    /// Has Windows drop a connection whose headers or body trickle in. The request stream's
+    /// reads don't stop for a cancellation token, so without these one slow sender held a
+    /// handler, and its turn, for as long as it liked.
+    /// </summary>
+    private void SetTimeouts(HttpListener listener)
+    {
+        try
+        {
+            listener.TimeoutManager.EntityBody = BodyReadTimeout;
+            listener.TimeoutManager.HeaderWait = HeaderWait;
+        }
+        catch (Exception ex) when (ex is HttpListenerException or PlatformNotSupportedException
+            or ArgumentOutOfRangeException or ObjectDisposedException)
+        {
+            _logger.LogWarning(ex, "Couldn't set the REST API's request timeouts; slow requests are cut off by the service alone");
+        }
+    }
+
     private async Task HandleContextAsync(HttpListenerContext context, CancellationToken ct)
     {
         RestApiResponse result;
@@ -114,6 +151,13 @@ public sealed class RestApiServer : BackgroundService
         {
             result = RestApiResponse.Error(413, "request body too large", RestApiRouter.JsonOptions);
         }
+        catch (BodyReadTimeoutException)
+        {
+            // The body is still trickling in, or a read of it is still waiting. Dropping the
+            // connection ends both; an answer would wait behind the rest of the body.
+            try { context.Response.Abort(); } catch { }
+            return;
+        }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             // The service is stopping with this request still waiting. Let the caller go now
@@ -121,13 +165,28 @@ public sealed class RestApiServer : BackgroundService
             context.Response.Abort();
             return;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException ex)
+        {
+            // Something the request waited on gave up (a lookup's own timeout). That escaped
+            // here before, so the request was never answered and the caller hung.
+            _logger.LogWarning(ex, "REST API request timed out");
+            result = RestApiResponse.Error(504, "timed out", RestApiRouter.JsonOptions);
+        }
+        catch (Exception ex)
         {
             _logger.LogWarning(ex, "REST API request failed");
             result = RestApiResponse.Error(500, "internal server error", RestApiRouter.JsonOptions);
         }
 
-        await WriteResponseAsync(context.Response, result, ct);
+        try
+        {
+            await WriteResponseAsync(context.Response, result, ct);
+        }
+        catch (Exception ex) when (ex is HttpListenerException or IOException or ObjectDisposedException or OperationCanceledException)
+        {
+            // Client disconnected before the response finished writing.
+            try { context.Response.Abort(); } catch { }
+        }
     }
 
     /// <summary>
@@ -138,7 +197,9 @@ public sealed class RestApiServer : BackgroundService
     internal async Task<RestApiResponse> HandleAsync(string client, RestApiRequest head,
         Func<Task<string>> readBody, CancellationToken ct)
     {
-        var limits = LimitsFor(client);
+        if (LimitsFor(client) is not { } limits)
+            return RestApiResponse.Error(429, "too many clients right now, try again in a minute",
+                RestApiRouter.JsonOptions) with { RetryAfterSeconds = 60 };
         var refused = _router.Authorize(head);
         if (!string.IsNullOrWhiteSpace(head.ApiKey)
             && !(refused is { StatusCode: 401 } ? limits.TrySpendWrongKey() : limits.CanTryAKey))
@@ -172,7 +233,7 @@ public sealed class RestApiServer : BackgroundService
         if (address.IsIPv4MappedToIPv6)
             address = address.MapToIPv4();
         if (IPAddress.IsLoopback(address))
-            return "loopback";
+            return LoopbackClient;
         if (address.AddressFamily != AddressFamily.InterNetworkV6)
             return address.ToString();
         var bytes = address.GetAddressBytes();
@@ -180,13 +241,36 @@ public sealed class RestApiServer : BackgroundService
         return new IPAddress(bytes) + "/64";
     }
 
-    private RestClientLimits LimitsFor(string client)
+    /// <summary>
+    /// The limits <paramref name="client"/> counts against, or null when the table is full of
+    /// clients that aren't quiet yet. Only a quiet one is forgotten to make room (its wrong-key
+    /// budget is full again by then), and the full table is searched at most once a second, so
+    /// a flood of new addresses can't keep the lock busy. The PC's own programs always get in.
+    /// </summary>
+    private RestClientLimits? LimitsFor(string client)
     {
         lock (_clientsLock)
         {
+            long now = _tickMs();
             if (!_clients.TryGetValue(client, out var limits))
+            {
+                if (_clients.Count >= MaxClients && client != LoopbackClient)
+                {
+                    if (now >= _nextFullTableScanMs)
+                    {
+                        _nextFullTableScanMs = now + (long)FullTableScanEvery.TotalMilliseconds;
+                        foreach (var (idleKey, idle) in _clients.Where(c => now - c.Value.LastRequestMs >= IdleClient.TotalMilliseconds).ToList())
+                        {
+                            _clients.Remove(idleKey);
+                            idle.Dispose();
+                        }
+                    }
+                    if (_clients.Count >= MaxClients)
+                        return null;
+                }
                 _clients[client] = limits = _newClientLimits();
-            limits.LastRequestMs = _tickMs();
+            }
+            limits.LastRequestMs = now;
             if (_refillEvery is { } every && !_disposed)
                 _refillTimer ??= new Timer(_ => RefillAll(), null, every, every);
             return limits;
@@ -226,23 +310,63 @@ public sealed class RestApiServer : BackgroundService
         if (request.ContentLength64 > MaxBodyBytes)
             throw new BodyTooLargeException();
 
-        // Read with a hard byte cap to prevent DoS via chunked transfer-encoding
-        // bodies that bypass the Content-Length check above
-        var buffer = new byte[MaxBodyBytes + 1];
-        int totalRead = 0;
-        int bytesRead;
-        while (totalRead < buffer.Length &&
-               (bytesRead = await request.InputStream.ReadAsync(
-                   buffer, totalRead, buffer.Length - totalRead, ct)) > 0)
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(BodyReadTimeout);
+
+        int initialCapacity = request.ContentLength64 is > 0 and <= MaxBodyBytes
+            ? (int)request.ContentLength64
+            : 4096;
+        using var ms = new MemoryStream(initialCapacity);
+        var chunk = ArrayPool<byte>.Shared.Rent(16 * 1024);
+        // A read given up on may still write into the chunk later, so it never goes back to the pool.
+        bool abandoned = false;
+        try
         {
-            totalRead += bytesRead;
+            long totalRead = 0;
+            while (true)
+            {
+                int bytesRead;
+                // The request stream checks the token only before a read starts, so a sender
+                // that went quiet mid-body held this read forever. WaitAsync stops waiting.
+                var read = request.InputStream.ReadAsync(chunk.AsMemory(0, chunk.Length), timeoutCts.Token).AsTask();
+                try
+                {
+                    bytesRead = await read.WaitAsync(timeoutCts.Token);
+                }
+                catch (OperationCanceledException) when (!read.IsCompleted)
+                {
+                    abandoned = true;
+                    // Its failure, once the connection drops, is seen here instead of going unobserved.
+                    _ = read.ContinueWith(static t => { _ = t.Exception; }, CancellationToken.None,
+                        TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                        TaskScheduler.Default);
+                    if (ct.IsCancellationRequested)
+                        throw;
+                    throw new BodyReadTimeoutException();
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    throw new BodyReadTimeoutException();
+                }
+
+                if (bytesRead == 0)
+                    break;
+
+                totalRead += bytesRead;
+                if (totalRead > MaxBodyBytes)
+                    throw new BodyTooLargeException();
+
+                ms.Write(chunk, 0, bytesRead);
+            }
+        }
+        finally
+        {
+            if (!abandoned)
+                ArrayPool<byte>.Shared.Return(chunk);
         }
 
-        if (totalRead > MaxBodyBytes)
-            throw new BodyTooLargeException();
-
         var encoding = request.ContentEncoding ?? Encoding.UTF8;
-        return encoding.GetString(buffer, 0, totalRead);
+        return encoding.GetString(ms.GetBuffer(), 0, (int)ms.Length);
     }
 
     private static async Task WriteResponseAsync(HttpListenerResponse response, RestApiResponse result, CancellationToken ct)
@@ -258,11 +382,11 @@ public sealed class RestApiServer : BackgroundService
         response.Close();
     }
 
-    private static bool IsLoopback(HttpListenerContext context)
-    {
-        var address = context.Request.RemoteEndPoint?.Address;
-        return address is null || IPAddress.IsLoopback(address);
-    }
+    internal static bool IsLoopback(IPAddress? address) =>
+        address is not null && IPAddress.IsLoopback(address);
+
+    private static bool IsLoopback(HttpListenerContext context) =>
+        IsLoopback(context.Request.RemoteEndPoint?.Address);
 
     private static string? GetApiKey(HttpListenerRequest request)
     {
@@ -293,4 +417,5 @@ public sealed class RestApiServer : BackgroundService
     }
 
     private sealed class BodyTooLargeException : Exception;
+    private sealed class BodyReadTimeoutException : Exception;
 }

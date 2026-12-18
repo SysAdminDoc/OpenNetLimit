@@ -24,10 +24,15 @@ public class GeoIpResolverTests
 
     [Theory]
     [InlineData("127.0.0.1")]
+    [InlineData("0.0.0.1")]
     [InlineData("10.1.2.3")]
+    [InlineData("100.64.0.1")]
     [InlineData("172.16.0.1")]
     [InlineData("192.168.1.5")]
+    [InlineData("::ffff:127.0.0.1")]
+    [InlineData("::ffff:10.0.0.5")]
     [InlineData("fd00::1")]
+    [InlineData("64:ff9b::10.0.0.1")]
     public async Task ResolveAsync_PrivateAddress_DoesNotCallProvider(string ip)
     {
         var resolver = new FreeIpApiGeoIpResolver(
@@ -110,6 +115,26 @@ public class GeoIpResolverTests
         Assert.Equal(GeoIpStatus.Located, second.Status);
         Assert.True(second.FromCache);
         Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_WhenTheProviderTimesOut_AnswersWithAnError()
+    {
+        // What HttpClient throws when its own Timeout passes: the caller's token isn't cancelled.
+        var httpClient = new HttpClient(new StubHandler(_ =>
+            throw new TaskCanceledException("timed out", new TimeoutException())))
+        {
+            BaseAddress = new Uri("https://free.freeipapi.com/api/json/")
+        };
+        var resolver = new FreeIpApiGeoIpResolver(
+            new GeoIpOptions { Enabled = true },
+            NullLogger<FreeIpApiGeoIpResolver>.Instance,
+            httpClient);
+
+        var result = await resolver.ResolveAsync(IPAddress.Parse("8.8.8.8"));
+
+        Assert.Equal(GeoIpStatus.Error, result.Status);
+        Assert.Contains("in time", result.Error);
     }
 
     private sealed class StubHandler : HttpMessageHandler
