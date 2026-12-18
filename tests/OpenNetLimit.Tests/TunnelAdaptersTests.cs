@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using System.ComponentModel;
+using System.Net;
 using System.Net.NetworkInformation;
 using OpenNetLimit.Engine.Interception;
 using Xunit;
@@ -14,6 +17,10 @@ public class TunnelAdaptersTests
         public int Reads { get; private set; }
         public Exception? Fail { get; set; }
 
+        /// <summary>The servers of Windows' own VPN connections, as RAS lists them.</summary>
+        public List<IPAddress> VpnServers { get; } = [];
+        public Exception? VpnFail { get; set; }
+
         /// <summary>Runs once the read has its list, before it's published.</summary>
         public Action? DuringRead { get; set; }
 
@@ -25,7 +32,7 @@ public class TunnelAdaptersTests
             var list = Adapters.ToList();
             DuringRead?.Invoke();
             return list;
-        }, () => Now, Queued.Add);
+        }, () => VpnFail is null ? VpnServers.ToList() : throw VpnFail, () => Now, Queued.Add);
 
         public void RunQueued()
         {
@@ -312,5 +319,272 @@ public class TunnelAdaptersTests
 
         Assert.Contains(loopbacks, adapter => adapter.Index == 1);
         Assert.All(loopbacks, adapter => Assert.False(TunnelAdapters.IsTunnel(adapter.Type, adapter.Description)));
+    }
+
+    private static readonly IPAddress Pc = IPAddress.Parse("192.168.1.27");
+    private static readonly IPAddress Server = IPAddress.Parse("203.0.113.9");
+    private static readonly IPAddress OtherServer = IPAddress.Parse("203.0.113.77");
+    private static readonly IPAddress RasServer = IPAddress.Parse("198.51.100.20");
+
+    private static readonly TunnelAdapters.Adapter RealAdapter =
+        new(11, 6, "Killer E3100G 2.5 Gigabit Ethernet Controller", [Pc]);
+    private static readonly TunnelAdapters.Adapter WireGuard =
+        new(40, 53, "WireGuard Tunnel", [IPAddress.Parse("10.6.0.2")]);
+    private static readonly TunnelAdapters.Adapter SecureLink =
+        new(50, 131, "Contoso Secure Link", [IPAddress.Parse("10.8.0.2")]);
+    private static readonly TunnelAdapters.Adapter SiteLink =
+        new(51, 131, "Contoso Site Link", [IPAddress.Parse("fd00:8::2")]);
+
+    private static TunnelAdapters Read(FakeAdapters fake)
+    {
+        var adapters = fake.Create();
+        adapters.IsTunnel(0);
+        fake.RunQueued();
+        return adapters;
+    }
+
+    /// <summary>An IP packet from one address to another, carrying <paramref name="inside"/> as <paramref name="protocol"/>.</summary>
+    private static byte[] Ip(IPAddress source, IPAddress destination, byte protocol, byte[] inside)
+    {
+        bool v4 = source.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork;
+        int header = v4 ? 20 : 40;
+        var packet = new byte[header + inside.Length];
+        if (v4)
+        {
+            packet[0] = 0x45;
+            BinaryPrimitives.WriteUInt16BigEndian(packet.AsSpan(2), (ushort)packet.Length);
+            packet[9] = protocol;
+            source.GetAddressBytes().CopyTo(packet, 12);
+            destination.GetAddressBytes().CopyTo(packet, 16);
+        }
+        else
+        {
+            packet[0] = 0x60;
+            BinaryPrimitives.WriteUInt16BigEndian(packet.AsSpan(4), (ushort)inside.Length);
+            packet[6] = protocol;
+            source.GetAddressBytes().CopyTo(packet, 8);
+            destination.GetAddressBytes().CopyTo(packet, 24);
+        }
+        inside.CopyTo(packet, header);
+        return packet;
+    }
+
+    /// <summary>A UDP packet from one address to another, to put inside a carrier.</summary>
+    private static byte[] Inner(string source, string destination) =>
+        Ip(IPAddress.Parse(source), IPAddress.Parse(destination), 17, new byte[28]);
+
+    /// <summary>
+    /// GRE carrying <paramref name="inside"/>: <paramref name="flags"/> says which of the checksum
+    /// (0x80), key (0x20) and sequence number (0x10) are there, and version 1 is PPTP's.
+    /// </summary>
+    private static byte[] Gre(byte flags, byte version, ushort type, byte[] inside)
+    {
+        int length = 4 + ((flags & 0x80) != 0 ? 4 : 0) + ((flags & 0x20) != 0 ? 4 : 0) + ((flags & 0x10) != 0 ? 4 : 0);
+        var gre = new byte[length + inside.Length];
+        gre[0] = flags;
+        gre[1] = version;
+        BinaryPrimitives.WriteUInt16BigEndian(gre.AsSpan(2), type);
+        inside.CopyTo(gre, length);
+        return gre;
+    }
+
+    [Fact]
+    public void ACarrierToAWindowsVpnServer_LeavesEveryTunnelCountedOnItsOwnCarrier()
+    {
+        var fake = new FakeAdapters();
+        fake.Adapters.AddRange([RealAdapter, WireGuard]);
+        var adapters = Read(fake);
+        var esp = Ip(Pc, RasServer, 50, new byte[100]);
+
+        // Windows dials IKEv2 while WireGuard is up. Until the list is read again, its ESP is
+        // one nothing counts, so every tunnel counts on its own side, as before.
+        fake.Now = 5_000;
+        adapters.SawUnparsed(esp, 11, outbound: true);
+        Assert.Equal(TunnelAdapters.Side.CountsHere, adapters.SideOf(40));
+
+        // Its PPP link is new, so a packet on it gets the list read two seconds on, and RAS's
+        // connections with it.
+        fake.Adapters.Add(new TunnelAdapters.Adapter(30, 23, "Contoso VPN"));
+        fake.VpnServers.Add(RasServer);
+        fake.Now = 7_000;
+        Assert.Equal(TunnelAdapters.Side.Ordinary, adapters.SideOf(30));
+        fake.RunQueued();
+        Assert.True(adapters.IsWindowsVpnServer(RasServer));
+        Assert.False(adapters.IsWindowsVpnServer(Server));
+
+        // The PPP link counts what its ESP and PPTP's GRE carry, so WireGuard goes back to
+        // counting as its UDP, and not twice.
+        fake.Now = 8_000;
+        adapters.SawUnparsed(esp, 11, outbound: true);
+        adapters.SawUnparsed(Ip(Pc, RasServer, 47, Gre(0x30, 1, 0x880B, new byte[40])), 11, outbound: true);
+        Assert.Equal(TunnelAdapters.Side.CountedOnItsCarrier, adapters.SideOf(40));
+        Assert.Equal(TunnelAdapters.Side.PastALink, adapters.SideOf(30));
+
+        // A failed RAS read keeps the servers it had.
+        fake.VpnFail = new Win32Exception(5);
+        fake.Now = 70_000;
+        adapters.IsTunnel(40);
+        fake.RunQueued();
+        Assert.True(adapters.IsWindowsVpnServer(RasServer));
+        Assert.True(adapters.IsTunnel(40));
+    }
+
+    [Fact]
+    public void ACarrierTiedToItsTunnel_CountsThatTunnelAlone_AndThePrivateNetworkPastIt()
+    {
+        var fake = new FakeAdapters();
+        fake.Adapters.AddRange([RealAdapter, WireGuard, SecureLink, SiteLink]);
+        var adapters = Read(fake);
+
+        // IPv4 in IP from the Secure Link's own address: that's its carrier, and nobody else's.
+        fake.Now = 5_000;
+        adapters.SawUnparsed(Ip(Pc, Server, 4, Inner("10.8.0.2", "10.20.0.5")), 11, outbound: true);
+        Assert.Equal(TunnelAdapters.Side.PastALink, adapters.SideOf(50));
+        Assert.Equal(TunnelAdapters.Side.CountedOnItsCarrier, adapters.SideOf(40));
+        Assert.Equal(TunnelAdapters.Side.CountedOnItsCarrier, adapters.SideOf(51));
+
+        // GRE with a key, carrying IPv6 from the Site Link's.
+        adapters.SawUnparsed(Ip(Pc, OtherServer, 47, Gre(0x20, 0, 0x86DD, Inner("fd00:8::2", "fd00:20::5"))), 11,
+            outbound: true);
+        Assert.Equal(TunnelAdapters.Side.PastALink, adapters.SideOf(51));
+        Assert.Equal(TunnelAdapters.Side.CountedOnItsCarrier, adapters.SideOf(40));
+
+        fake.Now = 15_000;
+        Assert.Equal(TunnelAdapters.Side.CountedOnItsCarrier, adapters.SideOf(50));
+        Assert.Equal(TunnelAdapters.Side.CountedOnItsCarrier, adapters.SideOf(51));
+    }
+
+    [Fact]
+    public void ACarrierFromATransitionInterface_LeavesEveryTunnelCountedOnItsOwnCarrier()
+    {
+        var fake = new FakeAdapters();
+        var sixToFour = new TunnelAdapters.Adapter(60, 131, "Microsoft 6to4 Adapter",
+            [IPAddress.Parse("2002:c000:21b::c000:21b")]);
+        fake.Adapters.AddRange([RealAdapter, WireGuard, sixToFour]);
+        var adapters = Read(fake);
+
+        // 6to4 sends IPv6 inside IPv4 from an address of its own, and what it carries counts on it.
+        fake.Now = 5_000;
+        adapters.SawUnparsed(Ip(Pc, IPAddress.Parse("192.88.99.1"), 41, Inner("2002:c000:21b::c000:21b", "2001:db8::1")),
+            11, outbound: true);
+
+        Assert.Equal(TunnelAdapters.Side.CountedOnItsCarrier, adapters.SideOf(40));
+        Assert.Equal(TunnelAdapters.Side.Ordinary, adapters.SideOf(60));
+    }
+
+    [Fact]
+    public void AnEncryptedCarrier_CountsEveryTunnelNotTiedToACarrierOfItsOwn()
+    {
+        var fake = new FakeAdapters();
+        fake.Adapters.AddRange([RealAdapter, WireGuard, SecureLink]);
+        var adapters = Read(fake);
+        fake.Now = 5_000;
+        adapters.SawUnparsed(Ip(Pc, Server, 4, Inner("10.8.0.2", "10.20.0.5")), 11, outbound: true);
+
+        // ESP hides what it carries, so which tunnel it's for isn't known. The Secure Link has a
+        // carrier of its own, quiet now, so it isn't this one.
+        fake.Now = 20_000;
+        adapters.SawUnparsed(Ip(Pc, OtherServer, 50, new byte[100]), 11, outbound: true);
+
+        Assert.Equal(TunnelAdapters.Side.CountsHere, adapters.SideOf(40));
+        Assert.Equal(TunnelAdapters.Side.CountedOnItsCarrier, adapters.SideOf(50));
+    }
+
+    [Fact]
+    public void ACarrierThatOnlyReceives_KeepsItsTunnelCounted_ButOneNobodyAskedForStartsNothing()
+    {
+        var fake = new FakeAdapters();
+        fake.Adapters.AddRange([RealAdapter, WireGuard]);
+        var adapters = Read(fake);
+        var sent = Ip(Pc, Server, 50, new byte[100]);
+        var received = Ip(Server, Pc, 50, new byte[1400]);
+
+        // ESP from a server nothing here sent to can come from anywhere.
+        fake.Now = 5_000;
+        adapters.SawUnparsed(received, 11, outbound: false);
+        Assert.Equal(TunnelAdapters.Side.CountedOnItsCarrier, adapters.SideOf(40));
+
+        // Once one has gone to it, what comes back keeps the tunnel counted: a stream that only
+        // comes in, like a one-way UDP feed, sends nothing after the start.
+        fake.Now = 6_000;
+        adapters.SawUnparsed(sent, 11, outbound: true);
+        fake.Now = 14_000;
+        adapters.SawUnparsed(received, 11, outbound: false);
+        fake.Now = 22_000;
+        adapters.SawUnparsed(received, 11, outbound: false);
+        fake.Now = 31_999;
+        Assert.Equal(TunnelAdapters.Side.CountsHere, adapters.SideOf(40));
+        fake.Now = 32_000;
+        Assert.Equal(TunnelAdapters.Side.CountedOnItsCarrier, adapters.SideOf(40));
+
+        // Quiet for a minute, it's forgotten, and what it sends after that starts nothing.
+        fake.Now = 82_000;
+        adapters.SawUnparsed(received, 11, outbound: false);
+        Assert.Equal(TunnelAdapters.Side.CountedOnItsCarrier, adapters.SideOf(40));
+    }
+
+    [Fact]
+    public void CarriedSource_ReadsWhatIpInIpAndPlainGreCarry()
+    {
+        static IPAddress? Source(byte[] packet)
+        {
+            Assert.True(TunnelAdapters.TryReadCarried(packet, out int protocol, out int offset));
+            return TunnelAdapters.CarriedSource(packet, protocol, offset);
+        }
+
+        var inner = Inner("10.8.0.2", "10.20.0.5");
+        Assert.Equal(IPAddress.Parse("10.8.0.2"), Source(Ip(Pc, Server, 4, inner)));
+        Assert.Equal(IPAddress.Parse("fd00:8::2"), Source(Ip(Pc, Server, 41, Inner("fd00:8::2", "fd00:20::5"))));
+        // With a checksum, a key and a sequence number ahead of it.
+        Assert.Equal(IPAddress.Parse("10.8.0.2"), Source(Ip(Pc, Server, 47, Gre(0xB0, 0, 0x0800, inner))));
+
+        // PPTP's GRE carries PPP, and ESP is encrypted.
+        Assert.Null(Source(Ip(Pc, Server, 47, Gre(0x30, 1, 0x880B, inner))));
+        Assert.Null(Source(Ip(Pc, Server, 50, inner)));
+        // GRE that says IPv4 but carries something else, and IP in IP cut short.
+        Assert.Null(Source(Ip(Pc, Server, 47, Gre(0, 0, 0x0800, Inner("fd00:8::2", "fd00:20::5")))));
+        Assert.Null(Source(Ip(Pc, Server, 4, inner.AsSpan(0, 19).ToArray())));
+        // Past the first fragment, what follows the header is the middle of the packet.
+        var later = Ip(Pc, Server, 4, inner);
+        BinaryPrimitives.WriteUInt16BigEndian(later.AsSpan(6), 185);
+        Assert.Null(Source(later));
+    }
+
+    [Fact]
+    public void RemoteEndPoint_ReadsTheServerOutOfAConnectionsStatus()
+    {
+        var status = new byte[WindowsVpnServers.RasConnStatusSize];
+        Assert.Null(WindowsVpnServers.RemoteEndPoint(status));
+
+        BinaryPrimitives.WriteInt32LittleEndian(status.AsSpan(584), 1);
+        RasServer.GetAddressBytes().CopyTo(status, 588);
+        Assert.Equal(RasServer, WindowsVpnServers.RemoteEndPoint(status));
+
+        var v6 = IPAddress.Parse("2001:db8::20");
+        BinaryPrimitives.WriteInt32LittleEndian(status.AsSpan(584), 2);
+        v6.GetAddressBytes().CopyTo(status, 588);
+        Assert.Equal(v6, WindowsVpnServers.RemoteEndPoint(status));
+
+        // A connection still dialing has no address yet.
+        Array.Clear(status, 588, 16);
+        Assert.Null(WindowsVpnServers.RemoteEndPoint(status));
+    }
+
+    [Fact]
+    public void TheRealRasRead_ListsTheServersOfWhatWindowsHasDialed()
+    {
+        // Nothing is dialed on a test PC, but RAS takes the structures at these sizes or fails.
+        var servers = WindowsVpnServers.Read();
+
+        Assert.All(servers, server => Assert.NotEqual(IPAddress.Any, server));
+    }
+
+    [Fact]
+    public void TheRealList_GivesEachAdapterItsAddresses()
+    {
+        var loopback = TunnelAdapters.ReadAdapters().Where(adapter => adapter.Index == 1).ToList();
+
+        Assert.Contains(loopback, adapter => adapter.Addresses?.Contains(IPAddress.Loopback) == true);
+        Assert.Contains(loopback, adapter => adapter.Addresses?.Contains(IPAddress.IPv6Loopback) == true);
     }
 }

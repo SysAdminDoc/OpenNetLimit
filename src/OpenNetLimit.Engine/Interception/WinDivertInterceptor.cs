@@ -26,7 +26,8 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     private readonly PacketScheduler _forwardScheduler = new();
     private readonly ConnectionLogger _connectionLog = new();
     private readonly DnsDomainCache _dnsCache = new();
-    private readonly TunnelAdapters _tunnelAdapters = new();
+    private readonly TunnelAdapters _tunnelAdapters;
+    private readonly LookupPortTunnels _lookupPortTunnels = new();
     private readonly SocketOwners _socketOwners;
     private readonly IServiceHosts _serviceHosts;
     private readonly AskGate? _askGate;
@@ -149,7 +150,23 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         IServiceHosts serviceHosts,
         AskGate? askGate = null,
         Func<IPAddress, string?>? countryLookup = null)
+        : this(flowTracker, rateLimiter, ruleEngine, trafficMonitor, driverService, serviceHosts, new TunnelAdapters(),
+            askGate, countryLookup)
     {
+    }
+
+    internal WinDivertInterceptor(
+        IFlowTracker flowTracker,
+        IRateLimiter rateLimiter,
+        IRuleEngine ruleEngine,
+        ITrafficMonitor trafficMonitor,
+        IDriverService driverService,
+        IServiceHosts serviceHosts,
+        TunnelAdapters tunnelAdapters,
+        AskGate? askGate = null,
+        Func<IPAddress, string?>? countryLookup = null)
+    {
+        _tunnelAdapters = tunnelAdapters;
         _flowTracker = flowTracker;
         _askGate = askGate;
         _countryLookup = countryLookup;
@@ -674,7 +691,8 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             // What Windows' NAT translates for WSL or a VM comes back with no socket behind it.
             var unowned = ChargeUnowned(_rateLimiter, _scheduler, endpoints.RemotePort, payloadLength, closesFlow,
                 isOutbound, endpoints.RemoteAddress, addr.Loopback, _tunnelAdapters.SideOf(addr.Network.IfIdx),
-                out var wait);
+                out var wait, carriesAWindowsVpn: _tunnelAdapters.IsWindowsVpnServer(endpoints.RemoteAddress),
+                tunnelOnLookupPort: _lookupPortTunnels.Saw(flowKey.Protocol, endpoints, payloadLength));
             return Apply(unowned, UnownedTrafficId, packet, addr, wait, _scheduler);
         }
 
@@ -747,11 +765,25 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         _trafficMonitor.RecordBytes(processId, processName, payloadLength, isOutbound, connection.ProcessPath,
             connection.IdentifiedAt);
 
+        bool kernel = processId == SocketOwners.SystemProcessId;
         var fate = Charge(_rateLimiter, _scheduler, processId, protection, flowKey.Protocol, remotePort,
             payloadLength, closesFlow, isOutbound, remoteAddr, addr.Loopback,
-            _tunnelAdapters.SideOf(addr.Network.IfIdx), out var delay);
+            _tunnelAdapters.SideOf(addr.Network.IfIdx), out var delay,
+            carriesAWindowsVpn: protection == ProcessProtection.Windows && CarriesAWindowsVpn(processId, remoteAddr),
+            tunnelOnLookupPort: kernel && _lookupPortTunnels.Saw(flowKey.Protocol, endpoints, payloadLength));
         return Apply(fate, processId, packet, addr, delay, _scheduler);
     }
+
+    /// <summary>
+    /// Whether a packet of the kernel's, or of a svchost running one of the services behind
+    /// Windows' own VPNs, goes to or comes from the server of a VPN Windows dialed: that VPN's
+    /// encrypted side. Its PPP link counts what it carries, so this side mustn't count as well.
+    /// Grouped with BITS or another ordinary service, as Windows does under 3.5 GB of RAM, the
+    /// svchost's other traffic still counts.
+    /// </summary>
+    private bool CarriesAWindowsVpn(uint processId, IPAddress remote) =>
+        _tunnelAdapters.IsWindowsVpnServer(remote)
+        && (processId == SocketOwners.SystemProcessId || WindowsVpnServers.HostedIn(_serviceHosts.ServicesIn(processId)));
 
     /// <summary>
     /// Carries out what <see cref="Charge"/> decided: true when the packet goes in this batch,
@@ -791,7 +823,8 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         bool upload = IsRoutedUpload(flowKey.LocalAddress, flowKey.RemoteAddress);
         var endpoints = PacketEndpoints.From(flowKey, upload);
         var fate = ChargeUnowned(_rateLimiter, _forwardScheduler, endpoints.RemotePort, payloadLength, closesFlow,
-            upload, endpoints.RemoteAddress, loopback: false, _tunnelAdapters.SideOf(addr.Network.IfIdx), out var delay);
+            upload, endpoints.RemoteAddress, loopback: false, _tunnelAdapters.SideOf(addr.Network.IfIdx), out var delay,
+            tunnelOnLookupPort: _lookupPortTunnels.Saw(flowKey.Protocol, endpoints, payloadLength));
         return Apply(fate, UnownedTrafficId, packet, addr, delay, _forwardScheduler);
     }
 
@@ -855,18 +888,19 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     /// own traffic does (lookups, address renewals and time checks stay free) and never toward an
     /// app limit. It counts only when its far end is outside the local network, even with the
     /// local network included: a VM's packets also cross between the PC and the VM, and chatter
-    /// on the local network that no program takes shouldn't use the limit up.
+    /// on the local network that no program takes shouldn't use the limit up. The two flags are
+    /// as for <see cref="Charge"/>.
     /// </summary>
     internal static PacketFate ChargeUnowned(IRateLimiter limiter, PacketScheduler scheduler, int remotePort,
         int payloadLength, bool closesFlow, bool isOutbound, IPAddress remote, bool loopback, TunnelAdapters.Side side,
-        out TimeSpan delay)
+        out TimeSpan delay, bool carriesAWindowsVpn = false, bool tunnelOnLookupPort = false)
     {
         bool pastALink = side == TunnelAdapters.Side.PastALink;
-        bool pcLimitCounts = side != TunnelAdapters.Side.CountedOnItsCarrier
+        bool pcLimitCounts = side != TunnelAdapters.Side.CountedOnItsCarrier && !carriesAWindowsVpn
             && (pastALink || !PcLimitScope.IsLocalNetwork(remote))
             && PcLimitScope.Applies(limiter.PcLimit, isOutbound, remote, loopback, pastALink);
         var limits = LimitsFor(ProcessProtection.Windows, TransportProtocol.Other, remotePort, payloadLength, closesFlow,
-            pcLimitCounts, hasAppLimit: false, kernel: true);
+            pcLimitCounts, hasAppLimit: false, kernel: true, tunnelOnLookupPort);
         return Reserve(limiter, scheduler, UnownedTrafficId, limits, payloadLength, isOutbound, out delay);
     }
 
@@ -902,10 +936,13 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     /// <summary>
     /// Which limits a packet waits for. <paramref name="pcLimitCounts"/> says the whole-PC limit
     /// covers its direction and remote end, <paramref name="hasAppLimit"/> that its app has a
-    /// limit of its own. <paramref name="kernel"/> says the kernel (System) sent it or gets it.
+    /// limit of its own. <paramref name="kernel"/> says the kernel (System) sent it or gets it,
+    /// and <paramref name="tunnelOnLookupPort"/> that its flow has sent more than a lookup on a
+    /// DNS or NTP port (see <see cref="LookupPortTunnels"/>).
     /// </summary>
     internal static PacketLimits LimitsFor(ProcessProtection protection, TransportProtocol protocol, int remotePort,
-        int payloadLength, bool closesFlow, bool pcLimitCounts, bool hasAppLimit, bool kernel = false)
+        int payloadLength, bool closesFlow, bool pcLimitCounts, bool hasAppLimit, bool kernel = false,
+        bool tunnelOnLookupPort = false)
     {
         // A pure ACK or SYN carries no data, so it never waits behind the debt data ran up.
         // Holding an upload's ACKs behind a download cap's queue slowed the upload too. FIN and
@@ -920,8 +957,10 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         // come from svchost, but the flow layer pins plenty of short-lived flows on System when
         // the socket tables miss them, and DNS opens a socket per lookup. So System keeps the
         // pass on those ports for packets a lookup's size, and its full packets there count:
-        // a VPN server on port 53 or 123 gets past firewalls that only let lookups out. A big DNS
-        // answer over TCP that lands on System counts too, which costs it a short wait at most.
+        // a VPN server on port 53 or 123 gets past firewalls that only let lookups out. Once one
+        // has, the rest of its flow counts too, the small packets carrying its keepalives and
+        // the ACKs inside it included. A big DNS answer
+        // over TCP that lands on System counts too, which costs it a short wait at most.
         // A svchost running only networking services (DNS over HTTPS included, and IKEEXT,
         // which carries Windows' own IKEv2 VPN) counts for nothing, and no app limit applies to
         // any of them.
@@ -929,7 +968,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         {
             ProcessProtection.None => true,
             ProcessProtection.Windows => remotePort is not (DnsPort or 67 or 68 or 123 or 546 or 547)
-                || (kernel && payloadLength > LookupPayloadMax),
+                || (kernel && (payloadLength > LookupPayloadMax || tunnelOnLookupPort)),
             _ => false
         };
         return new PacketLimits(
@@ -943,7 +982,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     /// The biggest DNS answer sent over UDP without fragmenting, the size resolvers have kept to
     /// since DNS Flag Day 2020. NTP and DHCP are smaller.
     /// </summary>
-    private const int LookupPayloadMax = 1232;
+    internal const int LookupPayloadMax = 1232;
 
     private static string ProtocolName(TransportProtocol protocol) => protocol switch
     {
@@ -993,16 +1032,21 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     /// <paramref name="side"/> says what crossing its interface means for the whole-PC limit: a
     /// VPN tunnel whose encrypted side the limit counts on the real adapter isn't counted here
     /// as well, and past a dial-up link a private address isn't the local network.
+    /// <paramref name="carriesAWindowsVpn"/> says the packet is the encrypted side of a VPN
+    /// Windows dialed, whose PPP link counts it inside, so the whole-PC limit leaves it alone.
+    /// <paramref name="tunnelOnLookupPort"/> says the kernel's flow on a DNS or NTP port has sent
+    /// more than lookups, so its small packets count as well.
     /// </summary>
     internal static PacketFate Charge(IRateLimiter limiter, PacketScheduler scheduler, uint processId,
         ProcessProtection protection, TransportProtocol protocol, int remotePort, int payloadLength, bool closesFlow,
-        bool isOutbound, IPAddress remote, bool loopback, TunnelAdapters.Side side, out TimeSpan delay)
+        bool isOutbound, IPAddress remote, bool loopback, TunnelAdapters.Side side, out TimeSpan delay,
+        bool carriesAWindowsVpn = false, bool tunnelOnLookupPort = false)
     {
-        bool pcLimitCounts = side != TunnelAdapters.Side.CountedOnItsCarrier
+        bool pcLimitCounts = side != TunnelAdapters.Side.CountedOnItsCarrier && !carriesAWindowsVpn
             && PcLimitScope.Applies(limiter.PcLimit, isOutbound, remote, loopback,
                 pastALink: side == TunnelAdapters.Side.PastALink);
         var limits = LimitsFor(protection, protocol, remotePort, payloadLength, closesFlow, pcLimitCounts,
-            limiter.HasRateLimit(processId), kernel: processId == SocketOwners.SystemProcessId);
+            limiter.HasRateLimit(processId), kernel: processId == SocketOwners.SystemProcessId, tunnelOnLookupPort);
         return Reserve(limiter, scheduler, processId, limits, payloadLength, isOutbound, out delay);
     }
 

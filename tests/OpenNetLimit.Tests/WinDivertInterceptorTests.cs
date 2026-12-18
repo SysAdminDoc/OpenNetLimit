@@ -151,6 +151,75 @@ public class WinDivertInterceptorTests
         Assert.Equal(3, interceptor.TotalDelayed);
     }
 
+    private static readonly IPAddress RasServer = IPAddress.Parse("198.51.100.20");
+
+    [Fact]
+    public void AServiceHostCarryingAWindowsVpn_LeavesWhatGoesToItsServerOutOfTheWholePcLimit()
+    {
+        using var monitor = NewMonitor();
+        var flows = new FlowTracker();
+        var hosts = new FakeServiceHosts();
+        // Under 3.5 GB of RAM Windows hosts SSTP in one svchost with BITS. No process has these IDs.
+        const uint grouped = 0x7FFF_FF00;
+        const uint app = 0x7FFF_FF04;
+        hosts.Set(grouped, "BITS", "SstpSvc", "RasMan");
+        var svchost = Path.Combine(Environment.SystemDirectory, "svchost.exe");
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Tcp, Pc, 50123, RasServer, 443), grouped, "svchost", svchost);
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Tcp, Pc, 50124, Server, 443), grouped, "svchost", svchost);
+        // IKEv2 and L2TP behind NAT send their IPsec as the kernel's UDP.
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Udp, Pc, 4500, RasServer, 4500), SocketOwners.SystemProcessId,
+            "System", null);
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Tcp, Pc, 50125, RasServer, 443), app, "chrome",
+            @"C:\Program Files\Google\Chrome\Application\chrome.exe");
+        var adapters = new TunnelAdapters(() => [], () => [RasServer], () => 0, work => work());
+        adapters.SideOf(0);
+        using var interceptor = new WinDivertInterceptor(flows, LimiterWithThePcLimitUsedUp(), new RuleEngine(), monitor,
+            new DriverPreflightTests.FakeDriverService(), hosts, adapters);
+
+        // The VPN's PPP link counts what it carries, so its encrypted side doesn't count again.
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4Tcp(Pc, 50123, RasServer, 443, 1000), Network(outbound: true)));
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4Tcp(RasServer, 443, Pc, 50123, 1000), Network(outbound: false)));
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4Udp(Pc, 4500, RasServer, 4500, new byte[1000]),
+            Network(outbound: true)));
+        Assert.Equal(0, interceptor.TotalDelayed);
+
+        // BITS in the same svchost still counts, and so does an app that talks to that address.
+        Assert.False(interceptor.ProcessNetworkPacket(Ipv4Tcp(Server, 443, Pc, 50124, 1000), Network(outbound: false)));
+        Assert.False(interceptor.ProcessNetworkPacket(Ipv4Tcp(RasServer, 443, Pc, 50125, 1000), Network(outbound: false)));
+        Assert.Equal(2, interceptor.TotalDelayed);
+    }
+
+    [Fact]
+    public void AKernelFlowOnALookupPort_CountsOnceItCarriesMoreThanLookups()
+    {
+        using var monitor = NewMonitor();
+        var flows = new FlowTracker();
+        // Kernel WireGuard moved to port 53, past a firewall that only lets lookups out.
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Udp, Pc, 51820, Server, 53), SocketOwners.SystemProcessId,
+            "System", null);
+        using var interceptor = NewInterceptor(flows, LimiterWithThePcLimitUsedUp(), monitor);
+
+        // A packet a lookup's size goes through, and a full one counts.
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4Udp(Pc, 51820, Server, 53, new byte[100]), Network(outbound: true)));
+        Assert.False(interceptor.ProcessNetworkPacket(Ipv4Udp(Pc, 51820, Server, 53, new byte[1300]), Network(outbound: true)));
+        // From then on its keepalives and ACKs count too, both ways.
+        Assert.False(interceptor.ProcessNetworkPacket(Ipv4Udp(Pc, 51820, Server, 53, new byte[32]), Network(outbound: true)));
+        Assert.False(interceptor.ProcessNetworkPacket(Ipv4Udp(Server, 53, Pc, 51820, new byte[100]), Network(outbound: false)));
+
+        // The same for one no program owns, as a VM's tunnel would be.
+        Assert.False(interceptor.ProcessNetworkPacket(Ipv4Udp(Pc, 40000, Server, 123, new byte[1300]), Network(outbound: true)));
+        Assert.False(interceptor.ProcessNetworkPacket(Ipv4Udp(Pc, 40000, Server, 123, new byte[48]), Network(outbound: true)));
+
+        // A lookup on a flow of its own still goes straight through.
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4Udp(Pc, 51000, IPAddress.Parse("1.1.1.1"), 53, new byte[100]),
+            Network(outbound: true)));
+    }
+
+    private static WinDivertInterceptor NewInterceptor(FlowTracker flows, ProcessRateLimiter limiter,
+        TrafficMonitor monitor) =>
+        new(flows, limiter, new RuleEngine(), monitor, new DriverPreflightTests.FakeDriverService(),
+            new FakeServiceHosts());
+
     [Fact]
     public void ARoutedPacket_WithNoWholePcLimit_GoesStraightThrough()
     {

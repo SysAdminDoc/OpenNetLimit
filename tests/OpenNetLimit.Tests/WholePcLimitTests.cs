@@ -315,6 +315,22 @@ public sealed class WholePcLimitTests
         Assert.Equal(counts, limits.WholePc);
     }
 
+    [Theory]
+    [InlineData(TransportProtocol.Udp, 53)]
+    [InlineData(TransportProtocol.Udp, 123)]
+    [InlineData(TransportProtocol.Tcp, 53)]
+    public void TheKernel_ATunnelsSmallPacketsOnALookupPort_Count(TransportProtocol protocol, int remotePort)
+    {
+        // Once a flow there has sent more than a lookup, its keepalives and ACKs are a tunnel's.
+        var kernel = WinDivertInterceptor.LimitsFor(ProcessProtection.Windows, protocol, remotePort, payloadLength: 32,
+            closesFlow: false, pcLimitCounts: true, hasAppLimit: false, kernel: true, tunnelOnLookupPort: true);
+        var lookup = WinDivertInterceptor.LimitsFor(ProcessProtection.Windows, protocol, remotePort, payloadLength: 32,
+            closesFlow: false, pcLimitCounts: true, hasAppLimit: false, kernel: true);
+
+        Assert.True(kernel.WholePc);
+        Assert.False(lookup.WholePc);
+    }
+
     [Fact]
     public void DnsServerReplies_DontCountTowardTheWholePcLimit()
     {

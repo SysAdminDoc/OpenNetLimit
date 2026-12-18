@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Diagnostics;
+using System.Net;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 
 namespace OpenNetLimit.Engine.Interception;
 
@@ -12,13 +14,20 @@ namespace OpenNetLimit.Engine.Interception;
 /// The list is read off the packet thread, again a minute after the last read, or two seconds
 /// after a packet names an interface it doesn't have yet (a VPN that just connected).
 /// A VPN whose encrypted side can't be counted (ESP, GRE, IP in IP) has its tunnel side counted
-/// instead. One whose server is on the local network counts as local traffic, like the
-/// Tailscale and ZeroTier peers that talk to each other directly over it.
+/// instead: the tunnel whose address the carried packets come from, or when that doesn't show,
+/// every tunnel without a carrier of its own. A Windows VPN's encrypted side leaves every tunnel
+/// as it is, since its PPP link counts inside. Its server comes from RAS with the list. One whose
+/// server is on the local network counts as local traffic, like the Tailscale and ZeroTier peers
+/// that talk to each other directly over it.
 /// </summary>
 internal sealed class TunnelAdapters
 {
-    /// <summary>One network interface: its index, its IANA interface type and its description.</summary>
-    internal readonly record struct Adapter(uint Index, int Type, string Description);
+    /// <summary>
+    /// One network interface: its index, its IANA interface type, its description and the
+    /// addresses it has in the family it was read for.
+    /// </summary>
+    internal readonly record struct Adapter(uint Index, int Type, string Description,
+        IReadOnlyList<IPAddress>? Addresses = null);
 
     /// <summary>How the whole-PC limit takes a packet on an interface.</summary>
     internal enum Side
@@ -30,26 +39,51 @@ internal sealed class TunnelAdapters
         CountedOnItsCarrier,
 
         /// <summary>
-        /// A tunnel counted on its own side. Every tunnel is, while an encrypted side the limit
-        /// can't count (ESP, GRE, IP in IP) has left a real adapter in the last 10 seconds, since
-        /// which tunnel that one carried isn't known. The local network counts only when the
-        /// limit includes it, as on an ordinary adapter.
+        /// A tunnel counted on its own side. Every tunnel without a carrier of its own is, while an
+        /// encrypted side the limit can't count and whose tunnel doesn't show (ESP) has crossed a
+        /// real adapter in the last 10 seconds. The local network counts only when the limit
+        /// includes it, as on an ordinary adapter.
         /// </summary>
         CountsHere,
 
         /// <summary>
-        /// A dial-up link, Windows' own VPNs included. It counts here, and a private address at the
-        /// far end is out past it (a company network behind the VPN), so it isn't taken for the
-        /// local network.
+        /// A dial-up link, Windows' own VPNs included, or a tunnel whose own carrier, one the limit
+        /// can't count, has crossed in the last 10 seconds. It counts here, and a private address
+        /// at the far end is out past it (a company network behind the VPN), so it isn't taken for
+        /// the local network.
         /// </summary>
         PastALink
     }
 
-    private sealed record Snapshot(FrozenSet<uint> Known, FrozenSet<uint> Tunnels, FrozenSet<uint> Links, long ReadAtMs);
+    /// <summary>
+    /// One read: the interfaces, which are tunnels and which dial-up links, which interface each
+    /// address is on, and the servers of Windows' own VPN connections.
+    /// </summary>
+    private sealed record Snapshot(FrozenSet<uint> Known, FrozenSet<uint> Tunnels, FrozenSet<uint> Links,
+        FrozenDictionary<IPAddress, uint> Owners, FrozenSet<IPAddress> VpnServers, long ReadAtMs);
+
+    /// <summary>
+    /// An encrypted side the limit can't count, by the server it goes to. <see cref="Tunnel"/> is
+    /// the tunnel it carries when what it carries shows that. One that <see cref="Marks"/> no
+    /// tunnel is a Windows VPN's, whose PPP link counts inside, or an IPv6 transition interface's.
+    /// </summary>
+    private sealed class Carrier(byte[] server, uint? tunnel, bool marks, Snapshot weighedOn, long seenAtMs)
+    {
+        public byte[] Server { get; } = server;
+        public uint? Tunnel { get; } = tunnel;
+        public bool Marks { get; } = marks;
+
+        /// <summary>The read it was weighed against. A later one can name its server or its tunnel.</summary>
+        public Snapshot WeighedOn { get; } = weighedOn;
+
+        public long SeenAtMs = seenAtMs;
+    }
 
     private const long RefreshEveryMs = 60_000;
     private const long UnknownWaitMs = 2_000;
     private const long UncountedCarrierCountsForMs = 10_000;
+    private const long CarrierForgottenAfterMs = 60_000;
+    private const int MaxCarriers = 32;
 
     // IANA interface types (ifType). PPP (23) is left out on purpose: PPPoE is a PPP link, and
     // on a PC that dials its own DSL it's the only way out. Windows' own VPNs (IKEv2, L2TP,
@@ -91,11 +125,18 @@ internal sealed class TunnelAdapters
     private const int MaxExtensionHeaders = 8;
 
     private readonly Func<IEnumerable<Adapter>> _read;
+    private readonly Func<IEnumerable<IPAddress>> _readVpnServers;
     private readonly Func<long> _nowMs;
     private readonly Action<Action> _run;
     private volatile Snapshot _snapshot;
     private int _reading;
-    private long _uncountedCarrierAtMs;
+
+    /// <summary>The servers of the encrypted sides seen lately. Changed under the lock, read without it.</summary>
+    private volatile Carrier[] _carriers = [];
+    private readonly Lock _carriersLock = new();
+
+    /// <summary>When a carrier that marks a tunnel last crossed, so a tunnel's packet skips the list when none has lately.</summary>
+    private long _carrierAtMs;
 
     /// <summary>
     /// Interfaces a packet named that the list didn't have, with when that was first asked. A
@@ -105,22 +146,34 @@ internal sealed class TunnelAdapters
     private readonly ConcurrentDictionary<uint, long> _lookedFor = new();
 
     public TunnelAdapters()
-        : this(ReadAdapters, () => Environment.TickCount64,
+        : this(ReadAdapters, WindowsVpnServers.Read, () => Environment.TickCount64,
             work => ThreadPool.UnsafeQueueUserWorkItem(_ => work(), null))
     {
     }
 
-    /// <param name="run">Runs a read of the adapter list. The service runs it on the thread pool.</param>
     internal TunnelAdapters(Func<IEnumerable<Adapter>> read, Func<long> nowMs, Action<Action> run)
+        : this(read, () => [], nowMs, run)
+    {
+    }
+
+    /// <param name="readVpnServers">Reads the servers of Windows' own VPN connections.</param>
+    /// <param name="run">Runs a read of the adapter list. The service runs it on the thread pool.</param>
+    internal TunnelAdapters(Func<IEnumerable<Adapter>> read, Func<IEnumerable<IPAddress>> readVpnServers,
+        Func<long> nowMs, Action<Action> run)
     {
         _read = read;
+        _readVpnServers = readVpnServers;
         _nowMs = nowMs;
         _run = run;
         long now = nowMs();
         // Already due, so the first packet starts the first read.
-        _snapshot = new Snapshot(FrozenSet<uint>.Empty, FrozenSet<uint>.Empty, FrozenSet<uint>.Empty, now - RefreshEveryMs);
-        _uncountedCarrierAtMs = now - UncountedCarrierCountsForMs;
+        _snapshot = new Snapshot(FrozenSet<uint>.Empty, FrozenSet<uint>.Empty, FrozenSet<uint>.Empty,
+            FrozenDictionary<IPAddress, uint>.Empty, FrozenSet<IPAddress>.Empty, now - RefreshEveryMs);
+        _carrierAtMs = now - UncountedCarrierCountsForMs;
     }
+
+    /// <summary>Whether an address is the server of a VPN Windows dialed (SSTP, L2TP, PPTP, IKEv2), as of the last read.</summary>
+    public bool IsWindowsVpnServer(IPAddress address) => _snapshot.VpnServers.Contains(address);
 
     /// <summary>Whether the interface a packet crossed is a VPN tunnel, as of the last read.</summary>
     public bool IsTunnel(uint interfaceIndex)
@@ -137,28 +190,162 @@ internal sealed class TunnelAdapters
 
     /// <summary>
     /// How the whole-PC limit takes a packet on this interface. A tunnel's own side is left for
-    /// its encrypted side to count, unless an encrypted side the limit can't count has left a
-    /// real adapter in the last 10 seconds. Which tunnel that one carried isn't known, so while
-    /// it lasts, every tunnel's own side counts.
+    /// its encrypted side to count, unless that's one the limit can't count, crossing a real
+    /// adapter in the last 10 seconds. One that shows which tunnel it carries counts that tunnel
+    /// alone. One that doesn't (ESP) counts every tunnel without a carrier of its own.
     /// </summary>
     public Side SideOf(uint interfaceIndex)
     {
         if (IsTunnel(interfaceIndex))
-            return _nowMs() - Volatile.Read(ref _uncountedCarrierAtMs) >= UncountedCarrierCountsForMs
-                ? Side.CountedOnItsCarrier
-                : Side.CountsHere;
+            return TunnelSide(interfaceIndex, _nowMs());
         return _snapshot.Links.Contains(interfaceIndex) ? Side.PastALink : Side.Ordinary;
     }
 
+    private Side TunnelSide(uint tunnel, long now)
+    {
+        if (now - Volatile.Read(ref _carrierAtMs) >= UncountedCarrierCountsForMs)
+            return Side.CountedOnItsCarrier;
+        bool untied = false;
+        bool hasItsOwn = false;
+        foreach (var carrier in _carriers)
+        {
+            long quiet = now - Volatile.Read(ref carrier.SeenAtMs);
+            if (!carrier.Marks || quiet >= CarrierForgottenAfterMs)
+                continue;
+            bool live = quiet < UncountedCarrierCountsForMs;
+            if (carrier.Tunnel == tunnel)
+            {
+                // Its own carrier: what crosses it is what reaches the far network.
+                if (live)
+                    return Side.PastALink;
+                hasItsOwn = true;
+            }
+            else if (carrier.Tunnel is null && live)
+                untied = true;
+        }
+        return untied && !hasItsOwn ? Side.CountsHere : Side.CountedOnItsCarrier;
+    }
+
     /// <summary>
-    /// Looks at a packet nothing parsed. One this PC sends on a real adapter that carries another
-    /// the way only a tunnel does is a VPN's encrypted side, which the limit can't count. Only
-    /// one sent counts: a GRE or ESP packet nobody asked for can arrive from anywhere.
+    /// Looks at a packet nothing parsed. One on a real adapter that carries another the way only
+    /// a tunnel does is a VPN's encrypted side, which the limit can't count. One sent starts its
+    /// tunnel counting inside. One received keeps a server something here sent to going, as a
+    /// stream that only comes in needs, but starts nothing: a GRE or ESP packet nobody asked for
+    /// can arrive from anywhere.
     /// </summary>
     public void SawUnparsed(ReadOnlySpan<byte> packet, uint interfaceIndex, bool outbound)
     {
-        if (outbound && IsUncountedCarrier(packet) && !IsTunnel(interfaceIndex))
-            Volatile.Write(ref _uncountedCarrierAtMs, _nowMs());
+        if (!TryReadCarried(packet, out int protocol, out int offset) || !IsCarrier(protocol) || IsTunnel(interfaceIndex))
+            return;
+        var server = ServerOf(packet, outbound);
+        long now = _nowMs();
+        var snapshot = _snapshot;
+        var carrier = Find(server, now);
+        if (carrier is not null && (!outbound || carrier.WeighedOn == snapshot))
+        {
+            Seen(carrier, now);
+            return;
+        }
+        if (!outbound)
+            return;
+        carrier = Weigh(packet, protocol, offset, server, snapshot, now);
+        Keep(carrier, now);
+        Seen(carrier, now);
+    }
+
+    /// <summary>The server a carrier goes to when sent, or comes from when received.</summary>
+    private static ReadOnlySpan<byte> ServerOf(ReadOnlySpan<byte> packet, bool outbound) => packet[0] >> 4 == 4
+        ? packet.Slice(outbound ? 16 : 12, 4)
+        : packet.Slice(outbound ? 24 : 8, 16);
+
+    private Carrier? Find(ReadOnlySpan<byte> server, long now)
+    {
+        foreach (var carrier in _carriers)
+            if (server.SequenceEqual(carrier.Server) && now - Volatile.Read(ref carrier.SeenAtMs) < CarrierForgottenAfterMs)
+                return carrier;
+        return null;
+    }
+
+    private void Seen(Carrier carrier, long now)
+    {
+        Volatile.Write(ref carrier.SeenAtMs, now);
+        if (carrier.Marks)
+            Volatile.Write(ref _carrierAtMs, now);
+    }
+
+    /// <summary>
+    /// Which tunnel a carrier sent to this server is for. A Windows VPN's server marks none: its
+    /// PPP link counts inside. Otherwise the tunnel is the one whose address the carried packet
+    /// comes from, when that shows. One from a 6to4 or ISATAP address marks none either, since
+    /// what those carry counts on them.
+    /// </summary>
+    private static Carrier Weigh(ReadOnlySpan<byte> packet, int protocol, int offset, ReadOnlySpan<byte> server,
+        Snapshot snapshot, long now)
+    {
+        uint? tunnel = null;
+        bool marks = !snapshot.VpnServers.Contains(new IPAddress(server));
+        if (marks && CarriedSource(packet, protocol, offset) is { } source
+            && snapshot.Owners.TryGetValue(source, out uint owner))
+        {
+            if (snapshot.Tunnels.Contains(owner))
+                tunnel = owner;
+            else
+                marks = false;
+        }
+        return new Carrier(server.ToArray(), tunnel, marks, snapshot, now);
+    }
+
+    /// <summary>Adds or replaces a carrier, forgetting those quiet for a minute and, past the limit, the quietest.</summary>
+    private void Keep(Carrier carrier, long now)
+    {
+        lock (_carriersLock)
+        {
+            var kept = new List<Carrier>(_carriers.Length + 1);
+            foreach (var other in _carriers)
+                if (!other.Server.AsSpan().SequenceEqual(carrier.Server)
+                    && now - Volatile.Read(ref other.SeenAtMs) < CarrierForgottenAfterMs)
+                    kept.Add(other);
+            if (kept.Count >= MaxCarriers)
+                kept.Remove(kept.MinBy(other => Volatile.Read(ref other.SeenAtMs))!);
+            kept.Add(carrier);
+            _carriers = [.. kept];
+        }
+    }
+
+    /// <summary>
+    /// The source of the packet a carrier carries, when it shows: IPv4 or IPv6 inside IP, or
+    /// inside plain GRE. Null for ESP and AH, which are encrypted or signed past their header,
+    /// for PPTP's GRE, which carries PPP, and for anything cut short or past the first fragment.
+    /// </summary>
+    internal static IPAddress? CarriedSource(ReadOnlySpan<byte> packet, int protocol, int offset)
+    {
+        if (offset < 0)
+            return null;
+        var inner = packet[offset..];
+        if (protocol == Gre)
+        {
+            // Flags and version, then the protocol it carries. A checksum, a key and a sequence
+            // number follow when their flags say so (RFC 2784 and 2890).
+            if (inner.Length < 4 || (inner[1] & 0x07) != 0)
+                return null;
+            int length = 4 + ((inner[0] & 0x80) != 0 ? 4 : 0) + ((inner[0] & 0x20) != 0 ? 4 : 0)
+                + ((inner[0] & 0x10) != 0 ? 4 : 0);
+            if (inner.Length < length)
+                return null;
+            protocol = ((inner[2] << 8) | inner[3]) switch
+            {
+                0x0800 => IPv4InIP,
+                0x86DD => IPv6InIP,
+                _ => -1
+            };
+            inner = inner[length..];
+        }
+        return protocol switch
+        {
+            IPv4InIP when inner.Length >= 20 && inner[0] >> 4 == 4 => new IPAddress(inner.Slice(12, 4)),
+            IPv6InIP when inner.Length >= 40 && inner[0] >> 4 == 6 => new IPAddress(inner.Slice(8, 16)),
+            _ => null
+        };
     }
 
     /// <summary>
@@ -272,6 +459,7 @@ internal sealed class TunnelAdapters
             var known = new HashSet<uint>();
             var tunnels = new HashSet<uint>();
             var links = new HashSet<uint>();
+            var owners = new Dictionary<IPAddress, uint>();
             foreach (var adapter in _read())
             {
                 known.Add(adapter.Index);
@@ -279,8 +467,11 @@ internal sealed class TunnelAdapters
                     tunnels.Add(adapter.Index);
                 else if (adapter.Type == Ppp)
                     links.Add(adapter.Index);
+                foreach (var address in adapter.Addresses ?? [])
+                    owners.TryAdd(address, adapter.Index);
             }
-            _snapshot = new Snapshot(known.ToFrozenSet(), tunnels.ToFrozenSet(), links.ToFrozenSet(), readAt);
+            _snapshot = new Snapshot(known.ToFrozenSet(), tunnels.ToFrozenSet(), links.ToFrozenSet(),
+                owners.ToFrozenDictionary(), ReadVpnServers(_snapshot.VpnServers), readAt);
             foreach (var index in _lookedFor.Keys)
                 if (known.Contains(index))
                     _lookedFor.TryRemove(index, out _);
@@ -294,6 +485,20 @@ internal sealed class TunnelAdapters
         }
     }
 
+    /// <summary>The servers of Windows' own VPN connections, or the last ones when RAS can't say.</summary>
+    private FrozenSet<IPAddress> ReadVpnServers(FrozenSet<IPAddress> last)
+    {
+        try
+        {
+            return _readVpnServers().ToFrozenSet();
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning($"Couldn't read Windows' VPN connections: {ex.Message}");
+            return last;
+        }
+    }
+
     internal static IEnumerable<Adapter> ReadAdapters()
     {
         foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
@@ -302,10 +507,18 @@ internal sealed class TunnelAdapters
             // Both give the interface's index, but an adapter may run only one of the two.
             if (adapter.Supports(NetworkInterfaceComponent.IPv4))
                 yield return new Adapter((uint)properties.GetIPv4Properties().Index, (int)adapter.NetworkInterfaceType,
-                    adapter.Description);
+                    adapter.Description, AddressesOf(properties, AddressFamily.InterNetwork));
             if (adapter.Supports(NetworkInterfaceComponent.IPv6))
                 yield return new Adapter((uint)properties.GetIPv6Properties().Index, (int)adapter.NetworkInterfaceType,
-                    adapter.Description);
+                    adapter.Description, AddressesOf(properties, AddressFamily.InterNetworkV6));
         }
     }
+
+    /// <summary>An adapter's addresses in one family, without the scope link-local IPv6 ones carry, as packets have them.</summary>
+    private static List<IPAddress> AddressesOf(IPInterfaceProperties properties, AddressFamily family) =>
+        properties.UnicastAddresses
+            .Select(unicast => unicast.Address)
+            .Where(address => address.AddressFamily == family)
+            .Select(address => family == AddressFamily.InterNetworkV6 ? new IPAddress(address.GetAddressBytes()) : address)
+            .ToList();
 }
