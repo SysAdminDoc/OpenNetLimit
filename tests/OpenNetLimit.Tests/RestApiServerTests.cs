@@ -97,6 +97,68 @@ public class RestApiServerTests
     }
 
     [Fact]
+    public async Task OneCallersSlowBodies_HoldOnlySixteenHandlers_AndTheNextWaitsForOne()
+    {
+        var (rules, server) = CreateServer();
+        var slowBodies = Enumerable.Range(0, RestClientLimits.HandlersAtOnce)
+            .Select(_ => new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously)).ToList();
+        var slow = slowBodies.Select((body, i) => AddRule(server, i, readBody: () => body.Task)).ToList();
+        bool read = false;
+
+        var next = AddRule(server, 100, readBody: () =>
+        {
+            read = true;
+            return Task.FromResult("""{"processName":"next"}""");
+        });
+
+        Assert.False(next.IsCompleted);
+        Assert.False(read);
+        slowBodies[0].SetResult("""{"processName":"slow"}""");
+        Assert.Equal(201, (await next.WaitAsync(Timeout)).StatusCode);
+        Assert.Equal(201, (await slow[0].WaitAsync(Timeout)).StatusCode);
+        Assert.Equal(["next", "slow"], rules.GetAllRules().Select(r => r.ProcessName).Order());
+        Assert.DoesNotContain(slow.Skip(1), s => s.IsCompleted);
+    }
+
+    [Fact]
+    public async Task OneCallersSlowBodies_DontHoldUpAnotherCaller()
+    {
+        var (_, server) = CreateServer();
+        var neverSent = new TaskCompletionSource<string>();
+        for (int i = 0; i < RestClientLimits.HandlersAtOnce; i++)
+            _ = AddRule(server, i, client: "192.168.1.20", readBody: () => neverSent.Task);
+
+        Assert.Equal(201, (await AddRule(server, 0, client: "192.168.1.30").WaitAsync(Timeout)).StatusCode);
+    }
+
+    [Fact]
+    public async Task ARequestPastTheLineForAHandler_IsRefused()
+    {
+        var (_, server) = CreateServer();
+        var neverSent = new TaskCompletionSource<string>();
+        var held = Enumerable.Range(0, RestClientLimits.HandlersAtOnce)
+            .Select(i => AddRule(server, i, readBody: () => neverSent.Task)).ToList();
+        var waiting = new List<Task<RestApiResponse>>();
+        for (int i = 0; i < RestClientLimits.RequestsWaiting; i++)
+        {
+            // The burst runs out partway, so a refill (worth the real time since the last one) lets the rest in.
+            if (i == RestClientLimits.RequestBurst - RestClientLimits.HandlersAtOnce)
+            {
+                await Task.Delay(600);
+                server.RefillAll();
+            }
+            waiting.Add(ReadStatus(server));
+        }
+
+        var refused = await ReadStatus(server).WaitAsync(Timeout);
+
+        Assert.Equal(429, refused.StatusCode);
+        Assert.Contains("at once", refused.Body);
+        Assert.Equal(1, refused.RetryAfterSeconds);
+        Assert.DoesNotContain(held.Concat(waiting), w => w.IsCompleted);
+    }
+
+    [Fact]
     public async Task AChangesBody_IsReadOnlyOnceItHasItsTurn()
     {
         var (rules, server) = CreateServer();

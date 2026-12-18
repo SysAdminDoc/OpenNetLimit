@@ -8,7 +8,8 @@ namespace OpenNetLimit.Service.API;
 /// of being refused. Wrong keys have a small budget of their own that comes back slowly, so a key
 /// can't be guessed at speed: once it's spent, the client's requests that carry a key are refused.
 /// The bucket fills only through <see cref="RefillRequests"/>, which the server runs for every
-/// client from one timer.
+/// client from one timer. Only <see cref="HandlersAtOnce"/> of a client's requests are handled
+/// at once, and the rest wait for one to finish.
 /// </summary>
 internal sealed class RestClientLimits : IDisposable
 {
@@ -17,6 +18,12 @@ internal sealed class RestClientLimits : IDisposable
     internal const int RequestsWaiting = 100;
     internal const int WrongKeyBurst = 10;
 
+    /// <summary>
+    /// The most of one client's requests being handled at once. Its turns alone let a client that
+    /// sends bodies slowly hold up to <see cref="RequestBurst"/> handlers, each waiting on a body.
+    /// </summary>
+    internal const int HandlersAtOnce = 16;
+
     /// <summary>How often the server refills every client's requests.</summary>
     internal static readonly TimeSpan RefillPeriod = TimeSpan.FromMilliseconds(100);
 
@@ -24,6 +31,12 @@ internal sealed class RestClientLimits : IDisposable
     internal static readonly TimeSpan WrongKeyRefill = TimeSpan.FromSeconds(6);
 
     private readonly TokenBucketRateLimiter _requests;
+    private readonly ConcurrencyLimiter _handlers = new(new ConcurrencyLimiterOptions
+    {
+        PermitLimit = HandlersAtOnce,
+        QueueLimit = RequestsWaiting,
+        QueueProcessingOrder = QueueProcessingOrder.OldestFirst
+    });
     private readonly Func<long> _tickMs;
     private readonly object _lock = new();
     private double _wrongKeysLeft = WrongKeyBurst;
@@ -59,6 +72,19 @@ internal sealed class RestClientLimits : IDisposable
     public async ValueTask<RateLimitLease?> WaitTurnAsync(CancellationToken ct)
     {
         var lease = await _requests.AcquireAsync(1, ct);
+        if (lease.IsAcquired)
+            return lease;
+        lease.Dispose();
+        return null;
+    }
+
+    /// <summary>
+    /// Waits for one of the client's handlers to be free, after its turn. Null when too many of its
+    /// requests are already waiting for one.
+    /// </summary>
+    public async ValueTask<RateLimitLease?> WaitForHandlerAsync(CancellationToken ct)
+    {
+        var lease = await _handlers.AcquireAsync(1, ct);
         if (lease.IsAcquired)
             return lease;
         lease.Dispose();
@@ -124,5 +150,9 @@ internal sealed class RestClientLimits : IDisposable
         _wrongKeysAtMs = now;
     }
 
-    public void Dispose() => _requests.Dispose();
+    public void Dispose()
+    {
+        _requests.Dispose();
+        _handlers.Dispose();
+    }
 }

@@ -217,6 +217,13 @@ public sealed class RestApiServer : BackgroundService
         if (refused is not null)
             return refused;
 
+        // Turns alone let one caller hold a handler for every request in its burst, each waiting
+        // on a body sent a byte at a time.
+        using var handler = await limits.WaitForHandlerAsync(ct);
+        if (handler is null)
+            return RestApiResponse.Error(429, "too many requests at once, wait for some to finish",
+                RestApiRouter.JsonOptions) with { RetryAfterSeconds = 1 };
+
         var body = RestApiRouter.CarriesBody(head.Method) ? await readBody() : string.Empty;
         return await _router.HandleAsync(head with { Body = body }, ct);
     }
