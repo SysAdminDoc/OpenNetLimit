@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -27,9 +28,20 @@ public class RuleEngine : IRuleEngine
     /// priority, however those moved or changed priority since. Once it's full only the oldest
     /// removal is forgotten. Clearing it all lost the deletes made just before. The rule as it
     /// was is kept too, so an undo of a rule saved before a check existed passes that check.
+    /// <c>RemovedUtc</c> is when it went by the clock, which <see cref="SaveRules"/> keeps beside
+    /// the rules so a restart doesn't lose them (<see cref="RemovedKeptAcrossRestart"/>).
     /// </summary>
-    private readonly Dictionary<Guid, (long Place, long RemovedAt, BandwidthRule Rule)> _removedOrder = [];
+    private readonly Dictionary<Guid, (long Place, long RemovedAt, BandwidthRule Rule, DateTime RemovedUtc)> _removedOrder = [];
     private const int MaxRemembered = 64;
+
+    /// <summary>
+    /// How long a rule removed before the service stopped can still be put back with its id after
+    /// it starts again. Older ones are checked like new rules, as they were before this was kept.
+    /// </summary>
+    internal static readonly TimeSpan RemovedKeptAcrossRestart = TimeSpan.FromMinutes(10);
+
+    /// <summary>The clock removals are stamped with. Tests set it.</summary>
+    internal Func<DateTime> UtcNow { get; init; } = () => DateTime.UtcNow;
     private long _nextOrder;
     private long _removals;
 
@@ -94,7 +106,7 @@ public class RuleEngine : IRuleEngine
             {
                 if (_removedOrder.Count >= MaxRemembered)
                     _removedOrder.Remove(_removedOrder.MinBy(p => p.Value.RemovedAt).Key);
-                _removedOrder[ruleId] = (place, _removals++, gone.Clone());
+                _removedOrder[ruleId] = (place, _removals++, gone.Clone(), UtcNow());
             }
             removed = _rules.RemoveAll(r => r.Id == ruleId) > 0;
             if (removed)
@@ -370,6 +382,7 @@ public class RuleEngine : IRuleEngine
         // A hand-edited file can hold a null entry. It has nothing to keep, and the rest still loads.
         rules.RemoveAll(r => r is null);
         GiveEachItsOwnId(rules);
+        var removedLately = LoadRemoved(RemovedRulesPath(filePath));
 
         lock (_lock)
         {
@@ -378,16 +391,85 @@ public class RuleEngine : IRuleEngine
             _removedOrder.Clear();
             foreach (var rule in rules)
                 Insert(rule);
+            RememberRemoved(removedLately);
             SortByPriority();
+        }
+    }
+
+    /// <summary>Where <see cref="SaveRules"/> keeps the rules removed lately: beside the rules, named after them.</summary>
+    internal static string RemovedRulesPath(string rulesPath) => Path.ChangeExtension(rulesPath, ".removed.json");
+
+    /// <summary>
+    /// Puts back the rules removed in the last few minutes before the service stopped, so an
+    /// undo still finds what each was. Places don't carry over a restart, so one put back goes
+    /// after the rules of its priority. Caller holds the lock.
+    /// </summary>
+    private void RememberRemoved(List<RemovedRule> removedLately)
+    {
+        var now = UtcNow();
+        foreach (var removed in removedLately)
+        {
+            // A clock set back since counts the same as one gone forward.
+            if (removed.Rule is not { } rule || rule.Id == Guid.Empty || _order.ContainsKey(rule.Id)
+                || (now - removed.RemovedAt).Duration() > RemovedKeptAcrossRestart || _removedOrder.Count >= MaxRemembered)
+                continue;
+            _removedOrder[rule.Id] = (_nextOrder++, _removals++, rule, removed.RemovedAt);
+        }
+    }
+
+    /// <summary>
+    /// The rules removed lately as <see cref="SaveRules"/> left them, oldest first. A file that's
+    /// missing or can't be read only costs those rules their undo, so it reads as none.
+    /// </summary>
+    private static List<RemovedRule> LoadRemoved(string path)
+    {
+        try
+        {
+            if (!File.Exists(path))
+                return [];
+            var file = JsonSerializer.Deserialize<RemovedRuleFile>(File.ReadAllText(path), JsonOptions);
+            return file?.Removed?.OfType<RemovedRule>().OrderBy(r => r.RemovedAt).ToList() ?? [];
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            Trace.TraceWarning($"Couldn't read the rules removed lately from {path}: {ex.Message}");
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// Keeps the rules removed lately beside the rules, written the same way, or deletes the file
+    /// when there are none. Failing only costs those rules their undo across a restart, so it
+    /// doesn't fail the save of the rules.
+    /// </summary>
+    private static void SaveRemoved(string path, List<RemovedRule> removed)
+    {
+        try
+        {
+            if (removed.Count == 0)
+            {
+                File.Delete(path);
+                return;
+            }
+            var tempPath = path + ".tmp";
+            File.WriteAllText(tempPath, JsonSerializer.Serialize(new RemovedRuleFile { Removed = [.. removed] }, JsonOptions));
+            File.Move(tempPath, path, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Trace.TraceWarning($"Couldn't keep the rules removed lately in {path}: {ex.Message}");
         }
     }
 
     public void SaveRules(string filePath)
     {
         List<BandwidthRule> snapshot;
+        List<RemovedRule> removed;
         lock (_lock)
         {
             snapshot = _rules.ToList();
+            removed = _removedOrder.Values.OrderBy(r => r.RemovedAt)
+                .Select(r => new RemovedRule { RemovedAt = r.RemovedUtc, Rule = r.Rule }).ToList();
         }
 
         var directory = Path.GetDirectoryName(filePath);
@@ -405,6 +487,7 @@ public class RuleEngine : IRuleEngine
         var tempPath = filePath + ".tmp";
         File.WriteAllText(tempPath, json);
         File.Move(tempPath, filePath, overwrite: true);
+        SaveRemoved(RemovedRulesPath(filePath), removed);
     }
 
     public string ExportRules()
@@ -581,6 +664,24 @@ public class RuleEngine : IRuleEngine
         original.TryWriteBytes(input);
         BitConverter.TryWriteBytes(input[16..], occurrence);
         return new Guid(SHA256.HashData(input)[..16]);
+    }
+
+    private sealed class RemovedRuleFile
+    {
+        [JsonPropertyName("version")]
+        public int Version { get; set; } = 1;
+
+        [JsonPropertyName("removed")]
+        public List<RemovedRule?>? Removed { get; set; }
+    }
+
+    private sealed class RemovedRule
+    {
+        [JsonPropertyName("removedAt")]
+        public DateTime RemovedAt { get; set; }
+
+        [JsonPropertyName("rule")]
+        public BandwidthRule? Rule { get; set; }
     }
 
     private sealed class RuleFileEnvelope
