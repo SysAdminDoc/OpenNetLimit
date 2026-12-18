@@ -94,9 +94,15 @@
                              AutomationProperties.Name="{loc:Loc RuleEditor_NameLabel}"/>
 
                     <TextBlock Grid.Row="6" Text="{loc:Loc RuleEditor_ActionLabel}" Style="{StaticResource FieldLabel}"/>
-                    <ComboBox Grid.Row="6" Grid.Column="1" x:Name="ActionCombo" Margin="0,0,8,8" MinWidth="180"
-                              HorizontalAlignment="Left" SelectionChanged="OnChoiceChanged"
-                              AutomationProperties.Name="{loc:Loc RuleEditor_ActionLabel}"/>
+                    <StackPanel Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,8">
+                        <ComboBox x:Name="ActionCombo" Margin="0,0,22,0" MinWidth="180"
+                                  SelectionChanged="OnChoiceChanged"
+                                  AutomationProperties.Name="{loc:Loc RuleEditor_ActionLabel}"/>
+                        <TextBlock Text="{loc:Loc RuleEditor_PriorityLabel}" Style="{StaticResource InlineText}" Margin="0,0,8,0"/>
+                        <ComboBox x:Name="PriorityCombo" MinWidth="120"
+                                  ToolTip="{loc:Loc RuleEditor_PriorityHint}"
+                                  AutomationProperties.Name="{loc:Loc RuleEditor_PriorityLabel}"/>
+                    </StackPanel>
 
                     <TextBlock Grid.Row="7" Text="{loc:Loc RuleEditor_SpeedLabel}" Style="{StaticResource FieldLabel}"/>
                     <StackPanel Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,8">

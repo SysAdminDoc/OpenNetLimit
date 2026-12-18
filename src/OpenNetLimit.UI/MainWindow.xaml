@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:lvc="clr-namespace:LiveChartsCore.SkiaSharpView.WPF;assembly=LiveChartsCore.SkiaSharpView.WPF"
         xmlns:loc="clr-namespace:OpenNetLimit.UI.Services"
+        xmlns:vm="clr-namespace:OpenNetLimit.UI.ViewModels"
         Title="{loc:Loc Main_WindowTitle}"
         Icon="Assets/OpenNetLimit.ico"
         Height="760" Width="1120" MinHeight="680" MinWidth="980"
@@ -221,9 +222,9 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <StackPanel>
+                                <StackPanel Margin="0,0,12,0">
                                     <TextBlock Text="{loc:Loc ProcessList_Title}" Style="{StaticResource SectionTitle}"/>
-                                    <TextBlock Text="{loc:Loc ProcessList_Hint}" Style="{StaticResource SectionSubtitle}"/>
+                                    <TextBlock Text="{loc:Loc ProcessList_Hint}" Style="{StaticResource SectionSubtitle}" TextWrapping="Wrap"/>
                                     <TextBlock Text="{Binding LimitMessage}" TextWrapping="Wrap" Margin="0,4,0,0"
                                                Visibility="{Binding HasLimitMessage, Converter={StaticResource BoolToVisibility}}"
                                                AutomationProperties.LiveSetting="Polite">
@@ -239,15 +240,126 @@
                                         </TextBlock.Style>
                                     </TextBlock>
                                 </StackPanel>
-                                <TextBlock Grid.Column="1" Text="{Binding ActiveRulesDisplay}" Style="{StaticResource EyebrowText}"
-                                           VerticalAlignment="Center"/>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <Grid Width="180" Margin="0,0,10,0">
+                                            <TextBox x:Name="ProcessSearchBox"
+                                                     Text="{Binding ProcessSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                                     MinHeight="28" Height="28" Padding="8,2" FontSize="12"
+                                                     AutomationProperties.Name="{loc:Loc ProcessList_SearchAutomation}"/>
+                                            <TextBlock Text="{loc:Loc ProcessList_SearchPlaceholder}"
+                                                       Margin="10,0,8,0" VerticalAlignment="Center" FontSize="12"
+                                                       Foreground="{DynamicResource MutedTextBrush}" IsHitTestVisible="False">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Text, ElementName=ProcessSearchBox}" Value="">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Grid>
+                                        <CheckBox x:Name="ActiveOnlyCheck" Content="{loc:Loc ProcessList_ActiveOnly}"
+                                                  IsChecked="{Binding ShowActiveOnly, Mode=TwoWay}"
+                                                  ToolTip="{loc:Loc ProcessList_ActiveOnlyHint}"
+                                                  Margin="0,0,12,0" VerticalAlignment="Center"/>
+                                        <Button x:Name="AskWaitingButton" Style="{StaticResource CompactButton}"
+                                                Content="{Binding AskPendingDisplay}" Click="OnShowAskPrompts"
+                                                Foreground="{DynamicResource WarningBrush}" Margin="0,0,10,0"
+                                                Visibility="{Binding HasAskPending, Converter={StaticResource BoolToVisibility}}"
+                                                AutomationProperties.Name="{Binding AskPendingDisplay}"/>
+                                        <CheckBox x:Name="AskModeCheck" Content="{loc:Loc Ask_ModeLabel}"
+                                                  IsChecked="{Binding AskModeEnabled, Mode=OneWay}"
+                                                  IsEnabled="{Binding CanChangeAskMode}"
+                                                  Click="OnToggleAskMode"
+                                                  ToolTip="{Binding AskModeHint}"
+                                                  ToolTipService.ShowOnDisabled="True"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding ActiveRulesDisplay}" Style="{StaticResource EyebrowText}"
+                                               HorizontalAlignment="Right" Margin="0,6,0,0"/>
+                                </StackPanel>
                             </Grid>
 
-                            <DataGrid Grid.Row="1" x:Name="ProcessGrid" ItemsSource="{Binding Processes}"
+                            <DataGrid Grid.Row="1" x:Name="ProcessGrid" ItemsSource="{Binding ProcessesView}"
                                       SelectedItem="{Binding SelectedProcess, Mode=TwoWay}"
                                       loc:DataGridRightClick.SelectRowOnRightClick="True"
                                       Style="{StaticResource DataGridStyle}"
+                                      RowDetailsVisibilityMode="Collapsed"
                                       AutomationProperties.Name="{loc:Loc ProcessGrid_Automation}">
+                                <DataGrid.Resources>
+                                    <Style x:Key="RowBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                        <Setter Property="MinHeight" Value="26"/>
+                                        <Setter Property="Height" Value="26"/>
+                                        <Setter Property="Padding" Value="6,1"/>
+                                        <Setter Property="Width" Value="58"/>
+                                        <Setter Property="HorizontalContentAlignment" Value="Right"/>
+                                        <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+                                        <EventSetter Event="GotKeyboardFocus" Handler="OnLimitBoxFocused"/>
+                                        <EventSetter Event="LostKeyboardFocus" Handler="OnLimitBoxLeft"/>
+                                        <EventSetter Event="KeyDown" Handler="OnLimitBoxKey"/>
+                                    </Style>
+                                    <Style x:Key="RowText" TargetType="TextBlock">
+                                        <Setter Property="VerticalAlignment" Value="Center"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+                                    </Style>
+                                </DataGrid.Resources>
+                                <DataGrid.RowStyle>
+                                    <Style TargetType="DataGridRow">
+                                        <Setter Property="DetailsVisibility"
+                                                Value="{Binding IsExpanded, Converter={StaticResource BoolToVisibility}}"/>
+                                    </Style>
+                                </DataGrid.RowStyle>
+                                <DataGrid.RowDetailsTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource PanelBackgroundBrush}" Padding="44,6,16,10"
+                                                BorderBrush="{DynamicResource GridLineBrush}" BorderThickness="0,1,0,0">
+                                            <StackPanel>
+                                                <TextBlock Text="{loc:Loc Connections_None}">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource SectionSubtitle}">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Connections.Count}" Value="0">
+                                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <ItemsControl ItemsSource="{Binding Connections}"
+                                                              AutomationProperties.Name="{loc:Loc Connections_Automation}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Grid Margin="0,2">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="50"/>
+                                                                    <ColumnDefinition Width="2.6*"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="0.9*"/>
+                                                                </Grid.ColumnDefinitions>
+                                                                <TextBlock Text="{Binding Protocol}" Foreground="{DynamicResource MutedTextBrush}"/>
+                                                                <TextBlock Grid.Column="1" Text="{Binding Remote}" ToolTip="{Binding RemoteAddress}"
+                                                                           TextTrimming="CharacterEllipsis" Margin="0,0,12,0"/>
+                                                                <TextBlock Grid.Column="2" Text="{Binding DownloadDisplay}" Foreground="{DynamicResource DownloadBrush}"/>
+                                                                <TextBlock Grid.Column="3" Text="{Binding UploadDisplay}" Foreground="{DynamicResource UploadBrush}"/>
+                                                                <TextBlock Grid.Column="4" Text="{Binding ReceivedDisplay}" Foreground="{DynamicResource MutedTextBrush}"/>
+                                                                <TextBlock Grid.Column="5" Text="{Binding SentDisplay}" Foreground="{DynamicResource MutedTextBrush}"/>
+                                                                <TextBlock Grid.Column="6" Foreground="{DynamicResource MutedTextBrush}"
+                                                                           Text="{Binding LocalPort, StringFormat=:{0}}"/>
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </DataGrid.RowDetailsTemplate>
                                 <DataGrid.ContextMenu>
                                     <ContextMenu>
                                         <MenuItem Header="{loc:Loc Menu_SetBandwidthLimit}" Click="OnSetLimit" IsEnabled="{Binding CanEditLimits}"
@@ -259,13 +371,115 @@
                                     </ContextMenu>
                                 </DataGrid.ContextMenu>
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Process}" Binding="{Binding DisplayName}" Width="1.55*"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_PID}" Binding="{Binding ProcessId}" Width="0.55*"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_DownloadPerSecond}" Binding="{Binding DownloadDisplay}" Width="*"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_UploadPerSecond}" Binding="{Binding UploadDisplay}" Width="*"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_TotalDown}" Binding="{Binding TotalDownDisplay}" Width="*"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_TotalUp}" Binding="{Binding TotalUpDisplay}" Width="*"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Limit}" Binding="{Binding LimitDisplay}" Width="1.35*"/>
+                                    <DataGridTemplateColumn Width="34" CanUserResize="False">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <ToggleButton IsChecked="{Binding IsExpanded, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                              Width="22" Height="22" Padding="0" Focusable="True"
+                                                              Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                                              ToolTip="{loc:Loc Connections_Expand}"
+                                                              AutomationProperties.Name="{loc:Loc Connections_Expand}">
+                                                    <ToggleButton.Template>
+                                                        <ControlTemplate TargetType="ToggleButton">
+                                                            <Border Background="Transparent">
+                                                                <TextBlock x:Name="Glyph" Text="&#xE76C;" FontFamily="Segoe Fluent Icons"
+                                                                           FontSize="11" Foreground="{DynamicResource MutedTextBrush}"
+                                                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsChecked" Value="True">
+                                                                    <Setter TargetName="Glyph" Property="Text" Value="&#xE70D;"/>
+                                                                    <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                                                </Trigger>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </ToggleButton.Template>
+                                                </ToggleButton>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="{loc:Loc Column_Process}" Binding="{Binding DisplayName}" Width="1.5*"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_PID}" Binding="{Binding ProcessId}" Width="0.5*"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_DownloadPerSecond}" Binding="{Binding DownloadDisplay}" SortMemberPath="DownloadBytesPerSecond" Width="0.85*"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_UploadPerSecond}" Binding="{Binding UploadDisplay}" SortMemberPath="UploadBytesPerSecond" Width="0.85*"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_TotalDown}" Binding="{Binding TotalDownDisplay}" SortMemberPath="TotalBytesReceived" Width="0.8*" MinWidth="130"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_TotalUp}" Binding="{Binding TotalUpDisplay}" SortMemberPath="TotalBytesSent" Width="0.8*"/>
+                                    <DataGridTemplateColumn Header="{loc:Loc Column_LimitKbps}" Width="1.6*" MinWidth="170">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Grid>
+                                                    <StackPanel x:Name="Editors" Orientation="Horizontal" ToolTip="{Binding LimitHint}"
+                                                                ToolTipService.ShowOnDisabled="True">
+                                                        <TextBlock Text="&#x2193;" Style="{StaticResource RowText}" Foreground="{DynamicResource DownloadBrush}" Margin="0,0,4,0"/>
+                                                        <TextBox Style="{StaticResource RowBox}" Tag="Download"
+                                                                 Text="{Binding DownloadLimitText, UpdateSourceTrigger=PropertyChanged}"
+                                                                 IsEnabled="{Binding CanEditLimitInline}"
+                                                                 AutomationProperties.Name="{loc:Loc Inline_DownloadAutomation}"/>
+                                                        <TextBlock Text="&#x2191;" Style="{StaticResource RowText}" Foreground="{DynamicResource UploadBrush}" Margin="10,0,4,0"/>
+                                                        <TextBox Style="{StaticResource RowBox}" Tag="Upload"
+                                                                 Text="{Binding UploadLimitText, UpdateSourceTrigger=PropertyChanged}"
+                                                                 IsEnabled="{Binding CanEditLimitInline}"
+                                                                 AutomationProperties.Name="{loc:Loc Inline_UploadAutomation}"/>
+                                                    </StackPanel>
+                                                    <TextBlock x:Name="Fixed" Text="{Binding LimitDisplay}" Style="{StaticResource RowText}"
+                                                               ToolTip="{Binding InlineHint}" Visibility="Collapsed"/>
+                                                </Grid>
+                                                <DataTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding CanEditInline}" Value="False">
+                                                        <Setter TargetName="Editors" Property="Visibility" Value="Collapsed"/>
+                                                        <Setter TargetName="Fixed" Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsBlocked}" Value="True">
+                                                        <Setter TargetName="Editors" Property="Visibility" Value="Collapsed"/>
+                                                        <Setter TargetName="Fixed" Property="Visibility" Value="Visible"/>
+                                                        <Setter TargetName="Fixed" Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                                    </DataTrigger>
+                                                </DataTemplate.Triggers>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="{loc:Loc Column_Priority}" Width="0.95*" MinWidth="96">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <ComboBox MinHeight="26" Height="26" Padding="8,1"
+                                                          ItemsSource="{x:Static vm:PriorityChoice.All}"
+                                                          SelectedValuePath="Value"
+                                                          SelectedValue="{Binding Priority, Mode=TwoWay, UpdateSourceTrigger=Explicit}"
+                                                          DropDownOpened="OnPriorityListOpened"
+                                                          DropDownClosed="OnPriorityListClosed"
+                                                          LostKeyboardFocus="OnPriorityListLeft"
+                                                          IsEnabled="{Binding CanEditLimitInline}"
+                                                          ToolTip="{Binding LimitHint}" ToolTipService.ShowOnDisabled="True"
+                                                          AutomationProperties.Name="{loc:Loc Column_Priority}">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock Text="{Binding Label}"/>
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Width="0.8*" MinWidth="84">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Button x:Name="BlockButton" Style="{StaticResource CompactButton}" MinHeight="26" Height="26"
+                                                        Padding="8,1" HorizontalAlignment="Left"
+                                                        Content="{Binding BlockButtonText}" Click="OnToggleBlock"
+                                                        IsEnabled="{Binding CanEditInline}"
+                                                        ToolTip="{Binding BlockHint}" ToolTipService.ShowOnDisabled="True"
+                                                        AutomationProperties.Name="{Binding BlockButtonText}"/>
+                                                <DataTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding IsBlocked}" Value="True">
+                                                        <Setter TargetName="BlockButton" Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                                    </DataTrigger>
+                                                </DataTemplate.Triggers>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
                                 </DataGrid.Columns>
                             </DataGrid>
                         </Grid>

@@ -1,0 +1,291 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using OpenNetLimit.Core;
+using OpenNetLimit.Core.Models;
+using OpenNetLimit.UI.Services;
+
+namespace OpenNetLimit.UI.ViewModels;
+
+public class ProcessViewModel : INotifyPropertyChanged
+{
+    public uint ProcessId { get; init; }
+    public string ProcessName { get; init; } = string.Empty;
+
+    /// <summary>When the service first saw the process, which tells it apart from an earlier one with its ID.</summary>
+    public DateTime FirstSeenAt { get; init; }
+
+    /// <summary>Where the program runs from, null until the service has read it.</summary>
+    public string? ProcessPath { get; set; }
+
+    private IReadOnlyList<string>? _services;
+
+    /// <summary>The Windows services running in the process, null when there are none or they aren't known.</summary>
+    public IReadOnlyList<string>? Services
+    {
+        get => _services;
+        set
+        {
+            // A new list comes with every poll. Only a different one changes the row.
+            if (_services is null ? value is null : value is not null && _services.SequenceEqual(value))
+                return;
+            _services = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Services)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DisplayName)));
+        }
+    }
+
+    public string DisplayName => ProcessRowText.DisplayName(ProcessName, Services);
+
+    private string? _protectedReason;
+
+    /// <summary>Why no rule slows the process, or null when rules apply to it.</summary>
+    public string? ProtectedReason
+    {
+        get => _protectedReason;
+        set => SetField(ref _protectedReason, value);
+    }
+
+    public long DownloadBytesPerSecond { get; set; }
+    public long UploadBytesPerSecond { get; set; }
+    public long TotalBytesReceived { get; set; }
+    public long TotalBytesSent { get; set; }
+    public DateTime LastTrafficAt { get; set; } = DateTime.UtcNow;
+
+    private string _downloadDisplay = "0 B/s";
+    public string DownloadDisplay
+    {
+        get => _downloadDisplay;
+        set => SetField(ref _downloadDisplay, value);
+    }
+
+    private string _uploadDisplay = "0 B/s";
+    public string UploadDisplay
+    {
+        get => _uploadDisplay;
+        set => SetField(ref _uploadDisplay, value);
+    }
+
+    private string _totalDownDisplay = "0 B";
+    public string TotalDownDisplay
+    {
+        get => _totalDownDisplay;
+        set => SetField(ref _totalDownDisplay, value);
+    }
+
+    private string _totalUpDisplay = "0 B";
+    public string TotalUpDisplay
+    {
+        get => _totalUpDisplay;
+        set => SetField(ref _totalUpDisplay, value);
+    }
+
+    private string _limitDisplay = LocalizationManager.Text("Limit_None");
+    public string LimitDisplay
+    {
+        get => _limitDisplay;
+        set => SetField(ref _limitDisplay, value);
+    }
+
+    private bool _isBlocked;
+
+    /// <summary>A rule cuts the program off.</summary>
+    public bool IsBlocked
+    {
+        get => _isBlocked;
+        set
+        {
+            if (!SetField(ref _isBlocked, value))
+                return;
+            OnPropertyChanged(nameof(BlockButtonText));
+            OnRowControlsChanged();
+        }
+    }
+
+    public string BlockButtonText => LocalizationManager.Text(IsBlocked ? "Inline_Unblock" : "Inline_Block");
+
+    private string? _inlineHint;
+
+    /// <summary>Why the row's Block, limit and priority controls are off, or null when they work.</summary>
+    public string? InlineHint
+    {
+        get => _inlineHint;
+        set
+        {
+            if (SetField(ref _inlineHint, value))
+                OnRowControlsChanged();
+        }
+    }
+
+    public bool CanEditInline => InlineHint is null;
+
+    /// <summary>A blocked program sends nothing, so its limit and priority wait until it's unblocked.</summary>
+    public bool CanEditLimitInline => CanEditInline && !IsBlocked;
+
+    /// <summary>The tooltip on the limit boxes and the priority list.</summary>
+    public string LimitHint => InlineHint
+        ?? LocalizationManager.Text(IsBlocked ? "Inline_BlockedHint" : "Inline_LimitHint");
+
+    public string BlockHint => InlineHint
+        ?? LocalizationManager.Text(IsBlocked ? "Inline_UnblockHint" : "Inline_BlockHint");
+
+    private void OnRowControlsChanged()
+    {
+        OnPropertyChanged(nameof(CanEditInline));
+        OnPropertyChanged(nameof(CanEditLimitInline));
+        OnPropertyChanged(nameof(LimitHint));
+        OnPropertyChanged(nameof(BlockHint));
+    }
+
+    /// <summary>The words that depend on the language, after it changes.</summary>
+    internal void Relocalize()
+    {
+        OnPropertyChanged(nameof(BlockButtonText));
+        OnPropertyChanged(nameof(LimitHint));
+        OnPropertyChanged(nameof(BlockHint));
+    }
+
+    private TrafficPriority _priority = TrafficPriority.Normal;
+
+    /// <summary>
+    /// The priority the row shows. Picking one in the list asks for it through
+    /// <see cref="PriorityPicked"/>. What the service reports comes in through <see cref="ShowPriority"/>.
+    /// </summary>
+    public TrafficPriority Priority
+    {
+        get => _priority;
+        set
+        {
+            if (_priority == value)
+                return;
+            _priority = value;
+            OnPropertyChanged();
+            PriorityPicked?.Invoke(this, value);
+        }
+    }
+
+    internal Action<ProcessViewModel, TrafficPriority>? PriorityPicked { get; set; }
+
+    /// <summary>The priority the service last reported, which a pick it turned down goes back to.</summary>
+    internal TrafficPriority ReportedPriority { get; private set; } = TrafficPriority.Normal;
+
+    /// <summary>The priority list is open, so the list mustn't be rebuilt under it.</summary>
+    internal bool IsPickingPriority { get; set; }
+
+    internal void ShowPriority(TrafficPriority priority)
+    {
+        ReportedPriority = priority;
+        if (_priority == priority)
+            return;
+        _priority = priority;
+        OnPropertyChanged(nameof(Priority));
+    }
+
+    /// <summary>The list shows the priority the service reported again, after a pick that didn't go through.</summary>
+    internal void RevertPriority() => ShowPriority(ReportedPriority);
+
+    /// <summary>The limits in force, in bytes per second, 0 for none.</summary>
+    internal long DownloadLimitBytes { get; private set; }
+    internal long UploadLimitBytes { get; private set; }
+
+    private string _downloadLimitText = string.Empty;
+
+    /// <summary>The download limit box, in KB/s. Empty for no limit.</summary>
+    public string DownloadLimitText
+    {
+        get => _downloadLimitText;
+        set => SetField(ref _downloadLimitText, value);
+    }
+
+    private string _uploadLimitText = string.Empty;
+    public string UploadLimitText
+    {
+        get => _uploadLimitText;
+        set => SetField(ref _uploadLimitText, value);
+    }
+
+    /// <summary>The user is typing in a limit box, which the service's numbers mustn't overwrite.</summary>
+    internal bool IsEditingLimit { get; set; }
+
+    /// <summary>The limits the service reports. The boxes follow unless the user is typing in one.</summary>
+    internal void ShowLimits(long download, long upload)
+    {
+        DownloadLimitBytes = download;
+        UploadLimitBytes = upload;
+        if (!IsEditingLimit)
+            RevertLimitText();
+    }
+
+    /// <summary>The limits went through, so the boxes show them even while one still has the cursor.</summary>
+    internal void AcceptLimits(long download, long upload)
+    {
+        DownloadLimitBytes = download;
+        UploadLimitBytes = upload;
+        RevertLimitText();
+    }
+
+    internal void RevertLimitText()
+    {
+        DownloadLimitText = KilobytesText(DownloadLimitBytes);
+        UploadLimitText = KilobytesText(UploadLimitBytes);
+    }
+
+    /// <summary>Whole KB/s, rounded up so a limit set in bytes never shows as none. Empty for none.</summary>
+    public static string KilobytesText(long bytes) =>
+        bytes > 0 ? RuleDraft.Units(bytes, RuleDraft.BytesPerKilobyte) : string.Empty;
+
+    /// <summary>A change from the row is on its way, so the service's last numbers are out of date.</summary>
+    internal bool IsBusy { get; set; }
+
+    /// <summary>The first poll that started after the row's last change, the first to show it.</summary>
+    internal long HeldUntilPoll { get; set; }
+
+    /// <summary>
+    /// Until when the row keeps what its last change shows. The service takes a moment to read
+    /// the change into its snapshot, so the first poll after it can still carry the old state.
+    /// </summary>
+    internal DateTime HeldUntil { get; set; }
+
+    /// <summary>Whether the app list's filter showed the row when it last ran, null before it has.</summary>
+    internal bool? ShownByFilter { get; set; }
+
+    private bool _isExpanded;
+
+    /// <summary>The row shows its open connections under it.</summary>
+    public bool IsExpanded
+    {
+        get => _isExpanded;
+        set
+        {
+            if (!SetField(ref _isExpanded, value))
+                return;
+            if (!value)
+            {
+                Connections.Clear();
+                ConnectionsReadAt = null;
+            }
+        }
+    }
+
+    public ObservableCollection<ConnectionRow> Connections { get; } = [];
+
+    /// <summary>When the connections were last read, to work their rates out from.</summary>
+    internal DateTime? ConnectionsReadAt { get; set; }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void OnPropertyChanged([CallerMemberName] string? name = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+
+    protected bool SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return false;
+        field = value;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        return true;
+    }
+
+    public static string FormatBytes(long bytes) => ByteFormatting.FormatRate(bytes);
+
+    public static string FormatTotalBytes(long bytes) => ByteFormatting.FormatBytes(bytes);
+}

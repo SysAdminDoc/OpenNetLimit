@@ -139,10 +139,10 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         ProcessNames = new ObservableCollection<string>
         {
             "ALL",
-            "msedge.exe",
-            "steam.exe",
-            "OneDrive.exe",
-            "Teams.exe"
+            "msedge",
+            "steam",
+            "OneDrive",
+            "Teams"
         };
     }
 

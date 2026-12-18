@@ -1,0 +1,151 @@
+using System.ComponentModel;
+using System.Windows;
+using OpenNetLimit.Core.Models;
+using OpenNetLimit.UI.Services;
+using OpenNetLimit.UI.ViewModels;
+
+namespace OpenNetLimit.UI;
+
+/// <summary>
+/// Ask mode's prompt: one waiting program at a time, in the corner of the screen, on top but
+/// without taking the keyboard from what the user is doing. Later closes it until another program
+/// starts waiting or the "waiting" button on the Applications card is clicked.
+/// </summary>
+public partial class AskPromptWindow : Window
+{
+    private readonly MainViewModel _viewModel;
+    private Guid? _shownId;
+    private bool _answering;
+
+    public AskPromptWindow(MainViewModel viewModel)
+    {
+        InitializeComponent();
+        _viewModel = viewModel;
+        _viewModel.PropertyChanged += OnViewModelChanged;
+        LocalizationManager.CultureChanged += Refresh;
+        Closed += (_, _) =>
+        {
+            _viewModel.PropertyChanged -= OnViewModelChanged;
+            LocalizationManager.CultureChanged -= Refresh;
+        };
+        SizeChanged += (_, _) => PlaceInCorner();
+        Left = SystemParameters.WorkArea.Right - Width - 16;
+        Top = SystemParameters.WorkArea.Bottom - 340;
+        Refresh();
+    }
+
+    /// <summary>Bottom right of the screen's work area, clear of the taskbar.</summary>
+    private void PlaceInCorner()
+    {
+        var area = SystemParameters.WorkArea;
+        Left = area.Right - ActualWidth - 16;
+        Top = area.Bottom - ActualHeight - 16;
+    }
+
+    private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(MainViewModel.AskPending) or nameof(MainViewModel.IsAdmin))
+            Refresh();
+    }
+
+    private AskPrompt? Shown => _viewModel.AskPending.FirstOrDefault(p => p.Id == _shownId);
+
+    /// <summary>Shows the program on screen, or the oldest one waiting once that one's answered.</summary>
+    private void Refresh()
+    {
+        var pending = _viewModel.AskPending;
+        if (pending.Count == 0)
+        {
+            // The window only opens with something waiting, so this is the last one answered.
+            if (IsLoaded)
+                Close();
+            return;
+        }
+        var index = Math.Max(0, pending.ToList().FindIndex(p => p.Id == _shownId));
+        var prompt = pending[index];
+        if (prompt.Id != _shownId)
+        {
+            DownloadBox.Text = UploadBox.Text = string.Empty;
+            ShowError(null);
+        }
+        _shownId = prompt.Id;
+
+        TitleText.Text = AskPromptText.Title(prompt);
+        PathText.Text = prompt.ProcessPath ?? string.Empty;
+        PathText.Visibility = string.IsNullOrEmpty(prompt.ProcessPath) ? Visibility.Collapsed : Visibility.Visible;
+        DestinationText.Text = AskPromptText.Destination(prompt);
+        HeldText.Text = AskPromptText.Held(prompt);
+        PositionText.Text = AskPromptText.Position(index, pending.Count);
+        PreviousButton.IsEnabled = index > 0;
+        NextButton.IsEnabled = index < pending.Count - 1;
+
+        bool canAnswer = _viewModel.IsAdmin && !_answering;
+        AllowButton.IsEnabled = AllowOnceButton.IsEnabled = BlockButton.IsEnabled = LimitButton.IsEnabled = canAnswer;
+        AdminText.Visibility = _viewModel.IsAdmin ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void Move(int step)
+    {
+        var pending = _viewModel.AskPending.ToList();
+        var index = pending.FindIndex(p => p.Id == _shownId) + step;
+        if (index >= 0 && index < pending.Count)
+        {
+            _shownId = pending[index].Id;
+            Refresh();
+        }
+    }
+
+    private void OnPrevious(object sender, RoutedEventArgs e) => Move(-1);
+
+    private void OnNext(object sender, RoutedEventArgs e) => Move(1);
+
+    private async void OnAllow(object sender, RoutedEventArgs e) => await AnswerAsync(AskChoice.Allow);
+
+    private async void OnAllowOnce(object sender, RoutedEventArgs e) => await AnswerAsync(AskChoice.AllowOnce);
+
+    private async void OnBlock(object sender, RoutedEventArgs e) => await AnswerAsync(AskChoice.Block);
+
+    private async void OnAllowWithLimit(object sender, RoutedEventArgs e)
+    {
+        if (Shown is not { } prompt)
+            return;
+        var (answer, errorKey) = AskPromptText.LimitAnswer(prompt.Id, DownloadBox.Text, UploadBox.Text);
+        if (answer is null)
+        {
+            ShowError(LocalizationManager.Text(errorKey!));
+            (string.IsNullOrWhiteSpace(DownloadBox.Text) ? DownloadBox : UploadBox).Focus();
+            return;
+        }
+        await SendAsync(answer);
+    }
+
+    private Task AnswerAsync(AskChoice choice) =>
+        Shown is { } prompt ? SendAsync(new AskAnswer { Id = prompt.Id, Choice = choice }) : Task.CompletedTask;
+
+    private async Task SendAsync(AskAnswer answer)
+    {
+        _answering = true;
+        Refresh();
+        string? error;
+        try
+        {
+            error = await _viewModel.AnswerAskAsync(answer);
+        }
+        finally
+        {
+            _answering = false;
+        }
+        ShowError(error);
+        // Answered, the next one waiting shows, or the window closes when none is.
+        if (IsLoaded)
+            Refresh();
+    }
+
+    private void ShowError(string? error)
+    {
+        ErrorText.Text = error ?? string.Empty;
+        ErrorText.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void OnLater(object sender, RoutedEventArgs e) => Close();
+}

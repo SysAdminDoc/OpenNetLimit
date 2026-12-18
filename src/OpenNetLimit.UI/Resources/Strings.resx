@@ -153,7 +153,11 @@
   <data name="Chart_LiveSubtitle" xml:space="preserve"><value>Combined download and upload activity</value></data>
   <data name="Chart_WindowLabel" xml:space="preserve"><value>LAST 60 SECONDS</value></data>
   <data name="ProcessList_Title" xml:space="preserve"><value>Applications</value></data>
-  <data name="ProcessList_Hint" xml:space="preserve"><value>Right-click an application to set or remove a bandwidth limit.</value></data>
+  <data name="ProcessList_Hint" xml:space="preserve"><value>Type a limit right in a row, pick a priority or block an app. Right-click for more.</value></data>
+  <data name="ProcessList_SearchPlaceholder" xml:space="preserve"><value>Filter apps or services...</value></data>
+  <data name="ProcessList_SearchAutomation" xml:space="preserve"><value>Filter applications</value></data>
+  <data name="ProcessList_ActiveOnly" xml:space="preserve"><value>Active only</value></data>
+  <data name="ProcessList_ActiveOnlyHint" xml:space="preserve"><value>Hide apps with no traffic in the last 10 seconds</value></data>
   <data name="AppLimit_Set" xml:space="preserve"><value>Set the limit on {0}: {1}</value></data>
   <data name="AppLimit_Changed" xml:space="preserve"><value>Changed the limit on {0}: {1}</value></data>
   <data name="AppLimit_Removed" xml:space="preserve"><value>Removed the limit on {0}.</value></data>
@@ -299,4 +303,61 @@
   <data name="PcLimit_Scope" xml:space="preserve"><value>Apps with their own limit stay under both.</value></data>
   <data name="PcLimit_ZeroHint" xml:space="preserve"><value>0 means no cap that way. 0 both ways turns it off.</value></data>
   <data name="PcLimit_IncludeLan" xml:space="preserve"><value>Count local network traffic too</value></data>
+  <data name="Limit_Blocked" xml:space="preserve"><value>Blocked</value></data>
+  <data name="Column_LimitKbps" xml:space="preserve"><value>Limit (KB/s)</value></data>
+  <data name="Column_Priority" xml:space="preserve"><value>Priority</value></data>
+  <data name="Priority_Low" xml:space="preserve"><value>Low</value></data>
+  <data name="Priority_Normal" xml:space="preserve"><value>Normal</value></data>
+  <data name="Priority_High" xml:space="preserve"><value>High</value></data>
+  <data name="Rules_PriorityNote" xml:space="preserve"><value>Priority: {0}</value></data>
+  <data name="RuleEditor_PriorityLabel" xml:space="preserve"><value>Priority</value></data>
+  <data name="RuleEditor_PriorityHint" xml:space="preserve"><value>When the whole-PC limit is full, apps split it by priority. High gets four times the share of Normal, and Normal four times the share of Low.</value></data>
+  <data name="Inline_Block" xml:space="preserve"><value>Block</value></data>
+  <data name="Inline_Unblock" xml:space="preserve"><value>Unblock</value></data>
+  <data name="Inline_BlockHint" xml:space="preserve"><value>Cut this app off the network. Its limit stays for when you unblock it.</value></data>
+  <data name="Inline_UnblockHint" xml:space="preserve"><value>Let this app connect again.</value></data>
+  <data name="Inline_LimitHint" xml:space="preserve"><value>KB/s each way. Leave a box empty for no limit, then press Enter.</value></data>
+  <data name="Inline_BlockedHint" xml:space="preserve"><value>Unblock the app to change its limit or priority.</value></data>
+  <data name="Inline_ServiceHost" xml:space="preserve"><value>Windows runs several services in this process. Right-click it and choose Set Bandwidth Limit to pick which one to limit.</value></data>
+  <data name="Inline_BadNumber" xml:space="preserve"><value>Type a whole number of KB/s, or leave the box empty for no limit.</value></data>
+  <data name="Inline_DownloadAutomation" xml:space="preserve"><value>Download limit in KB/s</value></data>
+  <data name="Inline_UploadAutomation" xml:space="preserve"><value>Upload limit in KB/s</value></data>
+  <data name="AppLimit_Blocked" xml:space="preserve"><value>Blocked {0}. Its limit stays for when you unblock it.</value></data>
+  <data name="AppLimit_AlreadyBlocked" xml:space="preserve"><value>{0} is already blocked.</value></data>
+  <data name="AppLimit_Unblocked" xml:space="preserve"><value>{0} can connect again.</value></data>
+  <data name="AppLimit_NotBlocked" xml:space="preserve"><value>{0} isn't blocked.</value></data>
+  <data name="AppLimit_Priority" xml:space="preserve"><value>{0} has {1} priority now.</value></data>
+  <data name="AppLimit_PriorityWhileBlocked" xml:space="preserve"><value>{0} is blocked. Unblock it to change its priority.</value></data>
+  <data name="AppLimit_PriorityAskFirst" xml:space="preserve"><value>{0} is waiting for you to answer whether it can connect. Answer that first, then set its priority.</value></data>
+  <data name="AppLimit_QuotaBlocked" xml:space="preserve"><value>{0} used up its data cap, so it's cut off until the cap resets. To let it back on sooner, raise or remove the cap in its rule.</value></data>
+  <data name="Crash_Message" xml:space="preserve"><value>Something went wrong: {0}</value></data>
+  <data name="Crash_Startup" xml:space="preserve"><value>OpenNetLimit couldn't start: {0}</value></data>
+  <data name="Crash_Details" xml:space="preserve"><value>The details are saved in {0}.</value></data>
+  <data name="Connections_None" xml:space="preserve"><value>No open connections right now.</value></data>
+  <data name="Connections_Automation" xml:space="preserve"><value>Open connections</value></data>
+  <data name="Connections_Expand" xml:space="preserve"><value>Show open connections</value></data>
+  <data name="Ask_ModeLabel" xml:space="preserve"><value>Ask before new apps connect</value></data>
+  <data name="Ask_ModeHint" xml:space="preserve"><value>An app no rule names waits offline until you allow, block or limit it. Windows' own programs and traffic that stays on this PC never wait.</value></data>
+  <data name="Ask_WaitingOne" xml:space="preserve"><value>{0} app waiting</value></data>
+  <data name="Ask_WaitingMany" xml:space="preserve"><value>{0} apps waiting</value></data>
+  <data name="Ask_TurnedOn" xml:space="preserve"><value>Ask mode is on. An app no rule names waits for your answer before it connects.</value></data>
+  <data name="Ask_TurnedOff" xml:space="preserve"><value>Ask mode is off. Apps connect without asking.</value></data>
+  <data name="Ask_WindowTitle" xml:space="preserve"><value>An app wants to connect</value></data>
+  <data name="Ask_PromptTitle" xml:space="preserve"><value>Allow {0} to connect?</value></data>
+  <data name="Ask_PromptDestination" xml:space="preserve"><value>It tried to reach {0} over {1}.</value></data>
+  <data name="Ask_PromptHeldOne" xml:space="preserve"><value>Held back {0} packet since {1}.</value></data>
+  <data name="Ask_PromptHeldMany" xml:space="preserve"><value>Held back {0} packets since {1}.</value></data>
+  <data name="Ask_PromptPosition" xml:space="preserve"><value>{0} of {1}</value></data>
+  <data name="Ask_Allow" xml:space="preserve"><value>Allow</value></data>
+  <data name="Ask_AllowOnce" xml:space="preserve"><value>Allow once</value></data>
+  <data name="Ask_AllowOnceHint" xml:space="preserve"><value>Lets it connect until it closes, without saving a rule.</value></data>
+  <data name="Ask_Block" xml:space="preserve"><value>Block</value></data>
+  <data name="Ask_LimitLabel" xml:space="preserve"><value>Or allow it with a speed limit</value></data>
+  <data name="Ask_AllowWithLimit" xml:space="preserve"><value>Allow with limit</value></data>
+  <data name="Ask_PromptNeedLimit" xml:space="preserve"><value>Type a download or upload limit, or choose Allow.</value></data>
+  <data name="Ask_Previous" xml:space="preserve"><value>Previous app</value></data>
+  <data name="Ask_Next" xml:space="preserve"><value>Next app</value></data>
+  <data name="Ask_AdminRequired" xml:space="preserve"><value>Run OpenNetLimit as administrator to answer.</value></data>
+  <data name="Ask_Later" xml:space="preserve"><value>Later</value></data>
+  <data name="Ask_LaterHint" xml:space="preserve"><value>Closes this for now. The app keeps waiting, and the Applications card shows how many are.</value></data>
 </root>

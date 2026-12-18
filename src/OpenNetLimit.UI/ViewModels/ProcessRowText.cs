@@ -40,11 +40,23 @@ public static class ProcessRowText
         return LocalizationManager.Text("Process_ProtectedWindows");
     }
 
+    /// <summary>
+    /// Why the row's own Block, limit and priority controls are off, or null when they work. A
+    /// svchost runs several services, and a rule reaches it only through one of them, so Set limit
+    /// in the right-click menu (which asks which) is the way to limit it.
+    /// </summary>
+    public static string? InlineHint(ProcessTrafficInfo process, string? editHint) =>
+        editHint
+        ?? ProtectedReason(process)
+        ?? (IsServiceHost(process.ProcessName) ? LocalizationManager.Text("Inline_ServiceHost") : null);
+
     /// <summary>The Limit column: the limit in force, or that rules leave the process alone.</summary>
     public static string LimitText(ProcessTrafficInfo process)
     {
         if (process.IsProtected)
             return LocalizationManager.Text("Limit_Protected");
+        if (process.IsBlocked)
+            return LocalizationManager.Text("Limit_Blocked");
         var parts = new List<string>(2);
         if (process.DownloadLimitBytesPerSecond is long down and > 0)
             parts.Add($"↓{ProcessViewModel.FormatBytes(down)}");

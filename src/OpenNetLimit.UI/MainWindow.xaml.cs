@@ -32,6 +32,7 @@ public partial class MainWindow : Window
         _viewModel.BandwidthAlertRaised += OnBandwidthAlertRaised;
         _viewModel.TrayNoticeRaised += OnTrayNotice;
         _viewModel.EngineStateChanged += UpdateTrayPauseState;
+        _viewModel.AskPromptsArrived += OnAskPromptsArrived;
         LocalizationManager.CultureChanged += OnCultureChanged;
         if (!MarketingCapture.IsEnabled)
             InitializeTrayIcon();
@@ -122,6 +123,8 @@ public partial class MainWindow : Window
         }
     }
 
+    internal void ActivateFromTray() => RestoreFromTray();
+
     private void RestoreFromTray()
     {
         Show();
@@ -134,7 +137,9 @@ public partial class MainWindow : Window
         _viewModel.BandwidthAlertRaised -= OnBandwidthAlertRaised;
         _viewModel.TrayNoticeRaised -= OnTrayNotice;
         _viewModel.EngineStateChanged -= UpdateTrayPauseState;
+        _viewModel.AskPromptsArrived -= OnAskPromptsArrived;
         LocalizationManager.CultureChanged -= OnCultureChanged;
+        _askWindow?.Close();
         _trayIcon?.Dispose();
         _trayIcon = null;
         _trayIconImage?.Dispose();
@@ -186,6 +191,104 @@ public partial class MainWindow : Window
     {
         if (ProcessGrid.SelectedItem is not ProcessViewModel process) return;
         await _viewModel.RemoveLimitAsync(process.ProcessName, process.Services, process.ProcessPath);
+    }
+
+    private async void OnToggleBlock(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: ProcessViewModel row })
+            await _viewModel.ToggleBlockAsync(row);
+    }
+
+    private void OnLimitBoxFocused(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: ProcessViewModel row })
+            row.IsEditingLimit = true;
+    }
+
+    /// <summary>Leaving the limit boxes puts what was typed in place. Going from one to the other doesn't.</summary>
+    private async void OnLimitBoxLeft(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: ProcessViewModel row })
+            return;
+        if (e.NewFocus is FrameworkElement { DataContext: var next } && ReferenceEquals(next, row) && e.NewFocus is System.Windows.Controls.TextBox)
+            return;
+        row.IsEditingLimit = false;
+        await _viewModel.CommitInlineLimitAsync(row);
+    }
+
+    private async void OnLimitBoxKey(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: ProcessViewModel row })
+            return;
+        if (e.Key == Key.Enter)
+        {
+            // The grid would move to the next row.
+            e.Handled = true;
+            await _viewModel.CommitInlineLimitAsync(row);
+        }
+        else if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            row.RevertLimitText();
+        }
+    }
+
+    private void OnPriorityListOpened(object? sender, EventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: ProcessViewModel row })
+            row.IsPickingPriority = true;
+    }
+
+    /// <summary>
+    /// The priority goes to the service once the list closes or the box loses the keyboard, not on
+    /// every step the arrow keys take through the choices.
+    /// </summary>
+    private void OnPriorityListClosed(object? sender, EventArgs e)
+    {
+        if (sender is not System.Windows.Controls.ComboBox box)
+            return;
+        if (box.DataContext is ProcessViewModel row)
+            row.IsPickingPriority = false;
+        CommitPriority(box);
+    }
+
+    private void OnPriorityListLeft(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        // Opening the list moves the keyboard into it, which isn't leaving.
+        if (sender is System.Windows.Controls.ComboBox { IsDropDownOpen: false } box)
+            CommitPriority(box);
+    }
+
+    private static void CommitPriority(System.Windows.Controls.ComboBox box) =>
+        box.GetBindingExpression(System.Windows.Controls.Primitives.Selector.SelectedValueProperty)?.UpdateSource();
+
+    // A click checks the box but keeps its binding, so it shows what the service has once that answers.
+    private async void OnToggleAskMode(object sender, RoutedEventArgs e) =>
+        await _viewModel.SetAskModeAsync(AskModeCheck.IsChecked == true);
+
+    private AskPromptWindow? _askWindow;
+
+    private void OnShowAskPrompts(object sender, RoutedEventArgs e) => ShowAskPrompts(activate: true);
+
+    private void OnAskPromptsArrived() => ShowAskPrompts(activate: false);
+
+    /// <summary>
+    /// Opens the Ask mode prompt, or brings it up again. A program that starts waiting doesn't take
+    /// the keyboard from what the user is doing; the button on the card does.
+    /// </summary>
+    private void ShowAskPrompts(bool activate)
+    {
+        if (!_viewModel.HasAskPending || MarketingCapture.IsEnabled)
+            return;
+        if (_askWindow is null)
+        {
+            _askWindow = new AskPromptWindow(_viewModel);
+            _askWindow.Closed += (_, _) => _askWindow = null;
+        }
+        if (!_askWindow.IsVisible)
+            _askWindow.Show();
+        if (activate)
+            _askWindow.Activate();
     }
 
     private void OnToggleTheme(object sender, RoutedEventArgs e)

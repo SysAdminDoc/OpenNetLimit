@@ -26,15 +26,17 @@ public static class LimitMenu
     /// names a service, otherwise the first of the program's own that reaches it. The service lists
     /// rules in the order it tries them, so that's the one in force, and a new rule after it would
     /// change nothing. A rule that's turned off or outside its hours isn't in force, so Set limit
-    /// adds one rather than change numbers that wouldn't apply.
+    /// adds one rather than change numbers that wouldn't apply. Nor is one on a port or an address
+    /// the program's limit: it covers only those connections.
     /// </summary>
     public static BandwidthRule? ExistingLimit(IEnumerable<BandwidthRule> rules, string processName, string? serviceName,
         string? processPath = null)
     {
         var program = ProcessNames.Normalize(processName) ?? processName;
-        return rules.FirstOrDefault(r => r.Action == RuleAction.Limit && r.IsActiveNow() && (serviceName is not null
-            ? string.Equals(r.ServiceName, serviceName, StringComparison.OrdinalIgnoreCase)
-            : IsProgramsOwn(r, program, processPath)));
+        return rules.FirstOrDefault(r => r.Action == RuleAction.Limit && !r.HasConnectionFilters && r.IsActiveNow()
+            && (serviceName is not null
+                ? string.Equals(r.ServiceName, serviceName, StringComparison.OrdinalIgnoreCase)
+                : IsProgramsOwn(r, program, processPath)));
     }
 
     /// <summary>
@@ -77,6 +79,46 @@ public static class LimitMenu
             ? services?.Contains(service, StringComparer.OrdinalIgnoreCase) == true
             : IsProgramsOwn(r, program, processPath)));
     }
+
+    /// <summary>
+    /// The rule that decides what happens to all of the program's traffic: the first one in force
+    /// that reaches it, skipping those that only cover some connections (a port, an address, a
+    /// domain). The service lists rules in the order it tries them. Null when no rule does.
+    /// </summary>
+    public static BandwidthRule? Deciding(IEnumerable<BandwidthRule> rules, string processName, string? processPath,
+        IReadOnlyList<string>? services = null)
+    {
+        var program = ProcessNames.Normalize(processName) ?? processName;
+        return rules.FirstOrDefault(r => !r.HasConnectionFilters && r.IsActiveNow()
+            && r.MatchesProcess(program, processPath, services));
+    }
+
+    /// <summary>
+    /// A match order that puts a new rule ahead of every rule reaching the program. Rules with the
+    /// same order match in the order they were added, which puts a new one last.
+    /// </summary>
+    public static int OrderAbove(IEnumerable<BandwidthRule> rules, string processName, string? processPath,
+        IReadOnlyList<string>? services = null)
+    {
+        var program = ProcessNames.Normalize(processName) ?? processName;
+        var reaching = rules.Where(r => r.MatchesProcess(program, processPath, services)).ToList();
+        return reaching.Count == 0 ? 0 : reaching.Max(r => r.Priority) + 1;
+    }
+
+    /// <summary>Whether the rule is the program's own: see <see cref="IsProgramsOwn(BandwidthRule, string, string?)"/>.</summary>
+    public static bool IsOwn(BandwidthRule rule, string processName, string? processPath) =>
+        IsProgramsOwn(rule, ProcessNames.Normalize(processName) ?? processName, processPath);
+
+    /// <summary>
+    /// A new rule on the program by name, and on its path too when it's a svchost copy, like
+    /// <see cref="NewLimit"/> makes.
+    /// </summary>
+    public static BandwidthRule NewOwn(string processName, string? processPath, RuleAction action) => new()
+    {
+        ProcessName = processName,
+        ProcessPath = SvchostCopyPath(processName, processPath),
+        Action = action
+    };
 
     /// <summary>
     /// The rule names the program, or has no name and sits on its exact path, and the service

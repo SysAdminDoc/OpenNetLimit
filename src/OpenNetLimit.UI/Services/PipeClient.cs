@@ -20,6 +20,14 @@ public sealed class PipeClient : IDisposable
     private StreamWriter? _writer;
     private readonly object _lock = new();
     private readonly SemaphoreSlim _sendLock = new(1, 1);
+    private readonly string _pipeName;
+
+    public PipeClient() : this(IpcProtocol.PipeName)
+    {
+    }
+
+    /// <summary>A client of another pipe than the service's. Tests stand in for the service with one.</summary>
+    internal PipeClient(string pipeName) => _pipeName = pipeName;
 
     public ConnectionState State { get; private set; } = ConnectionState.Disconnected;
     public string? LastError { get; private set; }
@@ -33,7 +41,8 @@ public sealed class PipeClient : IDisposable
         {
             Disconnect();
 
-            _pipe = new NamedPipeClientStream(".", IpcProtocol.PipeName, PipeDirection.InOut);
+            // Asynchronous, so a read that waits too long for its reply can be cancelled.
+            _pipe = new NamedPipeClientStream(".", _pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
             await _pipe.ConnectAsync(2000, ct);
 
             _reader = new StreamReader(_pipe, Encoding.UTF8);
@@ -56,7 +65,26 @@ public sealed class PipeClient : IDisposable
         }
     }
 
-    public async Task<string?> SendCommandAsync(string command)
+    /// <summary>How long a reply may take before the service counts as gone.</summary>
+    internal static readonly TimeSpan DefaultReplyTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>Pausing unloads the driver and resuming loads it, an import writes every rule, and stats read the database.</summary>
+    internal static readonly TimeSpan SlowReplyTimeout = TimeSpan.FromSeconds(30);
+
+    internal static TimeSpan ReplyTimeoutFor(string command)
+    {
+        var verb = command.Split(' ', 2)[0];
+        return verb is "PAUSE" or "RESUME" or "IMPORT_RULES" || verb.StartsWith("STATS_", StringComparison.Ordinal)
+            ? SlowReplyTimeout
+            : DefaultReplyTimeout;
+    }
+
+    /// <summary>
+    /// Sends one command and returns its one-line reply, or null when the service is gone. A
+    /// service that doesn't answer within <paramref name="replyTimeout"/> (see
+    /// <see cref="ReplyTimeoutFor"/>) counts as gone too: the pipe closes, and the caller reconnects.
+    /// </summary>
+    public async Task<string?> SendCommandAsync(string command, TimeSpan? replyTimeout = null)
     {
         await _sendLock.WaitAsync();
         try
@@ -78,12 +106,17 @@ public sealed class PipeClient : IDisposable
                 reader = _reader;
             }
 
-            await writer.WriteLineAsync(command);
-            var response = await reader.ReadLineAsync();
+            using var timeout = new CancellationTokenSource(replyTimeout ?? ReplyTimeoutFor(command));
+            await writer.WriteLineAsync(command.AsMemory(), timeout.Token);
+            var response = await reader.ReadLineAsync(timeout.Token);
             return response;
         }
-        catch
+        catch (Exception ex)
         {
+            // A reply that never came leaves half a line in the reader, so the pipe can't be reused.
+            System.Diagnostics.Trace.TraceWarning(ex is OperationCanceledException
+                ? $"The service didn't answer {command.Split(' ', 2)[0]} in time; reconnecting."
+                : $"Pipe command {command.Split(' ', 2)[0]} failed: {ex.Message}");
             State = ConnectionState.Disconnected;
             Disconnect();
             return null;

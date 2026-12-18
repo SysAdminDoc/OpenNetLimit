@@ -31,6 +31,8 @@ public partial class RuleEditorDialog : Window
 
         EditorChoices.Fill(ActionCombo,
             (RuleAction.Limit, "Rules_ActionLimit"), (RuleAction.Block, "Rules_ActionBlock"), (RuleAction.Allow, "Rules_ActionAllow"));
+        EditorChoices.Fill(PriorityCombo,
+            (TrafficPriority.High, "Priority_High"), (TrafficPriority.Normal, "Priority_Normal"), (TrafficPriority.Low, "Priority_Low"));
         EditorChoices.Fill(PeriodCombo,
             (QuotaPeriod.Daily, "RuleEditor_PeriodDaily"), (QuotaPeriod.Weekly, "RuleEditor_PeriodWeekly"),
             (QuotaPeriod.Monthly, "RuleEditor_PeriodMonthly"));
@@ -70,6 +72,7 @@ public partial class RuleEditorDialog : Window
         ServiceBox.Text = draft.ServiceName;
         NameBox.Text = draft.Name;
         EditorChoices.Select(ActionCombo, draft.Action);
+        EditorChoices.Select(PriorityCombo, draft.TrafficPriority);
         DownloadBox.Text = draft.DownloadKbps;
         UploadBox.Text = draft.UploadKbps;
         StartBox.Text = draft.ScheduleStart;
@@ -94,6 +97,7 @@ public partial class RuleEditorDialog : Window
             ServiceName = ServiceBox.Text,
             Name = NameBox.Text,
             Action = EditorChoices.Selected(ActionCombo, RuleAction.Limit),
+            TrafficPriority = EditorChoices.Selected(PriorityCombo, TrafficPriority.Normal),
             DownloadKbps = DownloadBox.Text,
             UploadKbps = UploadBox.Text,
             ScheduleStart = StartBox.Text,
@@ -119,8 +123,10 @@ public partial class RuleEditorDialog : Window
         // Selection and check events can fire while the window is still being built.
         if (ThrottlePanel is null || QuotaActionCombo is null)
             return;
-        var limits = EditorChoices.Selected(ActionCombo, RuleAction.Limit) == RuleAction.Limit;
-        DownloadBox.IsEnabled = UploadBox.IsEnabled = limits;
+        var action = EditorChoices.Selected(ActionCombo, RuleAction.Limit);
+        DownloadBox.IsEnabled = UploadBox.IsEnabled = action == RuleAction.Limit;
+        // A blocked program sends nothing to share out.
+        PriorityCombo.IsEnabled = action != RuleAction.Block;
         var quota = QuotaCheck.IsChecked == true;
         QuotaBox.IsEnabled = PeriodCombo.IsEnabled = QuotaActionCombo.IsEnabled = ThrottleBox.IsEnabled = quota;
         ThrottlePanel.Visibility = EditorChoices.Selected(QuotaActionCombo, QuotaAction.Throttle) == QuotaAction.Throttle

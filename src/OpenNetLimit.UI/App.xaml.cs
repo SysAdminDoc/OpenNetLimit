@@ -1,13 +1,39 @@
+using System.Diagnostics;
+using System.Security.Principal;
+using System.Threading;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Threading;
 using OpenNetLimit.UI.Services;
 
 namespace OpenNetLimit.UI;
 
 public partial class App : System.Windows.Application
 {
+    private SingleInstance? _singleInstance;
+
+    /// <summary>The main window is up. An error before that is a failed start, not one to carry on from.</summary>
+    private bool _started;
+
+    /// <summary>A launch as administrator asked this window, which isn't elevated, to close.</summary>
+    private bool _exitRequested;
+
+    /// <summary>The last exception written to the crash log, so the same one isn't written twice.</summary>
+    private Exception? _lastLogged;
+
+    /// <summary>Errors already shown, so one that repeats (on every poll, say) is shown once.</summary>
+    private readonly HashSet<string> _shownErrors = [];
+
     private void OnStartup(object sender, StartupEventArgs e)
     {
+        HookExceptionHandlers();
+
+        if (!MarketingCapture.IsEnabled && !TryAcquireSingleInstance())
+        {
+            Shutdown(0);
+            return;
+        }
+
         if (MarketingCapture.IsEnabled)
             System.Windows.Media.RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
 
@@ -27,7 +53,8 @@ public partial class App : System.Windows.Application
 
             if (MarketingCapture.View == "limit")
             {
-                new SetLimitDialog { ProcessName = "steam.exe" }.Show();
+                // The name as the app list shows it, which is what the live dialog gets.
+                new SetLimitDialog { ProcessName = "steam" }.Show();
                 return;
             }
         }
@@ -40,11 +67,96 @@ public partial class App : System.Windows.Application
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
             var wizard = new SetupWizard();
             wizard.ShowDialog();
+            // A launch as administrator took over while the wizard was open, which closed it.
+            if (_exitRequested)
+                return;
         }
 
         var mainWindow = new MainWindow();
         MainWindow = mainWindow;
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         mainWindow.Show();
+        _started = true;
+    }
+
+    private void HookExceptionHandlers()
+    {
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            if (args.ExceptionObject is Exception ex && !ReferenceEquals(ex, _lastLogged))
+                CrashLog.Write("Unhandled UI exception", ex);
+        };
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            CrashLog.Write("Unobserved UI task exception", args.Exception);
+            args.SetObserved();
+        };
+    }
+
+    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        _lastLogged = e.Exception;
+        var logPath = CrashLog.Write("Unhandled UI dispatcher exception", e.Exception);
+        if (MarketingCapture.IsEnabled)
+            return;
+
+        ShowError(e.Exception, logPath, _started ? "Crash_Message" : "Crash_Startup");
+        // Before the main window is up there's nothing to carry on with, and a process with no
+        // window would keep holding the single-instance mutex, so every later launch would only
+        // signal it. Letting the error end the process frees it.
+        e.Handled = _started;
+    }
+
+    private void ShowError(Exception exception, string? logPath, string messageKey)
+    {
+        if (!_shownErrors.Add(exception.GetType().FullName + ": " + exception.Message))
+            return;
+        var text = LocalizationManager.Format(messageKey, exception.Message);
+        if (logPath is not null)
+            text += Environment.NewLine + Environment.NewLine + LocalizationManager.Format("Crash_Details", logPath);
+        try
+        {
+            System.Windows.MessageBox.Show(text, "OpenNetLimit", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // The dispatcher is shutting down and can't show a window any more.
+            Trace.TraceError($"Couldn't show the error: {ex.Message}");
+        }
+    }
+
+    private bool TryAcquireSingleInstance()
+    {
+        try
+        {
+            _singleInstance = SingleInstance.TryAcquire(
+                IsElevated(),
+                activate: () => Dispatcher.BeginInvoke(() => (MainWindow as MainWindow)?.ActivateFromTray()),
+                exit: () => Dispatcher.BeginInvoke(() =>
+                {
+                    _exitRequested = true;
+                    Shutdown();
+                }));
+            return _singleInstance is not null;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.IO.IOException or WaitHandleCannotBeOpenedException)
+        {
+            Trace.TraceWarning($"Single-instance guard unavailable: {ex.Message}");
+            return true;
+        }
+    }
+
+    private static bool IsElevated()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _singleInstance?.Dispose();
+        _singleInstance = null;
+        base.OnExit(e);
     }
 }

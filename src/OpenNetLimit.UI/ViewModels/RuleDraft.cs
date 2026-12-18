@@ -12,7 +12,7 @@ public sealed record RuleDraftResult(BandwidthRule? Rule, string? ErrorKey, Draf
 /// <summary>
 /// The rule editor's fields as the user typed them. <see cref="Build"/> checks them and turns
 /// them into a rule. It starts from a copy of the rule being edited, so what the editor doesn't
-/// show (connection filters, active dates, priority, profile) survives an edit, and a number the
+/// show (connection filters, active dates, match order, profile) survives an edit, and a number the
 /// user left alone keeps its exact byte value instead of being rounded to whole KB or MB.
 /// </summary>
 public sealed class RuleDraft
@@ -31,6 +31,9 @@ public sealed class RuleDraft
     public string ServiceName { get; set; } = string.Empty;
 
     public RuleAction Action { get; set; } = RuleAction.Limit;
+
+    /// <summary>How the program shares the whole-PC limit. Not for a Block rule.</summary>
+    public TrafficPriority TrafficPriority { get; set; } = TrafficPriority.Normal;
     public string DownloadKbps { get; set; } = "0";
     public string UploadKbps { get; set; } = "0";
     public string ScheduleStart { get; set; } = string.Empty;
@@ -56,6 +59,7 @@ public sealed class RuleDraft
             ProcessPath = rule.ProcessPath ?? string.Empty,
             ServiceName = rule.ServiceName ?? string.Empty,
             Action = rule.Action,
+            TrafficPriority = rule.TrafficPriority,
             // Show what the engine applies: a direction the rule leaves out isn't limited.
             DownloadKbps = Units(rule.Direction is RuleDirection.Upload ? 0 : rule.DownloadBytesPerSecond, BytesPerKilobyte),
             UploadKbps = Units(rule.Direction is RuleDirection.Download ? 0 : rule.UploadBytesPerSecond, BytesPerKilobyte),
@@ -101,6 +105,7 @@ public sealed class RuleDraft
         if (rule.TargetsServiceHost() && original?.TargetsServiceHost() != true)
             return Fail("RuleEditor_UseService", DraftField.Service);
         rule.Action = Action;
+        rule.TrafficPriority = Action == RuleAction.Block ? TrafficPriority.Normal : TrafficPriority;
         rule.Enabled = Enabled;
         rule.GroupName = GroupName.Trim() is { Length: > 0 } group ? group : null;
 

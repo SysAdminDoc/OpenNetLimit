@@ -5,12 +5,12 @@ using OpenNetLimit.UI.Services;
 
 namespace OpenNetLimit.UI.ViewModels;
 
-/// <summary>What Set limit or Remove limit did, worded for the Applications card.</summary>
+/// <summary>What a change from the app list did, worded for the Applications card.</summary>
 internal sealed record LimitOutcome(string Message, bool IsError);
 
 /// <summary>
-/// Set limit and Remove limit from the app list. Each reads the rules, sends its change and words
-/// what the service answered: what changed, or why it didn't.
+/// The changes the app list makes: limits, blocks and priority. Each reads the rules, sends its
+/// change and words what the service answered: what changed, or why it didn't.
 /// </summary>
 internal sealed class AppLimitActions(Func<string, Task<string?>> send)
 {
@@ -33,26 +33,247 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send)
         if (rules is null)
             return Failed(readError);
 
+        var services = serviceName is null ? null : new[] { serviceName };
         var rule = LimitMenu.ExistingLimit(rules, processName, serviceName, processPath);
+        var hadLimit = rule is not null;
+        // An Allow rule of the program's own (one that only set its priority, say) turns into the limit.
+        rule ??= serviceName is null ? OwnInForce(rules, processName, processPath, RuleAction.Allow) : null;
         var isNew = rule is null;
+        var deciding = LimitMenu.Deciding(rules, processName, processPath, services);
         if (rule is null)
         {
             rule = LimitMenu.NewLimit(processName, serviceName, downloadBytesPerSec, uploadBytesPerSec, processPath);
+            // Keeps the priority the rule deciding for the program gave it.
+            rule.TrafficPriority = deciding?.TrafficPriority ?? TrafficPriority.Normal;
         }
         else
         {
+            rule.Action = RuleAction.Limit;
             rule.DownloadBytesPerSecond = downloadBytesPerSec;
             rule.UploadBytesPerSecond = uploadBytesPerSec;
             // Both rates come from the dialog, 0 for no limit that way. A rule kept on one
             // direction would ignore the other one typed in.
             rule.Direction = RuleDirection.Both;
         }
+        // A wider rule deciding for the program (one on its folder, say) would leave the limit
+        // unused, so it goes ahead of that. Never ahead of a block, which would let the program out.
+        if (deciding is not null && !ReferenceEquals(deciding, rule))
+        {
+            if (deciding.Action != RuleAction.Block)
+                rule.Priority = LimitMenu.OrderAbove(rules, processName, processPath, services);
+            else if (isNew)
+                rule.Priority = deciding.Priority;
+        }
 
         var command = (isNew ? "ADD_RULE " : "UPDATE_RULE ") + JsonSerializer.Serialize(rule, JsonOptions);
         if (RulesViewModel.WriteErrorOf(await send(command)) is { } error)
             return Failed(error);
-        return Done(isNew ? "AppLimit_Set" : "AppLimit_Changed", RuleRow.TargetOf(rule), RuleRow.LimitOf(rule));
+        return Done(hadLimit ? "AppLimit_Changed" : "AppLimit_Set", RuleRow.TargetOf(rule), RuleRow.LimitOf(rule));
     }
+
+    /// <summary>
+    /// Takes the limit off the program from the row: its own Limit rule goes, or turns into an
+    /// Allow rule when it carries a priority or a wider rule (one on its folder, say) would limit
+    /// the program once it's gone. A limit from a wider rule alone is lifted by an Allow rule of
+    /// its own ahead of it. Blocks stay; Unblock is for those.
+    /// </summary>
+    public async Task<LimitOutcome> ClearLimitAsync(string processName, string? processPath)
+    {
+        var (rules, readError) = await ReadRulesAsync();
+        if (rules is null)
+            return Failed(readError);
+
+        var own = LimitMenu.ExistingLimit(rules, processName, serviceName: null, processPath);
+        var deciding = LimitMenu.Deciding(rules, processName, processPath);
+        var widerLimit = own is not null
+            && LimitMenu.Deciding(rules.Where(r => !ReferenceEquals(r, own)).ToList(), processName, processPath) is { Action: RuleAction.Limit };
+        string command;
+        if (own is not null && (own.TrafficPriority != TrafficPriority.Normal || widerLimit))
+        {
+            own.Action = RuleAction.Allow;
+            // Ahead of the wider limit it sat behind, but never ahead of a block.
+            if (widerLimit && !ReferenceEquals(own, deciding) && deciding is not { Action: RuleAction.Block })
+                own.Priority = LimitMenu.OrderAbove(rules, processName, processPath);
+            command = "UPDATE_RULE " + JsonSerializer.Serialize(own, JsonOptions);
+        }
+        else if (own is not null)
+        {
+            command = $"REMOVE_RULE {own.Id}";
+        }
+        else if (deciding is { Action: RuleAction.Limit })
+        {
+            var allow = LimitMenu.NewOwn(processName, processPath, RuleAction.Allow);
+            allow.Priority = LimitMenu.OrderAbove(rules, processName, processPath);
+            allow.TrafficPriority = deciding.TrafficPriority;
+            command = "ADD_RULE " + JsonSerializer.Serialize(allow, JsonOptions);
+        }
+        else
+        {
+            return Done("AppLimit_NothingToRemove", processName);
+        }
+
+        if (RulesViewModel.WriteErrorOf(await send(command)) is { } error)
+            return Failed(error);
+        return Done("AppLimit_Removed", own is null ? processName : RuleRow.TargetOf(own));
+    }
+
+    /// <summary>
+    /// Cuts the program off with a Block rule of its own, ahead of every rule that reaches it. Its
+    /// limit stays, so it's back once the program is unblocked.
+    /// </summary>
+    public async Task<LimitOutcome> BlockAsync(string processName, string? processPath)
+    {
+        var (rules, readError) = await ReadRulesAsync();
+        if (rules is null)
+            return Failed(readError);
+        if (LimitMenu.Deciding(rules, processName, processPath) is { Action: RuleAction.Block })
+            return Done("AppLimit_AlreadyBlocked", processName);
+
+        var block = LimitMenu.NewOwn(processName, processPath, RuleAction.Block);
+        block.Priority = LimitMenu.OrderAbove(rules, processName, processPath);
+        if (RulesViewModel.WriteErrorOf(await send("ADD_RULE " + JsonSerializer.Serialize(block, JsonOptions))) is { } error)
+            return Failed(error);
+        return Done("AppLimit_Blocked", RuleRow.TargetOf(block));
+    }
+
+    /// <summary>
+    /// Lets the program connect again: its own Block rules go. When something would still hold it
+    /// back (a wider Block rule, or Ask mode with no rule left on it), a rule of its own goes
+    /// ahead of that: its Limit rule when it has one, so the limit is back, else an Allow rule.
+    /// </summary>
+    public async Task<LimitOutcome> UnblockAsync(string processName, string? processPath, bool askMode)
+    {
+        var (rules, readError) = await ReadRulesAsync();
+        if (rules is null)
+            return Failed(readError);
+
+        var program = ProcessNames.Normalize(processName) ?? processName;
+        // The blocks cutting off all of the program's traffic now. One on a port or an address, or
+        // one outside its hours, isn't what the row shows, so it stays as the user set it.
+        var ownBlocks = rules.Where(r => r.Action == RuleAction.Block && !r.HasConnectionFilters && r.IsActiveNow()
+            && LimitMenu.IsOwn(r, processName, processPath)).ToList();
+        var rest = rules.Except(ownBlocks).ToList();
+        var deciding = LimitMenu.Deciding(rest, processName, processPath);
+        bool stillHeld = deciding is { Action: RuleAction.Block }
+            || askMode && !rest.Any(r => r.Enabled && r.MatchesProcess(program, processPath));
+        if (ownBlocks.Count == 0 && !stillHeld)
+        {
+            // Nothing but a used-up data cap cuts it off, and that lifts only when the cap resets.
+            return deciding is { Action: RuleAction.Limit, Quota.OnExceeded: QuotaAction.Block }
+                ? Failed(LocalizationManager.Format("AppLimit_QuotaBlocked", processName))
+                : Done("AppLimit_NotBlocked", processName);
+        }
+
+        var commands = new List<string>();
+        if (stillHeld)
+        {
+            var order = LimitMenu.OrderAbove(rest, processName, processPath);
+            if (OwnInForce(rest, processName, processPath, RuleAction.Limit) is { } limit)
+            {
+                limit.Priority = order;
+                commands.Add("UPDATE_RULE " + JsonSerializer.Serialize(limit, JsonOptions));
+            }
+            else if (ownBlocks.Count > 0)
+            {
+                // The Block rule becomes the Allow rule, which keeps it where the user put it in the list.
+                var allow = ownBlocks[0];
+                ownBlocks.RemoveAt(0);
+                allow.Action = RuleAction.Allow;
+                allow.Enabled = true;
+                allow.Priority = order;
+                commands.Add("UPDATE_RULE " + JsonSerializer.Serialize(allow, JsonOptions));
+            }
+            else
+            {
+                var allow = LimitMenu.NewOwn(processName, processPath, RuleAction.Allow);
+                allow.Priority = order;
+                commands.Add("ADD_RULE " + JsonSerializer.Serialize(allow, JsonOptions));
+            }
+        }
+        commands.AddRange(ownBlocks.Select(r => $"REMOVE_RULE {r.Id}"));
+
+        foreach (var command in commands)
+        {
+            if (RulesViewModel.WriteErrorOf(await send(command)) is { } error)
+                return Failed(error);
+        }
+        return Done("AppLimit_Unblocked", processName);
+    }
+
+    /// <summary>
+    /// Sets how the program shares the whole-PC limit. The rule that decides for it carries the
+    /// priority: its own Limit or Allow rule changes, a wider one is copied into a rule of its own
+    /// ahead of it (so the other programs it covers keep theirs), and with no rule an Allow rule
+    /// of its own holds it. In Ask mode a program with no rule is waiting on its prompt, and an
+    /// Allow rule would answer that for the user, so the prompt comes first.
+    /// </summary>
+    public async Task<LimitOutcome> SetPriorityAsync(string processName, string? processPath, TrafficPriority priority,
+        bool askMode = false)
+    {
+        var (rules, readError) = await ReadRulesAsync();
+        if (rules is null)
+            return Failed(readError);
+
+        var deciding = LimitMenu.Deciding(rules, processName, processPath);
+        if (deciding is { Action: RuleAction.Block })
+            return Failed(LocalizationManager.Format("AppLimit_PriorityWhileBlocked", processName));
+        if ((deciding?.TrafficPriority ?? TrafficPriority.Normal) == priority)
+            return Done("AppLimit_Priority", processName, PriorityName(priority));
+        if (deciding is null && askMode)
+        {
+            var program = ProcessNames.Normalize(processName) ?? processName;
+            // The service asks about a program no turned-on rule names, filtered ones included.
+            if (!rules.Any(r => r.Enabled && r.MatchesProcess(program, processPath)))
+                return Failed(LocalizationManager.Format("AppLimit_PriorityAskFirst", processName));
+        }
+
+        string command;
+        if (deciding is not null && LimitMenu.IsOwn(deciding, processName, processPath))
+        {
+            deciding.TrafficPriority = priority;
+            command = "UPDATE_RULE " + JsonSerializer.Serialize(deciding, JsonOptions);
+        }
+        else
+        {
+            var own = LimitMenu.NewOwn(processName, processPath, deciding?.Action ?? RuleAction.Allow);
+            if (deciding is not null)
+            {
+                // The copy limits the program just as the wider rule did: the same rates, hours,
+                // dates and data cap, so a new priority doesn't also take those off.
+                own.Direction = deciding.Direction;
+                own.DownloadBytesPerSecond = deciding.DownloadBytesPerSecond;
+                own.UploadBytesPerSecond = deciding.UploadBytesPerSecond;
+                own.Schedule = deciding.Schedule;
+                own.ActiveFrom = deciding.ActiveFrom;
+                own.ActiveUntil = deciding.ActiveUntil;
+                own.Quota = deciding.Quota;
+            }
+            own.TrafficPriority = priority;
+            own.Priority = LimitMenu.OrderAbove(rules, processName, processPath);
+            command = "ADD_RULE " + JsonSerializer.Serialize(own, JsonOptions);
+        }
+
+        if (RulesViewModel.WriteErrorOf(await send(command)) is { } error)
+            return Failed(error);
+        return Done("AppLimit_Priority", processName, PriorityName(priority));
+    }
+
+    /// <summary>The priority's name in the language shown.</summary>
+    public static string PriorityName(TrafficPriority priority) => LocalizationManager.Text(priority switch
+    {
+        TrafficPriority.Low => "Priority_Low",
+        TrafficPriority.High => "Priority_High",
+        _ => "Priority_Normal"
+    });
+
+    /// <summary>
+    /// The program's own rule with this action that's in force for all of its traffic, first in
+    /// match order. One on a port or an address covers only those connections.
+    /// </summary>
+    private static BandwidthRule? OwnInForce(IEnumerable<BandwidthRule> rules, string processName, string? processPath,
+        RuleAction action) =>
+        rules.FirstOrDefault(r => r.Action == action && !r.HasConnectionFilters && r.IsActiveNow()
+            && LimitMenu.IsOwn(r, processName, processPath));
 
     /// <summary>Removes the rules on the program and on any service running in it.</summary>
     public async Task<LimitOutcome> RemoveAsync(string processName, IReadOnlyList<string>? services = null,

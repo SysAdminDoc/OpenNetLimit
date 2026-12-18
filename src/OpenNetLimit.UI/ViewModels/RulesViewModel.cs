@@ -570,7 +570,7 @@ public sealed class RuleRow
             RuleAction.Allow => "Rules_ActionAllow",
             _ => "Rules_ActionLimit"
         });
-        LimitDisplay = rule.Action == RuleAction.Limit ? LimitOf(rule) : string.Empty;
+        LimitDisplay = LimitAndPriorityOf(rule);
         ScheduleDisplay = ScheduleOf(rule.Schedule);
         GroupDisplay = rule.GroupName ?? string.Empty;
         QuotaDisplay = QuotaOf(rule.Quota, quota);
@@ -590,6 +590,20 @@ public sealed class RuleRow
     internal static string TargetOf(BandwidthRule rule) =>
         rule.ServiceName is { } service ? LocalizationManager.Format("Rules_ServiceTarget", service)
         : rule.ProcessPath ?? rule.ProcessName ?? string.Empty;
+
+    /// <summary>
+    /// The Limit column: a Limit rule's rates, then the priority when it isn't Normal. A blocked
+    /// program has nothing to share, so a Block rule shows neither.
+    /// </summary>
+    internal static string LimitAndPriorityOf(BandwidthRule rule)
+    {
+        var parts = new List<string>(2);
+        if (rule.Action == RuleAction.Limit)
+            parts.Add(LimitOf(rule));
+        if (rule.Action != RuleAction.Block && rule.TrafficPriority != TrafficPriority.Normal)
+            parts.Add(LocalizationManager.Format("Rules_PriorityNote", AppLimitActions.PriorityName(rule.TrafficPriority)));
+        return string.Join(" · ", parts);
+    }
 
     /// <summary>The rates a Limit rule holds the app to, in the directions it limits.</summary>
     internal static string LimitOf(BandwidthRule rule)

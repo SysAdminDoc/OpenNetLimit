@@ -153,7 +153,11 @@
   <data name="Chart_LiveSubtitle" xml:space="preserve"><value>Actividad combinada de descarga y carga</value></data>
   <data name="Chart_WindowLabel" xml:space="preserve"><value>ÚLTIMOS 60 SEGUNDOS</value></data>
   <data name="ProcessList_Title" xml:space="preserve"><value>Aplicaciones</value></data>
-  <data name="ProcessList_Hint" xml:space="preserve"><value>Haz clic derecho en una aplicación para establecer o quitar un límite.</value></data>
+  <data name="ProcessList_Hint" xml:space="preserve"><value>Escribe un límite en la fila, elige una prioridad o bloquea una app. Haz clic derecho para más opciones.</value></data>
+  <data name="ProcessList_SearchPlaceholder" xml:space="preserve"><value>Filtrar apps o servicios...</value></data>
+  <data name="ProcessList_SearchAutomation" xml:space="preserve"><value>Filtrar aplicaciones</value></data>
+  <data name="ProcessList_ActiveOnly" xml:space="preserve"><value>Solo activas</value></data>
+  <data name="ProcessList_ActiveOnlyHint" xml:space="preserve"><value>Oculta las apps sin tráfico en los últimos 10 segundos</value></data>
   <data name="AppLimit_Set" xml:space="preserve"><value>Se puso el límite a {0}: {1}</value></data>
   <data name="AppLimit_Changed" xml:space="preserve"><value>Se cambió el límite de {0}: {1}</value></data>
   <data name="AppLimit_Removed" xml:space="preserve"><value>Se quitó el límite de {0}.</value></data>
@@ -299,4 +303,61 @@
   <data name="PcLimit_Scope" xml:space="preserve"><value>Las apps con su propio límite se quedan por debajo de ambos.</value></data>
   <data name="PcLimit_ZeroHint" xml:space="preserve"><value>0 es sin tope en esa dirección. 0 en ambas lo desactiva.</value></data>
   <data name="PcLimit_IncludeLan" xml:space="preserve"><value>Contar también el tráfico de la red local</value></data>
+  <data name="Limit_Blocked" xml:space="preserve"><value>Bloqueada</value></data>
+  <data name="Column_LimitKbps" xml:space="preserve"><value>Límite (KB/s)</value></data>
+  <data name="Column_Priority" xml:space="preserve"><value>Prioridad</value></data>
+  <data name="Priority_Low" xml:space="preserve"><value>Baja</value></data>
+  <data name="Priority_Normal" xml:space="preserve"><value>Normal</value></data>
+  <data name="Priority_High" xml:space="preserve"><value>Alta</value></data>
+  <data name="Rules_PriorityNote" xml:space="preserve"><value>Prioridad: {0}</value></data>
+  <data name="RuleEditor_PriorityLabel" xml:space="preserve"><value>Prioridad</value></data>
+  <data name="RuleEditor_PriorityHint" xml:space="preserve"><value>Cuando el límite de todo el PC se llena, las apps lo reparten según su prioridad. Alta recibe cuatro veces lo de Normal, y Normal cuatro veces lo de Baja.</value></data>
+  <data name="Inline_Block" xml:space="preserve"><value>Bloquear</value></data>
+  <data name="Inline_Unblock" xml:space="preserve"><value>Desbloquear</value></data>
+  <data name="Inline_BlockHint" xml:space="preserve"><value>Corta la conexión de esta app. Su límite se guarda para cuando la desbloquees.</value></data>
+  <data name="Inline_UnblockHint" xml:space="preserve"><value>Deja que esta app vuelva a conectarse.</value></data>
+  <data name="Inline_LimitHint" xml:space="preserve"><value>KB/s en cada sentido. Deja la casilla vacía para no limitar y pulsa Intro.</value></data>
+  <data name="Inline_BlockedHint" xml:space="preserve"><value>Desbloquea la app para cambiar su límite o su prioridad.</value></data>
+  <data name="Inline_ServiceHost" xml:space="preserve"><value>Windows ejecuta varios servicios en este proceso. Haz clic derecho y elige Establecer límite para escoger cuál limitar.</value></data>
+  <data name="Inline_BadNumber" xml:space="preserve"><value>Escribe un número entero de KB/s, o deja la casilla vacía para no limitar.</value></data>
+  <data name="Inline_DownloadAutomation" xml:space="preserve"><value>Límite de descarga en KB/s</value></data>
+  <data name="Inline_UploadAutomation" xml:space="preserve"><value>Límite de subida en KB/s</value></data>
+  <data name="AppLimit_Blocked" xml:space="preserve"><value>Se bloqueó {0}. Su límite se guarda para cuando la desbloquees.</value></data>
+  <data name="AppLimit_AlreadyBlocked" xml:space="preserve"><value>{0} ya está bloqueada.</value></data>
+  <data name="AppLimit_Unblocked" xml:space="preserve"><value>{0} puede volver a conectarse.</value></data>
+  <data name="AppLimit_NotBlocked" xml:space="preserve"><value>{0} no está bloqueada.</value></data>
+  <data name="AppLimit_Priority" xml:space="preserve"><value>{0} tiene ahora prioridad {1}.</value></data>
+  <data name="AppLimit_PriorityWhileBlocked" xml:space="preserve"><value>{0} está bloqueada. Desbloquéala para cambiar su prioridad.</value></data>
+  <data name="AppLimit_PriorityAskFirst" xml:space="preserve"><value>{0} espera que respondas si puede conectarse. Responde eso primero y luego elige su prioridad.</value></data>
+  <data name="AppLimit_QuotaBlocked" xml:space="preserve"><value>{0} agotó su límite de datos, así que queda sin conexión hasta que el límite se reinicie. Para que vuelva antes, sube o quita el límite en su regla.</value></data>
+  <data name="Crash_Message" xml:space="preserve"><value>Algo salió mal: {0}</value></data>
+  <data name="Crash_Startup" xml:space="preserve"><value>OpenNetLimit no pudo iniciarse: {0}</value></data>
+  <data name="Crash_Details" xml:space="preserve"><value>Los detalles están guardados en {0}.</value></data>
+  <data name="Connections_None" xml:space="preserve"><value>Ahora mismo no hay conexiones abiertas.</value></data>
+  <data name="Connections_Automation" xml:space="preserve"><value>Conexiones abiertas</value></data>
+  <data name="Connections_Expand" xml:space="preserve"><value>Ver conexiones abiertas</value></data>
+  <data name="Ask_ModeLabel" xml:space="preserve"><value>Preguntar antes de que se conecten apps nuevas</value></data>
+  <data name="Ask_ModeHint" xml:space="preserve"><value>Una app que ninguna regla nombra espera sin conexión hasta que la permitas, la bloquees o la limites. Los programas de Windows y el tráfico que no sale del PC nunca esperan.</value></data>
+  <data name="Ask_WaitingOne" xml:space="preserve"><value>{0} app esperando</value></data>
+  <data name="Ask_WaitingMany" xml:space="preserve"><value>{0} apps esperando</value></data>
+  <data name="Ask_TurnedOn" xml:space="preserve"><value>El modo de pregunta está activado. Una app que ninguna regla nombra espera tu respuesta antes de conectarse.</value></data>
+  <data name="Ask_TurnedOff" xml:space="preserve"><value>El modo de pregunta está desactivado. Las apps se conectan sin preguntar.</value></data>
+  <data name="Ask_WindowTitle" xml:space="preserve"><value>Una app quiere conectarse</value></data>
+  <data name="Ask_PromptTitle" xml:space="preserve"><value>¿Permitir que {0} se conecte?</value></data>
+  <data name="Ask_PromptDestination" xml:space="preserve"><value>Intentó llegar a {0} por {1}.</value></data>
+  <data name="Ask_PromptHeldOne" xml:space="preserve"><value>Se retuvo {0} paquete desde las {1}.</value></data>
+  <data name="Ask_PromptHeldMany" xml:space="preserve"><value>Se retuvieron {0} paquetes desde las {1}.</value></data>
+  <data name="Ask_PromptPosition" xml:space="preserve"><value>{0} de {1}</value></data>
+  <data name="Ask_Allow" xml:space="preserve"><value>Permitir</value></data>
+  <data name="Ask_AllowOnce" xml:space="preserve"><value>Permitir una vez</value></data>
+  <data name="Ask_AllowOnceHint" xml:space="preserve"><value>Deja que se conecte hasta que se cierre, sin guardar ninguna regla.</value></data>
+  <data name="Ask_Block" xml:space="preserve"><value>Bloquear</value></data>
+  <data name="Ask_LimitLabel" xml:space="preserve"><value>O permítela con un límite de velocidad</value></data>
+  <data name="Ask_AllowWithLimit" xml:space="preserve"><value>Permitir con límite</value></data>
+  <data name="Ask_PromptNeedLimit" xml:space="preserve"><value>Escribe un límite de descarga o de subida, o elige Permitir.</value></data>
+  <data name="Ask_Previous" xml:space="preserve"><value>App anterior</value></data>
+  <data name="Ask_Next" xml:space="preserve"><value>App siguiente</value></data>
+  <data name="Ask_AdminRequired" xml:space="preserve"><value>Ejecuta OpenNetLimit como administrador para responder.</value></data>
+  <data name="Ask_Later" xml:space="preserve"><value>Más tarde</value></data>
+  <data name="Ask_LaterHint" xml:space="preserve"><value>Cierra esto por ahora. La app sigue esperando, y la tarjeta Aplicaciones muestra cuántas hay.</value></data>
 </root>

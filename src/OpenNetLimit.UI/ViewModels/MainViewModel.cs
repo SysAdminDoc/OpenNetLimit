@@ -6,14 +6,12 @@ using System.Runtime.CompilerServices;
 using System.Security.Principal;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Data;
 using System.Windows.Threading;
 using Brush = System.Windows.Media.Brush;
 using Brushes = System.Windows.Media.Brushes;
 using LiveChartsCore;
-using LiveChartsCore.Defaults;
 using LiveChartsCore.SkiaSharpView;
-using LiveChartsCore.SkiaSharpView.Painting;
-using SkiaSharp;
 using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.Core.Updates;
@@ -34,32 +32,37 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
-    private const int ChartMaxPoints = 60;
-
-    private readonly ObservableCollection<ObservableValue> _downloadPoints = [];
-    private readonly ObservableCollection<ObservableValue> _uploadPoints = [];
-
     public ObservableCollection<ProcessViewModel> Processes { get; } = [];
+    public ICollectionView ProcessesView { get; }
 
-    public ISeries[] ChartSeries { get; }
+    public TrafficChartViewModel Chart { get; } = new();
+    public ISeries[] ChartSeries => Chart.ChartSeries;
+    public Axis[] ChartYAxes => Chart.ChartYAxes;
+    public Axis[] ChartXAxes => Chart.ChartXAxes;
 
-    public Axis[] ChartYAxes { get; } =
-    [
-        new Axis
+    public AskModeViewModel AskMode { get; }
+
+    private string _processSearchText = string.Empty;
+    public string ProcessSearchText
+    {
+        get => _processSearchText;
+        set
         {
-            MinLimit = 0,
-            Labeler = FormatRateAxis
+            if (SetField(ref _processSearchText, value ?? string.Empty))
+                ProcessesView.Refresh();
         }
-    ];
+    }
 
-    public Axis[] ChartXAxes { get; } =
-    [
-        new Axis
+    private bool _showActiveOnly;
+    public bool ShowActiveOnly
+    {
+        get => _showActiveOnly;
+        set
         {
-            Labels = null,
-            IsVisible = false
+            if (SetField(ref _showActiveOnly, value))
+                ProcessesView.Refresh();
         }
-    ];
+    }
 
     private readonly ServiceStatusTracker _statusTracker = new();
 
@@ -151,15 +154,9 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public RulesViewModel RulesViewModel { get; }
 
-    /// <summary>
-    /// Why the service turns changes away, as it last said. Null when it takes them. Kept through
-    /// a lost connection: the service that comes back loads the same file, so edits stay off
-    /// until it says otherwise.
-    /// </summary>
     private string? ChangesRefused => _changesRefused;
     private string? _changesRefused;
 
-    /// <summary>Why no change can be made right now, or null when changes go through.</summary>
     private string? EditHint => LimitMenu.EditHint(IsAdmin, ChangesRefused);
 
     private void UpdateRulesAccess()
@@ -171,6 +168,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void OnEditAccessChanged()
     {
+        AskMode.NotifyAccessChanged();
         OnLimitMenuChanged();
         UpdateRulesAccess();
         OnPropertyChanged(nameof(CanEditPcLimit));
@@ -206,16 +204,10 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     /// <summary>The limit every app shares, as the service last reported it.</summary>
     public WholePcLimit PcLimit => _pcLimitCard.Limit;
-
     public string PcLimitDisplay => _pcLimitCard.Display;
-
-    /// <summary>Which traffic it counts, or why the last change didn't take.</summary>
     public string PcLimitHint => _pcLimitCard.Hint;
-
     public bool PcLimitHintIsError => _pcLimitCard.Error is not null;
-
     public bool CanEditPcLimit => EditHint is null;
-
     public string? PcLimitButtonHint => EditHint;
 
     private void OnPcLimitChanged(bool changed = true)
@@ -228,10 +220,6 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(PcLimitHintIsError));
     }
 
-    /// <summary>
-    /// Changes the fields of the whole-PC limit that <paramref name="change"/> gives. What went
-    /// wrong shows on its card. A change with nothing in it sends nothing.
-    /// </summary>
     public async Task ChangePcLimitAsync(WholePcLimitChange change)
     {
         if (change.IsEmpty)
@@ -246,17 +234,11 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     private DiagnosticInfo? _engineStatus;
     private bool _engineCommandRunning;
 
-    /// <summary>The engine was paused on request. False while the service's answer is unknown.</summary>
     public bool IsPaused => _engineStatus?.Paused == true;
-
     public bool StayPaused => _engineStatus?.StayPaused == true;
-
-    /// <summary>Pause and resume need an elevated UI that's connected, and one request at a time.</summary>
     public bool CanControlEngine => IsAdmin && _client.State == ConnectionState.Connected && !_engineCommandRunning;
 
-    /// <summary>Raised when IsPaused or StayPaused may have changed.</summary>
     public event Action? EngineStateChanged;
-
     public event Action<TrayNotice>? TrayNoticeRaised;
 
     public Task PauseAsync(bool stayPaused) =>
@@ -334,7 +316,6 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly CancellationTokenSource _updateCts = new();
     private UpdateInfo? _availableUpdate;
 
-    /// <summary>Hidden when OPENNETLIMIT_NO_UPDATE_CHECK turns checking off for the whole PC.</summary>
     public bool CanToggleUpdates => _updates is { DisabledByPolicy: false };
 
     public string UpdatesDisplay => LocalizationManager.Format(
@@ -349,29 +330,43 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public HistoryViewModel HistoryViewModel { get; }
 
+    // Forwarded AskMode properties/events so existing XAML bindings and code-behind stay unchanged.
+    public bool AskModeEnabled => AskMode.AskModeEnabled;
+    public IReadOnlyList<AskPrompt> AskPending => AskMode.AskPending;
+    public bool HasAskPending => AskMode.HasAskPending;
+    public string AskPendingDisplay => AskMode.AskPendingDisplay;
+    public bool CanChangeAskMode => AskMode.CanChangeAskMode;
+    public string AskModeHint => AskMode.AskModeHint;
+
+    public event Action? AskPromptsArrived
+    {
+        add => AskMode.AskPromptsArrived += value;
+        remove => AskMode.AskPromptsArrived -= value;
+    }
+
+    public async Task SetAskModeAsync(bool enabled) =>
+        ShowLimitOutcome(await AskMode.SetAskModeAsync(enabled));
+
+    public Task<string?> AnswerAskAsync(AskAnswer answer) => AskMode.AnswerAskAsync(answer);
+
     public MainViewModel()
     {
-        ChartSeries =
-        [
-            new LineSeries<ObservableValue>
-            {
-                Values = _downloadPoints,
-                Name = LocalizationManager.Text("Chart_Download"),
-                GeometrySize = 0,
-                Stroke = new SolidColorPaint(new SKColor(0x2C, 0xCA, 0xF6)) { StrokeThickness = 3 },
-                Fill = new SolidColorPaint(new SKColor(0x2C, 0xCA, 0xF6, 0x28)),
-                LineSmoothness = 0.3
-            },
-            new LineSeries<ObservableValue>
-            {
-                Values = _uploadPoints,
-                Name = LocalizationManager.Text("Chart_Upload"),
-                GeometrySize = 0,
-                Stroke = new SolidColorPaint(new SKColor(0x4B, 0xE5, 0xA2)) { StrokeThickness = 3 },
-                Fill = new SolidColorPaint(new SKColor(0x4B, 0xE5, 0xA2, 0x24)),
-                LineSmoothness = 0.3
-            }
-        ];
+        ProcessesView = CollectionViewSource.GetDefaultView(Processes);
+        // Each row keeps what the view last decided for it, so a poll can tell whether that changed.
+        ProcessesView.Filter = item =>
+        {
+            if (item is not ProcessViewModel row)
+                return false;
+            var shown = MatchesProcessFilter(row, ProcessSearchText, ShowActiveOnly, DateTime.UtcNow);
+            row.ShownByFilter = shown;
+            return shown;
+        };
+
+        AskMode = new AskModeViewModel(
+            command => _client.SendCommandAsync(command),
+            () => _client.State == ConnectionState.Connected,
+            () => EditHint);
+        AskMode.PropertyChanged += OnAskModePropertyChanged;
 
         _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _pollTimer.Tick += async (_, _) => await PollServiceAsync();
@@ -386,14 +381,13 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         _statusTracker.Changed += ApplyStatus;
         ThemeManager.ThemeChanged += OnThemeChanged;
         LocalizationManager.CultureChanged += OnCultureChanged;
-        ApplyChartTheme();
+        Chart.ApplyTheme();
         DetectAdmin();
         if (!MarketingCapture.IsEnabled)
         {
             _updates = new UpdateChecker(UpdateHttp, UiPaths.SettingsFile("update-check.json"), UpdateChecker.PolicyDisablesChecks);
             if (!_updates.DisabledByPolicy)
             {
-                // The checker asks GitHub at most once a day, so this only matters when the app stays open for days.
                 _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromHours(6) };
                 _updateTimer.Tick += async (_, _) => await CheckForUpdateAsync();
                 _updateTimer.Start();
@@ -412,6 +406,9 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    private void OnAskModePropertyChanged(object? sender, PropertyChangedEventArgs e) =>
+        OnPropertyChanged(e.PropertyName);
+
     private async Task CheckForUpdateAsync()
     {
         if (_updates is null) return;
@@ -422,7 +419,6 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         }
         catch (OperationCanceledException)
         {
-            // The window closed while GitHub was answering.
         }
     }
 
@@ -470,79 +466,11 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         TotalUpload = "2.4 MB/s";
         ActiveConnectionCount = 5;
         ActiveRuleCount = 3;
-        OnPcLimitChanged(_pcLimitCard.Report(new WholePcLimit { DownloadBytesPerSecond = 20L * 1024 * 1024, UploadBytesPerSecond = 3L * 1024 * 1024 }));
+        OnPcLimitChanged(_pcLimitCard.Report(MarketingFixtures.PcLimitFixture));
         RecentAlertCount = 1;
         _statusTracker.StatusReceived(null);
 
-        double[] downloadMbps =
-        [
-            6.2, 7.1, 7.5, 8.8, 9.4, 8.9, 10.2, 11.6, 10.8, 12.4,
-            13.1, 12.7, 14.5, 15.2, 14.8, 16.1, 15.6, 17.3, 16.8, 18.6,
-            17.9, 18.2, 16.7, 17.4, 18.1, 17.6, 19.2, 18.8, 17.5, 18.6
-        ];
-        double[] uploadMbps =
-        [
-            0.8, 1.0, 0.9, 1.2, 1.1, 1.3, 1.4, 1.2, 1.6, 1.5,
-            1.7, 1.9, 1.6, 1.8, 2.0, 1.9, 2.2, 2.1, 2.3, 2.4,
-            2.2, 2.5, 2.3, 2.1, 2.4, 2.6, 2.5, 2.3, 2.4, 2.4
-        ];
-        foreach (var value in downloadMbps)
-            _downloadPoints.Add(new ObservableValue(value * 1024 * 1024));
-        foreach (var value in uploadMbps)
-            _uploadPoints.Add(new ObservableValue(value * 1024 * 1024));
-
-        Processes.Add(new ProcessViewModel
-        {
-            ProcessId = 18432,
-            ProcessName = "msedge.exe",
-            DownloadDisplay = "8.4 MB/s",
-            UploadDisplay = "620.0 KB/s",
-            TotalDownDisplay = "5.8 GB",
-            TotalUpDisplay = "320.4 MB",
-            LimitDisplay = "↓ 12.0 MB/s  ↑ 1.5 MB/s"
-        });
-        Processes.Add(new ProcessViewModel
-        {
-            ProcessId = 10288,
-            ProcessName = "steam.exe",
-            DownloadDisplay = "6.1 MB/s",
-            UploadDisplay = "1.2 MB/s",
-            TotalDownDisplay = "18.4 GB",
-            TotalUpDisplay = "2.1 GB",
-            LimitDisplay = "↓ 8.0 MB/s"
-        });
-        Processes.Add(new ProcessViewModel
-        {
-            ProcessId = 22576,
-            ProcessName = "OneDrive.exe",
-            DownloadDisplay = "2.7 MB/s",
-            UploadDisplay = "480.0 KB/s",
-            TotalDownDisplay = "3.2 GB",
-            TotalUpDisplay = "1.8 GB",
-            LimitDisplay = "↓ 3.0 MB/s  ↑ 768 KB/s"
-        });
-        Processes.Add(new ProcessViewModel
-        {
-            ProcessId = 30844,
-            ProcessName = "Teams.exe",
-            DownloadDisplay = "640.0 KB/s",
-            UploadDisplay = "190.0 KB/s",
-            TotalDownDisplay = "1.6 GB",
-            TotalUpDisplay = "740.0 MB",
-            LimitDisplay = LocalizationManager.Text("Limit_None")
-        });
-        Processes.Add(new ProcessViewModel
-        {
-            ProcessId = 1532,
-            ProcessName = "svchost.exe",
-            Services = ["BITS", "DoSvc"],
-            DownloadDisplay = "210.0 KB/s",
-            UploadDisplay = "42.0 KB/s",
-            TotalDownDisplay = "890.0 MB",
-            TotalUpDisplay = "120.0 MB",
-            LimitDisplay = "↓ 256 KB/s"
-        });
-
+        MarketingFixtures.PopulateMainView(Chart, Processes);
         HistoryViewModel.ApplyMarketingFixture();
         RulesViewModel.ApplyMarketingFixture();
     }
@@ -564,7 +492,6 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
         if (connected)
         {
-            // Whatever kept the last change from taking was about a service that's gone since.
             OnPcLimitChanged(_pcLimitCard.Reconnected());
             ClearLimitMessage();
             _reconnectTimer.Stop();
@@ -581,60 +508,63 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    private long _pollsStarted;
+    private bool _polling;
+
     private async Task PollServiceAsync()
     {
-        var statusJson = await _client.SendCommandAsync("STATUS");
-        if (statusJson is null)
-        {
-            OnDisconnected();
+        if (_polling)
             return;
-        }
-        var diagnostics = ServiceStatusTracker.ParseDiagnostics(statusJson);
-        _statusTracker.StatusReceived(diagnostics);
-        if (diagnostics is not null)
-            ApplyEngineStatus(diagnostics, announceUnload: true);
-
-        var snapshotJson = await _client.SendCommandAsync("SNAPSHOT");
-        if (snapshotJson is null)
-        {
-            OnDisconnected();
-            return;
-        }
-
+        _polling = true;
         try
         {
-            var snapshot = JsonSerializer.Deserialize<TrafficSnapshot>(snapshotJson, JsonOptions);
-            if (snapshot is null) return;
+            long poll = ++_pollsStarted;
+            var statusJson = await _client.SendCommandAsync("STATUS");
+            if (statusJson is null)
+            {
+                OnDisconnected();
+                return;
+            }
+            var diagnostics = ServiceStatusTracker.ParseDiagnostics(statusJson);
+            _statusTracker.StatusReceived(diagnostics);
+            if (diagnostics is not null)
+            {
+                ApplyEngineStatus(diagnostics, announceUnload: true);
+                ActiveRuleCount = diagnostics.ActiveRules;
+            }
 
-            TotalDownload = ProcessViewModel.FormatBytes(snapshot.TotalDownloadBytesPerSecond);
-            TotalUpload = ProcessViewModel.FormatBytes(snapshot.TotalUploadBytesPerSecond);
+            var snapshotJson = await _client.SendCommandAsync("SNAPSHOT");
+            if (snapshotJson is null)
+            {
+                OnDisconnected();
+                return;
+            }
 
-            _downloadPoints.Add(new ObservableValue(snapshot.TotalDownloadBytesPerSecond));
-            _uploadPoints.Add(new ObservableValue(snapshot.TotalUploadBytesPerSecond));
-            while (_downloadPoints.Count > ChartMaxPoints) _downloadPoints.RemoveAt(0);
-            while (_uploadPoints.Count > ChartMaxPoints) _uploadPoints.RemoveAt(0);
-
-            UpdateProcessList(snapshot.Processes);
-        }
-        catch
-        {
-            // Malformed response — ignore this tick
-        }
-
-        var rulesJson = await _client.SendCommandAsync("RULES");
-        if (rulesJson is not null)
-        {
             try
             {
-                var rules = JsonSerializer.Deserialize<List<BandwidthRule>>(rulesJson, JsonOptions);
-                ActiveRuleCount = rules?.Count ?? 0;
+                var snapshot = JsonSerializer.Deserialize<TrafficSnapshot>(snapshotJson, JsonOptions);
+                if (snapshot is null) return;
+
+                TotalDownload = ProcessViewModel.FormatBytes(snapshot.TotalDownloadBytesPerSecond);
+                TotalUpload = ProcessViewModel.FormatBytes(snapshot.TotalUploadBytesPerSecond);
+                Chart.AddSample(snapshot.TotalDownloadBytesPerSecond, snapshot.TotalUploadBytesPerSecond);
+
+                UpdateProcessList(snapshot.Processes, poll);
             }
-            catch { }
+            catch
+            {
+                // Malformed response — ignore this tick
+            }
+
+            OnPcLimitChanged(_pcLimitCard.ReportReply(await _client.SendCommandAsync("PC_LIMIT")));
+            await PollConnectionsAsync();
+            AskMode.ApplyStatusReply(await _client.SendCommandAsync("ASK"));
+            await PollAlertEventsAsync();
         }
-
-        OnPcLimitChanged(_pcLimitCard.ReportReply(await _client.SendCommandAsync("PC_LIMIT")));
-
-        await PollAlertEventsAsync();
+        finally
+        {
+            _polling = false;
+        }
     }
 
     private async Task PollAlertEventsAsync()
@@ -671,7 +601,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private void UpdateProcessList(IReadOnlyList<ProcessTrafficInfo> processes)
+    private void UpdateProcessList(IReadOnlyList<ProcessTrafficInfo> processes, long poll)
     {
         var existingByPid = new Dictionary<uint, ProcessViewModel>();
         foreach (var p in Processes)
@@ -685,6 +615,14 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             var existing = ProcessRowText.RowFor(existingByPid, proc);
             if (existing is not null)
             {
+                existing.DownloadBytesPerSecond = proc.CurrentDownloadBytesPerSecond;
+                existing.UploadBytesPerSecond = proc.CurrentUploadBytesPerSecond;
+                existing.TotalBytesReceived = proc.TotalBytesReceived;
+                existing.TotalBytesSent = proc.TotalBytesSent;
+                if (proc.CurrentDownloadBytesPerSecond > 0 || proc.CurrentUploadBytesPerSecond > 0)
+                    existing.LastTrafficAt = DateTime.UtcNow;
+                else if (proc.LastActivityAt > existing.LastTrafficAt)
+                    existing.LastTrafficAt = proc.LastActivityAt;
                 existing.DownloadDisplay = ProcessViewModel.FormatBytes(proc.CurrentDownloadBytesPerSecond);
                 existing.UploadDisplay = ProcessViewModel.FormatBytes(proc.CurrentUploadBytesPerSecond);
                 existing.TotalDownDisplay = ProcessViewModel.FormatTotalBytes(proc.TotalBytesReceived);
@@ -692,11 +630,11 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
                 existing.LimitDisplay = ProcessRowText.LimitText(proc);
                 existing.Services = proc.Services;
                 existing.ProcessPath = proc.ProcessPath ?? existing.ProcessPath;
+                ShowRowControls(existing, proc, poll);
                 var reason = ProcessRowText.ProtectedReason(proc);
                 if (existing.ProtectedReason != reason)
                 {
                     existing.ProtectedReason = reason;
-                    // A service that starts or stops can make the selected row one rules can't touch.
                     if (ReferenceEquals(existing, SelectedProcess))
                         OnLimitMenuChanged();
                 }
@@ -705,7 +643,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             {
                 if (existingByPid.Remove(proc.ProcessId, out var replaced))
                     Processes.Remove(replaced);
-                Processes.Add(new ProcessViewModel
+                var row = new ProcessViewModel
                 {
                     ProcessId = proc.ProcessId,
                     ProcessName = proc.ProcessName,
@@ -713,12 +651,22 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
                     ProcessPath = proc.ProcessPath,
                     Services = proc.Services,
                     ProtectedReason = ProcessRowText.ProtectedReason(proc),
+                    DownloadBytesPerSecond = proc.CurrentDownloadBytesPerSecond,
+                    UploadBytesPerSecond = proc.CurrentUploadBytesPerSecond,
+                    TotalBytesReceived = proc.TotalBytesReceived,
+                    TotalBytesSent = proc.TotalBytesSent,
+                    LastTrafficAt = proc.CurrentDownloadBytesPerSecond > 0 || proc.CurrentUploadBytesPerSecond > 0
+                        ? DateTime.UtcNow
+                        : proc.LastActivityAt,
                     DownloadDisplay = ProcessViewModel.FormatBytes(proc.CurrentDownloadBytesPerSecond),
                     UploadDisplay = ProcessViewModel.FormatBytes(proc.CurrentUploadBytesPerSecond),
                     TotalDownDisplay = ProcessViewModel.FormatTotalBytes(proc.TotalBytesReceived),
                     TotalUpDisplay = ProcessViewModel.FormatTotalBytes(proc.TotalBytesSent),
-                    LimitDisplay = ProcessRowText.LimitText(proc)
-                });
+                    LimitDisplay = ProcessRowText.LimitText(proc),
+                    PriorityPicked = OnPriorityPicked
+                };
+                ShowRowControls(row, proc, poll);
+                Processes.Add(row);
             }
         }
 
@@ -729,34 +677,192 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         }
 
         ActiveConnectionCount = processes.Count;
+        if (FilterChanged(Processes, ProcessSearchText, ShowActiveOnly, DateTime.UtcNow))
+            ProcessesView.Refresh();
     }
 
-    private static string FormatRateAxis(double bytesPerSecond)
+    internal static readonly TimeSpan ActiveIdleWindow = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Whether the list has to be filtered again because a row would now show or hide. Filtering
+    /// again rebuilds every row of the grid, which takes the cursor out of a limit box and closes
+    /// an open priority list, so it waits while a row is being edited. A later poll catches up.
+    /// </summary>
+    internal static bool FilterChanged(IReadOnlyCollection<ProcessViewModel> rows, string? searchText, bool activeOnly,
+        DateTime utcNow)
     {
-        if (bytesPerSecond >= 1024 * 1024)
-            return $"{bytesPerSecond / (1024 * 1024):F0} MB/s";
-        if (bytesPerSecond >= 1024)
-            return $"{bytesPerSecond / 1024:F0} KB/s";
-        return $"{bytesPerSecond:F0} B/s";
+        if (!activeOnly && string.IsNullOrWhiteSpace(searchText))
+            return false;
+        if (rows.Any(r => r.IsEditingLimit || r.IsPickingPriority))
+            return false;
+        return rows.Any(r => r.ShownByFilter != MatchesProcessFilter(r, searchText, activeOnly, utcNow));
+    }
+
+    /// <summary>Matches a process row against the Applications search box and Active-only toggle.</summary>
+    internal static bool MatchesProcessFilter(ProcessViewModel row, string? searchText, bool activeOnly, DateTime utcNow)
+    {
+        if (activeOnly
+            && row.DownloadBytesPerSecond <= 0
+            && row.UploadBytesPerSecond <= 0
+            && utcNow - row.LastTrafficAt > ActiveIdleWindow)
+            return false;
+
+        if (string.IsNullOrWhiteSpace(searchText))
+            return true;
+
+        var needle = searchText.Trim();
+        if (row.DisplayName.Contains(needle, StringComparison.OrdinalIgnoreCase)
+            || row.ProcessName.Contains(needle, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        if (row.Services is { Count: > 0 } services)
+        {
+            foreach (var service in services)
+            {
+                if (service.Contains(needle, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
-    /// Limits the program, or the service when <paramref name="serviceName"/> names one in a
-    /// svchost. <paramref name="processPath"/> lets a svchost copy outside Windows' folders be
-    /// limited by its path.
+    /// How long a row keeps what a change from it shows. The service reads blocks, limits and
+    /// priority into its snapshot only once a second or so, so a poll that starts right after the
+    /// change can still carry the old ones.
     /// </summary>
+    internal static readonly TimeSpan RowChangeHold = TimeSpan.FromSeconds(2);
+
+    private void ShowRowControls(ProcessViewModel row, ProcessTrafficInfo proc, long poll)
+    {
+        row.InlineHint = ProcessRowText.InlineHint(proc, EditHint);
+        if (row.IsBusy || poll < row.HeldUntilPoll || DateTime.UtcNow < row.HeldUntil)
+            return;
+        row.IsBlocked = proc.IsBlocked;
+        row.ShowPriority(proc.TrafficPriority);
+        row.ShowLimits(proc.DownloadLimitBytesPerSecond ?? 0, proc.UploadLimitBytesPerSecond ?? 0);
+    }
+
+    private async Task PollConnectionsAsync()
+    {
+        foreach (var row in Processes.Where(p => p.IsExpanded).ToList())
+        {
+            var reply = await _client.SendCommandAsync($"CONNECTIONS {row.ProcessId}");
+            if (reply is null || !row.IsExpanded || RulesViewModel.ErrorOf(reply) is not null)
+                continue;
+            List<OpenConnection>? open;
+            try
+            {
+                open = JsonSerializer.Deserialize<List<OpenConnection>>(reply, JsonOptions);
+            }
+            catch (JsonException)
+            {
+                continue;
+            }
+            var now = DateTime.UtcNow;
+            ConnectionList.Update(row.Connections, open ?? [], (now - row.ConnectionsReadAt)?.TotalSeconds);
+            row.ConnectionsReadAt = now;
+        }
+    }
+
     public async Task SetLimitAsync(string processName, long downloadBytesPerSec, long uploadBytesPerSec,
         string? serviceName = null, string? processPath = null) =>
         ShowLimitOutcome(await _appLimits.SetAsync(processName, downloadBytesPerSec, uploadBytesPerSec, serviceName, processPath));
 
-    /// <summary>Removes the rules on the program and on any service running in it.</summary>
     public async Task RemoveLimitAsync(string processName, IReadOnlyList<string>? services = null,
         string? processPath = null) =>
         ShowLimitOutcome(await _appLimits.RemoveAsync(processName, services, processPath));
 
+    private readonly SemaphoreSlim _rowActions = new(1, 1);
+
+    private async Task RunRowActionAsync(ProcessViewModel row, Func<Task<LimitOutcome>> action,
+        Action<LimitOutcome>? done = null)
+    {
+        row.IsBusy = true;
+        await _rowActions.WaitAsync();
+        try
+        {
+            var outcome = await action();
+            done?.Invoke(outcome);
+            ShowLimitOutcome(outcome);
+        }
+        finally
+        {
+            _rowActions.Release();
+            row.HeldUntilPoll = _pollsStarted + 1;
+            row.HeldUntil = DateTime.UtcNow + RowChangeHold;
+            row.IsBusy = false;
+        }
+    }
+
+    public Task ToggleBlockAsync(ProcessViewModel row)
+    {
+        if (!row.CanEditInline)
+            return Task.CompletedTask;
+        bool block = !row.IsBlocked;
+        return RunRowActionAsync(row,
+            () => block
+                ? _appLimits.BlockAsync(row.ProcessName, row.ProcessPath)
+                : _appLimits.UnblockAsync(row.ProcessName, row.ProcessPath, AskModeEnabled),
+            outcome =>
+            {
+                if (!outcome.IsError)
+                    row.IsBlocked = block;
+            });
+    }
+
+    public async Task CommitInlineLimitAsync(ProcessViewModel row)
+    {
+        if (!row.CanEditLimitInline)
+        {
+            row.RevertLimitText();
+            return;
+        }
+        if (!RuleDraft.TryBytes(row.DownloadLimitText, RuleDraft.BytesPerKilobyte, row.DownloadLimitBytes, out var down)
+            || !RuleDraft.TryBytes(row.UploadLimitText, RuleDraft.BytesPerKilobyte, row.UploadLimitBytes, out var up))
+        {
+            ShowLimitOutcome(new LimitOutcome(LocalizationManager.Text("Inline_BadNumber"), IsError: true));
+            row.RevertLimitText();
+            return;
+        }
+        if (down == row.DownloadLimitBytes && up == row.UploadLimitBytes)
+        {
+            row.RevertLimitText();
+            return;
+        }
+        await RunRowActionAsync(row,
+            () => down == 0 && up == 0
+                ? _appLimits.ClearLimitAsync(row.ProcessName, row.ProcessPath)
+                : _appLimits.SetAsync(row.ProcessName, down, up, serviceName: null, row.ProcessPath),
+            outcome =>
+            {
+                if (outcome.IsError)
+                    row.RevertLimitText();
+                else
+                    row.AcceptLimits(down, up);
+            });
+    }
+
+    private async void OnPriorityPicked(ProcessViewModel row, TrafficPriority priority)
+    {
+        if (!row.CanEditLimitInline)
+        {
+            row.RevertPriority();
+            return;
+        }
+        await RunRowActionAsync(row,
+            () => _appLimits.SetPriorityAsync(row.ProcessName, row.ProcessPath, priority, AskModeEnabled),
+            outcome =>
+            {
+                // The list goes back to the priority the program has, rather than wait out the hold.
+                if (outcome.IsError)
+                    row.RevertPriority();
+            });
+    }
+
     private string? _limitMessage;
 
-    /// <summary>What the last Set limit or Remove limit did, or why it didn't, for the Applications card.</summary>
     public string? LimitMessage
     {
         get => _limitMessage;
@@ -782,38 +888,27 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         LimitMessage = outcome.Message;
     }
 
-    /// <summary>A message about a service that's gone, or in a language no longer shown, goes.</summary>
     private void ClearLimitMessage()
     {
         LimitMessage = null;
         LimitMessageIsError = false;
     }
 
-    public void ToggleTheme()
-    {
-        ThemeManager.ToggleTheme();
-    }
+    public void ToggleTheme() => ThemeManager.ToggleTheme();
 
-    public void ToggleLanguage()
-    {
-        LocalizationManager.ToggleCulture();
-    }
+    public void ToggleLanguage() => LocalizationManager.ToggleCulture();
 
     private void OnThemeChanged(AppTheme _)
     {
         OnPropertyChanged(nameof(ThemeDisplay));
-        ApplyChartTheme();
+        Chart.ApplyTheme();
     }
 
-    private void OnCultureChanged()
-    {
-        RefreshLocalizedStrings();
-    }
+    private void OnCultureChanged() => RefreshLocalizedStrings();
 
     private void RefreshLocalizedStrings()
     {
         ApplyStatus(_statusTracker.Current);
-        // Worded in the language it was set in. The next change words its own.
         ClearLimitMessage();
         OnLimitMenuChanged();
         UpdateRulesAccess();
@@ -822,10 +917,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             ? LocalizationManager.Text("Mode_Administrator")
             : LocalizationManager.Text("Mode_ReadOnly");
 
-        if (ChartSeries[0] is LineSeries<ObservableValue> downloadSeries)
-            downloadSeries.Name = LocalizationManager.Text("Chart_Download");
-        if (ChartSeries[1] is LineSeries<ObservableValue> uploadSeries)
-            uploadSeries.Name = LocalizationManager.Text("Chart_Upload");
+        Chart.Relocalize();
+        AskMode.Relocalize();
 
         OnPropertyChanged(nameof(ConnectionsDisplay));
         OnPropertyChanged(nameof(ActiveRulesDisplay));
@@ -837,23 +930,9 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(LanguageDisplay));
         OnPropertyChanged(nameof(UpdatesDisplay));
         OnPropertyChanged(nameof(UpdateAvailableDisplay));
-    }
-
-    private void ApplyChartTheme()
-    {
-        var colors = ThemeManager.GetChartColors();
-        var labelPaint = new SolidColorPaint(new SKColor(colors.LabelR, colors.LabelG, colors.LabelB));
-        var gridPaint = new SolidColorPaint(new SKColor(colors.GridR, colors.GridG, colors.GridB)) { StrokeThickness = 1 };
-
-        foreach (var axis in ChartYAxes)
-        {
-            axis.LabelsPaint = labelPaint;
-            axis.NamePaint = labelPaint;
-            axis.SeparatorsPaint = gridPaint;
-        }
-
-        foreach (var axis in ChartXAxes)
-            axis.LabelsPaint = labelPaint;
+        PriorityChoice.Relocalize();
+        foreach (var row in Processes)
+            row.Relocalize();
     }
 
     private void OnDisconnected()
@@ -862,6 +941,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         ClearLimitMessage();
         _statusTracker.Disconnected();
         ApplyEngineStatus(null, announceUnload: false);
+        // What the service was asking about went with it. After reconnecting it says again.
+        AskMode.Reset();
         if (!_reconnectTimer.IsEnabled)
             _reconnectTimer.Start();
     }
@@ -890,128 +971,21 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         return true;
     }
 
-    private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
-    {
+    private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
-    }
 
     public void Dispose()
     {
         ThemeManager.ThemeChanged -= OnThemeChanged;
         LocalizationManager.CultureChanged -= OnCultureChanged;
+        AskMode.PropertyChanged -= OnAskModePropertyChanged;
         _pollTimer.Stop();
         _reconnectTimer.Stop();
         _updateTimer?.Stop();
         _updateCts.Cancel();
         _updateCts.Dispose();
+        _rowActions.Dispose();
         HistoryViewModel.Dispose();
         _client.Dispose();
-    }
-}
-
-public class ProcessViewModel : INotifyPropertyChanged
-{
-    public uint ProcessId { get; init; }
-    public string ProcessName { get; init; } = string.Empty;
-
-    /// <summary>When the service first saw the process, which tells it apart from an earlier one with its ID.</summary>
-    public DateTime FirstSeenAt { get; init; }
-
-    /// <summary>Where the program runs from, null until the service has read it.</summary>
-    public string? ProcessPath { get; set; }
-
-    private IReadOnlyList<string>? _services;
-
-    /// <summary>The Windows services running in the process, null when there are none or they aren't known.</summary>
-    public IReadOnlyList<string>? Services
-    {
-        get => _services;
-        set
-        {
-            // A new list comes with every poll. Only a different one changes the row.
-            if (_services is null ? value is null : value is not null && _services.SequenceEqual(value))
-                return;
-            _services = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Services)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DisplayName)));
-        }
-    }
-
-    public string DisplayName => ProcessRowText.DisplayName(ProcessName, Services);
-
-    private string? _protectedReason;
-
-    /// <summary>Why no rule slows the process, or null when rules apply to it.</summary>
-    public string? ProtectedReason
-    {
-        get => _protectedReason;
-        set => SetField(ref _protectedReason, value);
-    }
-
-    private string _downloadDisplay = "0 B/s";
-    public string DownloadDisplay
-    {
-        get => _downloadDisplay;
-        set => SetField(ref _downloadDisplay, value);
-    }
-
-    private string _uploadDisplay = "0 B/s";
-    public string UploadDisplay
-    {
-        get => _uploadDisplay;
-        set => SetField(ref _uploadDisplay, value);
-    }
-
-    private string _totalDownDisplay = "0 B";
-    public string TotalDownDisplay
-    {
-        get => _totalDownDisplay;
-        set => SetField(ref _totalDownDisplay, value);
-    }
-
-    private string _totalUpDisplay = "0 B";
-    public string TotalUpDisplay
-    {
-        get => _totalUpDisplay;
-        set => SetField(ref _totalUpDisplay, value);
-    }
-
-    private string _limitDisplay = LocalizationManager.Text("Limit_None");
-    public string LimitDisplay
-    {
-        get => _limitDisplay;
-        set => SetField(ref _limitDisplay, value);
-    }
-
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    protected bool SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, value)) return false;
-        field = value;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
-        return true;
-    }
-
-    public static string FormatBytes(long bytes)
-    {
-        return bytes switch
-        {
-            < 1024 => $"{bytes} B/s",
-            < 1024 * 1024 => $"{bytes / 1024.0:F1} KB/s",
-            < 1024 * 1024 * 1024 => $"{bytes / (1024.0 * 1024):F1} MB/s",
-            _ => $"{bytes / (1024.0 * 1024 * 1024):F2} GB/s"
-        };
-    }
-
-    public static string FormatTotalBytes(long bytes)
-    {
-        return bytes switch
-        {
-            < 1024 => $"{bytes} B",
-            < 1024 * 1024 => $"{bytes / 1024.0:F1} KB",
-            < 1024 * 1024 * 1024 => $"{bytes / (1024.0 * 1024):F1} MB",
-            _ => $"{bytes / (1024.0 * 1024 * 1024):F2} GB"
-        };
     }
 }
