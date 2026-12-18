@@ -301,6 +301,39 @@ public class ProtectedNameTests
         Assert.NotEqual(ProcessProtection.None, ProtectedProcesses.Of(name, null, sys32Path));
     }
 
+    [Theory]
+    [InlineData("System", ProcessProtection.Windows, ProcessProtection.Windows)]
+    [InlineData("ntoskrnl", ProcessProtection.Windows, ProcessProtection.Windows)]
+    [InlineData("services", ProcessProtection.Windows, ProcessProtection.Windows)]
+    [InlineData("lsass", ProcessProtection.Windows, ProcessProtection.Windows)]
+    [InlineData("csrss", ProcessProtection.Windows, ProcessProtection.Windows)]
+    [InlineData("wininit", ProcessProtection.Windows, ProcessProtection.Windows)]
+    [InlineData("smss", ProcessProtection.Windows, ProcessProtection.Windows)]
+    // Only networking from System32. With no path to go on, they stay as protected as they always were.
+    [InlineData("dns", ProcessProtection.Windows, ProcessProtection.Networking)]
+    [InlineData("dhcp", ProcessProtection.Windows, ProcessProtection.Networking)]
+    [InlineData("dnscache", ProcessProtection.Windows, ProcessProtection.Networking)]
+    // A svchost whose services aren't known yet is kept safe until they are.
+    [InlineData("svchost", ProcessProtection.Windows, ProcessProtection.Windows)]
+    public void EveryProtectedName_IsProtectedWithNoPath_AndFromSystem32(string name, ProcessProtection withNoPath,
+        ProcessProtection fromSystem32)
+    {
+        var system32 = Path.Combine(Windows, "System32", name + ".exe");
+
+        Assert.True(ProtectedProcesses.MayBeProtected(name));
+        Assert.True(ProtectedProcesses.MayBeProtected(name.ToUpperInvariant()));
+        Assert.Equal(withNoPath, ProtectedProcesses.Of(name, null, null));
+        Assert.Equal(withNoPath, ProtectedProcesses.Of(name.ToUpperInvariant(), null, null));
+        Assert.Equal(withNoPath, ProtectedProcesses.Of(name, null, null, TokenCheck.SystemOrService));
+        Assert.Equal(fromSystem32, ProtectedProcesses.Of(name, null, system32));
+        Assert.Equal(fromSystem32, ProtectedProcesses.Of(name, null, system32.ToUpperInvariant()));
+        Assert.Equal(fromSystem32, ProtectedProcesses.Of(name, null, system32, TokenCheck.SystemOrService));
+        Assert.Equal(fromSystem32, ProtectedProcesses.Of(name, null, system32, TokenCheck.NotChecked));
+        // An ordinary user's token never is, whatever the name and the folder.
+        Assert.Equal(ProcessProtection.None, ProtectedProcesses.Of(name, null, system32, TokenCheck.User));
+        Assert.Equal(ProcessProtection.None, ProtectedProcesses.Of(name, null, null, TokenCheck.User));
+    }
+
     [Fact]
     public void ProtectedProcesses_ALockedToken_KeepsProtectionOnlyForKernelPplAndVouchedSvchosts()
     {

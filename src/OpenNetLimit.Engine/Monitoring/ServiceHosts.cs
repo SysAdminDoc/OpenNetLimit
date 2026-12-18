@@ -140,7 +140,10 @@ public sealed class ServiceHosts : IServiceHosts, IDisposable
     /// </summary>
     private void RequestRead()
     {
-        if (_utcNow().Ticks - Volatile.Read(ref _lastReadTicks) < MinReadGap.Ticks
+        // A last read stamped ahead of the clock was made before the clock was set back, which
+        // doesn't make it recent. Held to it, no new svchost was read until the next full read.
+        long sinceLastRead = _utcNow().Ticks - Volatile.Read(ref _lastReadTicks);
+        if ((sinceLastRead >= 0 && sinceLastRead < MinReadGap.Ticks)
             || Interlocked.Exchange(ref _readQueued, 1) == 1)
             return;
         _queue(() =>

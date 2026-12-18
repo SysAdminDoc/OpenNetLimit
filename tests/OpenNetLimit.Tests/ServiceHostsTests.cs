@@ -122,6 +122,52 @@ public class ServiceHostsTests
     }
 
     [Fact]
+    public void Resolve_AfterTheClockIsSetBack_StillReadsTheListForANewSvchost()
+    {
+        _running[200] = ["BITS"];
+        var hosts = Create();
+        hosts.Refresh();
+
+        // The clock goes back an hour, and a svchost starts. The last read is stamped an hour
+        // ahead of the clock, which doesn't make it recent.
+        _now -= TimeSpan.FromHours(1);
+        _running[201] = ["DoSvc"];
+        Assert.Null(hosts.Resolve(201, "svchost"));
+        RunQueued();
+
+        Assert.Equal(new[] { "DoSvc" }, hosts.ServicesIn(201));
+        Assert.Equal(2, _reads);
+        // Still at most once a second by the clock as it reads now.
+        _running[202] = ["Spooler"];
+        Assert.Null(hosts.Resolve(202, "svchost"));
+        Assert.Empty(_queued);
+        _now += ServiceHosts.MinReadGap;
+        Assert.Null(hosts.Resolve(202, "svchost"));
+        RunQueued();
+        Assert.Equal(new[] { "Spooler" }, hosts.ServicesIn(202));
+    }
+
+    [Fact]
+    public void AWatchedSvchost_StaysWatchedAndExitsCleanly_AfterTheClockIsSetBack()
+    {
+        _running[200] = ["DoSvc"];
+        var hosts = Create();
+        hosts.Refresh();
+        var watch = _watches[200];
+
+        // Read again an hour earlier by the clock: the process is the one watched all along.
+        _now -= TimeSpan.FromHours(1);
+        hosts.Refresh();
+        Assert.Same(watch, _watches[200]);
+        Assert.False(watch.Disposed);
+        Assert.Equal(new[] { "DoSvc" }, hosts.ServicesIn(200));
+
+        watch.Exit();
+        Assert.Null(hosts.ServicesIn(200));
+        Assert.True(watch.Disposed);
+    }
+
+    [Fact]
     public void Resolve_AKnownSvchostOrAnotherApp_NeverReadsTheList()
     {
         _running[200] = ["BITS"];
