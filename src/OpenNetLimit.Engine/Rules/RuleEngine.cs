@@ -421,11 +421,21 @@ public class RuleEngine : IRuleEngine
             // Checked against the rules before any of them change, so a file can carry an old
             // rule back over itself (an export imported again, values a newer check refuses
             // included) but can't bring in a new one like it.
-            foreach (var rule in rules)
+            for (int i = 0; i < rules.Count; i++)
             {
+                var rule = rules[i];
                 var existing = _rules.Find(r => r.Id == rule.Id) ?? RemovedLately(rule.Id);
-                ValidateRule(rule, existing);
-                RefuseNewServiceHostRule(rule, existing);
+                try
+                {
+                    ValidateRule(rule, existing);
+                    RefuseNewServiceHostRule(rule, existing);
+                }
+                catch (ArgumentException ex)
+                {
+                    // One rule stops the whole file, so the reason says which one.
+                    throw new ArgumentException(
+                        $"Rule {i + 1} in the list{LabelOf(rule)} was turned away, so nothing was imported. {ex.Message}", ex);
+                }
             }
             changed = rules.Count > 0 || (replace && _rules.Count > 0);
             // A replacing import sets the whole order, so nothing removed earlier takes its old
@@ -456,6 +466,22 @@ public class RuleEngine : IRuleEngine
         // An empty file that replaced nothing changed nothing to save.
         if (changed)
             OnRulesChanged?.Invoke();
+    }
+
+    /// <summary>A rule as a reason names it: its name when it has one, and what it's on.</summary>
+    private static string LabelOf(BandwidthRule rule)
+    {
+        var name = string.IsNullOrWhiteSpace(rule.Name) ? null : $"\"{rule.Name}\"";
+        var target = !string.IsNullOrWhiteSpace(rule.ServiceName) ? $"service {rule.ServiceName}"
+            : !string.IsNullOrWhiteSpace(rule.ProcessPath) ? rule.ProcessPath
+            : string.IsNullOrWhiteSpace(rule.ProcessName) ? null : rule.ProcessName;
+        return (name, target) switch
+        {
+            ({ } n, { } t) => $" ({n} on {t})",
+            ({ } n, null) => $" ({n})",
+            (null, { } t) => $" ({t})",
+            _ => string.Empty
+        };
     }
 
     /// <param name="existing">

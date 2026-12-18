@@ -832,4 +832,23 @@ public class RuleEngineTests
 
         Assert.False(Assert.Single(engine.GetAllRules()).Enabled);
     }
+
+    [Fact]
+    public void ImportRules_ThatStopsOnARule_SaysWhichOne()
+    {
+        // The import is all or nothing, and the reason didn't say which rule in the file it was about.
+        var engine = new RuleEngine();
+
+        var ex = Assert.Throws<ArgumentException>(() => engine.ImportRules("""
+            [{"processName":"chrome"},
+             {"processName":"steam"},
+             {"name":"Game ports","processName":"game","remotePortFilter":70000}]
+            """));
+
+        Assert.Contains("70000", ex.Message);
+        Assert.Contains("Rule 3", ex.Message);
+        Assert.Contains("Game ports", ex.Message);
+        Assert.Contains("game", ex.Message);
+        Assert.Empty(engine.GetAllRules());
+    }
 }

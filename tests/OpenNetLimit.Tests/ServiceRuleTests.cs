@@ -218,6 +218,9 @@ public class ServiceRuleTests
             replace));
 
         Assert.Contains("by its service name", ex.Message);
+        // A file can hold many rules, so it says which one stopped the import.
+        Assert.Contains("Rule 2", ex.Message);
+        Assert.Contains(SvchostPath, ex.Message);
         Assert.Equal("curl", Assert.Single(rules.GetAllRules()).ProcessName);
     }
 
