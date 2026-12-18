@@ -113,6 +113,26 @@ public sealed class NetworkWatcherTests : IDisposable
     }
 
     [Fact]
+    public async Task TheStatus_ShowsTheNetworkAndCountsOnlyTheRulesThatApplyOnIt()
+    {
+        var network = new FakeNetworkWatcher(HomeWifi);
+        using var worker = CreateWorker(network);
+        await worker.StartAsync(CancellationToken.None);
+        _rules.AddRule(new BandwidthRule { ProcessName = "steam", MeteredOnly = true, DownloadBytesPerSecond = 65_536 });
+        _rules.AddRule(new BandwidthRule { ProcessName = "chrome", DownloadBytesPerSecond = 65_536 });
+        var atHome = worker.GetDiagnosticInfo();
+
+        network.Set(Hotspot);
+        var onTheHotspot = worker.GetDiagnosticInfo();
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.Equal(HomeWifi, atHome.Network);
+        Assert.Equal(1, atHome.ActiveRules);
+        Assert.Equal(Hotspot, onTheHotspot.Network);
+        Assert.Equal(2, onTheHotspot.ActiveRules);
+    }
+
+    [Fact]
     public async Task WithoutANoticeFromWindows_TheRuleStillFollowsTheNetworkWithinFiveSeconds()
     {
         var now = HomeWifi;

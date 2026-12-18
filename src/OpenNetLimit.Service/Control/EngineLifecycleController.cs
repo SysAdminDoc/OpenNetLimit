@@ -284,6 +284,7 @@ internal sealed class EngineLifecycleController
         if (_stayPaused && !paused && running && !_stopping)
             RetryClearingStayPaused();
 
+        var network = _ruleEngine.Network;
         return new DiagnosticInfo
         {
             Running = running,
@@ -293,7 +294,8 @@ internal sealed class EngineLifecycleController
             DriverLoadedReason = paused ? driverLoadedReason : null,
             ChangesRefused = _controlPlane.ChangesRefused,
             ActiveFlows = _flowTracker.GetActiveConnections().Count,
-            ActiveRules = _ruleEngine.GetAllRules().Count(rule => rule.IsActiveNow()),
+            ActiveRules = _ruleEngine.GetAllRules().Count(rule => rule.IsActiveNow(network)),
+            Network = network,
             StartedAt = _startedAt,
             PacketsDelayed = _interceptor.TotalDelayed,
             PacketsDropped = _interceptor.TotalDropped,

@@ -1,3 +1,5 @@
+using OpenNetLimit.Core.Models;
+
 namespace OpenNetLimit.Core.IPC;
 
 public class DiagnosticInfo
@@ -24,7 +26,16 @@ public class DiagnosticInfo
     public string? ChangesRefused { get; set; }
 
     public int ActiveFlows { get; set; }
+
+    /// <summary>The rules in force now: turned on, inside their schedule and on their network.</summary>
     public int ActiveRules { get; set; }
+
+    /// <summary>
+    /// The network the service last read: whether the connection is metered and the names of the
+    /// connected networks. Null when it couldn't be read, and rules that follow the network wait.
+    /// </summary>
+    public NetworkState? Network { get; set; }
+
     public long PacketsDelayed { get; set; }
     public long PacketsDropped { get; set; }
     public long PacketsSent { get; set; }

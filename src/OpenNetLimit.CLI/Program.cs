@@ -440,6 +440,34 @@ public static class Program
             : new Dictionary<string, object?> { ["processName"] = process };
     }
 
+    /// <summary>
+    /// Puts the network a rule follows into its body: --metered-only, and one --network per network
+    /// name. Each name is taken whole, commas and all, since a Wi-Fi name can hold one. False, with
+    /// why on <paramref name="error"/>, when a --network has no name after it.
+    /// </summary>
+    internal static bool AddNetworkCondition(string[] args, Dictionary<string, object?> body, TextWriter error)
+    {
+        var networks = new List<string>();
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (!args[i].Equals("--network", StringComparison.OrdinalIgnoreCase))
+                continue;
+            var name = i + 1 < args.Length ? args[i + 1] : null;
+            if (string.IsNullOrWhiteSpace(name) || name.StartsWith("--", StringComparison.Ordinal))
+            {
+                error.WriteLine("Error: --network needs the network's name as Windows shows it (in quotes when it has spaces)");
+                return false;
+            }
+            networks.Add(name);
+            i++;
+        }
+        if (args.Contains("--metered-only", StringComparer.OrdinalIgnoreCase))
+            body["meteredOnly"] = true;
+        if (networks.Count > 0)
+            body["networkNames"] = networks;
+        return true;
+    }
+
     private static async Task<int> AddRule(string[] args)
     {
         var body = RuleTarget(args, Console.Error);
@@ -505,6 +533,9 @@ public static class Program
             }
             body["remotePortFilter"] = portValue;
         }
+
+        if (!AddNetworkCondition(args, body, Console.Error))
+            return 1;
 
         return await PostJson("/api/v1/rules", body);
     }
@@ -676,6 +707,9 @@ public static class Program
                 [--protocol Tcp|Udp]            Protocol filter
                 [--ip <addr or CIDR>]           Remote IP/subnet filter
                 [--port <port>]                 Remote port filter
+                [--metered-only]                Apply only while the connection is metered
+                [--network <name>]              Apply only on this network, by the name
+                                                Windows shows. Repeat for more networks
               rules remove <id>               Remove a rule by ID
               rules export                    Export rules as JSON
               rules import <file> [--replace] Import rules from JSON file or stdin

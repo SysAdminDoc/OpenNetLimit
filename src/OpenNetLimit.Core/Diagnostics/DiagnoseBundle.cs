@@ -63,6 +63,15 @@ public static partial class DiagnoseBundle
         "processName", "processPath", "serviceName", "services", "appxPackage", "name", "ruleName"
     };
 
+    /// <summary>
+    /// Lists of network names: the networks the PC is on, and the ones a rule follows. A Wi-Fi name
+    /// can say whose home it is, so these go even with --include-apps. How many there were stays.
+    /// </summary>
+    private static readonly HashSet<string> NetworkNameKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "networkNames"
+    };
+
     /// <summary>Comments and trailing commas are allowed, as in the files people edit by hand.</summary>
     private static readonly JsonDocumentOptions LenientJson = new()
     {
@@ -284,7 +293,7 @@ public static partial class DiagnoseBundle
     internal static string SummarizeRules(string rulesJson)
     {
         int total = 0, enabled = 0, limit = 0, block = 0, allow = 0;
-        int withSchedule = 0, withQuota = 0, withConnFilters = 0, serviceRules = 0;
+        int withSchedule = 0, withQuota = 0, withConnFilters = 0, serviceRules = 0, withNetwork = 0;
 
         try
         {
@@ -322,6 +331,9 @@ public static partial class DiagnoseBundle
                     if (HasNonNullProperty(rule, "schedule")) withSchedule++;
                     if (HasNonNullProperty(rule, "quota")) withQuota++;
                     if (HasNonEmptyString(rule, "serviceName")) serviceRules++;
+                    if ((rule.TryGetProperty("meteredOnly", out var metered) && metered.ValueKind == JsonValueKind.True)
+                        || HasNonEmptyArray(rule, "networkNames"))
+                        withNetwork++;
                     // The filters BandwidthRule.HasConnectionFilters counts. The protocol can be a number or a name.
                     if (HasNonEmptyString(rule, "remoteAddressFilter")
                         || HasNonNullProperty(rule, "protocolFilter")
@@ -347,7 +359,8 @@ public static partial class DiagnoseBundle
             withSchedule,
             withQuota,
             withConnectionFilters = withConnFilters,
-            serviceTargetedRules = serviceRules
+            serviceTargetedRules = serviceRules,
+            withNetworkCondition = withNetwork
         }, IndentedJson);
     }
 
@@ -371,6 +384,13 @@ public static partial class DiagnoseBundle
                 if (!includeApps && AppIdentityKeys.Contains(key))
                 {
                     obj[key] = "[OMITTED]";
+                    continue;
+                }
+
+                if (NetworkNameKeys.Contains(key) && child is JsonArray networks)
+                {
+                    for (int i = 0; i < networks.Count; i++)
+                        networks[i] = "[REDACTED-NETWORK]";
                     continue;
                 }
 
