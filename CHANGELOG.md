@@ -32,6 +32,7 @@
 - The app list keeps one order, fastest download first, across refreshes. Clicking a column header picks another order, and that one stays
 
 ### Security
+- The API key can be kept where only the service can read it. `onl api-key set` takes it piped in or at a prompt that doesn't show it (`--generate` makes one and prints it once), and `onl api-key clear` removes it. Both need an administrator, and the API uses the new key right away. The guide used to say to put the key in the service's registry environment, which any local user can read. A key still found there gets a warning in the service log and the Application event log at start, and a saved key wins over it
 - Windows protection now also checks who a process runs as. Someone starting the real `svchost.exe` or `lsass.exe` from System32 under their own account no longer gets past every rule and Ask mode
 - Webhook plugins check the address they actually connect to, never go through a proxy and don't follow redirects. Before, a proxy on the PC got checked instead of the webhook's own server. More reserved ranges are refused too, like IPv6 addresses that carry a private IPv4 one inside
 - The local pipe limits how long a line can be and how many programs can be connected. A program that connects and says nothing is dropped after 10 seconds, and one past the limit is told the service is busy instead of waiting forever
@@ -74,6 +75,8 @@
 - Resume stops naming a program that held the driver once that program has closed.
 - The status bar's Active Rules counts only rules in effect right now, not ones turned off or outside their hours.
 - Screen readers hear the main window's logo, speed cards and theme button in the app's language.
+- Undo of a deleted rule works after the service restarts too. An older rule that new ones can't be (on svchost by its path, or on SharedAccess, icssvc or hns) used to be refused once the service had restarted.
+- Teredo, IP-HTTPS and a third-party IPsec VPN no longer count twice against the whole-PC limit. Windows runs their helper in a shared svchost on PCs with less memory, and their traffic counted there and again on the tunnel.
 - The History tab's hourly labels show your local time. They were in UTC.
 - The setup wizard highlights its first step when it opens, and its Next button keeps the right label after a language change.
 
