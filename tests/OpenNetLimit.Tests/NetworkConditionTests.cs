@@ -232,6 +232,92 @@ public sealed class NetworkConditionTests
         Assert.Equal(new[] { "Phone hotspot" }, rule.NetworkNames);
     }
 
+    [Fact]
+    public void ACapOnAMeteredOnlyRule_CountsOnlyWhatWasUsedWhileMetered()
+    {
+        var engine = new RuleEngine { Network = HomeWifi };
+        using var monitor = new TrafficMonitor();
+        var rule = new BandwidthRule { ProcessName = "steam", MeteredOnly = true, Quota = new QuotaConfig { LimitBytes = 10_000_000 } };
+        engine.AddRule(rule);
+        var tracker = new QuotaTracker(engine, monitor);
+        tracker.Update();
+
+        // The service counts again as the network changes, which these updates stand in for.
+        monitor.RecordBytes(1, "steam", 400_000, false);
+        engine.Network = Hotspot;
+        tracker.Update();
+        long atHome = tracker.GetQuotaState(rule.Id)!.UsedBytes;
+
+        monitor.RecordBytes(1, "steam", 300_000, false);
+        engine.Network = HomeWifi;
+        tracker.Update();
+        long onTheHotspot = tracker.GetQuotaState(rule.Id)!.UsedBytes;
+
+        monitor.RecordBytes(1, "steam", 500_000, false);
+        tracker.Update();
+        long homeAgain = tracker.GetQuotaState(rule.Id)!.UsedBytes;
+
+        Assert.Equal(0, atHome);
+        Assert.Equal(300_000, onTheHotspot);
+        Assert.Equal(300_000, homeAgain);
+    }
+
+    [Fact]
+    public void ACapOnARuleWithoutACondition_CountsOnEveryNetwork()
+    {
+        var engine = new RuleEngine { Network = HomeWifi };
+        using var monitor = new TrafficMonitor();
+        var rule = new BandwidthRule { ProcessName = "steam", Quota = new QuotaConfig { LimitBytes = 10_000_000 } };
+        engine.AddRule(rule);
+        var tracker = new QuotaTracker(engine, monitor);
+        tracker.Update();
+
+        monitor.RecordBytes(1, "steam", 400_000, false);
+        engine.Network = Hotspot;
+        tracker.Update();
+        monitor.RecordBytes(1, "steam", 300_000, false);
+        engine.Network = null;
+        tracker.Update();
+
+        Assert.Equal(700_000, tracker.GetQuotaState(rule.Id)!.UsedBytes);
+    }
+
+    [Fact]
+    public void AUsedUpCapOnAMeteredOnlyRule_BlocksOnlyWhileMeteredAndStaysUsedUp()
+    {
+        var engine = new RuleEngine { Network = Hotspot };
+        using var monitor = new TrafficMonitor();
+        var limiter = new ProcessRateLimiter();
+        var flows = new FlowTracker();
+        engine.AddRule(new BandwidthRule
+        {
+            ProcessName = "steam",
+            MeteredOnly = true,
+            Quota = new QuotaConfig { LimitBytes = 1_000, OnExceeded = QuotaAction.Block }
+        });
+        var tracker = new QuotaTracker(engine, monitor);
+        tracker.Update();
+        monitor.RecordBytes(100, "steam", 5_000, false);
+        tracker.Update();
+        flows.RegisterFlow(Flow(), 100, "steam", @"C:\Steam\steam.exe");
+        var reconciler = new RuleReconciler(engine, limiter, flows, tracker);
+
+        reconciler.Reconcile();
+        bool metered = limiter.IsBlocked(100);
+        engine.Network = HomeWifi;
+        tracker.Update();
+        reconciler.ReconcileIfChanged();
+        bool home = limiter.IsBlocked(100);
+        engine.Network = Hotspot;
+        tracker.Update();
+        reconciler.ReconcileIfChanged();
+        bool meteredAgain = limiter.IsBlocked(100);
+
+        Assert.True(metered);
+        Assert.False(home);
+        Assert.True(meteredAgain);
+    }
+
     [Theory]
     [InlineData(0x0u, false)]
     [InlineData(0x1u, false)]

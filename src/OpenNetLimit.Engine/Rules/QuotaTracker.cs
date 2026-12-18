@@ -225,6 +225,7 @@ public class QuotaTracker
     private void UpdateLocked(List<(Action<string, QuotaState>? Event, string Name, QuotaState State)> notifications)
     {
         var allRules = _ruleEngine.GetAllRules(out var quotaStops);
+        var network = _ruleEngine.Network;
         var rules = QuotaRules(allRules);
         var processes = _trafficMonitor.GetUsageTotals();
         var now = _localNow();
@@ -274,6 +275,14 @@ public class QuotaTracker
                 bool levelsChanged = rule.Quota.LimitBytes != state.LimitBytes
                     || rule.Quota.WarningPercent != state.WarningPercent;
                 state.LimitBytes = rule.Quota.LimitBytes;
+                // A cap on a rule that follows the network counts only what the apps used while
+                // the rule applied. The service updates quotas each time the network changes, so
+                // the traffic since the last update was used on the network as it was then. Off
+                // the rule's network, that traffic raises the baseline instead of counting.
+                if (state.TotalAtLastUpdate is { } last && !state.AppliedAtLastUpdate && totalBytes > last)
+                    state.BaselineBytes += totalBytes - last;
+                state.TotalAtLastUpdate = totalBytes;
+                state.AppliedAtLastUpdate = rule.AppliesOn(network);
                 state.UsedBytes = totalBytes - state.BaselineBytes;
                 // A quota moved to another period keeps its use, now as the new period's.
                 if (state.Period != rule.Quota.Period)
@@ -478,6 +487,7 @@ public class QuotaTracker
                 lock (state)
                 {
                     state.BaselineBytes = currentTotal;
+                    state.TotalAtLastUpdate = currentTotal;
                     state.PeriodStart = PeriodStartOf(period, now);
                     state.UsedBytes = 0;
                     state.IsExceeded = false;
@@ -517,6 +527,15 @@ public class QuotaState
 
     /// <summary>The first day of the period this use belongs to.</summary>
     internal DateOnly PeriodStart { get; set; }
+
+    /// <summary>What the apps had sent and received at the last update, or null before the first.</summary>
+    internal long? TotalAtLastUpdate { get; set; }
+
+    /// <summary>
+    /// Whether the rule applied on the network at the last update, so the traffic from then to
+    /// the next update counts. Always true for a rule that doesn't follow the network.
+    /// </summary>
+    internal bool AppliedAtLastUpdate { get; set; }
     public int PercentUsed => LimitBytes > 0 ? (int)(UsedBytes * 100 / LimitBytes) : 0;
 
     /// <summary>Whether this state still counts the apps <paramref name="rule"/> matches.</summary>
