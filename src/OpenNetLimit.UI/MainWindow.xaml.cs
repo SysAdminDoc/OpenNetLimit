@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Drawing;
 using System.Globalization;
 using System.Windows;
@@ -36,6 +37,7 @@ public partial class MainWindow : Window
         _viewModel.TrayNoticeRaised += OnTrayNotice;
         _viewModel.EngineStateChanged += UpdateTrayPauseState;
         _viewModel.AskPromptsArrived += OnAskPromptsArrived;
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         LocalizationManager.CultureChanged += OnCultureChanged;
         if (!MarketingCapture.IsEnabled)
             InitializeTrayIcon();
@@ -119,7 +121,19 @@ public partial class MainWindow : Window
         _stayPausedTrayItem.Checked = _viewModel.StayPaused;
         _stayPausedTrayItem.Enabled = canControl && paused;
         _stayPausedTrayItem.ToolTipText = hint;
-        _trayIcon.Text = paused ? LocalizationManager.Text("Tray_TooltipPaused") : "OpenNetLimit";
+        UpdateTrayTooltip();
+    }
+
+    private void UpdateTrayTooltip()
+    {
+        if (_trayIcon is not null)
+            _trayIcon.Text = TrayNotice.Fit(_viewModel.TrayTooltip, TrayStatus.MaxTooltipLength);
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.TrayTooltip))
+            UpdateTrayTooltip();
     }
 
     private void OnTrayNotice(TrayNotice notice) =>
@@ -154,6 +168,7 @@ public partial class MainWindow : Window
         _viewModel.TrayNoticeRaised -= OnTrayNotice;
         _viewModel.EngineStateChanged -= UpdateTrayPauseState;
         _viewModel.AskPromptsArrived -= OnAskPromptsArrived;
+        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         LocalizationManager.CultureChanged -= OnCultureChanged;
         _askWindow?.Close();
         _trayIcon?.Dispose();

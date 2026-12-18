@@ -280,6 +280,10 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
         if (announceUnload && status is not null && EnginePause.AfterPoll(previous, status) is { } notice)
             TrayNoticeRaised?.Invoke(notice);
+        // A pause or resume says how it went itself, so only a poll announces an engine that stopped.
+        if (status is not null && _tray.EngineReported(status, announceUnload) is { } stopped)
+            TrayNoticeRaised?.Invoke(stopped);
+        UpdateTrayTooltip();
         if (previous?.Paused != status?.Paused || previous?.StayPaused != status?.StayPaused)
             EngineStateChanged?.Invoke();
         if (status is not null && status.ChangesRefused != _changesRefused)
@@ -287,6 +291,31 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             _changesRefused = status.ChangesRefused;
             OnEditAccessChanged();
         }
+    }
+
+    private readonly TrayStatus _tray = new();
+    private IReadOnlyList<ProcessTrafficInfo> _lastProcesses = [];
+
+    private string _trayTooltip = TrayStatus.Tooltip(connected: false, status: null, limitsInForce: 0);
+
+    /// <summary>What the tray icon says: how many limits hold, or that the engine is paused or stopped.</summary>
+    public string TrayTooltip
+    {
+        get => _trayTooltip;
+        private set => SetField(ref _trayTooltip, value);
+    }
+
+    /// <summary>The service answers when it sent a status, or when the pill says connected without one.</summary>
+    private void UpdateTrayTooltip() => TrayTooltip = TrayStatus.Tooltip(
+        connected: _engineStatus is not null || _statusTracker.Current.State == ConnectionState.Connected,
+        _engineStatus,
+        TrayStatus.LimitsInForce(_lastProcesses, PcLimit));
+
+    /// <summary>A notice for each data cap used up since the last look, read every few polls.</summary>
+    private async Task PollQuotasAsync()
+    {
+        foreach (var notice in _tray.QuotasReported(await _client.SendCommandAsync("QUOTAS")))
+            TrayNoticeRaised?.Invoke(notice);
     }
 
     private string _permissionDisplay = "Read-only";
@@ -511,6 +540,9 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     private long _pollsStarted;
     private bool _polling;
 
+    /// <summary>Data caps are read on the first poll and every fifth after: they fill over minutes, not seconds.</summary>
+    private const int QuotaPollEvery = 5;
+
     private async Task PollServiceAsync()
     {
         if (_polling)
@@ -557,6 +589,9 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             }
 
             OnPcLimitChanged(_pcLimitCard.ReportReply(await _client.SendCommandAsync("PC_LIMIT")));
+            UpdateTrayTooltip();
+            if (poll % QuotaPollEvery == 1)
+                await PollQuotasAsync();
             await PollConnectionsAsync();
             AskMode.ApplyStatusReply(await _client.SendCommandAsync("ASK"));
             await PollAlertEventsAsync();
@@ -603,6 +638,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void UpdateProcessList(IReadOnlyList<ProcessTrafficInfo> processes, long poll)
     {
+        _lastProcesses = processes;
         var existingByPid = new Dictionary<uint, ProcessViewModel>();
         foreach (var p in Processes)
             existingByPid[p.ProcessId] = p;
@@ -933,6 +969,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         PriorityChoice.Relocalize();
         foreach (var row in Processes)
             row.Relocalize();
+        UpdateTrayTooltip();
     }
 
     private void OnDisconnected()

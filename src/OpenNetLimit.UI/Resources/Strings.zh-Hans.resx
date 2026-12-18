@@ -149,6 +149,16 @@
   <data name="Tray_Show" xml:space="preserve"><value>显示</value></data>
   <data name="Tray_StayPaused" xml:space="preserve"><value>重启后保持暂停</value></data>
   <data name="Tray_TooltipPaused" xml:space="preserve"><value>OpenNetLimit（已暂停）</value></data>
+  <data name="Tray_TooltipLimits" xml:space="preserve"><value>OpenNetLimit（{0} 个限速生效中）</value></data>
+  <data name="Tray_TooltipOneLimit" xml:space="preserve"><value>OpenNetLimit（1 个限速生效中）</value></data>
+  <data name="Tray_TooltipNoLimits" xml:space="preserve"><value>OpenNetLimit（没有生效的限速）</value></data>
+  <data name="Tray_TooltipStopped" xml:space="preserve"><value>OpenNetLimit（引擎已停止）</value></data>
+  <data name="Tray_TooltipNotConnected" xml:space="preserve"><value>OpenNetLimit（未连接到服务）</value></data>
+  <data name="Tray_EngineStopped_Title" xml:space="preserve"><value>OpenNetLimit 已停止限速</value></data>
+  <data name="Tray_QuotaUsedUp_Title" xml:space="preserve"><value>流量上限已用完</value></data>
+  <data name="Tray_QuotaBlocked_Body" xml:space="preserve"><value>{0} 已用完流量上限，在上限重置前会保持断网。</value></data>
+  <data name="Tray_QuotaThrottled_Body" xml:space="preserve"><value>{0} 已用完流量上限，在上限重置前会被限速。</value></data>
+  <data name="Tray_QuotaWarned_Body" xml:space="preserve"><value>{0} 已用完流量上限。</value></data>
   <data name="Main_Subtitle" xml:space="preserve"><value>Windows 上按应用控制带宽</value></data>
   <data name="Service_Label" xml:space="preserve"><value>引擎</value></data>
   <data name="Metric_Download" xml:space="preserve"><value>下载</value></data>

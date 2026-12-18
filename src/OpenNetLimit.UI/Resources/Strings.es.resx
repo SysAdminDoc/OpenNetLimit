@@ -148,6 +148,16 @@
   <data name="Tray_Show" xml:space="preserve"><value>Mostrar</value></data>
   <data name="Tray_StayPaused" xml:space="preserve"><value>Seguir en pausa tras reiniciar</value></data>
   <data name="Tray_TooltipPaused" xml:space="preserve"><value>OpenNetLimit (en pausa)</value></data>
+  <data name="Tray_TooltipLimits" xml:space="preserve"><value>OpenNetLimit ({0} límites activos)</value></data>
+  <data name="Tray_TooltipOneLimit" xml:space="preserve"><value>OpenNetLimit (1 límite activo)</value></data>
+  <data name="Tray_TooltipNoLimits" xml:space="preserve"><value>OpenNetLimit (ningún límite activo)</value></data>
+  <data name="Tray_TooltipStopped" xml:space="preserve"><value>OpenNetLimit (motor detenido)</value></data>
+  <data name="Tray_TooltipNotConnected" xml:space="preserve"><value>OpenNetLimit (sin conexión con el servicio)</value></data>
+  <data name="Tray_EngineStopped_Title" xml:space="preserve"><value>OpenNetLimit dejó de limitar</value></data>
+  <data name="Tray_QuotaUsedUp_Title" xml:space="preserve"><value>Límite de datos agotado</value></data>
+  <data name="Tray_QuotaBlocked_Body" xml:space="preserve"><value>{0} agotó su límite de datos, así que queda sin conexión hasta que el límite se reinicie.</value></data>
+  <data name="Tray_QuotaThrottled_Body" xml:space="preserve"><value>{0} agotó su límite de datos, así que va más lenta hasta que el límite se reinicie.</value></data>
+  <data name="Tray_QuotaWarned_Body" xml:space="preserve"><value>{0} agotó su límite de datos.</value></data>
   <data name="Main_Subtitle" xml:space="preserve"><value>Control de ancho de banda por aplicación para Windows</value></data>
   <data name="Service_Label" xml:space="preserve"><value>MOTOR</value></data>
   <data name="Metric_Download" xml:space="preserve"><value>DESCARGA</value></data>
