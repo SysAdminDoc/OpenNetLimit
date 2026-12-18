@@ -392,16 +392,75 @@ public class TrafficMonitorTests
     [Fact]
     public void SamplingAfterDispose_HoldsNothing()
     {
-        int holds = 0;
+        var handedOut = new List<FakeProcess>();
         var monitor = new TrafficMonitor(TimeSpan.FromSeconds(1), null, sampleOnTimer: false, null,
-            (_, _) => { holds++; return new FakeProcess(); });
+            (_, _) =>
+            {
+                var process = new FakeProcess();
+                handedOut.Add(process);
+                return process;
+            });
         monitor.RecordBytes(200, "curl", 100, isUpload: false);
+        int heldBeforeTheStop = handedOut.Count;
 
-        // A timer tick that was already on its way when the service stopped.
+        // A timer tick that was already on its way when the service stopped, and a late packet.
         monitor.Dispose();
         monitor.SampleRates();
+        monitor.RecordBytes(201, "git", 100, isUpload: false);
 
-        Assert.Equal(0, holds);
+        Assert.Equal(heldBeforeTheStop, handedOut.Count);
+        Assert.All(handedOut, process => Assert.True(process.LetGo));
+    }
+
+    [Fact]
+    public void AProcessIsHeldFromItsFirstPacket_SoItsIdCantGoToAnotherBeforeTheFirstSample()
+    {
+        var flows = new FlowTracker(() => _now, () => 0);
+        var svchost = new FakeProcess();
+        _running[200] = svchost;
+        using var monitor = Held(flows: flows);
+        flows.RegisterFlow(Flow(1), 200, "svchost", SvchostPath);
+        var namedBeforeTheExit = _now;
+        monitor.RecordBytes(200, "svchost", 100, isUpload: false, SvchostPath, namedBeforeTheExit);
+
+        // It exits before the first sample. Held since its first packet, its ID stays its own
+        // until it's let go, so no other program can get it and add to its row meanwhile.
+        _now += TimeSpan.FromMilliseconds(500);
+        svchost.HasExited = true;
+        _running.Remove(200);
+        monitor.SampleRates();
+
+        Assert.True(svchost.LetGo);
+        Assert.Empty(monitor.GetAllProcesses());
+        Assert.Null(flows.LookupConnection(Flow(1)));
+        // A name of it read before the exit, coming in late, is turned away.
+        flows.RegisterFlow(Flow(2), 200, "svchost", SvchostPath, namedBeforeTheExit);
+        Assert.Null(flows.LookupConnection(Flow(2)));
+    }
+
+    [Fact]
+    public void AProcessWhoseIdWentToAnotherBeforeItsFirstPacketWasCounted_LeavesAtTheFirstSample()
+    {
+        var flows = new FlowTracker(() => _now, () => 0);
+        var namedEarlier = _now;
+        flows.RegisterFlow(Flow(1), 200, "svchost", SvchostPath, namedEarlier);
+        // svchost exited and Windows gave its ID to chrome before svchost's last packet was counted.
+        _now += TimeSpan.FromMilliseconds(200);
+        _startedAt[200] = _now;
+        _running[200] = new FakeProcess();
+        _now += TimeSpan.FromMilliseconds(200);
+        using var monitor = Held(flows: flows);
+        monitor.RecordBytes(200, "svchost", 100, isUpload: false, SvchostPath, namedEarlier);
+
+        monitor.SampleRates();
+
+        // svchost's row and flow go, and chrome's first bytes start a row of its own.
+        Assert.Empty(monitor.GetAllProcesses());
+        Assert.Null(flows.LookupConnection(Flow(1)));
+        monitor.RecordBytes(200, "chrome", 50, isUpload: false, ChromePath);
+        monitor.SampleRates();
+        var chrome = Assert.Single(monitor.GetAllProcesses());
+        Assert.Equal(("chrome", 50L), (chrome.ProcessName, chrome.TotalBytesReceived));
     }
 
     [Fact]

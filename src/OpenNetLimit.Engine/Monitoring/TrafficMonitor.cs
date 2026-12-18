@@ -26,7 +26,10 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     /// <summary>The process behind each entry, held until it exits. Only used under <see cref="_sampleLock"/>.</summary>
     private readonly Dictionary<uint, Held> _held = new();
 
-    /// <summary>Set by <see cref="Dispose"/>. Only used under <see cref="_sampleLock"/>.</summary>
+    /// <summary>
+    /// Set by <see cref="Dispose"/> under <see cref="_sampleLock"/>. A new entry reads it first
+    /// without the lock, so a packet after the stop holds nothing.
+    /// </summary>
     private bool _disposed;
 
     /// <summary>
@@ -100,9 +103,9 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         else
             Interlocked.Add(ref counter.DownloadBytes, byteCount);
 
-        var info = _processes.GetOrAdd(processId, _ =>
+        if (!_processes.TryGetValue(processId, out var info))
         {
-            var p = new ProcessTrafficInfo
+            var seen = new ProcessTrafficInfo
             {
                 ProcessId = processId,
                 ProcessName = processName,
@@ -110,19 +113,21 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
                 FirstSeenAt = _utcNow(),
                 LastActivityAt = DateTime.UtcNow
             };
-            // Before the entry is out: the next sample holds the process against it.
+            // Before the entry is out: the process is held against it.
             if (namedAt is { } at)
-                p.NamedBy(at);
-            EnrichProcessInfo(p);
-            return p;
-        });
+                seen.NamedBy(at);
+            EnrichProcessInfo(seen);
+            info = _processes.GetOrAdd(processId, seen);
+            if (ReferenceEquals(info, seen))
+                HoldFromFirstSight(processId, seen);
+        }
         if (namedAt is { } named)
             info.NamedBy(named);
 
         // Always use atomic AddBytes to prevent first-packet race —
-        // two threads can both call GetOrAdd's factory, the loser's
-        // factory result is discarded but AddBytes still runs correctly
-        // on the winning instance.
+        // two threads can both make a new entry, the loser's is
+        // discarded but AddBytes still runs correctly on the winning
+        // instance.
         if (isUpload)
             info.AddBytesSent(byteCount);
         else
@@ -132,6 +137,42 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
             info.ProcessPath = processPath;
         info.LastActivityAt = DateTime.UtcNow;
     }
+
+    /// <summary>
+    /// Holds the process behind a new entry from its first packet. Held only from the next
+    /// sample, an ID freed in that second could go to another program, whose bytes joined this
+    /// entry. Opening the process costs about what <see cref="EnrichProcessInfo"/> already does
+    /// for a new one.
+    /// </summary>
+    private void HoldFromFirstSight(uint processId, ProcessTrafficInfo info)
+    {
+        if (_holdProcess is null || Volatile.Read(ref _disposed))
+            return;
+        var process = _holdProcess(processId, HeldSince(info));
+        // Gone already: the next sample finds that out for itself.
+        if (process is null)
+            return;
+        lock (_sampleLock)
+        {
+            // Unless a sample got to it first, or took it off the list.
+            bool listed = !_disposed && _processes.TryGetValue(processId, out var current) && ReferenceEquals(current, info);
+            if (listed && !(_held.TryGetValue(processId, out var held) && ReferenceEquals(held.Info, info)))
+            {
+                held?.Process.Dispose();
+                _held[processId] = new Held(info, process, _utcNow());
+                return;
+            }
+        }
+        process.Dispose();
+    }
+
+    /// <summary>
+    /// From when the process behind an entry must have had its ID. Bytes named before the first
+    /// packet (a socket read's name, say) can be from a process that exited unseen, and the one
+    /// that has the ID must have started before them.
+    /// </summary>
+    private static DateTime HeldSince(ProcessTrafficInfo info) =>
+        info.NamedSince is { } named && named < info.FirstSeenAt ? named : info.FirstSeenAt;
 
     private void EnrichProcessInfo(ProcessTrafficInfo info)
     {
@@ -267,7 +308,10 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         return false;
     }
 
-    /// <summary>Whether the process behind the entry is gone. It's held from its first window on.</summary>
+    /// <summary>
+    /// Whether the process behind the entry is gone. It's held from its first packet on, or from
+    /// the first sample when that hold failed.
+    /// </summary>
     private bool HasExited(uint processId, ProcessTrafficInfo info)
     {
         if (_holdProcess is null)
@@ -278,10 +322,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         {
             held?.Process.Dispose();
             _held.Remove(processId);
-            // Bytes named before the first packet (a socket read's name, say) can be from a
-            // process that exited unseen. The one that has the ID must have started before them.
-            var since = info.NamedSince is { } named && named < info.FirstSeenAt ? named : info.FirstSeenAt;
-            var process = _holdProcess(processId, since);
+            var process = _holdProcess(processId, HeldSince(info));
             if (process is null)
                 return true;
             _held[processId] = held = new Held(info, process, now);
