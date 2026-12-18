@@ -10,7 +10,7 @@
 - Ask mode. Check **Ask before new apps connect** (or run `onl ask on`) and an app no rule names stays offline until you answer. A window in the corner of the screen shows where it tried to go and offers Allow, Allow once, Block, or Allow with a speed limit. Every answer but Allow once saves a rule. Windows' own programs, svchost, OpenNetLimit and traffic that stays on the PC are never held, and a prompt nobody answers goes away after 30 minutes. `onl ask`, `onl ask answer` and `/api/v1/ask` do the same from scripts. Turning it on or off and answering need the API key or the app running as administrator
 - The snapshot in the API marks a process cut off by a rule with `isBlocked`, and shows its `trafficPriority`
 - A search box and an **Active only** switch on the app list. Search goes by app or service name, and Active only hides apps that haven't moved data in the last few seconds
-- `onl diagnose` saves a zip to attach to a bug report, with the service and driver state, `last-error.txt` and the service's settings. API keys, secrets, email addresses, remote addresses and your Windows user name are taken out, and app names and rules stay out unless you add `--include-apps`. The bug report form asks for it
+- `onl diagnose` saves a zip to attach to a bug report, with the service and driver state, the Windows build, whether Memory Integrity is on, your antivirus, the WinDivert files' hashes, the service's recent warnings and errors, what the last `onl selftest` printed, `last-error.txt` and the service's settings. A part it can't read is listed as a note instead of stopping it. API keys, secrets, email addresses, remote addresses and your Windows user name are taken out, and app names and rules stay out unless you add `--include-apps`. The bug report form asks for it
 - `onl stats hourly` and `onl stats daily` take `--csv`, and the API takes `?format=csv`, for usage history you can open in a spreadsheet
 - `onl` works without an API key in a terminal run as administrator. When the API turns a change away for want of a key, it goes over the same local pipe the app uses
 - Starting OpenNetLimit while it's already running brings the open window forward instead of starting a second copy. Starting it as administrator while a normal copy sits in the tray takes over from that copy
@@ -32,6 +32,11 @@
 - VirusTotal lookups refuse files on network shares, device paths and links that lead to a share, as well as very large files, so the service never reaches out to another machine with its own account
 - GeoIP lookups skip carrier-grade NAT addresses (100.64.0.0/10) and private addresses written in IPv6 form, so they never leave the PC
 - CSV exports put a `'` in front of a name that starts like a spreadsheet formula, since a program's file name can start with `=`
+- Connection names come only from DNS answers to a lookup this PC sent, so a forged reply can't put a name on an address and steer a rule on a site's name
+- One caller of the REST API can have at most 16 requests going at once. More get a 429 answer
+- The local pipe keeps a few places for programs run as administrator, so non-admin programs that connect and say nothing can't lock an administrator out
+- The app and `onl` let the service check who they are and whether they're an administrator, and nothing more. A program posing as the service while it was stopped could otherwise act as them
+- The service warns in its log and in the Windows Application event log when the API listens on plain http beyond this PC, where the key crosses the network unencrypted. The API guide shows how to use HTTPS or an SSH tunnel instead. `http://[::1]` now counts as this PC, like `127.0.0.1`
 
 ### Fixed
 - Set limit and Remove limit in the app list now tell you what happened. If the service turns the change down (a limit on a networking service, say, or the service isn't running), the Applications card shows why in red, where before it looked like the change went through. When it works, the card says what changed, like "Removed the limits on BITS (service), DoSvc (service)."
@@ -50,6 +55,14 @@
 - A rule's address filter with a space before or after it matches that address. It used to match nothing.
 - On a small screen or at a high display scale, like 1920x1080 at 150%, the window opens inside the screen instead of past its top and bottom edges, so it can be moved and minimized. When the window is too short for the live chart and five apps, the chart steps aside and the app list gets its room. Where the screen has space, the window opens taller, so the list shows more apps below the chart (#8).
 - The service no longer makes an empty `logs` folder in `%ProgramData%\OpenNetLimit`.
+- The whole-PC limit now covers WSL, Hyper-V VMs and traffic the PC routes or shares. They used to slip past it.
+- A VPN no longer counts twice against the whole-PC limit when Windows runs its VPN service beside BITS or another ordinary service, or when a WireGuard or OpenVPN tunnel is up next to an IPsec or GRE one. A VPN that only receives, or one that runs on port 53 or 123, keeps counting.
+- Editing or turning off a rule that `onl` or the API deleted in the meantime no longer brings it back. The Rules tab reloads and says the rule is gone, and `PUT /api/v1/rules/{id}` answers 404 for a rule that isn't there.
+- A refused import names the rule that stopped it, by its place in the file, its name and what it's on.
+- A connection opened again on the same ports no longer shows as closed and drops out of the list, and a closed connection keeps its byte totals instead of showing zero.
+- A program the service couldn't open is tried again about once a minute, so it leaves the list once it exits.
+- Traffic and connections no longer end up under the wrong app when Windows hands an exited app's process ID to a new program, or when the PC clock changes while apps run.
+- After the PC clock is set back, a new svchost shows its services right away instead of up to 30 seconds later.
 
 ## 1.1.0 (2026-11-15)
 
