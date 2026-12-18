@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenNetLimit.Core.Interfaces;
 using OpenNetLimit.Core.IPC;
@@ -11,6 +12,7 @@ using OpenNetLimit.Service;
 using OpenNetLimit.Service.Control;
 using OpenNetLimit.Service.IPC;
 using OpenNetLimit.Service.Plugins;
+using OpenNetLimit.Service.Storage;
 using SharpDivert;
 using Xunit;
 
@@ -41,6 +43,7 @@ public sealed class EngineWorkerTests : IDisposable
     private string StayPausedPath => Path.Combine(_dataDir, "paused");
     private string PcLimitPath => Path.Combine(_dataDir, "pc-limit.json");
     private string QuotasPath => Path.Combine(_dataDir, "quotas.json");
+    private string AskModePath => Path.Combine(_dataDir, "ask-mode.json");
 
     /// <summary>The limiter the newest worker was given.</summary>
     private ProcessRateLimiter _limiter = new();
@@ -489,6 +492,79 @@ public sealed class EngineWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task LockedQuotasFile_RetriesSharingViolation_AndKeepsWhatTheQuotaHadUsed()
+    {
+        // A quotas.json that didn't load is written over at the next save, and the quota starts over.
+        Directory.CreateDirectory(_dataDir);
+        var id = Guid.NewGuid();
+        var monthStart = new DateOnly(DateTime.Now.Year, DateTime.Now.Month, 1);
+        File.WriteAllText(RulesPath, $$"""
+            {"version":1,"rules":[{"id":"{{id}}","processName":"chrome",
+             "quota":{"limitBytes":1000,"period":"Monthly","onExceeded":"Block"} }]}
+            """);
+        File.WriteAllText(QuotasPath, $$"""
+            {"version":1,"quotas":[{"ruleId":"{{id}}","processName":"chrome","period":"Monthly",
+             "periodStart":"{{monthStart:yyyy-MM-dd}}","usedBytes":1200,"isExceeded":true,
+             "usedUpAtLimitBytes":1000,"warningNotified":true,"exceededNotified":true}]}
+            """);
+        using var lockStream = new FileStream(QuotasPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        int sleeps = 0;
+        using var worker = CreateWorker(new FakeInterceptor(), isAdmin: true);
+        worker.RetrySleep = _ =>
+        {
+            sleeps++;
+            if (sleeps == 2)
+                lockStream.Dispose();
+        };
+
+        await StartAndWaitForBootAsync(worker);
+        var state = _controlPlane.QuotaTracker!.GetQuotaState(id);
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.Equal(2, sleeps);
+        Assert.NotNull(state);
+        Assert.True(state.IsExceeded);
+        Assert.Equal(1200, state.UsedBytes);
+    }
+
+    [Fact]
+    public async Task Stop_WritesTheLastTrafficToTheHistory()
+    {
+        using var worker = CreateWorker(new FakeInterceptor(), isAdmin: true);
+        await StartAndWaitForBootAsync(worker);
+        // Long before the history's first 10 second write, so only the stop can record it.
+        _monitor.RecordBytes(1, "chrome", 4321, false);
+
+        await worker.StopAsync(CancellationToken.None);
+
+        using var stats = new TrafficStatsDb(Path.Combine(_dataDir, "traffic.db"));
+        var hour = Assert.Single(stats.GetHourlyStats("chrome", 1));
+        Assert.Equal(4321, hour.BytesReceived);
+    }
+
+    [Fact]
+    public async Task MaintenanceLoop_KeepsTickingAfterATickThrows()
+    {
+        // A throw used to end the loop for the rest of the session, quota checks included.
+        int runs = 0;
+        var thirdRun = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var stop = new CancellationTokenSource();
+        var loop = PeriodicMaintenanceRunner.RunPeriodicAsync(TimeSpan.FromMilliseconds(10), () =>
+        {
+            if (Interlocked.Increment(ref runs) >= 3)
+                thirdRun.TrySetResult();
+            throw new InvalidOperationException("a tick that throws");
+        }, NullLogger.Instance, stop.Token);
+
+        await thirdRun.Task.WaitAsync(Timeout);
+        await stop.CancelAsync();
+        await loop.WaitAsync(Timeout);
+
+        Assert.True(runs >= 3);
+        Assert.True(loop.IsCompletedSuccessfully);
+    }
+
+    [Fact]
     public async Task Stop_SavesWhatEachQuotaHasUsed()
     {
         using var worker = CreateWorker(new FakeInterceptor(), isAdmin: true);
@@ -934,6 +1010,53 @@ public sealed class EngineWorkerTests : IDisposable
         Assert.True(resumed.Running);
         Assert.False(resumed.Paused);
         Assert.True(resumed.StayPaused);
+    }
+
+    [Fact]
+    public async Task StayPausedMarker_ThatWouldntGoAtResume_GoesAtALaterStatusRead()
+    {
+        using var worker = CreateWorker(new FakeInterceptor(), isAdmin: true);
+        worker.StayPausedRetryEvery = TimeSpan.Zero;
+        await StartAndWaitForBootAsync(worker);
+        await _controlPlane.PauseHandler!(true, CancellationToken.None);
+
+        DiagnosticInfo resumed;
+        using (new FileStream(StayPausedPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            resumed = await _controlPlane.ResumeHandler!(CancellationToken.None);
+        var later = _controlPlane.GetDiagnostics();
+        bool markerLeft = File.Exists(StayPausedPath);
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.True(resumed.StayPaused);
+        Assert.True(later.Running);
+        Assert.False(later.StayPaused);
+        Assert.False(markerLeft);
+    }
+
+    [Fact]
+    public async Task StayPausedMarker_ThatWontGo_IsTriedAgainAtMostOncePerInterval()
+    {
+        // The app reads the status every second. A marker that never goes used to log a warning each time.
+        var warnings = new WarningCounter("stays paused at");
+        using var worker = CreateWorker(new FakeInterceptor(), () => true, logger: warnings);
+        await StartAndWaitForBootAsync(worker);
+        await _controlPlane.PauseHandler!(true, CancellationToken.None);
+
+        int afterResume;
+        var reads = new List<DiagnosticInfo>();
+        using (new FileStream(StayPausedPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            await _controlPlane.ResumeHandler!(CancellationToken.None);
+            afterResume = warnings.Count;
+            for (int i = 0; i < 10; i++)
+                reads.Add(_controlPlane.GetDiagnostics());
+        }
+        int afterReads = warnings.Count;
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.True(afterResume >= 1);
+        Assert.Equal(afterResume, afterReads);
+        Assert.All(reads, read => Assert.True(read.StayPaused));
     }
 
     [Fact]
@@ -1437,6 +1560,151 @@ public sealed class EngineWorkerTests : IDisposable
         Assert.Equal(TimeSpan.FromMilliseconds(expectedMs), wait);
     }
 
+    [Fact]
+    public async Task AskMode_TurnedOn_IsOnAgainAfterARestart()
+    {
+        using (var first = CreateWorker(new FakeInterceptor(), () => true, askGate: new AskGate()))
+        {
+            await StartAndWaitForBootAsync(first);
+            Assert.True(_controlPlane.AskModeHandler!(true).Enabled);
+            await first.StopAsync(CancellationToken.None);
+        }
+
+        var gate = new AskGate();
+        using var second = CreateWorker(new FakeInterceptor(), () => true, askGate: gate);
+        await StartAndWaitForBootAsync(second);
+        bool enabled = gate.Enabled;
+        bool reported = _controlPlane.GetAskStatus().Enabled;
+        await second.StopAsync(CancellationToken.None);
+
+        Assert.True(enabled);
+        Assert.True(reported);
+    }
+
+    [Fact]
+    public async Task AskMode_WhenRulesJsonDidntLoad_StaysOffUntilARuleIsSaved()
+    {
+        // A copy of the bad file is kept, so changes aren't refused, but no rule names any app
+        // and every one would be held.
+        Directory.CreateDirectory(_dataDir);
+        File.WriteAllText(RulesPath, "{ bad json");
+        File.WriteAllText(AskModePath, """{"enabled":true}""");
+        var gate = new AskGate();
+        using var worker = CreateWorker(new FakeInterceptor(), () => true, askGate: gate);
+        await StartAndWaitForBootAsync(worker);
+
+        bool onAfterBoot = gate.Enabled;
+        var changesRefused = _controlPlane.ChangesRefused;
+        var refused = Assert.Throws<InvalidOperationException>(() => _controlPlane.AskModeHandler!(true));
+        bool onAfterRefusal = gate.Enabled;
+        // Saving a rule writes rules.json again, and then there's a rule to go by.
+        _rules.AddRule(new BandwidthRule { ProcessName = "steam", DownloadBytesPerSecond = 131_072 });
+        bool onAfterARule = _controlPlane.AskModeHandler!(true).Enabled;
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.Null(changesRefused);
+        Assert.False(onAfterBoot);
+        Assert.Contains("rules.json", refused.Message);
+        Assert.False(onAfterRefusal);
+        Assert.True(onAfterARule);
+    }
+
+    [Fact]
+    public async Task AskMode_WhenNotRunningAsAdmin_WontTurnOn()
+    {
+        // Every program would be held, since no rule names any of them.
+        var gate = new AskGate();
+        using var worker = CreateWorker(new FakeInterceptor(), () => false, askGate: gate);
+        await StartAndWaitForBootAsync(worker);
+
+        var ex = Assert.Throws<InvalidOperationException>(() => _controlPlane.AskModeHandler!(true));
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.Contains("administrator", ex.Message);
+        Assert.False(gate.Enabled);
+    }
+
+    [Fact]
+    public async Task AskAnswer_Block_AddsASavedRule_AndTheProgramStopsWaiting()
+    {
+        var gate = new AskGate();
+        using var worker = CreateWorker(new FakeInterceptor(), () => true, askGate: gate);
+        await StartAndWaitForBootAsync(worker);
+        _controlPlane.AskModeHandler!(true);
+        gate.Check(300, "tool", @"C:\Tools\tool.exe", ProcessProtection.None, loopback: false,
+            System.Net.IPAddress.Parse("93.184.216.34"), 443, "Tcp", null, () => _rules.HasRuleFor("tool", @"C:\Tools\tool.exe"));
+        var prompt = Assert.Single(_controlPlane.GetAskStatus().Pending);
+
+        var status = _controlPlane.AskAnswerHandler!(new AskAnswer { Id = prompt.Id, Choice = AskChoice.Block });
+        var rule = Assert.Single(_rules.GetAllRules());
+        var saved = File.ReadAllText(RulesPath);
+        Assert.Throws<KeyNotFoundException>(() =>
+            _controlPlane.AskAnswerHandler!(new AskAnswer { Id = prompt.Id, Choice = AskChoice.Allow }));
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.Empty(status.Pending);
+        Assert.Equal(RuleAction.Block, rule.Action);
+        Assert.Equal(@"C:\Tools\tool.exe", rule.ProcessPath);
+        Assert.Contains("tool.exe", saved);
+        Assert.Single(_rules.GetAllRules());
+    }
+
+    [Fact]
+    public async Task AskAnswer_AllowOnce_AddsNoRule()
+    {
+        var gate = new AskGate();
+        using var worker = CreateWorker(new FakeInterceptor(), () => true, askGate: gate);
+        await StartAndWaitForBootAsync(worker);
+        _controlPlane.AskModeHandler!(true);
+        gate.Check(300, "tool", null, ProcessProtection.None, loopback: false,
+            System.Net.IPAddress.Parse("93.184.216.34"), 443, "Tcp", null, () => false);
+        var prompt = Assert.Single(_controlPlane.GetAskStatus().Pending);
+
+        _controlPlane.AskAnswerHandler!(new AskAnswer { Id = prompt.Id, Choice = AskChoice.AllowOnce });
+        var verdict = gate.Check(300, "tool", null, ProcessProtection.None, loopback: false,
+            System.Net.IPAddress.Parse("93.184.216.34"), 443, "Tcp", null, () => false);
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.Empty(_rules.GetAllRules());
+        Assert.Equal(AskGate.Verdict.Pass, verdict);
+    }
+
+    [Fact]
+    public async Task AskAnswer_TwoAnswersAtOnce_AddOneRule()
+    {
+        var gate = new AskGate();
+        using var worker = CreateWorker(new FakeInterceptor(), () => true, askGate: gate);
+        await StartAndWaitForBootAsync(worker);
+        _controlPlane.AskModeHandler!(true);
+        gate.Check(300, "tool", @"C:\Tools\tool.exe", ProcessProtection.None, loopback: false,
+            System.Net.IPAddress.Parse("93.184.216.34"), 443, "Tcp", null, () => false);
+        var prompt = Assert.Single(_controlPlane.GetAskStatus().Pending);
+        Task<AskStatus>? second = null;
+        bool secondFinishedFirst = false;
+        _rules.OnRulesChanged += () =>
+        {
+            if (second is not null)
+                return;
+            // Another client answers while the first answer's rule is going in. It used to find the
+            // prompt still waiting and add a rule of its own.
+            var answering = Task.Run(() =>
+                _controlPlane.AskAnswerHandler!(new AskAnswer { Id = prompt.Id, Choice = AskChoice.Allow }));
+            second = answering;
+            secondFinishedFirst = SpinWait.SpinUntil(() => answering.IsCompleted, 200);
+        };
+
+        var first = _controlPlane.AskAnswerHandler!(new AskAnswer { Id = prompt.Id, Choice = AskChoice.Block });
+        Assert.NotNull(second);
+        Task<AskStatus> secondAnswer = second;
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => secondAnswer.WaitAsync(Timeout));
+        var rules = _rules.GetAllRules();
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.False(secondFinishedFirst);
+        Assert.Empty(first.Pending);
+        Assert.Equal(RuleAction.Block, Assert.Single(rules).Action);
+    }
+
     // A whole-PC limit set before a reboot still holds after it.
     [Fact]
     public async Task PcLimit_IsSavedAndAppliedAgainAfterARestart()
@@ -1573,7 +1841,7 @@ public sealed class EngineWorkerTests : IDisposable
         NullLogger<PipeServer>.Instance);
 
     private EngineWorker CreateWorker(IPacketInterceptor interceptor, Func<bool> isAdmin,
-        IServiceHosts? serviceHosts = null)
+        IServiceHosts? serviceHosts = null, AskGate? askGate = null, ILogger<EngineWorker>? logger = null)
     {
         return new EngineWorker(
             interceptor,
@@ -1586,7 +1854,7 @@ public sealed class EngineWorkerTests : IDisposable
             new PluginManager(new PluginOptions { Enabled = false, PluginDirectory = Path.Combine(_dataDir, "plugins") },
                 NullLogger<PluginManager>.Instance),
             _controlPlane,
-            NullLogger<EngineWorker>.Instance,
+            logger ?? NullLogger<EngineWorker>.Instance,
             _dataDir,
             isAdmin,
             new DriverUnloader(_driver, (_, _) => _duringUnloadWait?.Invoke(), () =>
@@ -1594,7 +1862,8 @@ public sealed class EngineWorkerTests : IDisposable
                 _whenListingPrograms?.Invoke();
                 return _programsUsingWinDivert;
             }),
-            serviceHosts);
+            serviceHosts,
+            askGate);
     }
 
     private async Task StartAndWaitForBootAsync(EngineWorker worker)
@@ -1635,6 +1904,25 @@ public sealed class EngineWorkerTests : IDisposable
         catch (IOException)
         {
             // SQLite can hold traffic.db for a moment after the worker stops.
+        }
+    }
+
+    /// <summary>Counts the warnings logged with <paramref name="text"/> in them.</summary>
+    private sealed class WarningCounter(string text) : ILogger<EngineWorker>
+    {
+        private int _count;
+
+        public int Count => Volatile.Read(ref _count);
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Warning && formatter(state, exception).Contains(text, StringComparison.Ordinal))
+                Interlocked.Increment(ref _count);
         }
     }
 
@@ -1708,5 +1996,59 @@ public sealed class EngineWorkerTests : IDisposable
         public void Dispose()
         {
         }
+    }
+
+    [Fact]
+    public async Task LastError_PreservesMultipleLoadErrorsAcrossPauseAndResume_AndClearsOnlyFixedSource()
+    {
+        Directory.CreateDirectory(_dataDir);
+        File.WriteAllText(PcLimitPath, "{ bad json");
+        File.WriteAllText(AlertsPath, "{ bad json");
+        var lastErrorPath = Path.Combine(_dataDir, "last-error.txt");
+
+        using var worker = CreateWorker(new FakeInterceptor(), isAdmin: true);
+        await StartAndWaitForBootAsync(worker);
+
+        var initial = File.ReadAllText(lastErrorPath);
+        Assert.Contains("[pc-limit]", initial);
+        Assert.Contains("[alerts]", initial);
+
+        await worker.PauseAsync(stayPaused: false, CancellationToken.None);
+        await worker.ResumeAsync(CancellationToken.None);
+
+        var afterResume = File.ReadAllText(lastErrorPath);
+        Assert.Contains("[pc-limit]", afterResume);
+        Assert.Contains("[alerts]", afterResume);
+
+        // Fixing pc-limit clears only the pc-limit line; alerts load error stays visible.
+        _controlPlane.PcLimitHandler!(new WholePcLimit { DownloadBytesPerSecond = 1_048_576 });
+        var afterFix = File.ReadAllText(lastErrorPath);
+        Assert.DoesNotContain("[pc-limit]", afterFix);
+        Assert.Contains("[alerts]", afterFix);
+
+        await worker.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task LockedRulesFile_RetriesSharingViolation_AndLoadsOnceReleased()
+    {
+        Directory.CreateDirectory(_dataDir);
+        File.WriteAllText(RulesPath, """{"version":1,"rules":[{"processName":"steam","downloadBytesPerSecond":131072}]}""");
+
+        using var lockStream = new FileStream(RulesPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        int sleeps = 0;
+        using var worker = CreateWorker(new FakeInterceptor(), isAdmin: true);
+        worker.RetrySleep = _ =>
+        {
+            sleeps++;
+            if (sleeps == 2)
+                lockStream.Dispose();
+        };
+
+        await StartAndWaitForBootAsync(worker);
+
+        Assert.Equal(2, sleeps);
+        Assert.Single(_rules.GetAllRules());
+        await worker.StopAsync(CancellationToken.None);
     }
 }

@@ -1,0 +1,498 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using OpenNetLimit.Core.Interfaces;
+using OpenNetLimit.Core.Models;
+using OpenNetLimit.Engine.Rules;
+using OpenNetLimit.Service.Control;
+
+namespace OpenNetLimit.Service.Storage;
+
+/// <summary>
+/// Manages persistent state files under the service data directory (rules, alerts, whole-PC
+/// limit, Ask mode, quota usage, stay-paused marker, and multi-source last-error.txt) with
+/// sharing-violation retries, unreadable-file preservation, and atomic saves.
+/// </summary>
+internal sealed class StateFileStore
+{
+    private const int SharingViolationHResult = unchecked((int)0x80070020);
+    private static readonly TimeSpan QuotaSaveEvery = TimeSpan.FromMinutes(1);
+
+    private static readonly JsonSerializerOptions PcLimitJson = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        WriteIndented = true
+    };
+
+    private static readonly JsonSerializerOptions QuotaJson = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    private sealed class QuotaFile
+    {
+        public int Version { get; set; } = 1;
+        public List<SavedQuota?>? Quotas { get; set; }
+    }
+
+    private sealed record AskModeFile(bool Enabled);
+
+    internal sealed class TrackedFile(string path, string errorKey)
+    {
+        public string Path { get; } = path;
+        public string ErrorKey { get; } = errorKey;
+        public bool LoadFailed { get; set; }
+        public bool CopyKept { get; set; }
+        public bool Changed { get; set; }
+    }
+
+    private readonly ILogger _logger;
+    private readonly ControlPlaneState _controlPlane;
+    private readonly object _saveLock = new();
+    private readonly object _quotaSaveLock = new();
+    private readonly object _lastErrorLock = new();
+    private readonly Dictionary<string, string> _lastErrors = new(StringComparer.OrdinalIgnoreCase);
+
+    private long? _lastQuotaSaveMs;
+    private string? _lastQuotaJson;
+    private string? _lastSavedUsedUp;
+
+    public string DataDir { get; }
+    public string RulesPath { get; }
+    public string AlertsPath { get; }
+    public string StatsDbPath { get; }
+    public string LastErrorPath { get; }
+    public string StayPausedPath { get; }
+    public string PcLimitPath { get; }
+    public string AskModePath { get; }
+    public string QuotasPath { get; }
+
+    public TrackedFile RulesFile { get; }
+    public TrackedFile AlertsFile { get; }
+
+    /// <summary>Copies a file. Tests replace to simulate copy failures.</summary>
+    public Action<string, string> CopyFile { get; set; } = File.Copy;
+
+    /// <summary>Waits between sharing-violation retries. Tests replace with a no-op.</summary>
+    public Action<TimeSpan> RetrySleep { get; set; } = Thread.Sleep;
+
+    public StateFileStore(string dataDir, ControlPlaneState controlPlane, ILogger logger)
+    {
+        DataDir = dataDir;
+        _controlPlane = controlPlane;
+        _logger = logger;
+        RulesPath = Path.Combine(dataDir, "rules.json");
+        AlertsPath = Path.Combine(dataDir, "alerts.json");
+        RulesFile = new TrackedFile(RulesPath, "rules");
+        AlertsFile = new TrackedFile(AlertsPath, "alerts");
+        StatsDbPath = Path.Combine(dataDir, "traffic.db");
+        LastErrorPath = Path.Combine(dataDir, "last-error.txt");
+        StayPausedPath = Path.Combine(dataDir, "paused");
+        PcLimitPath = Path.Combine(dataDir, "pc-limit.json");
+        AskModePath = Path.Combine(dataDir, "ask-mode.json");
+        QuotasPath = Path.Combine(dataDir, "quotas.json");
+    }
+
+    public void EnsureDataDirectory()
+    {
+        try
+        {
+            Directory.CreateDirectory(DataDir);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not create data directory {DataDir}", DataDir);
+        }
+    }
+
+    public void LoadRules(IRuleEngine ruleEngine)
+    {
+        try
+        {
+            RunWithSharingRetry(() => ruleEngine.LoadRules(RulesPath));
+            _logger.LogInformation("Loaded {Count} rules from {Path}",
+                ruleEngine.GetAllRules().Count, RulesPath);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load rules from {Path}; starting with empty rule set", RulesPath);
+            RecordLastError("rules", $"Failed to load rules: {ex.Message}");
+            MarkLoadFailed(RulesFile);
+        }
+    }
+
+    public void LoadAlerts(BandwidthAlertTracker alertTracker)
+    {
+        try
+        {
+            RunWithSharingRetry(() => alertTracker.LoadRules(AlertsPath));
+            _logger.LogInformation("Loaded {Count} alert rules from {Path}",
+                alertTracker.GetRules().Count, AlertsPath);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load alert rules from {Path}; starting with empty alert set", AlertsPath);
+            RecordLastError("alerts", $"Failed to load alert rules: {ex.Message}");
+            MarkLoadFailed(AlertsFile);
+        }
+    }
+
+    public void SaveTracked(TrackedFile file, Action<string> save, string what, bool atStop)
+    {
+        lock (_saveLock)
+        {
+            if (!atStop)
+                file.Changed = true;
+            if (file.LoadFailed)
+            {
+                if (!file.Changed)
+                    return;
+                if (!file.CopyKept && !(file.CopyKept = KeepUnreadable(file.Path)))
+                {
+                    _logger.LogError("The {What} weren't saved: {Path} didn't load and no copy of it could be kept", what, file.Path);
+                    return;
+                }
+            }
+            try
+            {
+                save(file.Path);
+                file.LoadFailed = false;
+                ClearLastError(file.ErrorKey);
+                _logger.LogInformation("Saved {What} to {Path}", what, file.Path);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to save {What} to {Path}", what, file.Path);
+            }
+        }
+    }
+
+    public WholePcLimit LoadPcLimit()
+    {
+        if (!File.Exists(PcLimitPath))
+            return WholePcLimit.Off;
+        try
+        {
+            var limit = WholePcLimit.Parse(ReadAllTextWithSharingRetry(PcLimitPath), out var problem)
+                ?? throw new InvalidDataException(problem);
+            _logger.LogInformation("Whole-PC limit: {Download} B/s down, {Upload} B/s up, LAN {Lan}",
+                limit.DownloadBytesPerSecond, limit.UploadBytesPerSecond, limit.IncludeLan ? "included" : "left out");
+            return limit;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            _logger.LogError(ex, "Failed to load the whole-PC limit from {Path}; starting without one", PcLimitPath);
+            RecordLastError("pc-limit", $"Failed to load the whole-PC limit, so it's off until it's set again: {ex.Message}");
+            return WholePcLimit.Off;
+        }
+    }
+
+    public WholePcLimit UpdatePcLimit(Func<WholePcLimit> getCurrent, Func<WholePcLimit, WholePcLimit> update, Action<WholePcLimit> apply)
+    {
+        lock (_saveLock)
+        {
+            var limit = update(getCurrent());
+            if (limit.Problem() is { } problem)
+                throw new ArgumentException(problem, nameof(update));
+            apply(limit);
+            var temp = PcLimitPath + ".tmp";
+            try
+            {
+                File.WriteAllText(temp, JsonSerializer.Serialize(limit, PcLimitJson));
+                File.Move(temp, PcLimitPath, overwrite: true);
+                ClearLastError("pc-limit");
+                _logger.LogInformation("Saved the whole-PC limit to {Path}", PcLimitPath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogError(ex, "Failed to save the whole-PC limit to {Path}", PcLimitPath);
+                RecordLastError("pc-limit", $"The whole-PC limit is in effect but wasn't saved, so a restart will lose it: {ex.Message}");
+            }
+            return limit;
+        }
+    }
+
+    /// <summary>
+    /// Why Ask mode can't be turned on, or null when it can. Changes are refused, or the rules
+    /// didn't load, so no rule names any app and every one would be held. That lifts once a
+    /// change saves the rules again.
+    /// </summary>
+    public string? AskModeRefusal
+    {
+        get
+        {
+            if (_controlPlane.ChangesRefused is { } refused)
+                return refused;
+            lock (_saveLock)
+            {
+                return RulesFile.LoadFailed
+                    ? $"{RulesPath} didn't load, so no rule names any app and Ask mode would hold every one. Fix the file and restart the OpenNetLimit service, or add a rule first."
+                    : null;
+            }
+        }
+    }
+
+    public void LoadAskMode(AskGate? askGate)
+    {
+        if (askGate is null || !File.Exists(AskModePath))
+            return;
+        try
+        {
+            var saved = JsonSerializer.Deserialize<AskModeFile>(ReadAllTextWithSharingRetry(AskModePath), PcLimitJson)
+                ?? throw new InvalidDataException("the file holds no setting");
+            if (!saved.Enabled)
+                return;
+            if (AskModeRefusal is { } refused)
+            {
+                _logger.LogWarning("Ask mode stays off this time: {Reason}", refused);
+                return;
+            }
+            askGate.SetEnabled(true);
+            _logger.LogInformation("Ask mode is on");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
+        {
+            _logger.LogError(ex, "Failed to read Ask mode from {Path}; it's off", AskModePath);
+            RecordLastError("ask-mode", $"Failed to read whether Ask mode was on, so it's off until it's turned on again: {ex.Message}");
+        }
+    }
+
+    public AskStatus SaveAskMode(AskGate gate, bool enabled)
+    {
+        lock (_saveLock)
+        {
+            gate.SetEnabled(enabled);
+            var temp = AskModePath + ".tmp";
+            try
+            {
+                File.WriteAllText(temp, JsonSerializer.Serialize(new AskModeFile(enabled), PcLimitJson));
+                File.Move(temp, AskModePath, overwrite: true);
+                ClearLastError("ask-mode");
+                _logger.LogInformation("Ask mode turned {State}", enabled ? "on" : "off");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogError(ex, "Failed to save Ask mode to {Path}", AskModePath);
+                RecordLastError("ask-mode", $"Ask mode is {(enabled ? "on" : "off")} but that wasn't saved, so a restart will lose it: {ex.Message}");
+            }
+        }
+        return gate.Status();
+    }
+
+    public void LoadQuotas(QuotaTracker? quotaTracker)
+    {
+        if (quotaTracker is null || !File.Exists(QuotasPath))
+            return;
+        try
+        {
+            // Retried too: a file that didn't load is written over at the next save, and the
+            // quotas would get back what they had used.
+            var file = JsonSerializer.Deserialize<QuotaFile>(ReadAllTextWithSharingRetry(QuotasPath), QuotaJson);
+            var quotas = file?.Quotas ?? [];
+            quotaTracker.Restore(quotas);
+            _logger.LogInformation("Loaded what {Count} quotas had used from {Path}", quotas.Count, QuotasPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
+        {
+            _logger.LogError(ex, "Failed to load quota use from {Path}; quotas count from now", QuotasPath);
+            RecordLastError("quotas", $"Failed to load what quotas had used before the restart, so they count from now: {ex.Message}");
+        }
+    }
+
+    public void SaveQuotas(QuotaTracker? quotaTracker, bool stateLoaded, bool onlyWhenDue = false)
+    {
+        if (quotaTracker is not { } tracker || !stateLoaded)
+            return;
+        lock (_quotaSaveLock)
+        {
+            try
+            {
+                var quotas = tracker.SaveStates();
+                var usedUp = string.Join(',', quotas.Where(q => q.IsExceeded).Select(q => q.RuleId));
+                long now = Environment.TickCount64;
+                if (onlyWhenDue && usedUp == _lastSavedUsedUp
+                    && _lastQuotaSaveMs is { } last && now - last < (long)QuotaSaveEvery.TotalMilliseconds)
+                    return;
+
+                var json = JsonSerializer.Serialize(new QuotaFile { Quotas = [.. quotas] }, QuotaJson);
+                if (json != _lastQuotaJson && (quotas.Count > 0 || File.Exists(QuotasPath)))
+                {
+                    var temp = QuotasPath + ".tmp";
+                    File.WriteAllText(temp, json);
+                    File.Move(temp, QuotasPath, overwrite: true);
+                    _lastQuotaJson = json;
+                }
+                _lastQuotaSaveMs = now;
+                _lastSavedUsedUp = usedUp;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning(ex, "Failed to save quota use to {Path}", QuotasPath);
+            }
+        }
+    }
+
+    public bool StayPausedMarkerExists() => File.Exists(StayPausedPath);
+
+    /// <summary>
+    /// Writes or removes the stay-paused marker. Returns whether the marker is there afterwards,
+    /// so the status shows what the next start will do even when the change failed.
+    /// </summary>
+    public bool SetStayPausedMarker(bool stayPaused)
+    {
+        try
+        {
+            if (stayPaused)
+            {
+                EnsureDataDirectory();
+                File.WriteAllText(StayPausedPath, DateTime.UtcNow.ToString("O"));
+            }
+            else if (File.Exists(StayPausedPath))
+            {
+                File.SetAttributes(StayPausedPath, FileAttributes.Normal);
+                File.Delete(StayPausedPath);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Could not change whether the engine stays paused at {Path}", StayPausedPath);
+        }
+        return File.Exists(StayPausedPath);
+    }
+
+    public void RecordLastError(string source, string message)
+    {
+        lock (_lastErrorLock)
+        {
+            _lastErrors[source] = $"{DateTime.UtcNow:O} [{source}] {message}";
+            WriteLastErrorsLocked();
+        }
+    }
+
+    public void ClearLastError(string? source = null)
+    {
+        lock (_lastErrorLock)
+        {
+            if (source is null)
+                _lastErrors.Clear();
+            else if (!_lastErrors.Remove(source))
+                return;
+            WriteLastErrorsLocked();
+        }
+    }
+
+    private void WriteLastErrorsLocked()
+    {
+        try
+        {
+            if (_lastErrors.Count == 0)
+            {
+                if (File.Exists(LastErrorPath))
+                    File.Delete(LastErrorPath);
+                return;
+            }
+            EnsureDataDirectory();
+            var temp = LastErrorPath + ".tmp";
+            File.WriteAllText(temp, string.Join(Environment.NewLine, _lastErrors.Values));
+            File.Move(temp, LastErrorPath, overwrite: true);
+        }
+        catch
+        {
+            // Best-effort; don't fail the service over error recording
+        }
+    }
+
+    private string ReadAllTextWithSharingRetry(string path)
+    {
+        string text = string.Empty;
+        RunWithSharingRetry(() => text = File.ReadAllText(path));
+        return text;
+    }
+
+    private void RunWithSharingRetry(Action load)
+    {
+        ReadOnlySpan<int> delaysMs = [200, 500, 1000, 2000];
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                load();
+                return;
+            }
+            catch (IOException ex) when (ex.HResult == SharingViolationHResult && attempt < delaysMs.Length)
+            {
+                RetrySleep(TimeSpan.FromMilliseconds(delaysMs[attempt]));
+            }
+        }
+    }
+
+    private void MarkLoadFailed(TrackedFile file)
+    {
+        lock (_saveLock)
+        {
+            file.LoadFailed = true;
+            file.CopyKept = KeepUnreadable(file.Path);
+            if (!file.CopyKept)
+                RefuseChanges($"{file.Path} didn't load and no copy of it could be kept, so saving a change would lose what's in it. Fix or move the file, then restart the OpenNetLimit service.");
+        }
+    }
+
+    private void RefuseChanges(string reason) =>
+        _controlPlane.ChangesRefused = _controlPlane.ChangesRefused is { } earlier ? $"{earlier} {reason}" : reason;
+
+    private bool KeepUnreadable(string path)
+    {
+        try
+        {
+            if (!File.Exists(path))
+                return true;
+            var content = File.ReadAllBytes(path);
+            var directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
+            var name = Path.GetFileName(path);
+            foreach (var kept in Directory.EnumerateFiles(directory, name + ".unreadable*"))
+            {
+                if (IsKeptCopy(Path.GetFileName(kept), name) && HoldsSameBytes(kept, content))
+                    return true;
+            }
+            var copy = path + ".unreadable";
+            for (var n = 2; File.Exists(copy); n++)
+                copy = $"{path}.unreadable-{n}";
+            CopyFile(path, copy);
+            _logger.LogWarning("Kept a copy of {Path} as {Copy}", path, copy);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Could not keep a copy of {Path}", path);
+            return false;
+        }
+    }
+
+    internal static bool IsKeptCopy(string candidate, string name)
+    {
+        var prefix = name + ".unreadable";
+        if (!candidate.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            return false;
+        var rest = candidate.AsSpan(prefix.Length);
+        return rest.IsEmpty
+            || (rest.Length > 1 && rest[0] == '-' && rest[1] != '0'
+                && int.TryParse(rest[1..], NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n >= 2);
+    }
+
+    private static bool HoldsSameBytes(string kept, byte[] content)
+    {
+        try
+        {
+            return new FileInfo(kept).Length == content.Length
+                && File.ReadAllBytes(kept).AsSpan().SequenceEqual(content);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+}

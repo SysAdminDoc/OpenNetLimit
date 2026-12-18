@@ -303,7 +303,7 @@ public class QuotaTrackerTests
             return Processes.ToList();
         }
         public TrafficSnapshot TakeSnapshot() => new();
-        public TrafficSnapshot TakeUsage() => new();
+        public TrafficUsageDelta TakeUsage() => new();
         public event Action<TrafficSnapshot>? OnSnapshot { add { } remove { } }
     }
 

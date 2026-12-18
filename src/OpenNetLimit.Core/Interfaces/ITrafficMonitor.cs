@@ -21,7 +21,7 @@ public interface ITrafficMonitor
 
     TrafficSnapshot TakeSnapshot();
 
-    /// <summary>The bytes each process moved since the previous call, for the usage history.</summary>
-    TrafficSnapshot TakeUsage();
+    /// <summary>The raw byte deltas each process moved since the previous call, for the usage history.</summary>
+    TrafficUsageDelta TakeUsage();
     event Action<TrafficSnapshot>? OnSnapshot;
 }

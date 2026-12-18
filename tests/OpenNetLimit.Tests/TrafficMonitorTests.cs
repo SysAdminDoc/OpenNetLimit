@@ -34,6 +34,41 @@ public class TrafficMonitorTests
     }
 
     [Fact]
+    public void Snapshot_SaysWhichAppsAreCutOff_AndAtWhatPriority()
+    {
+        var rules = new RuleEngine();
+        rules.AddRule(new BandwidthRule { ProcessName = "curl", Action = RuleAction.Block });
+        // Only some of its connections: the app isn't cut off.
+        rules.AddRule(new BandwidthRule { ProcessName = "wget", Action = RuleAction.Block, RemotePortFilter = 443 });
+        // Rules match in order, and the first one for git lets it through.
+        rules.AddRule(new BandwidthRule { ProcessName = "git", Action = RuleAction.Allow, Priority = 10 });
+        rules.AddRule(new BandwidthRule { ProcessName = "git", Action = RuleAction.Block, Priority = 1 });
+        var limiter = new ProcessRateLimiter();
+        limiter.Block(4);
+        limiter.SetPriority(5, TrafficPriority.High);
+        using var monitor = new TrafficMonitor(TimeSpan.FromSeconds(1), limiter, sampleOnTimer: false, ruleEngine: rules);
+        monitor.RecordBytes(1, "curl", 0, isUpload: false);
+        monitor.RecordBytes(2, "wget", 100, isUpload: false);
+        monitor.RecordBytes(3, "git", 100, isUpload: false);
+        monitor.RecordBytes(4, "steam", 0, isUpload: false);
+        monitor.RecordBytes(5, "zoom", 100, isUpload: false);
+        monitor.RecordBytes(6, "lsass", 0, isUpload: false);
+        rules.AddRule(new BandwidthRule { ProcessName = "lsass", Action = RuleAction.Block });
+
+        monitor.SampleRates();
+        var apps = monitor.TakeSnapshot().Processes.ToDictionary(p => p.ProcessName);
+
+        Assert.True(apps["curl"].IsBlocked);
+        Assert.False(apps["wget"].IsBlocked);
+        Assert.False(apps["git"].IsBlocked);
+        Assert.True(apps["steam"].IsBlocked);
+        Assert.False(apps["zoom"].IsBlocked);
+        Assert.False(apps["lsass"].IsBlocked);
+        Assert.Equal(TrafficPriority.High, apps["zoom"].TrafficPriority);
+        Assert.Equal(TrafficPriority.Normal, apps["curl"].TrafficPriority);
+    }
+
+    [Fact]
     public void Snapshot_ShowsTheLimitAProcessIsHeldTo()
     {
         var limiter = new ProcessRateLimiter();
@@ -65,20 +100,20 @@ public class TrafficMonitorTests
         monitor.TakeSnapshot();
 
         var first = Assert.Single(monitor.TakeUsage().Processes);
-        Assert.Equal(1000, first.CurrentDownloadBytesPerSecond);
-        Assert.Equal(300, first.CurrentUploadBytesPerSecond);
+        Assert.Equal(1000, first.BytesReceived);
+        Assert.Equal(300, first.BytesSent);
 
         monitor.RecordBytes(1, "curl", 500, isUpload: false);
         monitor.SampleRates();
         monitor.TakeSnapshot();
 
         var second = Assert.Single(monitor.TakeUsage().Processes);
-        Assert.Equal(500, second.CurrentDownloadBytesPerSecond);
-        Assert.Equal(0, second.CurrentUploadBytesPerSecond);
+        Assert.Equal(500, second.BytesReceived);
+        Assert.Equal(0, second.BytesSent);
 
         var idle = monitor.TakeUsage();
-        Assert.Equal(0, idle.TotalDownloadBytesPerSecond);
-        Assert.Equal(0, idle.TotalUploadBytesPerSecond);
+        Assert.Equal(0, idle.TotalBytesReceived);
+        Assert.Equal(0, idle.TotalBytesSent);
     }
 
     private const string SvchostPath = @"C:\Windows\System32\svchost.exe";
@@ -444,14 +479,14 @@ public class TrafficMonitorTests
         monitor.RecordBytes(300, "curl", 100, isUpload: false);
         monitor.RecordBytes(304, "curl", 200, isUpload: false);
         monitor.SampleRates();
-        Assert.Equal(300, monitor.TakeUsage().TotalDownloadBytesPerSecond);
+        Assert.Equal(300, monitor.TakeUsage().TotalBytesReceived);
 
         // In flight when it exited.
         monitor.RecordBytes(300, "curl", 40, isUpload: false);
         first.HasExited = true;
         second.HasExited = true;
         monitor.SampleRates();
-        Assert.Equal(40, monitor.TakeUsage().TotalDownloadBytesPerSecond);
+        Assert.Equal(40, monitor.TakeUsage().TotalBytesReceived);
 
         _now += TimeSpan.FromMinutes(10);
         monitor.SampleRates();

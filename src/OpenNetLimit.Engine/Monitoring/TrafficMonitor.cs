@@ -10,6 +10,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     private readonly ConcurrentDictionary<uint, TrafficCounter> _counters = new();
     private readonly Timer _snapshotTimer;
     private readonly IRateLimiter? _rateLimiter;
+    private readonly IRuleEngine? _ruleEngine;
     private readonly IServiceHosts? _serviceHosts;
     private readonly double _intervalSeconds;
     private readonly object _usageLock = new();
@@ -19,6 +20,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     private readonly HoldProcess? _holdProcess;
     private readonly IFlowTracker? _flows;
     private readonly Func<DateTime> _utcNow;
+    private readonly Func<uint, TokenCheck>? _tokenCheck;
     private readonly object _sampleLock = new();
 
     /// <summary>The process behind each entry, held until it exits. Only used under <see cref="_sampleLock"/>.</summary>
@@ -60,25 +62,30 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     /// another process unseen: one that exits leaves the list, and the next process with its ID
     /// starts its own entry instead of adding to the old one.
     /// </summary>
-    public static TrafficMonitor ForService(IRateLimiter rateLimiter, IServiceHosts serviceHosts, IFlowTracker flows) =>
-        new(TimeSpan.FromSeconds(1), rateLimiter, sampleOnTimer: true, serviceHosts, HeldProcess.Hold, flows: flows);
+    public static TrafficMonitor ForService(IRateLimiter rateLimiter, IServiceHosts serviceHosts, IFlowTracker flows,
+        IRuleEngine? ruleEngine = null) =>
+        new(TimeSpan.FromSeconds(1), rateLimiter, sampleOnTimer: true, serviceHosts, HeldProcess.Hold, flows: flows,
+            ruleEngine: ruleEngine, tokenCheck: ProcessToken.CheckCached);
 
     /// <summary>
     /// With <paramref name="sampleOnTimer"/> off, rates are only sampled by calling
     /// <see cref="SampleRates"/>, so a test can't lose its bytes to a timer tick mid-test.
     /// Without <paramref name="holdProcess"/> no process is held and none leaves the list.
     /// A process that leaves it takes its flows in <paramref name="flows"/> with it.
+    /// <paramref name="ruleEngine"/> tells which apps a Block rule drops: those never reach the rate limiter.
     /// </summary>
     internal TrafficMonitor(TimeSpan snapshotInterval, IRateLimiter? rateLimiter, bool sampleOnTimer,
         IServiceHosts? serviceHosts = null, HoldProcess? holdProcess = null, Func<DateTime>? utcNow = null,
-        IFlowTracker? flows = null)
+        IFlowTracker? flows = null, IRuleEngine? ruleEngine = null, Func<uint, TokenCheck>? tokenCheck = null)
     {
         _intervalSeconds = snapshotInterval.TotalSeconds;
         _rateLimiter = rateLimiter;
+        _ruleEngine = ruleEngine;
         _serviceHosts = serviceHosts;
         _holdProcess = holdProcess;
         _flows = flows;
         _utcNow = utcNow ?? (() => DateTime.UtcNow);
+        _tokenCheck = tokenCheck;
         _snapshotTimer = sampleOnTimer
             ? new Timer(OnSnapshotTick, null, snapshotInterval, snapshotInterval)
             : new Timer(OnSnapshotTick, null, Timeout.Infinite, Timeout.Infinite);
@@ -150,7 +157,10 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         // services it ran, so their quotas don't drop when a svchost stops for being idle.
         if (services is null && info.Services is not null)
             return;
-        var protection = ProtectedProcesses.Of(info.ProcessName, services, info.ProcessPath);
+        var tokenCheck = ProtectedProcesses.MayBeProtected(info.ProcessName) && _tokenCheck is { } check
+            ? check(info.ProcessId)
+            : TokenCheck.NotChecked;
+        var protection = ProtectedProcesses.Of(info.ProcessName, services, info.ProcessPath, tokenCheck);
         bool isProtected = protection != ProcessProtection.None;
         if (ReferenceEquals(services, info.Services) && isProtected == info.IsProtected)
             return;
@@ -200,6 +210,8 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
             // A tick already on its way when the monitor was disposed would hold processes again.
             if (_disposed)
                 return;
+            // Once per sample, not per process: a copy of the rules is a list's worth of allocations.
+            var rules = _ruleEngine?.GetAllRules();
             foreach (var (pid, info) in _processes)
             {
                 long down = 0, up = 0;
@@ -222,7 +234,10 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
                     bool limited = _rateLimiter.TryGetLimit(pid, out var downLimit, out var upLimit);
                     info.DownloadLimitBytesPerSecond = limited && downLimit > 0 ? downLimit : null;
                     info.UploadLimitBytesPerSecond = limited && upLimit > 0 ? upLimit : null;
+                    info.TrafficPriority = _rateLimiter.PriorityOf(pid);
                 }
+                info.IsBlocked = !info.IsProtected
+                    && (_rateLimiter?.IsBlocked(pid) == true || BlockedByRule(rules, info));
             }
             FoldExited();
         }
@@ -231,6 +246,25 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         if (retired is not null)
             foreach (var (pid, process) in retired)
                 LetGo(pid, process);
+    }
+
+    /// <summary>
+    /// The rule the packets of every connection of the app fall under is a Block rule. Rules match
+    /// in order, and one that only covers some connections (a port, an address, a domain) isn't the
+    /// one for all of them, so it's passed over.
+    /// </summary>
+    internal static bool BlockedByRule(IReadOnlyList<BandwidthRule>? rules, ProcessTrafficInfo info)
+    {
+        if (rules is null)
+            return false;
+        foreach (var rule in rules)
+        {
+            if (rule.HasConnectionFilters || !rule.IsActiveNow()
+                || !rule.MatchesProcess(info.ProcessName, info.ProcessPath, info.Services))
+                continue;
+            return rule.Action == RuleAction.Block;
+        }
+        return false;
     }
 
     /// <summary>Whether the process behind the entry is gone. It's held from its first window on.</summary>
@@ -263,6 +297,8 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         info.CurrentUploadBytesPerSecond = 0;
         info.DownloadLimitBytesPerSecond = null;
         info.UploadLimitBytesPerSecond = null;
+        info.IsBlocked = false;
+        info.TrafficPriority = TrafficPriority.Normal;
         lock (_exitedLock)
         {
             _processes.TryRemove(KeyValuePair.Create(processId, info));
@@ -288,6 +324,8 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         else
             _flows?.ForgetHeldProcess(processId);
         process?.Dispose();
+        // Its id is free now: the next process to get it has its own token, read afresh.
+        ProcessToken.Forget(processId);
     }
 
     /// <summary>Adds processes that exited a while ago to their program's total, so memory doesn't grow.</summary>
@@ -350,15 +388,15 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     }
 
     /// <summary>
-    /// The bytes each process moved since the previous call, in the Current* fields, which is
-    /// how the usage history stores a record. Only the history recorder calls this.
+    /// The raw byte deltas each process moved since the previous call, for the usage history.
+    /// Only the history recorder calls this.
     /// </summary>
-    public TrafficSnapshot TakeUsage()
+    public TrafficUsageDelta TakeUsage()
     {
         lock (_usageLock)
         {
             long totalDown = 0, totalUp = 0;
-            var processes = new List<ProcessTrafficInfo>();
+            var processes = new List<ProcessUsageDelta>();
             var seen = new HashSet<ProcessTrafficInfo>(ReferenceEqualityComparer.Instance);
 
             // Processes that exited lately too: what they moved before exiting is still new here.
@@ -381,17 +419,17 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
                 _usageMarks[info] = (received, sent);
                 totalDown += down;
                 totalUp += up;
-                processes.Add(Copy(info, down, up));
+                processes.Add(new ProcessUsageDelta(info.ProcessId, info.ProcessName, down, up));
             }
 
             foreach (var info in _usageMarks.Keys.Where(info => !seen.Contains(info)).ToList())
                 _usageMarks.Remove(info);
 
-            return new TrafficSnapshot
+            return new TrafficUsageDelta
             {
                 Processes = processes,
-                TotalDownloadBytesPerSecond = totalDown,
-                TotalUploadBytesPerSecond = totalUp
+                TotalBytesReceived = totalDown,
+                TotalBytesSent = totalUp
             };
         }
     }
@@ -415,6 +453,8 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         TotalBytesSent = info.TotalBytesSent,
         DownloadLimitBytesPerSecond = info.DownloadLimitBytesPerSecond,
         UploadLimitBytesPerSecond = info.UploadLimitBytesPerSecond,
+        IsBlocked = info.IsBlocked,
+        TrafficPriority = info.TrafficPriority,
         ActiveConnectionCount = info.ActiveConnectionCount,
         FirstSeenAt = info.FirstSeenAt,
         LastActivityAt = info.LastActivityAt

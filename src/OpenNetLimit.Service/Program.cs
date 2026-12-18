@@ -11,11 +11,6 @@ using OpenNetLimit.Service.IPC;
 using OpenNetLimit.Service.Plugins;
 using OpenNetLimit.Service.Security;
 
-var dataDir = Path.Combine(
-    Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-    "OpenNetLimit");
-var logDir = Path.Combine(dataDir, "logs");
-
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Logging.AddSimpleConsole(options =>
@@ -30,18 +25,25 @@ builder.Logging.AddEventLog(settings =>
     settings.LogName = "Application";
 });
 
-try { Directory.CreateDirectory(logDir); } catch { }
-
 builder.Services.AddSingleton<IFlowTracker, FlowTracker>();
 builder.Services.AddSingleton<IRateLimiter, ProcessRateLimiter>();
 builder.Services.AddSingleton<IServiceHosts, ServiceHosts>();
 builder.Services.AddSingleton<ITrafficMonitor>(services => TrafficMonitor.ForService(
     services.GetRequiredService<IRateLimiter>(), services.GetRequiredService<IServiceHosts>(),
-    services.GetRequiredService<IFlowTracker>()));
+    services.GetRequiredService<IFlowTracker>(), services.GetRequiredService<IRuleEngine>()));
 builder.Services.AddSingleton<IRuleEngine, RuleEngine>();
 builder.Services.AddSingleton<IDriverService, WindowsDriverService>();
 builder.Services.AddSingleton(services => new DriverUnloader(services.GetRequiredService<IDriverService>()));
-builder.Services.AddSingleton<IPacketInterceptor, WinDivertInterceptor>();
+builder.Services.AddSingleton(services => AskGate.ForService(services.GetRequiredService<IFlowTracker>()));
+builder.Services.AddSingleton<IPacketInterceptor>(services => new WinDivertInterceptor(
+    services.GetRequiredService<IFlowTracker>(),
+    services.GetRequiredService<IRateLimiter>(),
+    services.GetRequiredService<IRuleEngine>(),
+    services.GetRequiredService<ITrafficMonitor>(),
+    services.GetRequiredService<IDriverService>(),
+    services.GetRequiredService<IServiceHosts>(),
+    services.GetRequiredService<AskGate>(),
+    ip => services.GetRequiredService<IGeoIpResolver>().GetCached(ip)?.CountryCode));
 builder.Services.AddSingleton<BandwidthAlertTracker>();
 builder.Services.AddSingleton(RestApiOptions.FromEnvironment());
 builder.Services.AddSingleton(VirusTotalOptions.FromEnvironment());

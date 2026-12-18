@@ -16,10 +16,9 @@ public class TrafficStatsDbTests : IDisposable
     }
 
     [Fact]
-    public void RecordSnapshot_StoresHourlyData()
+    public void RecordUsage_StoresHourlyData()
     {
-        var snapshot = MakeSnapshot("chrome", 1000, 500);
-        _db.RecordSnapshot(snapshot);
+        _db.RecordUsage(Usage(("chrome", 1000, 500)));
 
         var stats = _db.GetHourlyStats("chrome", 1);
         Assert.Single(stats);
@@ -28,10 +27,10 @@ public class TrafficStatsDbTests : IDisposable
     }
 
     [Fact]
-    public void RecordSnapshot_AccumulatesBytes()
+    public void RecordUsage_AccumulatesBytes()
     {
-        _db.RecordSnapshot(MakeSnapshot("chrome", 1000, 500));
-        _db.RecordSnapshot(MakeSnapshot("chrome", 2000, 1000));
+        _db.RecordUsage(Usage(("chrome", 1000, 500)));
+        _db.RecordUsage(Usage(("chrome", 2000, 1000)));
 
         var stats = _db.GetHourlyStats("chrome", 1);
         Assert.Single(stats);
@@ -40,9 +39,9 @@ public class TrafficStatsDbTests : IDisposable
     }
 
     [Fact]
-    public void RecordSnapshot_StoresDailyData()
+    public void RecordUsage_StoresDailyData()
     {
-        _db.RecordSnapshot(MakeSnapshot("firefox", 5000, 3000));
+        _db.RecordUsage(Usage(("firefox", 5000, 3000)));
 
         var stats = _db.GetDailyStats("firefox", 1);
         Assert.Single(stats);
@@ -52,8 +51,8 @@ public class TrafficStatsDbTests : IDisposable
     [Fact]
     public void GetHourlyStats_AllProcesses_AggregatesCorrectly()
     {
-        _db.RecordSnapshot(MakeSnapshot("chrome", 1000, 500));
-        _db.RecordSnapshot(MakeSnapshot("firefox", 2000, 1000));
+        _db.RecordUsage(Usage(("chrome", 1000, 500)));
+        _db.RecordUsage(Usage(("firefox", 2000, 1000)));
 
         var stats = _db.GetHourlyStats(null, 1);
         Assert.Single(stats);
@@ -63,8 +62,8 @@ public class TrafficStatsDbTests : IDisposable
     [Fact]
     public void GetTopProcesses_OrdersByTotalBytes()
     {
-        _db.RecordSnapshot(MakeSnapshot("chrome", 100, 50));
-        _db.RecordSnapshot(MakeSnapshot("firefox", 5000, 3000));
+        _db.RecordUsage(Usage(("chrome", 100, 50)));
+        _db.RecordUsage(Usage(("firefox", 5000, 3000)));
 
         var top = _db.GetTopProcesses(days: 1);
         Assert.Equal(2, top.Count);
@@ -74,7 +73,7 @@ public class TrafficStatsDbTests : IDisposable
     [Fact]
     public void SkipsZeroTrafficProcesses()
     {
-        _db.RecordSnapshot(MakeSnapshot("idle", 0, 0));
+        _db.RecordUsage(Usage(("idle", 0, 0)));
         var stats = _db.GetHourlyStats("idle", 1);
         Assert.Empty(stats);
     }
@@ -82,9 +81,9 @@ public class TrafficStatsDbTests : IDisposable
     [Fact]
     public void Stats_FindAnAppWhateverCaseItsNameIsIn()
     {
-        _db.RecordSnapshot(MakeSnapshot("Steam", 1000, 500));
-        _db.RecordSnapshot(MakeSnapshot("steam", 2000, 1000));
-        _db.RecordSnapshot(MakeSnapshot("chrome", 100, 50));
+        _db.RecordUsage(Usage(("Steam", 1000, 500)));
+        _db.RecordUsage(Usage(("steam", 2000, 1000)));
+        _db.RecordUsage(Usage(("chrome", 100, 50)));
 
         var hour = Assert.Single(_db.GetHourlyStats("STEAM", 1));
         Assert.Equal(3000, hour.BytesReceived);
@@ -104,26 +103,72 @@ public class TrafficStatsDbTests : IDisposable
     [Fact]
     public void Stats_ForOneApp_LeaveOtherAppsOut()
     {
-        _db.RecordSnapshot(MakeSnapshot("Steam", 1000, 500));
-        _db.RecordSnapshot(MakeSnapshot("steamwebhelper", 7000, 7000));
+        _db.RecordUsage(Usage(("Steam", 1000, 500)));
+        _db.RecordUsage(Usage(("steamwebhelper", 7000, 7000)));
 
         Assert.Equal(1000, Assert.Single(_db.GetHourlyStats("steam", 1)).BytesReceived);
         Assert.Equal(1000, Assert.Single(_db.GetDailyStats("steam", 1)).BytesReceived);
         Assert.Empty(_db.GetHourlyStats("stea", 1));
     }
 
-    private static TrafficSnapshot MakeSnapshot(string processName, long down, long up) => new()
+    [Fact]
+    public void RecordUsage_StoresRawByteDeltasDirectly()
     {
-        Processes =
-        [
-            new ProcessTrafficInfo
-            {
-                ProcessId = 1,
-                ProcessName = processName,
-                CurrentDownloadBytesPerSecond = down,
-                CurrentUploadBytesPerSecond = up
-            }
-        ]
+        var delta = new TrafficUsageDelta
+        {
+            Processes =
+            [
+                new ProcessUsageDelta(10, "firefox", 4096, 1024),
+                new ProcessUsageDelta(11, "idle", 0, 0)
+            ],
+            TotalBytesReceived = 4096,
+            TotalBytesSent = 1024
+        };
+
+        _db.RecordUsage(delta);
+
+        var hourly = Assert.Single(_db.GetHourlyStats("firefox", 1));
+        Assert.Equal(4096, hourly.BytesReceived);
+        Assert.Equal(1024, hourly.BytesSent);
+        Assert.Empty(_db.GetHourlyStats("idle", 1));
+    }
+
+    [Fact]
+    public void Dispose_LetsGoOfTheFile_AndASecondDisposeIsHarmless()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"onl_test_{Guid.NewGuid()}.db");
+        var db = new TrafficStatsDb(path);
+        db.RecordUsage(Usage(("chrome", 1000, 500)));
+
+        db.Dispose();
+        db.Dispose();
+        bool walLeft = File.Exists(path + "-wal");
+        foreach (var file in new[] { path, path + "-wal", path + "-shm" })
+            try { File.Delete(file); } catch (IOException) { }
+
+        // Out of the pool, so traffic.db really closes, and closing the last connection
+        // checkpoints the WAL into it and deletes it. A pooled connection kept it open.
+        Assert.False(walLeft);
+    }
+
+    [Theory]
+    [InlineData(0L, "0 B/s", "0 B")]
+    [InlineData(512L, "512 B/s", "512 B")]
+    [InlineData(1024L, "1.0 KB/s", "1.0 KB")]
+    [InlineData(1024L * 1024, "1.0 MB/s", "1.0 MB")]
+    [InlineData(1024L * 1024 * 1024, "1.00 GB/s", "1.00 GB")]
+    public void ByteFormatting_FormatsRatesAndTotalsConsistently(long bytes, string expectedRate, string expectedBytes)
+    {
+        Assert.Equal(expectedRate, OpenNetLimit.Core.ByteFormatting.FormatRate(bytes));
+        Assert.Equal(expectedBytes, OpenNetLimit.Core.ByteFormatting.FormatBytes(bytes));
+    }
+
+    /// <summary>A usage record, as the history writer takes it: each app's name with the bytes it received and sent.</summary>
+    internal static TrafficUsageDelta Usage(params (string Name, long Received, long Sent)[] apps) => new()
+    {
+        Processes = [.. apps.Select((app, i) => new ProcessUsageDelta((uint)(i + 1), app.Name, app.Received, app.Sent))],
+        TotalBytesReceived = apps.Sum(app => app.Received),
+        TotalBytesSent = apps.Sum(app => app.Sent)
     };
 
     public void Dispose()

@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text.Json;
+using OpenNetLimit.Core;
 using OpenNetLimit.Core.Interfaces;
 using OpenNetLimit.Core.Models;
 
@@ -19,7 +21,8 @@ public class BandwidthAlertTracker
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        WriteIndented = true
+        WriteIndented = true,
+        Converters = { new EnumNameOrNumberConverter() }
     };
 
     public event Action<BandwidthAlertEvent>? OnAlert;
@@ -140,7 +143,25 @@ public class BandwidthAlertTracker
                 {
                     while (_events.Count > MaxEvents && _events.TryDequeue(out _)) { }
                 }
-                OnAlert?.Invoke(alert);
+                NotifyAlert(alert);
+            }
+        }
+    }
+
+    private void NotifyAlert(BandwidthAlertEvent alert)
+    {
+        var handler = OnAlert;
+        if (handler is null)
+            return;
+        foreach (var subscriber in handler.GetInvocationList().Cast<Action<BandwidthAlertEvent>>())
+        {
+            try
+            {
+                subscriber(alert);
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning($"A bandwidth alert handler failed: {ex}");
             }
         }
     }
@@ -151,11 +172,11 @@ public class BandwidthAlertTracker
             return;
 
         var json = File.ReadAllText(filePath);
-        var rules = JsonSerializer.Deserialize<List<BandwidthAlertRule>>(json, JsonOptions) ?? [];
+        var rules = JsonSerializer.Deserialize<List<BandwidthAlertRule?>>(json, JsonOptions) ?? [];
         lock (_lock)
         {
             _rules.Clear();
-            _rules.AddRange(rules.Select(CopyRule));
+            _rules.AddRange(rules.OfType<BandwidthAlertRule>().Select(CopyRule));
         }
     }
 
@@ -180,18 +201,7 @@ public class BandwidthAlertTracker
     private static string BuildMessage(BandwidthAlertRule rule, ProcessTrafficInfo process, long observed)
     {
         var name = string.IsNullOrWhiteSpace(rule.Name) ? "Bandwidth alert" : rule.Name;
-        return $"{name}: {process.ProcessName} reached {FormatBytes(observed)} (threshold {FormatBytes(rule.ThresholdBytesPerSecond)})";
-    }
-
-    private static string FormatBytes(long bytes)
-    {
-        return bytes switch
-        {
-            < 1024 => $"{bytes} B/s",
-            < 1024 * 1024 => $"{bytes / 1024.0:F1} KB/s",
-            < 1024 * 1024 * 1024 => $"{bytes / (1024.0 * 1024):F1} MB/s",
-            _ => $"{bytes / (1024.0 * 1024 * 1024):F2} GB/s"
-        };
+        return $"{name}: {process.ProcessName} reached {ByteFormatting.FormatRate(observed)} (threshold {ByteFormatting.FormatRate(rule.ThresholdBytesPerSecond)})";
     }
 
     private static BandwidthAlertRule CopyRule(BandwidthAlertRule rule) =>

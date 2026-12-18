@@ -1,0 +1,312 @@
+using OpenNetLimit.Core.Interfaces;
+using OpenNetLimit.Engine.Rules;
+using OpenNetLimit.Service.Control;
+using OpenNetLimit.Service.Storage;
+
+namespace OpenNetLimit.Service;
+
+/// <summary>
+/// Runs the service's periodic maintenance loops using <see cref="PeriodicTimer"/> (stats recording
+/// and purging, stale-flow purging, quota checks and resets, schedule boundary reconciliation, and
+/// bandwidth alert updates) with serialized SQLite shutdown flushing and non-overlapping execution.
+/// </summary>
+internal sealed class PeriodicMaintenanceRunner
+{
+    private static readonly TimeSpan QuotaTimerTick = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan StatsInterval = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan StatsPurgeInitialDelay = TimeSpan.FromHours(1);
+    private static readonly TimeSpan StatsPurgeInterval = TimeSpan.FromHours(24);
+    private static readonly TimeSpan FlowPurgeInterval = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan QuotaResetInterval = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan AlertInterval = TimeSpan.FromSeconds(5);
+
+    private readonly ITrafficMonitor _trafficMonitor;
+    private readonly IFlowTracker _flowTracker;
+    private readonly BandwidthAlertTracker _alertTracker;
+    private readonly ControlPlaneState _controlPlane;
+    private readonly string _statsDbPath;
+    private readonly Func<QuotaTracker?> _getQuotaTracker;
+    private readonly Func<RuleReconciler?> _getReconciler;
+    private readonly Action<bool> _saveQuotas;
+    private readonly ILogger _logger;
+
+    private readonly object _statsDbLock = new();
+    private TrafficStatsDb? _statsDb;
+    private CancellationTokenSource? _cts;
+    private readonly List<Task> _loops = [];
+    private long _lastQuotaResetCheckTicks = DateTime.Now.Date.Ticks;
+
+    public PeriodicMaintenanceRunner(
+        ITrafficMonitor trafficMonitor,
+        IFlowTracker flowTracker,
+        BandwidthAlertTracker alertTracker,
+        ControlPlaneState controlPlane,
+        string statsDbPath,
+        Func<QuotaTracker?> getQuotaTracker,
+        Func<RuleReconciler?> getReconciler,
+        Action<bool> saveQuotas,
+        ILogger logger)
+    {
+        _trafficMonitor = trafficMonitor;
+        _flowTracker = flowTracker;
+        _alertTracker = alertTracker;
+        _controlPlane = controlPlane;
+        _statsDbPath = statsDbPath;
+        _getQuotaTracker = getQuotaTracker;
+        _getReconciler = getReconciler;
+        _saveQuotas = saveQuotas;
+        _logger = logger;
+    }
+
+    public void Start()
+    {
+        _cts = new CancellationTokenSource();
+        var ct = _cts.Token;
+
+        try
+        {
+            lock (_statsDbLock)
+            {
+                _statsDb = new TrafficStatsDb(_statsDbPath);
+                _controlPlane.StatsProvider = _statsDb;
+            }
+            _logger.LogInformation("Traffic statistics database initialized at {Path}", _statsDbPath);
+
+            _loops.Add(RunPeriodicAsync(StatsInterval, RecordStats, _logger, ct));
+            _loops.Add(RunDelayedPeriodicAsync(StatsPurgeInitialDelay, StatsPurgeInterval, PurgeOldStats, ct));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to initialize stats database; statistics will be unavailable");
+        }
+
+        _loops.Add(RunPeriodicAsync(FlowPurgeInterval, PurgeStaleFlows, _logger, ct));
+        _loops.Add(RunPeriodicAsync(QuotaTimerTick, UpdateQuotasIfDue, _logger, ct));
+        _loops.Add(RunScheduleLoopAsync(ct));
+        _loops.Add(RunPeriodicAsync(QuotaResetInterval, CheckQuotaResets, _logger, ct));
+        _loops.Add(RunPeriodicAsync(AlertInterval, UpdateAlerts, _logger, ct));
+    }
+
+    public async Task StopAsync()
+    {
+        if (_cts is not null)
+        {
+            await _cts.CancelAsync();
+            try
+            {
+                await Task.WhenAll(_loops);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                // Logged, not thrown: the stop still has the engine to stop and the state to save.
+                _logger.LogWarning(ex, "A maintenance loop ended with an error");
+            }
+            _loops.Clear();
+            _cts.Dispose();
+            _cts = null;
+        }
+    }
+
+    /// <summary>Flushes final traffic deltas after the interceptor has stopped and closes traffic.db.</summary>
+    public void FlushAndDisposeStatsDb()
+    {
+        RecordStats();
+        lock (_statsDbLock)
+        {
+            _controlPlane.StatsProvider = null;
+            _statsDb?.Dispose();
+            _statsDb = null;
+        }
+    }
+
+    internal static TimeSpan UntilNextMinute(DateTime now)
+    {
+        var thisMinute = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0, now.Kind);
+        return thisMinute.AddMinutes(1) - now + TimeSpan.FromMilliseconds(250);
+    }
+
+    internal static async Task RunPeriodicAsync(TimeSpan period, Action action, ILogger logger, CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(period);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+                RunOnce(action, logger, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+    }
+
+    private async Task RunDelayedPeriodicAsync(TimeSpan initialDelay, TimeSpan period, Action action, CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(initialDelay, ct).ConfigureAwait(false);
+            RunOnce(action, _logger, ct);
+            using var timer = new PeriodicTimer(period);
+            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+                RunOnce(action, _logger, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+    }
+
+    /// <summary>
+    /// One tick of a loop. A throw that got past the action's own handling skips this tick only:
+    /// it used to end the loop for the rest of the session, quota checks included, unseen until the stop.
+    /// </summary>
+    private static void RunOnce(Action action, ILogger logger, CancellationToken ct)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            try
+            {
+                logger.LogError(ex, "A periodic maintenance task failed; it runs again at the next tick");
+            }
+            catch
+            {
+                // Best-effort: the throw that got here may have come from logging itself.
+            }
+        }
+    }
+
+    private async Task RunScheduleLoopAsync(CancellationToken ct)
+    {
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                var delay = UntilNextMinute(DateTime.Now);
+                if (delay > TimeSpan.Zero)
+                    await Task.Delay(delay, ct).ConfigureAwait(false);
+                RunOnce(OnScheduleTick, _logger, ct);
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+    }
+
+    private void UpdateQuotasIfDue()
+    {
+        try
+        {
+            if (_getQuotaTracker()?.UpdateIfDue() == true)
+            {
+                _getReconciler()?.ReconcileIfChanged();
+                _saveQuotas(true);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Quota update failed");
+        }
+    }
+
+    private void OnScheduleTick()
+    {
+        try
+        {
+            if (_getReconciler()?.ReconcileIfChanged() == true)
+                _logger.LogInformation("Rules reapplied: a schedule or quota changed which rules are in force");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Scheduled rule reconciliation failed");
+        }
+    }
+
+    private void CheckQuotaResets()
+    {
+        try
+        {
+            var today = DateTime.Now.Date;
+            var lastCheck = new DateTime(Interlocked.Read(ref _lastQuotaResetCheckTicks));
+            if (today <= lastCheck)
+                return;
+
+            foreach (var period in QuotaTracker.PeriodsStartedSince(lastCheck, today))
+            {
+                _getQuotaTracker()?.ResetPeriod(period);
+                _logger.LogInformation("{Period} quota period reset", period);
+            }
+
+            _getReconciler()?.Reconcile();
+            _saveQuotas(false);
+
+            Interlocked.Exchange(ref _lastQuotaResetCheckTicks, today.Ticks);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to check quota resets");
+        }
+    }
+
+    private void UpdateAlerts()
+    {
+        try
+        {
+            _alertTracker.Update();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Bandwidth alert update failed");
+        }
+    }
+
+    private void PurgeStaleFlows()
+    {
+        try
+        {
+            _flowTracker.PurgeStale(TimeSpan.FromMinutes(5));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to purge stale flows");
+        }
+    }
+
+    private void RecordStats()
+    {
+        lock (_statsDbLock)
+        {
+            if (_statsDb is null)
+                return;
+            try
+            {
+                var usage = _trafficMonitor.TakeUsage();
+                _statsDb.RecordUsage(usage);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to record traffic statistics");
+            }
+        }
+    }
+
+    private void PurgeOldStats()
+    {
+        lock (_statsDbLock)
+        {
+            if (_statsDb is null)
+                return;
+            try
+            {
+                _statsDb.PurgeOlderThan(90);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to purge old traffic statistics");
+            }
+        }
+    }
+}

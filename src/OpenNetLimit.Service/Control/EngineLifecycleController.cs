@@ -1,0 +1,525 @@
+using System.Security.Cryptography.X509Certificates;
+using OpenNetLimit.Core.Interfaces;
+using OpenNetLimit.Core.IPC;
+using OpenNetLimit.Engine.Interception;
+using OpenNetLimit.Service.Storage;
+
+namespace OpenNetLimit.Service.Control;
+
+/// <summary>
+/// Owns packet-engine startup, pause/resume, WinDivert driver unload/recheck synchronization,
+/// signature verification, and diagnostic snapshot assembly.
+/// </summary>
+internal sealed class EngineLifecycleController
+{
+    public const string UnloadingReason = "The WinDivert driver is unloading.";
+    public const string LoadingReason = "OpenNetLimit is loading the WinDivert driver to resume.";
+    private const string StoppedAfterErrors =
+        "The packet engine stopped after repeated errors. Restart the OpenNetLimit service.";
+
+    private readonly IPacketInterceptor _interceptor;
+    private readonly IRuleEngine _ruleEngine;
+    private readonly IFlowTracker _flowTracker;
+    private readonly DriverUnloader _driverUnloader;
+    private readonly ControlPlaneState _controlPlane;
+    private readonly StateFileStore _stateStore;
+    private readonly Action _startBackgroundWork;
+    private readonly ILogger _logger;
+    private readonly DateTime _startedAt = DateTime.UtcNow;
+
+    private readonly SemaphoreSlim _engineGate = new(1, 1);
+    private readonly object _driverReasonLock = new();
+    private int _driverReasonVersion;
+    private volatile bool _paused;
+    private volatile bool _stayPaused;
+    private volatile string? _driverLoadedReason;
+    private volatile bool _changingDriver;
+    private volatile string? _resumeRefusal;
+    private int _engineChangeVersion;
+    private volatile string? _engineError;
+    private volatile bool _engineStarted;
+    private volatile bool _stopping;
+    private bool _backgroundStarted;
+
+    /// <summary>When a status read last tried to remove the stay-paused marker, by the tick count; -1 before the first try.</summary>
+    private long _lastStayPausedRetryMs = -1;
+
+    /// <summary>Shared lock instance exposed for concurrency tests that probe status reads mid-retry.</summary>
+    internal object DriverReasonLock => _driverReasonLock;
+
+    /// <summary>How often a status read tries again to remove a stay-paused marker a resume couldn't.</summary>
+    public TimeSpan StayPausedRetryEvery { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Tests run this once as a status read starts rechecking the driver, to race it.</summary>
+    public Action? WhenRecheckingDriver { get; set; }
+
+    public EngineLifecycleController(
+        IPacketInterceptor interceptor,
+        IRuleEngine ruleEngine,
+        IFlowTracker flowTracker,
+        DriverUnloader driverUnloader,
+        ControlPlaneState controlPlane,
+        StateFileStore stateStore,
+        Action startBackgroundWork,
+        ILogger logger)
+    {
+        _interceptor = interceptor;
+        _ruleEngine = ruleEngine;
+        _flowTracker = flowTracker;
+        _driverUnloader = driverUnloader;
+        _controlPlane = controlPlane;
+        _stateStore = stateStore;
+        _startBackgroundWork = startBackgroundWork;
+        _logger = logger;
+    }
+
+    public void SetPrerequisiteFailure(string error) => _engineError = error;
+
+    public async Task StartAtBootAsync(CancellationToken stoppingToken, CancellationToken shutdownToken)
+    {
+        await _engineGate.WaitAsync(CancellationToken.None);
+        try
+        {
+            if (_backgroundStarted)
+                return;
+            if (_stateStore.StayPausedMarkerExists())
+            {
+                MarkDriverChanging();
+                _paused = _stayPaused = true;
+                _logger.LogInformation("The packet engine stays paused, as asked before the restart");
+                UnloadDriver(shutdownToken);
+            }
+            if (_paused || await TryStartInterceptorAsync(stoppingToken))
+                EnsureBackgroundStarted();
+        }
+        finally
+        {
+            _engineGate.Release();
+        }
+    }
+
+    public async Task<DiagnosticInfo> PauseAsync(bool prerequisitesMet, bool stayPaused,
+        CancellationToken cancellationToken, CancellationToken shutdownToken)
+    {
+        if (!prerequisitesMet)
+            return GetDiagnosticInfo();
+        await _engineGate.WaitAsync(cancellationToken);
+        try
+        {
+            if (_stopping)
+                return GetDiagnosticInfo();
+
+            MarkDriverChanging();
+            Interlocked.Increment(ref _engineChangeVersion);
+            try
+            {
+                _paused = true;
+                _engineError = null;
+                try
+                {
+                    await _interceptor.StopAsync();
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Error stopping the packet interceptor for a pause");
+                }
+                _stayPaused = _stateStore.SetStayPausedMarker(stayPaused);
+                _logger.LogInformation("Packet engine paused");
+                UnloadDriver(shutdownToken);
+            }
+            finally
+            {
+                Interlocked.Increment(ref _engineChangeVersion);
+                _changingDriver = false;
+            }
+        }
+        finally
+        {
+            _engineGate.Release();
+        }
+        return GetDiagnosticInfo();
+    }
+
+    public async Task<DiagnosticInfo> ResumeAsync(bool prerequisitesMet,
+        CancellationToken cancellationToken, CancellationToken shutdownToken)
+    {
+        if (!prerequisitesMet)
+            return GetDiagnosticInfo();
+        await _engineGate.WaitAsync(cancellationToken);
+        try
+        {
+            if (_stopping || (!_paused && _interceptor.IsRunning))
+                return GetDiagnosticInfo();
+
+            bool wasPaused = _paused;
+            if (wasPaused && _driverUnloader.IsStopPending() &&
+                _driverUnloader.WhyLoaded(out bool stopPending) is { } held && stopPending)
+            {
+                var refusal = $"It can't resume until the driver finishes unloading. {held}";
+                lock (_driverReasonLock)
+                {
+                    _resumeRefusal = refusal;
+                    _engineError = refusal;
+                    _driverLoadedReason = held;
+                    _driverReasonVersion++;
+                }
+                _logger.LogWarning("Resume refused while the WinDivert driver is still unloading: {Reason}", held);
+                return GetDiagnosticInfo();
+            }
+
+            bool driverWasUnloaded = wasPaused && _driverUnloader.IsUnloaded();
+            lock (_driverReasonLock)
+            {
+                if (wasPaused)
+                    _engineError = null;
+                else if (_engineError is null && _engineStarted)
+                    _engineError = StoppedAfterErrors;
+                _resumeRefusal = null;
+            }
+            Interlocked.Increment(ref _engineChangeVersion);
+            MarkDriverChanging(LoadingReason, nothingHoldsIt: driverWasUnloaded);
+            try
+            {
+                try
+                {
+                    await _interceptor.StopAsync();
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Error closing the packet interceptor before a resume");
+                }
+
+                if (await TryStartInterceptorAsync(shutdownToken))
+                {
+                    _engineError = null;
+                    _paused = false;
+                    SetDriverReason(null);
+                    _stayPaused = _stateStore.SetStayPausedMarker(false);
+                    if (_stayPaused)
+                        _logger.LogError("The engine resumed, but {Path} couldn't be removed, so it comes up paused after a restart", _stateStore.StayPausedPath);
+                    _stateStore.ClearLastError("engine");
+                    EnsureBackgroundStarted();
+                    _logger.LogInformation("Packet engine resumed");
+                }
+                else
+                {
+                    _paused = wasPaused;
+                    if (driverWasUnloaded && !shutdownToken.IsCancellationRequested)
+                        UnloadDriver(shutdownToken);
+                    else
+                        SetDriverReason(wasPaused ? _driverUnloader.WhyLoaded(out _) : null);
+                }
+            }
+            finally
+            {
+                Interlocked.Increment(ref _engineChangeVersion);
+                _changingDriver = false;
+            }
+        }
+        finally
+        {
+            _engineGate.Release();
+        }
+        return GetDiagnosticInfo();
+    }
+
+    public async Task ShutdownAsync(Func<Task> stopBackgroundWork, Action saveState)
+    {
+        _stopping = true;
+        await _engineGate.WaitAsync(CancellationToken.None);
+        try
+        {
+            await stopBackgroundWork();
+
+            try
+            {
+                await _interceptor.StopAsync();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error stopping packet interceptor during shutdown");
+            }
+
+            saveState();
+        }
+        finally
+        {
+            _engineGate.Release();
+        }
+    }
+
+    public DiagnosticInfo GetDiagnosticInfo()
+    {
+        int changeVersion = Volatile.Read(ref _engineChangeVersion);
+        bool changingDriver = _changingDriver;
+        bool paused = _paused;
+        string? driverLoadedReason = paused && !changingDriver ? RecheckDriver() : _driverLoadedReason;
+
+        var running = _interceptor.IsRunning;
+        if (!paused && !running && _paused)
+        {
+            paused = true;
+            driverLoadedReason = _driverLoadedReason;
+        }
+        var engineError = _engineError;
+        bool settled = (changeVersion & 1) == 0 && changeVersion == Volatile.Read(ref _engineChangeVersion);
+        if (!settled && running == paused)
+        {
+            running = _interceptor.IsRunning;
+            paused = _paused;
+            if (paused)
+                driverLoadedReason = _driverLoadedReason;
+            engineError = _engineError;
+            if (!running && !paused && engineError is null)
+                running = _interceptor.IsRunning;
+        }
+        if (engineError is null && settled && _engineStarted && !running && !_stopping && !paused)
+            engineError = StoppedAfterErrors;
+
+        if (_stayPaused && !paused && running && !_stopping)
+            RetryClearingStayPaused();
+
+        return new DiagnosticInfo
+        {
+            Running = running,
+            EngineError = engineError,
+            Paused = paused,
+            StayPaused = _stayPaused,
+            DriverLoadedReason = paused ? driverLoadedReason : null,
+            ChangesRefused = _controlPlane.ChangesRefused,
+            ActiveFlows = _flowTracker.GetActiveConnections().Count,
+            ActiveRules = _ruleEngine.GetAllRules().Count,
+            StartedAt = _startedAt,
+            PacketsDelayed = _interceptor.TotalDelayed,
+            PacketsDropped = _interceptor.TotalDropped,
+            PacketsSent = _interceptor.TotalSent,
+            PacketsBlocked = _interceptor.TotalBlocked
+        };
+    }
+
+    public static string DescribeStartFailure(Exception ex) => ex switch
+    {
+        WinDivertOpenException open => $"{open.Reason} (Windows error {open.NativeErrorCode})",
+        DllNotFoundException => "WinDivert.dll is missing next to the service. Reinstall OpenNetLimit.",
+        _ => ex.Message
+    };
+
+    /// <summary>
+    /// Removes a stay-paused marker a resume couldn't. Under the engine gate, so a pause asking to
+    /// stay paused can't write the marker between the check and the delete, and never more often
+    /// than <see cref="StayPausedRetryEvery"/>, so a marker that never goes doesn't log a warning
+    /// on every status read. A pause or resume holding the gate (this read can be its own) skips it.
+    /// </summary>
+    private void RetryClearingStayPaused()
+    {
+        long now = Environment.TickCount64;
+        long last = Interlocked.Read(ref _lastStayPausedRetryMs);
+        if (last >= 0 && now - last < (long)StayPausedRetryEvery.TotalMilliseconds)
+            return;
+        if (!_engineGate.Wait(0))
+            return;
+        try
+        {
+            if (_stayPaused && !_paused && !_stopping)
+            {
+                Interlocked.Exchange(ref _lastStayPausedRetryMs, now);
+                _stayPaused = _stateStore.SetStayPausedMarker(false);
+            }
+        }
+        finally
+        {
+            _engineGate.Release();
+        }
+    }
+
+    private void EnsureBackgroundStarted()
+    {
+        if (_backgroundStarted)
+            return;
+        _backgroundStarted = true;
+        _startBackgroundWork();
+    }
+
+    private async Task<bool> TryStartInterceptorAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await _interceptor.StartAsync(stoppingToken);
+            _engineStarted = true;
+            _logger.LogInformation("Packet interceptor started");
+            CheckWinDivertDriverSignature();
+            return true;
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            _logger.LogInformation("The service stopped before the packet engine finished starting");
+            return false;
+        }
+        catch (Exception ex)
+        {
+            _engineError = DescribeStartFailure(ex);
+            var hint = $"Failed to start packet interceptor: {_engineError}\n" +
+                       "Other things to check:\n" +
+                       "  - WinDivert driver not found or inaccessible\n" +
+                       "  - HVCI (Memory Integrity) is enabled and blocking the driver\n" +
+                       "  - Antivirus/EDR is blocking WinDivert64.sys\n" +
+                       "  - Windows kernel driver signing policy may reject cross-signed drivers (Windows 11 24H2+)\n" +
+                       "  - Service is not running with administrator privileges\n" +
+                       "See: https://github.com/basil00/WinDivert/issues/397\n" +
+                       $"Error: {ex.Message}";
+            _stateStore.RecordLastError("engine", hint);
+            _logger.LogCritical(ex, "Failed to start packet interceptor; check {ErrorFile} for troubleshooting steps", _stateStore.LastErrorPath);
+            return false;
+        }
+    }
+
+    private void MarkDriverChanging(string placeholder = UnloadingReason, bool nothingHoldsIt = false)
+    {
+        lock (_driverReasonLock)
+        {
+            if (nothingHoldsIt || _driverLoadedReason is null or UnloadingReason or LoadingReason)
+                _driverLoadedReason = placeholder;
+            _driverReasonVersion++;
+            _changingDriver = true;
+        }
+    }
+
+    private void SetDriverReason(string? reason)
+    {
+        lock (_driverReasonLock)
+        {
+            _driverLoadedReason = reason;
+            _driverReasonVersion++;
+        }
+    }
+
+    private void UnloadDriver(CancellationToken shutdownToken)
+    {
+        MarkDriverChanging();
+        try
+        {
+            var reason = _driverUnloader.Unload(shutdownToken);
+            SetDriverReason(reason);
+            if (reason is null)
+                _logger.LogInformation("The WinDivert driver is unloaded");
+            else
+                _logger.LogWarning("The WinDivert driver is still loaded: {Reason}", reason);
+        }
+        catch (OperationCanceledException) when (shutdownToken.IsCancellationRequested)
+        {
+            _logger.LogInformation("The service stopped before the WinDivert driver finished unloading");
+        }
+        finally
+        {
+            _changingDriver = false;
+        }
+    }
+
+    private string? RecheckDriver()
+    {
+        if (WhenRecheckingDriver is { } hook)
+        {
+            WhenRecheckingDriver = null;
+            hook();
+        }
+
+        string? known;
+        int version;
+        lock (_driverReasonLock)
+        {
+            if (_changingDriver || !_paused)
+                return _driverLoadedReason;
+            known = _driverLoadedReason;
+            version = _driverReasonVersion;
+        }
+
+        string? now;
+        if (known is not null)
+        {
+            if (!_driverUnloader.IsUnloaded())
+                return known;
+            now = null;
+        }
+        else
+        {
+            if (_driverUnloader.IsUnloaded())
+                return null;
+            now = _driverUnloader.WhyLoaded(out _);
+            if (now is null)
+                return null;
+        }
+
+        lock (_driverReasonLock)
+        {
+            if (version != _driverReasonVersion)
+                return _driverLoadedReason;
+            _driverLoadedReason = now;
+            _driverReasonVersion++;
+            if (now is null && _resumeRefusal is { } refusal)
+            {
+                if (ReferenceEquals(_engineError, refusal))
+                    _engineError = null;
+                _resumeRefusal = null;
+            }
+        }
+        return now;
+    }
+
+    private void CheckWinDivertDriverSignature()
+    {
+        try
+        {
+            var driverDir = WinDivertInterceptor.DriverFolder();
+            var driverPath = Path.Combine(driverDir, "WinDivert64.sys");
+            if (!File.Exists(driverPath))
+                driverPath = Path.Combine(driverDir, "WinDivert.sys");
+            if (!File.Exists(driverPath))
+            {
+                var assemblyDir = Path.GetDirectoryName(typeof(SharpDivert.WinDivert).Assembly.Location);
+                if (assemblyDir is not null)
+                {
+                    driverPath = Path.Combine(assemblyDir, "WinDivert64.sys");
+                    if (!File.Exists(driverPath))
+                        driverPath = Path.Combine(assemblyDir, "WinDivert.sys");
+                }
+            }
+            if (!File.Exists(driverPath))
+            {
+                _logger.LogWarning("WinDivert driver binary not found for signature check");
+                return;
+            }
+
+            try
+            {
+#pragma warning disable SYSLIB0057
+                using var baseCert = X509Certificate.CreateFromSignedFile(driverPath);
+#pragma warning restore SYSLIB0057
+                using var cert = new X509Certificate2(baseCert);
+                if (cert.NotAfter < DateTime.Now)
+                {
+                    _logger.LogWarning(
+                        "WinDivert driver signature EXPIRED on {ExpiryDate}. " +
+                        "Windows 11 24H2+ may reject this driver under the cross-signed driver deprecation policy. " +
+                        "See: https://github.com/basil00/WinDivert/issues/397",
+                        cert.NotAfter);
+                }
+                else
+                {
+                    _logger.LogInformation("WinDivert driver signature valid until {ExpiryDate}", cert.NotAfter);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex,
+                    "Could not verify WinDivert driver signature. " +
+                    "If the driver is unsigned or has an expired certificate, " +
+                    "it may be blocked on Windows 11 24H2+. " +
+                    "See: https://github.com/basil00/WinDivert/issues/397");
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "WinDivert signature check skipped");
+        }
+    }
+}

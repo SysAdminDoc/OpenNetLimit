@@ -7,6 +7,7 @@ public sealed class TrafficStatsDb : IDisposable
 {
     private readonly SqliteConnection _connection;
     private readonly object _dbLock = new();
+    private bool _disposed;
     private const string NameCollation = "APP_NAME";
 
     public TrafficStatsDb(string dbPath)
@@ -47,29 +48,65 @@ public sealed class TrafficStatsDb : IDisposable
         cmd.ExecuteNonQuery();
 
         using var walCmd = _connection.CreateCommand();
-        walCmd.CommandText = "PRAGMA journal_mode=WAL;";
+        walCmd.CommandText = "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000;";
         walCmd.ExecuteNonQuery();
     }
 
-    public void RecordSnapshot(TrafficSnapshot snapshot)
+    public void RecordUsage(TrafficUsageDelta usage)
     {
-        var hourKey = DateTime.UtcNow.ToString("yyyy-MM-ddTHH");
-        var dateKey = DateTime.UtcNow.ToString("yyyy-MM-dd");
+        var utcNow = DateTime.UtcNow;
+        var hourKey = utcNow.ToString("yyyy-MM-ddTHH");
+        var dateKey = utcNow.ToString("yyyy-MM-dd");
 
         lock (_dbLock)
         {
             using var transaction = _connection.BeginTransaction();
             try
             {
-                foreach (var proc in snapshot.Processes)
+                using var hourlyCmd = _connection.CreateCommand();
+                hourlyCmd.Transaction = transaction;
+                hourlyCmd.CommandText = """
+                    INSERT INTO traffic_hourly (process_name, hour_utc, bytes_received, bytes_sent)
+                    VALUES (@name, @hour, @recv, @sent)
+                    ON CONFLICT(process_name, hour_utc) DO UPDATE SET
+                        bytes_received = bytes_received + @recv,
+                        bytes_sent = bytes_sent + @sent;
+                    """;
+                var hName = hourlyCmd.Parameters.Add("@name", SqliteType.Text);
+                var hHour = hourlyCmd.Parameters.Add("@hour", SqliteType.Text);
+                var hRecv = hourlyCmd.Parameters.Add("@recv", SqliteType.Integer);
+                var hSent = hourlyCmd.Parameters.Add("@sent", SqliteType.Integer);
+                hHour.Value = hourKey;
+
+                using var dailyCmd = _connection.CreateCommand();
+                dailyCmd.Transaction = transaction;
+                dailyCmd.CommandText = """
+                    INSERT INTO traffic_daily (process_name, date_utc, bytes_received, bytes_sent)
+                    VALUES (@name, @date, @recv, @sent)
+                    ON CONFLICT(process_name, date_utc) DO UPDATE SET
+                        bytes_received = bytes_received + @recv,
+                        bytes_sent = bytes_sent + @sent;
+                    """;
+                var dName = dailyCmd.Parameters.Add("@name", SqliteType.Text);
+                var dDate = dailyCmd.Parameters.Add("@date", SqliteType.Text);
+                var dRecv = dailyCmd.Parameters.Add("@recv", SqliteType.Integer);
+                var dSent = dailyCmd.Parameters.Add("@sent", SqliteType.Integer);
+                dDate.Value = dateKey;
+
+                foreach (var proc in usage.Processes)
                 {
-                    if (proc.CurrentDownloadBytesPerSecond == 0 && proc.CurrentUploadBytesPerSecond == 0)
+                    if (proc.BytesReceived == 0 && proc.BytesSent == 0)
                         continue;
 
-                    UpsertHourly(proc.ProcessName, hourKey,
-                        proc.CurrentDownloadBytesPerSecond, proc.CurrentUploadBytesPerSecond);
-                    UpsertDaily(proc.ProcessName, dateKey,
-                        proc.CurrentDownloadBytesPerSecond, proc.CurrentUploadBytesPerSecond);
+                    hName.Value = proc.ProcessName;
+                    hRecv.Value = proc.BytesReceived;
+                    hSent.Value = proc.BytesSent;
+                    hourlyCmd.ExecuteNonQuery();
+
+                    dName.Value = proc.ProcessName;
+                    dRecv.Value = proc.BytesReceived;
+                    dSent.Value = proc.BytesSent;
+                    dailyCmd.ExecuteNonQuery();
                 }
                 transaction.Commit();
             }
@@ -79,40 +116,6 @@ public sealed class TrafficStatsDb : IDisposable
                 throw;
             }
         }
-    }
-
-    private void UpsertHourly(string processName, string hourKey, long bytesReceived, long bytesSent)
-    {
-        using var cmd = _connection.CreateCommand();
-        cmd.CommandText = """
-            INSERT INTO traffic_hourly (process_name, hour_utc, bytes_received, bytes_sent)
-            VALUES (@name, @hour, @recv, @sent)
-            ON CONFLICT(process_name, hour_utc) DO UPDATE SET
-                bytes_received = bytes_received + @recv,
-                bytes_sent = bytes_sent + @sent;
-            """;
-        cmd.Parameters.AddWithValue("@name", processName);
-        cmd.Parameters.AddWithValue("@hour", hourKey);
-        cmd.Parameters.AddWithValue("@recv", bytesReceived);
-        cmd.Parameters.AddWithValue("@sent", bytesSent);
-        cmd.ExecuteNonQuery();
-    }
-
-    private void UpsertDaily(string processName, string dateKey, long bytesReceived, long bytesSent)
-    {
-        using var cmd = _connection.CreateCommand();
-        cmd.CommandText = """
-            INSERT INTO traffic_daily (process_name, date_utc, bytes_received, bytes_sent)
-            VALUES (@name, @date, @recv, @sent)
-            ON CONFLICT(process_name, date_utc) DO UPDATE SET
-                bytes_received = bytes_received + @recv,
-                bytes_sent = bytes_sent + @sent;
-            """;
-        cmd.Parameters.AddWithValue("@name", processName);
-        cmd.Parameters.AddWithValue("@date", dateKey);
-        cmd.Parameters.AddWithValue("@recv", bytesReceived);
-        cmd.Parameters.AddWithValue("@sent", bytesSent);
-        cmd.ExecuteNonQuery();
     }
 
     public List<TrafficStatEntry> GetHourlyStats(string? processName, int hours = 24)
@@ -255,6 +258,10 @@ public sealed class TrafficStatsDb : IDisposable
                 transaction.Rollback();
                 throw;
             }
+
+            using var checkpoint = _connection.CreateCommand();
+            checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+            checkpoint.ExecuteNonQuery();
         }
     }
 
@@ -277,7 +284,16 @@ public sealed class TrafficStatsDb : IDisposable
 
     public void Dispose()
     {
-        _connection.Dispose();
+        // Under the lock, so a history read still running finishes before the connection goes.
+        lock (_dbLock)
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            // Out of the pool, so closing it closes traffic.db for real, which checkpoints the WAL.
+            SqliteConnection.ClearPool(_connection);
+            _connection.Dispose();
+        }
     }
 }
 
