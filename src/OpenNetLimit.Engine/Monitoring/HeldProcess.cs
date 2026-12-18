@@ -34,12 +34,13 @@ internal interface IHeldProcess : IDisposable
 }
 
 /// <summary>
-/// Holds a process seen at <paramref name="firstSeenUtc"/>. One that has exited, with
+/// Holds a process seen at <paramref name="firstSeenUtc"/>, and at <paramref name="firstSeenTickMs"/>
+/// by <see cref="Environment.TickCount64"/> when that's known. One that has exited, with
 /// <see cref="IHeldProcess.IdFreeSince"/>, when no process has the ID or the one that has it
 /// started later. <see cref="HeldProcess.Unheld"/> when it can't be held, so it's taken to be
 /// running. Null is taken as exited, with nothing known about the ID since.
 /// </summary>
-internal delegate IHeldProcess? HoldProcess(uint processId, DateTime firstSeenUtc);
+internal delegate IHeldProcess? HoldProcess(uint processId, DateTime firstSeenUtc, long? firstSeenTickMs);
 
 internal sealed class HeldProcess : IHeldProcess
 {
@@ -81,7 +82,7 @@ internal sealed class HeldProcess : IHeldProcess
 
     public void Dispose() => _process.Dispose();
 
-    public static IHeldProcess? Hold(uint processId, DateTime firstSeenUtc)
+    public static IHeldProcess? Hold(uint processId, DateTime firstSeenUtc, long? firstSeenTickMs = null)
     {
         // The idle process and the kernel never exit, and Windows won't open the idle one.
         if (processId is 0 or 4)
@@ -103,7 +104,8 @@ internal sealed class HeldProcess : IHeldProcess
             var started = DateTime.FromFileTimeUtc(created);
             long nowMs = Environment.TickCount64;
             var now = DateTime.UtcNow;
-            if (StartedSince(started, firstSeenUtc, now))
+            startedTickMs = TickCountAt(started, now, nowMs);
+            if (StartedSince(started, startedTickMs, firstSeenUtc, firstSeenTickMs, now))
             {
                 handle.Dispose();
                 // The start by the tick count, counted back from now. Right unless the clock was
@@ -112,7 +114,6 @@ internal sealed class HeldProcess : IHeldProcess
                 return new Gone(freeSince, nowMs - (long)(now - freeSince).TotalMilliseconds);
             }
             startedUtc = started;
-            startedTickMs = TickCountAt(started, now, nowMs);
         }
         return new HeldProcess(handle, startedUtc, startedTickMs);
     }
@@ -158,6 +159,17 @@ internal sealed class HeldProcess : IHeldProcess
     /// </summary>
     internal static bool StartedSince(DateTime createdUtc, DateTime sinceUtc, DateTime nowUtc) =>
         createdUtc > sinceUtc && createdUtc <= nowUtc;
+
+    /// <summary>
+    /// <see cref="StartedSince(DateTime, DateTime, DateTime)"/>, by the tick count when the start
+    /// and the time since both have one. Setting the clock in between doesn't move it, so it can't
+    /// pass off a new process as the one seen, or an old one as new.
+    /// </summary>
+    internal static bool StartedSince(DateTime createdUtc, long? createdTickMs, DateTime sinceUtc, long? sinceTickMs,
+        DateTime nowUtc) =>
+        createdTickMs is { } createdMs && sinceTickMs is { } sinceMs
+            ? createdMs > sinceMs
+            : StartedSince(createdUtc, sinceUtc, nowUtc);
 
     private sealed class ProcessWait : WaitHandle
     {

@@ -142,15 +142,20 @@ public class TrafficMonitorTests
 
     /// <summary>When the process with each ID started, for IDs a test gives one.</summary>
     private readonly Dictionary<uint, DateTime> _startedAt = new();
+
+    /// <summary>The same start by the tick count, for IDs a test gives one.</summary>
+    private readonly Dictionary<uint, long> _startedAtMs = new();
     private DateTime _now = new(2026, 11, 15, 12, 0, 0, DateTimeKind.Utc);
 
     private TrafficMonitor Held(IServiceHosts? hosts = null, IFlowTracker? flows = null, Func<long>? tickMs = null) =>
         new(TimeSpan.FromSeconds(1), null, sampleOnTimer: false, hosts, Hold, () => _now, flows, tickMs: tickMs);
 
     /// <summary>Like <see cref="HeldProcess.Hold"/>: a process that started after the entry was seen isn't the one seen.</summary>
-    private IHeldProcess? Hold(uint processId, DateTime firstSeenUtc)
+    private IHeldProcess? Hold(uint processId, DateTime firstSeenUtc, long? firstSeenTickMs)
     {
-        if (_startedAt.TryGetValue(processId, out var started) && HeldProcess.StartedSince(started, firstSeenUtc, _now))
+        if (_startedAt.TryGetValue(processId, out var started)
+            && HeldProcess.StartedSince(started, _startedAtMs.TryGetValue(processId, out var startedMs) ? startedMs : null,
+                firstSeenUtc, firstSeenTickMs, _now))
             return new FakeProcess { HasExited = true, IdFreeSince = started + TimeSpan.FromMilliseconds(16) };
         return _running.GetValueOrDefault(processId);
     }
@@ -604,7 +609,7 @@ public class TrafficMonitorTests
     {
         var handedOut = new List<FakeProcess>();
         var monitor = new TrafficMonitor(TimeSpan.FromSeconds(1), null, sampleOnTimer: false, null,
-            (_, _) =>
+            (_, _, _) =>
             {
                 var process = new FakeProcess();
                 handedOut.Add(process);
@@ -742,10 +747,10 @@ public class TrafficMonitorTests
     {
         var asked = 0;
         using var monitor = new TrafficMonitor(TimeSpan.FromSeconds(1), null, sampleOnTimer: false, null,
-            (processId, firstSeen) =>
+            (processId, firstSeen, firstSeenMs) =>
             {
                 asked++;
-                return Hold(processId, firstSeen);
+                return Hold(processId, firstSeen, firstSeenMs);
             }, () => _now);
         // Opening it failed for a moment (a security product had it, say).
         _running[300] = HeldProcess.Unheld;
@@ -788,11 +793,37 @@ public class TrafficMonitorTests
     }
 
     [Fact]
+    public void AProcessTriedAgainAfterTheClockWentBack_IsToldFromTheNextOneWithItsId_ByTheTickCount()
+    {
+        long tick = 1_000;
+        using var monitor = Held(tickMs: () => tick);
+        // Opening curl failed for a moment, so it's taken to be running and tried again.
+        _running[300] = HeldProcess.Unheld;
+        monitor.RecordBytes(300, "curl", 100, isUpload: false);
+        monitor.SampleRates();
+
+        // The clock goes back an hour, curl exits, and Windows gives its ID to chrome. By the clock
+        // chrome started an hour before curl was first seen, by the tick count 29 seconds after.
+        tick += 29_000;
+        _now += TimeSpan.FromSeconds(29) - TimeSpan.FromHours(1);
+        _startedAt[300] = _now;
+        _startedAtMs[300] = tick;
+        _running[300] = new FakeProcess { StartedUtc = _now, StartedTickMs = tick };
+        tick += 1_000;
+        _now += TimeSpan.FromSeconds(1);
+        monitor.SampleRates();
+
+        // curl's row is done, and chrome's bytes won't join it.
+        Assert.Empty(monitor.GetAllProcesses());
+        Assert.Equal(100, Assert.Single(monitor.GetUsageTotals()).TotalBytesReceived);
+    }
+
+    [Fact]
     public void TheIdleProcessAndTheKernel_AreNeverTriedAgain()
     {
         var asked = new List<uint>();
         using var monitor = new TrafficMonitor(TimeSpan.FromSeconds(1), null, sampleOnTimer: false, null,
-            (processId, _) =>
+            (processId, _, _) =>
             {
                 asked.Add(processId);
                 return HeldProcess.Unheld;
@@ -872,6 +903,37 @@ public class TrafficMonitorTests
         child.Kill();
         child.WaitForExit();
         Assert.True(held.HasExited);
+    }
+
+    [Fact]
+    public void HeldProcess_TellsTheProcessFirstSeenFromANewerOne_ByTheTickCount()
+    {
+        using var child = Process.Start(new ProcessStartInfo("ping.exe", "-n 30 127.0.0.1")
+        {
+            CreateNoWindow = true,
+            UseShellExecute = false,
+            RedirectStandardOutput = true
+        })!;
+        uint processId = (uint)child.Id;
+        var started = child.StartTime.ToUniversalTime();
+        long startedMs = Environment.TickCount64 - (long)(DateTime.UtcNow - started).TotalMilliseconds;
+
+        // First seen just now, with the clock set back since it started, so the clock read five
+        // seconds before its start: it's still the process seen.
+        using var held = HeldProcess.Hold(processId, started.AddSeconds(-5), Environment.TickCount64);
+        Assert.NotNull(held);
+        Assert.NotSame(HeldProcess.Unheld, held);
+        Assert.False(held.HasExited);
+
+        // First seen five seconds before it started, with the clock set back between the two, so
+        // the clock read after its start: what was seen then had the ID before it, and is gone.
+        using var replaced = HeldProcess.Hold(processId, DateTime.UtcNow, startedMs - 5_000);
+        Assert.NotNull(replaced);
+        Assert.True(replaced.HasExited);
+        Assert.Equal(started + HeldProcess.StartStampLag, replaced.IdFreeSince);
+
+        child.Kill();
+        child.WaitForExit();
     }
 
     [Fact]

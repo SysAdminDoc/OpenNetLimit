@@ -154,7 +154,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         if (_holdProcess is null || Volatile.Read(ref _disposed))
             return;
         var since = HeldSince(info);
-        var process = _holdProcess(processId, since.Utc);
+        var process = _holdProcess(processId, since.Utc, since.TickMs);
         // Gone already: the next sample finds that out for itself.
         if (process is null)
             return;
@@ -349,7 +349,8 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
             // which has exited.
             if (since.Before(held.Since))
             {
-                if (held.Process.StartedUtc is { } started && StartedAfter(held.Process, started, since, now))
+                if (held.Process.StartedUtc is { } started
+                    && HeldProcess.StartedSince(started, held.Process.StartedTickMs, since.Utc, since.TickMs, now))
                 {
                     _held[processId] = held with { Process = HeldProcess.StartedAfterAName(held.Process, started) };
                     return true;
@@ -361,22 +362,12 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         }
         held?.Process.Dispose();
         _held.Remove(processId);
-        var process = _holdProcess(processId, since.Utc);
+        var process = _holdProcess(processId, since.Utc, since.TickMs);
         if (process is null)
             return true;
         _held[processId] = held = new Held(info, process, since, now);
         return held.Process.HasExited;
     }
-
-    /// <summary>
-    /// Whether the process held, which started at <paramref name="startedUtc"/>, started after
-    /// <paramref name="since"/>, so it can't be the one named then. By the tick count when both
-    /// have one, so setting the clock while it ran can't keep an old name or drop its own.
-    /// </summary>
-    private static bool StartedAfter(IHeldProcess process, DateTime startedUtc, Moment since, DateTime now) =>
-        process.StartedTickMs is { } startedMs && since.TickMs is { } sinceMs
-            ? startedMs > sinceMs
-            : HeldProcess.StartedSince(startedUtc, since.Utc, now);
 
     /// <summary>
     /// A process that couldn't be held (opening it failed for a moment, say) is taken to be
