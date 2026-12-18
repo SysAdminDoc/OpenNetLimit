@@ -10,11 +10,17 @@
 - Ask mode. Check **Ask before new apps connect** (or run `onl ask on`) and an app no rule names stays offline until you answer. A window in the corner of the screen shows where it tried to go and offers Allow, Allow once, Block, or Allow with a speed limit. Every answer but Allow once saves a rule. Windows' own programs, svchost, OpenNetLimit and traffic that stays on the PC are never held, and a prompt nobody answers goes away after 30 minutes. `onl ask`, `onl ask answer` and `/api/v1/ask` do the same from scripts. Turning it on or off and answering need the API key or the app running as administrator
 - The snapshot in the API marks a process cut off by a rule with `isBlocked`, and shows its `trafficPriority`
 - A search box and an **Active only** switch on the app list. Search goes by app or service name, and Active only hides apps that haven't moved data in the last few seconds
-- `onl diagnose` saves a zip to attach to a bug report, with the service and driver state, the Windows build, whether Memory Integrity is on, your antivirus, the WinDivert files' hashes, the service's recent warnings and errors, what the last `onl selftest` printed, `last-error.txt` and the service's settings. A part it can't read is listed as a note instead of stopping it. API keys, secrets, email addresses, remote addresses and your Windows user name are taken out, and app names and rules stay out unless you add `--include-apps`. The bug report form asks for it
+- `onl diagnose` saves a zip to attach to a bug report, with the service and driver state, the Windows build, whether Memory Integrity is on, your antivirus, the WinDivert files' hashes, the service's recent warnings and errors, what the last `onl selftest` printed, `last-error.txt` and the service's settings. A part it can't read is listed as a note instead of stopping it. The **Diagnostics file** button in the app's status bar makes the same zip and shows it in its folder. API keys, secrets, email addresses, remote addresses and your Windows user name are taken out, and app names and rules stay out unless you add `--include-apps`. The bug report form asks for it
 - `onl stats hourly` and `onl stats daily` take `--csv`, and the API takes `?format=csv`, for usage history you can open in a spreadsheet
 - `onl` works without an API key in a terminal run as administrator. When the API turns a change away for want of a key, it goes over the same local pipe the app uses
-- Starting OpenNetLimit while it's already running brings the open window forward instead of starting a second copy. Starting it as administrator while a normal copy sits in the tray takes over from that copy
+- Starting OpenNetLimit while it's already running brings the open window forward instead of starting a second copy. Starting it as administrator while a normal copy sits in the tray takes over from that copy, and a normal start while a copy runs as administrator brings that one forward, even when it runs under another administrator's account
 - An error in the app is written to `crash.log` next to its settings and shown in a message, where before it closed the app with nothing to go on
+- Right-click an app for a preset limit (128 KB/s, 512 KB/s, 1 MB/s or 5 MB/s) or Block, and select several apps to change them all at once
+- The tray icon's tooltip says how many limits are active, or that the engine is paused or stopped, and the tray tells you when the engine stops or a data cap runs out
+- An **Export** button on the History tab saves what the chart shows as a CSV file, with times in your time zone
+- Screen readers can name every control in the setup wizard
+- A rule can apply only on a metered connection, only on networks you name, or both. It switches on within a few seconds of joining that network and off within a few seconds of leaving it. Set it in the rule editor's Network section, where **Add current network** fills in the one you're on, or with `onl rules add --metered-only --network "Home WiFi"`. The Rules tab has a Network column, and `onl status` shows the network the PC is on and whether it's metered
+- A data cap on a rule like that counts only what was used while the rule applied, so use at home can't spend a metered-only cap. Diagnostics files leave network names out, even with `--include-apps`
 
 ### Changed
 - The engine reads and sends up to 64 packets per driver call instead of one, which takes a lot of the overhead off fast transfers. A packet that has to wait for its limit goes out on a high-resolution timer at the time it's due. Windows' ordinary timers fire about every 15 ms, so delayed packets used to leave in bursts
@@ -23,6 +29,7 @@
 - The installer refuses Arm PCs with a message. WinDivert has no Arm driver, so the engine could never start there
 - `Uninstall-Service.ps1` also stops the WinDivert driver and removes the service's event log registration
 - The ZIP no longer carries the `assets` folder of logo and screenshot work, so the download is smaller
+- The app list keeps one order, fastest download first, across refreshes. Clicking a column header picks another order, and that one stays
 
 ### Security
 - Windows protection now also checks who a process runs as. Someone starting the real `svchost.exe` or `lsass.exe` from System32 under their own account no longer gets past every rule and Ask mode
@@ -63,6 +70,12 @@
 - A program the service couldn't open is tried again about once a minute, so it leaves the list once it exits.
 - Traffic and connections no longer end up under the wrong app when Windows hands an exited app's process ID to a new program, or when the PC clock changes while apps run.
 - After the PC clock is set back, a new svchost shows its services right away instead of up to 30 seconds later.
+- Changing an app from its row after `onl` or the API deleted its rule now goes by the rules that are left, instead of failing.
+- Resume stops naming a program that held the driver once that program has closed.
+- The status bar's Active Rules counts only rules in effect right now, not ones turned off or outside their hours.
+- Screen readers hear the main window's logo, speed cards and theme button in the app's language.
+- The History tab's hourly labels show your local time. They were in UTC.
+- The setup wizard highlights its first step when it opens, and its Next button keeps the right label after a language change.
 
 ## 1.1.0 (2026-11-15)
 
