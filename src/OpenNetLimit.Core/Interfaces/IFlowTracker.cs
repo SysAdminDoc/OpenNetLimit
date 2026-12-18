@@ -27,9 +27,10 @@ public interface IFlowTracker
     /// <summary>
     /// Raised in <see cref="ForgetProcess"/> and <see cref="ForgetHeldProcess"/> before the flows
     /// go, with the process ID and the time the sweep goes by (null when everything of the ID
-    /// goes), so whatever else could hand a late packet back to the process forgets it first.
+    /// goes), then the same time by the tick count when it has one, so whatever else could hand a
+    /// late packet back to the process forgets it first, by the same cutoff.
     /// </summary>
-    event Action<uint, DateTime?>? ForgettingProcess;
+    event Action<uint, DateTime?, long?>? ForgettingProcess;
 
     /// <summary>
     /// Drops the flows, open or closed, of a process that exited. Windows can give its ID to

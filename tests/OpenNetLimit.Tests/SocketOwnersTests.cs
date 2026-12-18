@@ -384,6 +384,53 @@ public class SocketOwnersTests
     }
 
     [Fact]
+    public void AnOwnerNamedBeforeTheClockWentBack_IsForgottenByTheTickCount()
+    {
+        var now = new DateTime(2026, 11, 15, 12, 0, 0, DateTimeKind.Utc);
+        long tick = 10_000;
+        var tracker = new FlowTracker(() => now, () => tick);
+        var sockets = new List<OpenSocket> { new(TransportProtocol.Tcp, Local, 51000, 4242) };
+        var owners = new SocketOwners(tracker, () => sockets.ToList(), _ => new ProcessIdentity("svchost", null),
+            _ => 1, utcNow: () => now, tickMs: () => tick);
+        owners.Refresh();
+
+        // Two seconds on, the clock goes back an hour, and the process is found gone.
+        tick += 2_000;
+        now -= TimeSpan.FromHours(1);
+        tracker.ForgetProcess(4242, now, tick);
+
+        // Its socket went with it, so a late packet on it adopts nothing for the next process with the ID.
+        Assert.False(owners.TryAdopt(Https, isOutbound: true));
+    }
+
+    [Fact]
+    public void AnOwnerNamedAfterAForgetsCutoff_StaysWhenTheClockWentBackBetween()
+    {
+        var now = new DateTime(2026, 11, 15, 12, 0, 0, DateTimeKind.Utc);
+        long tick = 10_000;
+        var tracker = new FlowTracker(() => now, () => tick);
+        var sockets = new List<OpenSocket>();
+        var owners = new SocketOwners(tracker, () => sockets.ToList(), _ => new ProcessIdentity("next", null),
+            _ => 1, utcNow: () => now, tickMs: () => tick);
+        // The process with the ID exits here, so the ID may be another's from now on.
+        var freeSince = now;
+        long freeSinceTick = tick;
+
+        // A second on, the clock goes back an hour, and the next process with the ID opens a socket.
+        tick += 1_000;
+        now -= TimeSpan.FromHours(1);
+        sockets.Add(new OpenSocket(TransportProtocol.Tcp, Local, 51000, 4242));
+        owners.Refresh();
+        // The one that exited is let go after that.
+        tick += 1_000;
+        now += TimeSpan.FromSeconds(1);
+        tracker.ForgetProcess(4242, freeSince, freeSinceTick);
+
+        Assert.True(owners.TryAdopt(Https, isOutbound: true));
+        Assert.Equal("next", tracker.LookupConnection(Https)?.ProcessName);
+    }
+
+    [Fact]
     public void AFlowEventHandledAfterItsProcessWasLetGo_IsNamedAsOfTheEvent()
     {
         var now = new DateTime(2026, 11, 15, 12, 0, 0, DateTimeKind.Utc);

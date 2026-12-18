@@ -25,6 +25,12 @@ internal interface IHeldProcess : IDisposable
 
     /// <summary>When the process held started, if it's held and that could be read.</summary>
     DateTime? StartedUtc => null;
+
+    /// <summary>
+    /// <see cref="StartedUtc"/> by <see cref="Environment.TickCount64"/>, counted back from when it
+    /// was held, so a cutoff made from the start can go by the tick count too.
+    /// </summary>
+    long? StartedTickMs => null;
 }
 
 /// <summary>
@@ -60,15 +66,18 @@ internal sealed class HeldProcess : IHeldProcess
 
     private readonly ProcessWait _process;
 
-    private HeldProcess(SafeWaitHandle handle, DateTime? startedUtc)
+    private HeldProcess(SafeWaitHandle handle, DateTime? startedUtc, long? startedTickMs)
     {
         _process = new ProcessWait(handle);
         StartedUtc = startedUtc;
+        StartedTickMs = startedTickMs;
     }
 
     public bool HasExited => _process.WaitOne(0);
 
     public DateTime? StartedUtc { get; }
+
+    public long? StartedTickMs { get; }
 
     public void Dispose() => _process.Dispose();
 
@@ -88,6 +97,7 @@ internal sealed class HeldProcess : IHeldProcess
             return error == ErrorInvalidParameter ? new Gone(lookedAt, lookedAtMs) : Unheld;
         }
         DateTime? startedUtc = null;
+        long? startedTickMs = null;
         if (GetProcessTimes(handle, out long created, out _, out _, out _))
         {
             var started = DateTime.FromFileTimeUtc(created);
@@ -102,17 +112,20 @@ internal sealed class HeldProcess : IHeldProcess
                 return new Gone(freeSince, nowMs - (long)(now - freeSince).TotalMilliseconds);
             }
             startedUtc = started;
+            // Right unless the clock was set between the process starting and now, as above.
+            startedTickMs = nowMs - (long)(now - started).TotalMilliseconds;
         }
-        return new HeldProcess(handle, startedUtc);
+        return new HeldProcess(handle, startedUtc, startedTickMs);
     }
 
     /// <summary>
     /// A process held for the ID that turned out to have started at <paramref name="startedUtc"/>,
     /// after a name read for the ID: the one named exited, and the ID went to this one. It reads
-    /// as exited, freed by the clock only, and lets the hold go with it.
+    /// as exited, freed from the start by the clock, and by the tick count when the hold read
+    /// that, and lets the hold go with it.
     /// </summary>
     internal static IHeldProcess StartedAfterAName(IHeldProcess held, DateTime startedUtc) =>
-        new Gone(startedUtc + StartStampLag, null, held);
+        new Gone(startedUtc + StartStampLag, held.StartedTickMs + (long)StartStampLag.TotalMilliseconds, held);
 
     /// <summary>
     /// When the process that has the ID started, as a FILETIME. Null when it can't be opened or

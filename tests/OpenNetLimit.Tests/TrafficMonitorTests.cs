@@ -125,6 +125,7 @@ public class TrafficMonitorTests
         public DateTime? IdFreeSince { get; init; }
         public long? IdFreeSinceTickMs { get; init; }
         public DateTime? StartedUtc { get; init; }
+        public long? StartedTickMs { get; init; }
         public bool LetGo { get; private set; }
         public Action? OnLetGo { get; init; }
 
@@ -404,6 +405,43 @@ public class TrafficMonitorTests
     }
 
     [Fact]
+    public void ANameOlderThanTheHeldProcess_TakesTheOldProcessesFlowsAwayByTheTickCount()
+    {
+        long tick = 5_000;
+        var flows = new FlowTracker(() => _now, () => tick);
+        var chromeStarted = _now;
+        // With the clock an hour fast, the svchost that had the ID before chrome opened a
+        // connection. The clock was put right before chrome started five seconds later.
+        _now = chromeStarted - TimeSpan.FromSeconds(5) + TimeSpan.FromHours(1);
+        flows.RegisterFlow(Flow(1), 200, "svchost", SvchostPath);
+        tick = 10_000;
+        _now = chromeStarted;
+        var chrome = new FakeProcess { StartedUtc = chromeStarted, StartedTickMs = tick };
+        _running[200] = chrome;
+        tick += 1_000;
+        _now += TimeSpan.FromSeconds(1);
+        flows.RegisterFlow(Flow(2), 200, "chrome", ChromePath);
+        using var monitor = Held(flows: flows);
+        monitor.RecordBytes(200, "chrome", 100, isUpload: false, ChromePath, flows.LookupConnection(Flow(2))!.IdentifiedAt);
+        monitor.SampleRates();
+
+        // A late packet on another svchost connection, named by a read of the socket tables from
+        // before chrome started, shows the ID changed hands.
+        tick += 1_000;
+        _now += TimeSpan.FromSeconds(1);
+        var namedForSvchost = chromeStarted - TimeSpan.FromSeconds(1);
+        flows.RegisterFlow(Flow(3), 200, "svchost", SvchostPath, namedForSvchost, 9_000);
+        monitor.RecordBytes(200, "svchost", 40, isUpload: false, SvchostPath, namedForSvchost);
+        monitor.SampleRates();
+
+        // Every svchost flow goes, the one named while the clock was fast too, and chrome's stays.
+        Assert.True(chrome.LetGo);
+        Assert.Null(flows.LookupConnection(Flow(1)));
+        Assert.Null(flows.LookupConnection(Flow(3)));
+        Assert.Equal("chrome", flows.LookupConnection(Flow(2))?.ProcessName);
+    }
+
+    [Fact]
     public void AProcessGoneBeforeItCouldBeHeld_LeavesNoCutoffBehind()
     {
         var flows = new FlowTracker(() => _now, () => 0);
@@ -432,7 +470,7 @@ public class TrafficMonitorTests
         svchost.HasExited = true;
         bool? sampledMeanwhile = null;
         // The socket owners can be in the middle of reading the socket tables when told to forget.
-        flows.ForgettingProcess += (_, _) =>
+        flows.ForgettingProcess += (_, _, _) =>
         {
             var other = new Thread(monitor.SampleRates);
             other.Start();
@@ -711,6 +749,9 @@ public class TrafficMonitorTests
         Assert.NotSame(HeldProcess.Unheld, held);
         Assert.False(held.HasExited);
         Assert.Equal(child.StartTime.ToUniversalTime(), held.StartedUtc);
+        var sinceStarted = DateTime.UtcNow - held.StartedUtc!.Value;
+        Assert.InRange(Environment.TickCount64 - held.StartedTickMs!.Value,
+            (long)sinceStarted.TotalMilliseconds - 100, (long)sinceStarted.TotalMilliseconds + 100);
 
         child.Kill();
         child.WaitForExit();

@@ -181,7 +181,7 @@ public class FlowTrackerTests
         uint? forgotten = null;
         DateTime? cutoff = DateTime.MaxValue;
         bool flowStillThere = false;
-        tracker.ForgettingProcess += (processId, identifiedBefore) =>
+        tracker.ForgettingProcess += (processId, identifiedBefore, _) =>
         {
             forgotten = processId;
             cutoff = identifiedBefore;
@@ -403,7 +403,7 @@ public class FlowTrackerTests
         var now = new DateTime(2026, 11, 15, 12, 0, 0, DateTimeKind.Utc);
         var tracker = new FlowTracker(() => now, () => 0);
         DateTime? toldListeners = null;
-        tracker.ForgettingProcess += (_, before) => toldListeners = before;
+        tracker.ForgettingProcess += (_, before, _) => toldListeners = before;
         // Named a few seconds before the process exited, and then the clock went back an hour.
         var idFree = now + TimeSpan.FromHours(1);
         tracker.RegisterFlow(MakeFlowKey(1), 200, "svchost", null, idFree - TimeSpan.FromSeconds(3));
@@ -530,7 +530,7 @@ public class FlowTrackerTests
         var now = new DateTime(2026, 11, 15, 12, 0, 0, DateTimeKind.Utc);
         var tracker = new FlowTracker(() => now, () => 0);
         DateTime? toldBefore = DateTime.MaxValue;
-        tracker.ForgettingProcess += (_, before) => toldBefore = before;
+        tracker.ForgettingProcess += (_, before, _) => toldBefore = before;
         var namedEarlier = now;
 
         now += TimeSpan.FromSeconds(1);

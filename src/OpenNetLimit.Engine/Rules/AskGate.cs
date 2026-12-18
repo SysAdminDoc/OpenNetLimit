@@ -36,7 +36,7 @@ public sealed class AskGate
         _utcNow = utcNow ?? (() => DateTime.UtcNow);
         _ownFolder = ownFolder is null ? null : Path.TrimEndingDirectorySeparator(Path.GetFullPath(ownFolder));
         if (flows is not null)
-            flows.ForgettingProcess += (processId, _) => ForgetProcess(processId);
+            flows.ForgettingProcess += (processId, _, _) => ForgetProcess(processId);
     }
 
     /// <summary>For the service: its own programs (the window and onl) are never held.</summary>

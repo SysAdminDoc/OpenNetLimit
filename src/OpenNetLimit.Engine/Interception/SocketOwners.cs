@@ -193,22 +193,24 @@ internal sealed class SocketOwners
     /// late packet on one of them would adopt a flow for the process again, under its name, for
     /// whatever process Windows gives the ID to next. The next read names that process afresh
     /// instead of reusing the name it had. Sockets a read found after <paramref name="identifiedBefore"/>
-    /// are the next process's, and stay. This goes by the clock only: with the clock set back
-    /// since a read, an old owner can stay until the next read, but the flow tracker turns away
-    /// the flows it would adopt by the tick count.
+    /// are the next process's, and stay. With <paramref name="identifiedBeforeTickMs"/>, the same
+    /// cutoff by the tick count, they're told apart by that, which every owner has, so the clock
+    /// set while the process ran can't spare an old owner or drop the next process's.
     /// </summary>
-    public void Forget(uint processId, DateTime? identifiedBefore = null)
+    public void Forget(uint processId, DateTime? identifiedBefore = null, long? identifiedBeforeTickMs = null)
     {
         lock (_refreshLock)
         {
             var owners = _owners;
-            if (owners.Values.Any(owner => Stale(owner, processId, identifiedBefore)))
-                _owners = owners.Where(socket => !Stale(socket.Value, processId, identifiedBefore)).ToDictionary();
+            if (owners.Values.Any(owner => Stale(owner, processId, identifiedBefore, identifiedBeforeTickMs)))
+                _owners = owners.Where(socket => !Stale(socket.Value, processId, identifiedBefore, identifiedBeforeTickMs))
+                    .ToDictionary();
         }
     }
 
-    private static bool Stale(Owner owner, uint processId, DateTime? identifiedBefore) =>
-        owner.ProcessId == processId && (identifiedBefore is null || owner.IdentifiedAt < identifiedBefore);
+    private static bool Stale(Owner owner, uint processId, DateTime? identifiedBefore, long? identifiedBeforeTickMs) =>
+        owner.ProcessId == processId && (identifiedBefore is null
+            || (identifiedBeforeTickMs is { } cutoffMs ? owner.IdentifiedAtMs < cutoffMs : owner.IdentifiedAt < identifiedBefore));
 
     /// <summary>
     /// Registers a flow the flow layer reported as established and says who it went to.

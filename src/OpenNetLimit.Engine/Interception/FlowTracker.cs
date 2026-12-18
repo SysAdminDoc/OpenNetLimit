@@ -68,7 +68,7 @@ public class FlowTracker : IFlowTracker
 
     public event Action<uint, string, string?>? FlowRegistered;
 
-    public event Action<uint, DateTime?>? ForgettingProcess;
+    public event Action<uint, DateTime?, long?>? ForgettingProcess;
 
     public void RegisterFlow(FlowKey flowKey, uint processId, string processName, string? processPath,
         DateTime? identifiedAt = null, long? identifiedAtTickMs = null)
@@ -212,14 +212,14 @@ public class FlowTracker : IFlowTracker
     {
         if (identifiedBefore is { } cutoff)
             MarkForgotten(processId, cutoff, identifiedBeforeTickMs);
-        ForgettingProcess?.Invoke(processId, identifiedBefore);
+        ForgettingProcess?.Invoke(processId, identifiedBefore, identifiedBeforeTickMs);
         Sweep(processId, identifiedBefore, identifiedBeforeTickMs);
     }
 
     public void ForgetHeldProcess(uint processId)
     {
         MarkForgotten(processId, null, null);
-        ForgettingProcess?.Invoke(processId, null);
+        ForgettingProcess?.Invoke(processId, null, null);
         Sweep(processId, null, null);
     }
 
