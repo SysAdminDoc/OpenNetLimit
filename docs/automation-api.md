@@ -13,29 +13,50 @@ The release ZIP includes `onl.exe`.
 ./onl.exe rules list
 ./onl.exe rules add --process steam.exe --download 8192 --upload 1024
 ./onl.exe rules add --service DoSvc --download 1024
+./onl.exe rules add --process zoom --action Allow --priority High
 ./onl.exe rules remove <rule-id>
 ./onl.exe stats hourly --process steam.exe --hours 24
+./onl.exe stats daily --process steam --days 30 --csv
 ./onl.exe stats top --days 7 --limit 20
 ./onl.exe pc-limit
 ./onl.exe pc-limit set --download 1024 --upload 256 --include-lan
 ./onl.exe pc-limit off
+./onl.exe connections open --pid 1234
+./onl.exe ask on
+./onl.exe ask
+./onl.exe ask answer <prompt-id> limit --download 512
 ./onl.exe selftest
+./onl.exe diagnose
 ```
 
 Limits passed to `--download` and `--upload` use KB/s. Rule actions accept `Limit`, `Block`, or `Allow`. A process name works with or without `.exe`, so `steam` and `steam.exe` are the same rule.
 
 `--service` takes a Windows service's short name (the one `sc query` and Task Manager's Services tab show, like `BITS`, `DoSvc` or `wuauserv`) in place of `--process`. Give one of them, never both. The rule follows the service into whichever `svchost.exe` Windows runs it in. When the svchost holding it also runs a service Windows needs to stay online (DNS, DHCP, RPC, the firewall and the like), the rule is kept but nothing in that svchost is limited. A rule on `svchost` by name, or on one of those networking services, is refused with the reason.
 
-`./onl.exe pc-limit set` caps every app's traffic added together. A direction you leave out isn't capped, and it counts only internet traffic unless you add `--include-lan`. Traffic that never leaves the PC isn't counted either way. `pc-limit off` turns it off, and plain `pc-limit` shows what's set. Like `rules add`, it needs `OPENNETLIMIT_API_KEY`.
+`./onl.exe pc-limit set` caps every app's traffic added together. A direction you leave out isn't capped, and it counts only internet traffic unless you add `--include-lan`. Traffic that never leaves the PC isn't counted either way. `pc-limit off` turns it off, and plain `pc-limit` shows what's set. Like `rules add`, it needs `OPENNETLIMIT_API_KEY` or a prompt run as administrator (see below).
 
-`./onl.exe selftest` checks that limits work on this PC. It puts a 256 KB/s upload limit on itself (pick another rate with `--limit <KB/s>`), sends data to itself over loopback, and removes the rule when it's done. It prints PASS and exits 0 when the rate held at the limit and came back after the rule was removed. It needs `OPENNETLIMIT_API_KEY` because it adds a rule.
+`--priority Low|Normal|High` sets how an app shares the whole-PC limit once traffic fills it. Apps that want more than the limit allows split it by weight: High gets four times what Normal gets, and Normal four times what Low gets. An app alone, or one using less than its share, gets what it asks for, and with no whole-PC limit set priority changes nothing. It works on Limit and Allow rules, so an Allow rule with a priority sets the share without limiting the app. In the API the field is `trafficPriority` (`"High"` or `1`, `"Normal"` or `0`, `"Low"` or `-1`). It's a different thing from `priority`, which is the order rules are tried in.
+
+`./onl.exe connections open` lists the connections open right now as JSON: protocol, local and remote address and port, the name the PC looked the remote address up by when it did, bytes each way and when the connection opened. Add `--pid` for one process.
+
+`./onl.exe ask on` turns on Ask mode. A program no rule names is held off the network until it gets an answer, and plain `ask` lists what's waiting with each prompt's id. Its packets are dropped meanwhile. A connection it's opening keeps retrying for a while (about 20 seconds for TCP), so one answered by then goes through. `ask answer <id>` takes `allow`, `block` or `limit` (with `--download` and/or `--upload` in KB/s), each of which saves a rule on the program, or `once`, which lets the running program through until it exits and saves nothing. Windows' own programs, svchost, OpenNetLimit itself and traffic that stays on the PC are never held. A prompt nobody answers goes after 30 minutes, and the program asks again the next time it tries. Turning Ask mode on or off, and every answer, needs `OPENNETLIMIT_API_KEY` or an administrator prompt. Ask mode stays on across restarts, and a service that couldn't load its rules won't turn it on, since every program would be held.
+
+`./onl.exe selftest` checks that limits work on this PC. It puts a 256 KB/s upload limit on itself (pick another rate with `--limit <KB/s>`), sends data to itself over loopback, and removes the rule when it's done. It prints PASS and exits 0 when the rate held at the limit and came back after the rule was removed. It needs `OPENNETLIMIT_API_KEY` or an administrator prompt because it adds a rule.
+
+`stats hourly` and `stats daily` print CSV instead of JSON with `--csv`, one row per process and hour or day: `process_name,period,bytes_received,bytes_sent`. It's UTF-8 without a byte order mark, and a name that starts with `=`, `+`, `-` or `@` gets a leading `'` so a spreadsheet shows it as text instead of running it as a formula. Over REST it's `?format=csv` on `/api/v1/stats/hourly` and `/api/v1/stats/daily`.
+
+`./onl.exe diagnose` saves a zip to attach to a bug report. It holds the version, Windows and .NET versions, the state of the service and the WinDivert driver, the service status, the whole-PC limit, a count of rules by kind, `last-error.txt`, and the service's `alerts.json`, `quotas.json`, `pc-limit.json` and `ask-mode.json`. API keys, tokens, passwords, webhook addresses, email addresses, remote addresses and the Windows user name in paths are taken out first. App names, paths and `rules.json` stay out unless you add `--include-apps`. The zip goes in the current folder as `opennetlimit-diagnose-<time>.zip`, or wherever `--output <file.zip>` says, replacing a file already there.
+
+### Without an API key
+
+On the PC itself, a prompt run as administrator doesn't need `OPENNETLIMIT_API_KEY`. When the key isn't set and `OPENNETLIMIT_API_URL` points at this PC, a change the API turns away for want of a key goes over the named pipe the desktop app uses, which takes changes from administrators. Reads go the same way when the API is off or not answering. If the pipe turns a change down too, `onl` says on stderr whether you need an administrator prompt or the key. A few requests have no pipe route and still need the API: CSV output, `rules import --replace`, and stats over a span other than the default (`--days`, `--hours` or `--limit`).
 
 The client reads these environment variables:
 
 | Variable | Purpose |
 |---|---|
 | `OPENNETLIMIT_API_URL` | API base URL. The default is `http://127.0.0.1:47719`. |
-| `OPENNETLIMIT_API_KEY` | Key used for mutations and every remote request. |
+| `OPENNETLIMIT_API_KEY` | Key used for mutations and every remote request. Optional for an administrator prompt on this PC. |
 
 ## Local API behavior
 
@@ -43,13 +64,17 @@ Local read endpoints do not require a key. Mutating requests require `OPENNETLIM
 
 Each caller gets a burst of 100 requests, then 50 a second. Every program on the PC counts as one caller (all of 127.0.0.0/8 and `::1`), and an IPv6 address counts by its /64. A request past that waits its turn instead of failing, so a script can add rules one at a time as fast as it likes. Only when 100 of its requests are already waiting does the next one get `429`. Wrong keys have a budget of their own, 10 tries that come back one every 6 seconds. A wrong key uses its try the moment it arrives, so sending guesses all at once gets no more of them through. Once the tries are gone, every request from that caller that carries a key gets `429` until one comes back. Reads without a key still work meanwhile. Every `429` has a `Retry-After` header with the seconds to wait.
 
+The service keeps track of up to 4,096 callers. Once that many are tracked and none of them has been quiet for 10 minutes, a new remote caller gets `429` with `Retry-After: 60`, while programs on this PC always get in. A request whose headers or body don't arrive within 30 seconds is cut off, and one that runs out of time inside the service gets `504`.
+
 A service that couldn't load its rules (it isn't running as administrator) answers changes to `/api/v1/rules`, `/api/v1/alerts/rules` and `/api/v1/pc-limit` with `503` and the reason in `error`. Reads still work.
 
 `PUT /api/v1/pc-limit` takes `{"downloadBytesPerSecond": 1048576, "uploadBytesPerSecond": 0, "includeLan": false}` and answers with the limit now in effect. Rates are bytes per second, and 0 leaves that direction uncapped. Field names can be in any case. A negative rate, a field it doesn't know, a field given twice (in any mix of cases), a body with no rate in it (`{}` included) or one that isn't a limit at all gets `400` with the reason in `error`, and the limit already set stays.
 
 `PATCH /api/v1/pc-limit` changes only the fields you send and keeps the rest as they are at that moment, so `{"uploadBytesPerSecond": 262144}` caps uploads without touching a download cap someone else just set. Any one field is enough. An empty body (`{}`), a field set to `null` or a negative rate gets `400`. `DELETE` is the same as a `PATCH` of both rates to 0: the limit goes off and `includeLan` stays for the next time it's set.
 
-A rule sent to `POST /api/v1/rules` or `PUT /api/v1/rules/{id}` names its target with `processName`, `processPath` or `serviceName`. A `serviceName` rule leaves the other two out. The same mistakes `rules add` turns away (a service beside a program, a networking service, a new rule on `svchost` by name) get `400` with the reason in `error`. An older rule on `svchost` by name can still be updated, so it can be turned off. In `GET /api/v1/snapshot`, each svchost carries `services` (the short names Windows runs in it, or `null` before they're known), `isProtected`, and `networkingServices` (the ones that keep it from being limited).
+A rule sent to `POST /api/v1/rules` or `PUT /api/v1/rules/{id}` names its target with `processName`, `processPath` or `serviceName`. A `serviceName` rule leaves the other two out. The same mistakes `rules add` turns away (a service beside a program, a networking service, a new rule on `svchost` by name) get `400` with the reason in `error`. An older rule on `svchost` by name can still be updated, so it can be turned off. `PUT /api/v1/ask` takes `{"enabled": true}` and answers with the Ask mode status: `enabled` and `pending`, the programs waiting with their `id`, `processName`, `processPath`, `processIds`, where they tried to go (`protocol`, `remoteAddress`, `remotePort`, `remoteHost`), `firstAttemptAt`, `lastAttemptAt` and `heldPackets`. `POST /api/v1/ask/answer` takes `{"id": "<prompt id>", "choice": "Block"}`, where `choice` is `Allow`, `AllowOnce`, `Block` or `Limit` (with `downloadBytesPerSecond` and/or `uploadBytesPerSecond`), and answers with the new status. A prompt that's no longer waiting gets `404`, and a Limit with no rate gets `400`.
+
+In `GET /api/v1/snapshot`, each process carries `isBlocked` (a rule cuts it off) and `trafficPriority`. Each svchost carries `services` (the short names Windows runs in it, or `null` before they're known), `isProtected`, and `networkingServices` (the ones that keep it from being limited).
 
 ```powershell
 $headers = @{ 'X-OpenNetLimit-Key' = $env:OPENNETLIMIT_API_KEY }
@@ -95,13 +120,17 @@ Remote administration fails closed. OpenNetLimit ignores non-loopback listener p
 | `DELETE /api/v1/pc-limit` | Key required | Turn the whole-PC limit off |
 | `POST /api/v1/engine/pause?stay=true` | Key required | Pause filtering and unload the driver. `stay=true` keeps it paused after a restart |
 | `POST /api/v1/engine/resume` | Key required | Resume filtering |
-| `GET /api/v1/stats/hourly` | Local read or keyed remote | Hourly history |
-| `GET /api/v1/stats/daily` | Local read or keyed remote | Daily history |
+| `GET /api/v1/stats/hourly` | Local read or keyed remote | Hourly history, `?format=csv` for CSV |
+| `GET /api/v1/stats/daily` | Local read or keyed remote | Daily history, `?format=csv` for CSV |
 | `GET /api/v1/stats/top` | Local read or keyed remote | Largest traffic users |
 | `GET /api/v1/groups` | Local read or keyed remote | List rule groups |
 | `GET /api/v1/groups/{name}` | Local read or keyed remote | Read a rule group |
 | `GET /api/v1/quotas` | Local read or keyed remote | Current quota states |
 | `GET /api/v1/connections` | Local read or keyed remote | Recent connections |
+| `GET /api/v1/connections/open?pid=1234` | Local read or keyed remote | Open connections, of one process or all |
+| `GET /api/v1/ask` | Local read or keyed remote | Ask mode, and the programs waiting for an answer |
+| `PUT /api/v1/ask` | Key required | Turn Ask mode on or off |
+| `POST /api/v1/ask/answer` | Key required | Answer a waiting program |
 | `GET /api/v1/alerts/events` | Local read or keyed remote | Recent alert events |
 | `GET /api/v1/alerts/rules` | Local read or keyed remote | List alert rules |
 | `POST /api/v1/alerts/rules` | Key required | Add an alert rule |
@@ -127,4 +156,4 @@ Plugins are JSON manifests. They send selected events to an HTTPS endpoint and n
 }
 ```
 
-Hostnames that resolve to loopback, private, or link-local addresses are rejected. Webhook requests have a ten-second timeout.
+Hostnames that resolve to loopback, private, or link-local addresses are rejected, and the check runs on the address the connection actually goes to. Webhooks connect directly, never through a proxy, and don't follow redirects. Webhook requests have a ten-second timeout, and one that runs out doesn't hold up the rest.

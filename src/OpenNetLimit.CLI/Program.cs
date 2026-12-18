@@ -34,10 +34,12 @@ public static class Program
                 "stats" => await HandleStats(args[1..]),
                 "groups" => await HandleGroups(args[1..]),
                 "quotas" => await GetJson("/api/v1/quotas"),
-                "connections" => await GetJson("/api/v1/connections"),
+                "connections" => await HandleConnections(args[1..]),
+                "ask" => await HandleAsk(args[1..]),
                 "alerts" => await GetJson("/api/v1/alerts/events"),
                 "health" => await GetJson("/health"),
                 "selftest" => await RunSelfTest(args[1..]),
+                "diagnose" => await RunDiagnose(args[1..]),
                 "pause" => await PauseEngine(args[1..]),
                 "resume" => await ResumeEngine(),
                 "pc-limit" => await HandlePcLimit(args[1..]),
@@ -56,6 +58,47 @@ public static class Program
             Console.Error.WriteLine($"Error: {ex.Message}");
             return 1;
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A file onl reads or writes (rules import, the diagnose bundle) couldn't be opened.
+            Console.Error.WriteLine($"Error: {ex.Message}");
+            return 1;
+        }
+    }
+
+    private static async Task<int> RunDiagnose(string[] args)
+    {
+        bool includeApps = args.Contains("--include-apps", StringComparer.OrdinalIgnoreCase);
+        var defaultName = $"opennetlimit-diagnose-{DateTime.UtcNow:yyyyMMdd-HHmmss}.zip";
+        var outputPath = GetArg(args, "--output", null) ?? GetArg(args, "-o", defaultName)!;
+        var dataDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            "OpenNetLimit");
+
+        using var client = CreateClient();
+        client.Timeout = TimeSpan.FromSeconds(5);
+
+        var result = await DiagnoseBundle.CreateAsync(
+            outputPath,
+            includeApps,
+            dataDir,
+            async (endpoint, ct) =>
+            {
+                // A service that's down leaves that part out of the bundle; the bundle notes why.
+                var reply = await LocalPipeTransport.SendAsync(
+                    client, BaseUrl, LocalPipeTransport.CanFallbackToLocalPipe(BaseUrl, ApiKey),
+                    HttpMethod.Get, endpoint, null, SendPipeAsync, ct);
+                return reply.Succeeded ? reply.Body : null;
+            });
+
+        Console.WriteLine($"Diagnostics bundle written to: {result.OutputPath}");
+        Console.WriteLine($"Included {result.Entries.Count} files (API keys, secrets, email addresses, user profile names and remote IPs redacted).");
+        Console.WriteLine(includeApps
+            ? "App names/rules were included (--include-apps)."
+            : "App names/paths and rules were omitted (pass --include-apps to include them).");
+        foreach (var warning in result.Warnings)
+            Console.Error.WriteLine($"Note: {warning}");
+        return 0;
     }
 
     private static async Task<int> RunSelfTest(string[] args)
@@ -80,7 +123,7 @@ public static class Program
             using var client = CreateClient();
             using var self = System.Diagnostics.Process.GetCurrentProcess();
             var test = new SelfTest(
-                new RestSelfTestService(client, BaseUrl),
+                new RestSelfTestService(client, BaseUrl, allowPipeFallback: LocalPipeTransport.CanFallbackToLocalPipe(BaseUrl, ApiKey)),
                 new LoopbackProbe(warmup: TimeSpan.FromSeconds(2), window: TimeSpan.FromSeconds(3)),
                 Console.Out,
                 self.ProcessName);
@@ -179,6 +222,82 @@ public static class Program
     private static string? Text(JsonElement status, string name) =>
         status.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
+    private static async Task<int> HandleConnections(string[] args)
+    {
+        if (args.Length == 0 || args[0].Equals("log", StringComparison.OrdinalIgnoreCase))
+            return await GetJson("/api/v1/connections");
+        if (!args[0].Equals("open", StringComparison.OrdinalIgnoreCase))
+            return PrintUsage();
+        var pid = GetArg(args, "--pid", null);
+        if (pid is null)
+            return await GetJson("/api/v1/connections/open");
+        if (!uint.TryParse(pid, NumberStyles.None, CultureInfo.InvariantCulture, out var processId))
+        {
+            Console.Error.WriteLine($"Error: --pid value '{pid}' is not a process ID");
+            return 1;
+        }
+        return await GetJson($"/api/v1/connections/open?pid={processId}");
+    }
+
+    private static async Task<int> HandleAsk(string[] args)
+    {
+        if (args.Length == 0 || args[0].Equals("status", StringComparison.OrdinalIgnoreCase))
+            return await GetJson("/api/v1/ask");
+        switch (args[0].ToLowerInvariant())
+        {
+            case "on":
+                return await PutJson("/api/v1/ask", new Dictionary<string, object> { ["enabled"] = true });
+            case "off":
+                return await PutJson("/api/v1/ask", new Dictionary<string, object> { ["enabled"] = false });
+            case "answer":
+                return AskAnswerBody(args[1..], Console.Error) is { } body
+                    ? await PostJson("/api/v1/ask/answer", body)
+                    : 1;
+            default:
+                return PrintUsage();
+        }
+    }
+
+    /// <summary>
+    /// The answer <c>ask answer &lt;id&gt; allow|once|block|limit</c> sends, with the limit's
+    /// rates from KB/s. Null, with why on <paramref name="error"/>, when the arguments don't make one.
+    /// </summary>
+    internal static Dictionary<string, object>? AskAnswerBody(string[] args, TextWriter error)
+    {
+        if (args.Length < 2 || !Guid.TryParse(args[0], out var id))
+        {
+            error.WriteLine("Error: give the prompt's id (from `onl ask`) and allow, once, block or limit.");
+            return null;
+        }
+        string? choice = args[1].ToLowerInvariant() switch
+        {
+            "allow" => "Allow",
+            "once" or "allow-once" => "AllowOnce",
+            "block" => "Block",
+            "limit" => "Limit",
+            _ => null
+        };
+        if (choice is null)
+        {
+            error.WriteLine($"Error: '{args[1]}' isn't an answer. Use allow, once, block or limit.");
+            return null;
+        }
+        var body = new Dictionary<string, object> { ["id"] = id, ["choice"] = choice };
+        if (choice != "Limit")
+            return body;
+        if (!TryKilobytes(args, "--download", error, out long download)
+            || !TryKilobytes(args, "--upload", error, out long upload))
+            return null;
+        if (download == 0 && upload == 0)
+        {
+            error.WriteLine("Error: a limit needs --download, --upload or both, in KB/s.");
+            return null;
+        }
+        body["downloadBytesPerSecond"] = download * 1024;
+        body["uploadBytesPerSecond"] = upload * 1024;
+        return body;
+    }
+
     private static async Task<int> HandlePcLimit(string[] args)
     {
         if (args.Length == 0 || args[0].Equals("show", StringComparison.OrdinalIgnoreCase))
@@ -251,18 +370,43 @@ public static class Program
     private static async Task<int> HandleStats(string[] args)
     {
         var path = args.Length == 0 ? null : StatsPath(args);
-        return path is null ? PrintUsage() : await GetJson(path);
+        if (path is null)
+            return PrintUsage();
+        if (!path.Contains("format=csv", StringComparison.OrdinalIgnoreCase))
+            return await GetJson(path);
+
+        var (succeeded, body) = await SendWithPipeFallbackAsync(HttpMethod.Get, path, null);
+        if (!succeeded)
+        {
+            PrintFormatted(body);
+            return 1;
+        }
+        using var stdout = Console.OpenStandardOutput();
+        WriteUtf8(stdout, body);
+        return 0;
+    }
+
+    /// <summary>
+    /// Writes text as UTF-8 without a byte order mark, whatever the console's code page, so app
+    /// names outside ASCII survive <c>onl stats daily --csv &gt; usage.csv</c>.
+    /// </summary>
+    internal static void WriteUtf8(Stream output, string text)
+    {
+        Console.Out.Flush();
+        output.Write(new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(text));
+        output.Flush();
     }
 
     internal static string? StatsPath(string[] args)
     {
         // App names can hold spaces or '&', so they go into the query string escaped.
         var process = Uri.EscapeDataString(GetArg(args, "--process", "") ?? "");
+        var csv = args.Contains("--csv", StringComparer.OrdinalIgnoreCase) ? "&format=csv" : "";
         return args[0].ToLowerInvariant() switch
         {
             "top" => $"/api/v1/stats/top?days={GetArg(args, "--days", "7")}&limit={GetArg(args, "--limit", "20")}",
-            "hourly" => $"/api/v1/stats/hourly?processName={process}&hours={GetArg(args, "--hours", "24")}",
-            "daily" => $"/api/v1/stats/daily?processName={process}&days={GetArg(args, "--days", "30")}",
+            "hourly" => $"/api/v1/stats/hourly?processName={process}&hours={GetArg(args, "--hours", "24")}{csv}",
+            "daily" => $"/api/v1/stats/daily?processName={process}&days={GetArg(args, "--days", "30")}{csv}",
             _ => null
         };
     }
@@ -323,6 +467,19 @@ public static class Program
 
         body["action"] = GetArg(args, "--action", "Limit");
 
+        var priority = GetArg(args, "--priority", null);
+        if (priority is not null)
+        {
+            var known = new[] { "Low", "Normal", "High" }
+                .FirstOrDefault(p => p.Equals(priority, StringComparison.OrdinalIgnoreCase));
+            if (known is null)
+            {
+                Console.Error.WriteLine($"Error: --priority value '{priority}' isn't Low, Normal or High");
+                return 1;
+            }
+            body["trafficPriority"] = known;
+        }
+
         var group = GetArg(args, "--group", null);
         if (group is not null) body["groupName"] = group;
 
@@ -356,7 +513,7 @@ public static class Program
             Console.Error.WriteLine("Error: rule ID is required");
             return 1;
         }
-        return await DeleteJson($"/api/v1/rules/{args[0]}");
+        return await DeleteJson($"/api/v1/rules/{Uri.EscapeDataString(args[0])}");
     }
 
     private static async Task<int> ImportRules(string[] args)
@@ -391,49 +548,55 @@ public static class Program
 
     private static async Task<int> GetJson(string path)
     {
-        using var client = CreateClient();
-        var response = await client.GetAsync(BaseUrl + path);
-        var body = await response.Content.ReadAsStringAsync();
+        var (succeeded, body) = await SendWithPipeFallbackAsync(HttpMethod.Get, path, null);
         PrintFormatted(body);
-        return response.IsSuccessStatusCode ? 0 : 1;
+        return succeeded ? 0 : 1;
     }
 
     private static async Task<int> PostJson(string path, object body)
     {
-        using var client = CreateClient();
         var json = body is string s ? s : JsonSerializer.Serialize(body, JsonOptions);
-        using var content = new StringContent(json, Encoding.UTF8, "application/json");
-        var response = await client.PostAsync(BaseUrl + path, content);
-        var responseBody = await response.Content.ReadAsStringAsync();
+        var (succeeded, responseBody) = await SendWithPipeFallbackAsync(HttpMethod.Post, path, json);
         PrintFormatted(responseBody);
-        return response.IsSuccessStatusCode ? 0 : 1;
+        return succeeded ? 0 : 1;
     }
 
     private static async Task<int> PutJson(string path, object body)
     {
-        using var client = CreateClient();
-        using var content = new StringContent(JsonSerializer.Serialize(body, JsonOptions), Encoding.UTF8, "application/json");
-        var response = await client.PutAsync(BaseUrl + path, content);
-        PrintFormatted(await response.Content.ReadAsStringAsync());
-        return response.IsSuccessStatusCode ? 0 : 1;
+        var json = JsonSerializer.Serialize(body, JsonOptions);
+        var (succeeded, responseBody) = await SendWithPipeFallbackAsync(HttpMethod.Put, path, json);
+        PrintFormatted(responseBody);
+        return succeeded ? 0 : 1;
     }
 
-    private static async Task<(bool Succeeded, string Body)> PostEmpty(string path)
-    {
-        using var client = CreateClient();
-        using var content = new StringContent(string.Empty, Encoding.UTF8, "application/json");
-        var response = await client.PostAsync(BaseUrl + path, content);
-        return (response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
-    }
+    private static Task<(bool Succeeded, string Body)> PostEmpty(string path) =>
+        SendWithPipeFallbackAsync(HttpMethod.Post, path, string.Empty);
 
     private static async Task<int> DeleteJson(string path)
     {
-        using var client = CreateClient();
-        var response = await client.DeleteAsync(BaseUrl + path);
-        var body = await response.Content.ReadAsStringAsync();
+        var (succeeded, body) = await SendWithPipeFallbackAsync(HttpMethod.Delete, path, null);
         PrintFormatted(body);
-        return response.IsSuccessStatusCode ? 0 : 1;
+        return succeeded ? 0 : 1;
     }
+
+    /// <summary>
+    /// REST first; a key refusal (401 or 403) or a service REST can't reach goes over the local
+    /// pipe when that's allowed. What the user can do about a refusal goes to stderr.
+    /// </summary>
+    private static async Task<(bool Succeeded, string Body)> SendWithPipeFallbackAsync(
+        HttpMethod method, string path, string? jsonBody)
+    {
+        using var client = CreateClient();
+        var reply = await LocalPipeTransport.SendAsync(
+            client, BaseUrl, LocalPipeTransport.CanFallbackToLocalPipe(BaseUrl, ApiKey),
+            method, path, jsonBody, SendPipeAsync);
+        if (reply.Hint is not null)
+            Console.Error.WriteLine(reply.Hint);
+        return (reply.Succeeded, reply.Body);
+    }
+
+    private static Task<(bool Succeeded, string Body)> SendPipeAsync(string command, CancellationToken ct) =>
+        LocalPipeTransport.SendCommandAsync(command, ct: ct);
 
     private static HttpClient CreateClient()
     {
@@ -480,6 +643,9 @@ public static class Program
               health                          Liveness check
               selftest [--limit <KB/s>]       Limit this client, measure loopback traffic,
                                               then remove the limit (default 256 KB/s)
+              diagnose [--output <file.zip>]  Create a redacted diagnostics zip for bug reports
+                [--include-apps]              (API keys and remote IPs are redacted; pass
+                                              --include-apps to include app names and rules)
               pause [--stay-paused]           Stop limiting and unload the driver, for games
                                               whose anti-cheat won't start beside it. Exits 2
                                               if the driver is still loaded, and says why.
@@ -499,6 +665,9 @@ public static class Program
                 [--download <KB/s>]             Download limit in KB/s
                 [--upload <KB/s>]               Upload limit in KB/s
                 [--action Limit|Block|Allow]     Rule action (default: Limit)
+                [--priority Low|Normal|High]    Its share of the whole-PC limit beside
+                                                other apps (High gets 4x Normal, Normal
+                                                4x Low). Allow with a priority limits nothing
                 [--group <name>]                Assign to a rule group
                 [--name <label>]                Human-readable rule name
                 [--protocol Tcp|Udp]            Protocol filter
@@ -509,19 +678,29 @@ public static class Program
               rules import <file> [--replace] Import rules from JSON file or stdin
 
               stats top [--days N] [--limit N] Top processes by bandwidth
-              stats hourly [--process <name>]  Hourly stats
-              stats daily [--process <name>]   Daily stats
+              stats hourly [--process <name>] [--csv]  Hourly stats
+              stats daily [--process <name>] [--csv]   Daily stats
 
               groups list                     List rule group names
               groups <name>                   Show rules in a group
 
               quotas                          Quota states
               connections                     Recent connection log
+              connections open [--pid <id>]   Open connections, of one process or all
+
+              ask                             Ask mode: on or off, and what's waiting
+              ask on | ask off                Hold programs no rule names off the network
+                                              until they're answered
+              ask answer <id> allow|once|block|limit [--download <KB/s>] [--upload <KB/s>]
+                                              Answer one: allow, block or limit adds a rule;
+                                              once lets it through until it exits
               alerts                          Recent alert events
 
             Environment:
               OPENNETLIMIT_API_URL            REST API base URL (default: http://127.0.0.1:47719)
-              OPENNETLIMIT_API_KEY            API key for mutations and remote access
+              OPENNETLIMIT_API_KEY            API key for mutations and remote access (optional
+                                              when running elevated locally: falls back to the
+                                              local Named Pipe automatically)
             """);
         return 1;
     }

@@ -42,6 +42,11 @@ body:
         2. Start a download
         3. The speed stays above 5 MB/s
   - type: textarea
+    id: diagnose
+    attributes:
+      label: Diagnostics bundle (recommended)
+      description: In a terminal in the install folder, run `.\onl.exe diagnose --output $HOME\Desktop\onl-diagnose.zip`, then drag the zip from your desktop into this box. API keys, webhook secrets, email addresses, your Windows user name and remote IP addresses are taken out first. App names and rules stay out unless you add `--include-apps`.
+  - type: textarea
     id: last-error
     attributes:
       label: Contents of last-error.txt

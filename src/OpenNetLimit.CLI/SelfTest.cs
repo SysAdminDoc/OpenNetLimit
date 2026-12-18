@@ -184,18 +184,46 @@ internal sealed class LoopbackProbe(TimeSpan warmup, TimeSpan window) : IThrough
     }
 }
 
-/// <summary>The self test's calls to the REST API.</summary>
-internal sealed class RestSelfTestService(HttpClient client, string baseUrl) : ISelfTestService
+/// <summary>
+/// The self test's calls to the REST API. With <paramref name="allowPipeFallback"/> (this PC's
+/// service, no API key set), a key refusal or a REST API that can't be reached goes over the
+/// local pipe, where Windows says whether the caller is an administrator.
+/// </summary>
+/// <param name="sendPipe">Sends one pipe command. Tests replace it; null uses the service's pipe.</param>
+internal sealed class RestSelfTestService(
+    HttpClient client,
+    string baseUrl,
+    bool allowPipeFallback = false,
+    Func<string, CancellationToken, Task<(bool Succeeded, string Body)>>? sendPipe = null) : ISelfTestService
 {
     public async Task<string?> GetEngineProblemAsync(CancellationToken ct)
     {
-        using var response = await client.GetAsync(baseUrl + "/api/v1/status", ct);
-        var body = await response.Content.ReadAsStringAsync(ct);
-        if (!response.IsSuccessStatusCode)
-            throw new SelfTestException($"The service answered the status check with {(int)response.StatusCode}: {body}");
+        FallbackReply reply;
+        try
+        {
+            reply = await SendAsync(HttpMethod.Get, "/api/v1/status", null, ct);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new SelfTestException(allowPipeFallback
+                ? $"The OpenNetLimit service isn't answering on its REST API ({ex.Message}) or its local pipe. Is it running?"
+                : $"The OpenNetLimit service isn't answering ({ex.Message}). Is it running?");
+        }
+        if (!reply.Succeeded)
+            throw new SelfTestException($"The service answered the status check with: {reply.Body}");
 
-        using var doc = JsonDocument.Parse(body);
-        var root = doc.RootElement;
+        JsonElement root;
+        try
+        {
+            using var doc = JsonDocument.Parse(reply.Body);
+            root = doc.RootElement.Clone();
+        }
+        catch (JsonException)
+        {
+            throw new SelfTestException($"The service's answer to the status check wasn't a status: {reply.Body}");
+        }
+        if (root.ValueKind != JsonValueKind.Object)
+            throw new SelfTestException($"The service's answer to the status check wasn't a status: {reply.Body}");
         if (root.TryGetProperty("running", out var running) && running.ValueKind == JsonValueKind.True)
             return null;
         return root.TryGetProperty("engineError", out var error) && error.ValueKind == JsonValueKind.String
@@ -213,24 +241,44 @@ internal sealed class RestSelfTestService(HttpClient client, string baseUrl) : I
             direction = "Upload",
             uploadBytesPerSecond = bytesPerSecond
         });
-        using var content = new StringContent(rule, Encoding.UTF8, "application/json");
-        using var response = await client.PostAsync(baseUrl + "/api/v1/rules", content, ct);
-        var body = await response.Content.ReadAsStringAsync(ct);
-        if (!response.IsSuccessStatusCode)
-            throw new SelfTestException(response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
-                ? $"The service turned down the test rule ({body}). Set OPENNETLIMIT_API_KEY to the service's API key."
-                : $"The service turned down the test rule with {(int)response.StatusCode}: {body}");
 
-        using var doc = JsonDocument.Parse(body);
-        return doc.RootElement.TryGetProperty("id", out var id) && id.TryGetGuid(out var ruleId)
-            ? ruleId
-            : throw new SelfTestException($"The service added the test rule but didn't return its id: {body}");
+        var reply = await SendAsync(HttpMethod.Post, "/api/v1/rules", rule, ct);
+        if (!reply.Succeeded)
+            throw new SelfTestException(reply.Hint is null
+                ? $"The service turned down the test rule: {reply.Body}"
+                : $"The service turned down the test rule ({reply.Body}). {reply.Hint}");
+
+        try
+        {
+            using var doc = JsonDocument.Parse(reply.Body);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("id", out var id) && id.TryGetGuid(out var ruleId))
+                return ruleId;
+        }
+        catch (JsonException)
+        {
+            // Not JSON: said below.
+        }
+        throw new SelfTestException($"The service added the test rule but didn't return its id: {reply.Body}");
     }
 
     public async Task RemoveRuleAsync(Guid ruleId, CancellationToken ct)
     {
-        using var response = await client.DeleteAsync($"{baseUrl}/api/v1/rules/{ruleId}", ct);
-        if (!response.IsSuccessStatusCode)
+        bool succeeded;
+        try
+        {
+            succeeded = (await SendAsync(HttpMethod.Delete, $"/api/v1/rules/{ruleId}", null, ct)).Succeeded;
+        }
+        catch (HttpRequestException)
+        {
+            succeeded = false;
+        }
+
+        if (!succeeded)
             throw new SelfTestException($"Couldn't remove the test rule {ruleId}. Remove it with: onl rules remove {ruleId}");
     }
+
+    private Task<FallbackReply> SendAsync(HttpMethod method, string path, string? json, CancellationToken ct) =>
+        LocalPipeTransport.SendAsync(client, baseUrl, allowPipeFallback, method, path, json,
+            sendPipe ?? ((command, token) => LocalPipeTransport.SendCommandAsync(command, ct: token)), ct);
 }

@@ -166,6 +166,45 @@ public class SelfTestTests
         Assert.Contains("OPENNETLIMIT_API_KEY", error.Message);
     }
 
+    [Fact]
+    public async Task TestRuleTurnedDownForWantOfAKey_GoesOverThePipe()
+    {
+        // A default install has no API key, so REST answers every change with 403.
+        var ruleId = Guid.NewGuid();
+        var sent = new List<string>();
+        using var client = new HttpClient(new LocalPipeTransportTests.StubHandler(
+            HttpStatusCode.Forbidden, """{"error":"api key not configured"}"""));
+        var service = new RestSelfTestService(client, "http://127.0.0.1:47719", allowPipeFallback: true,
+            sendPipe: (command, _) =>
+            {
+                sent.Add(command);
+                return Task.FromResult((true, command.StartsWith("ADD_RULE ", StringComparison.Ordinal)
+                    ? $$"""{"id":"{{ruleId}}"}"""
+                    : """{"removed":true}"""));
+            });
+
+        Assert.Equal(ruleId, await service.AddUploadLimitAsync("onl", Limit, CancellationToken.None));
+        await service.RemoveRuleAsync(ruleId, CancellationToken.None);
+
+        Assert.Equal(2, sent.Count);
+        Assert.StartsWith("ADD_RULE ", sent[0]);
+        Assert.Equal($"REMOVE_RULE {ruleId}", sent[1]);
+    }
+
+    [Fact]
+    public async Task StatusCheckWithTheServiceDown_SaysSoInsteadOfCrashing()
+    {
+        using var client = new HttpClient(new LocalPipeTransportTests.StubHandler(
+            new HttpRequestException("No connection could be made")));
+        var service = new RestSelfTestService(client, "http://127.0.0.1:47719", allowPipeFallback: true,
+            sendPipe: (_, _) => throw new TimeoutException("The pipe didn't open."));
+
+        var error = await Assert.ThrowsAsync<SelfTestException>(
+            () => service.GetEngineProblemAsync(CancellationToken.None));
+
+        Assert.Contains("Is it running?", error.Message);
+    }
+
     private static Task<int> Run(FakeService service, IThroughputProbe probe, TextWriter output) =>
         new SelfTest(service, probe, output, "onl") { SettleTime = TimeSpan.Zero }
             .RunAsync(Limit, CancellationToken.None);
