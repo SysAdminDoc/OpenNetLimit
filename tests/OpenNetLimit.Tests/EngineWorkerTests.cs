@@ -750,6 +750,26 @@ public sealed class EngineWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task ActiveRuleCount_LeavesOutRulesThatAreOffOrOutOfTheirTime()
+    {
+        using var worker = CreateWorker(new FakeInterceptor(), isAdmin: true);
+        await StartAndWaitForBootAsync(worker);
+
+        _rules.AddRule(new BandwidthRule { ProcessName = "steam.exe", DownloadBytesPerSecond = 1024 });
+        _rules.AddRule(new BandwidthRule { ProcessName = "chrome.exe", DownloadBytesPerSecond = 1024, Enabled = false });
+        _rules.AddRule(new BandwidthRule
+        {
+            ProcessName = "onedrive.exe",
+            DownloadBytesPerSecond = 1024,
+            ActiveUntil = DateTime.UtcNow.AddHours(-1)
+        });
+        var status = _controlPlane.GetDiagnostics();
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.Equal(1, status.ActiveRules);
+    }
+
+    [Fact]
     public async Task Pause_StopsTheEngineAndUnloadsTheDriver_AndResumeStartsItAgain()
     {
         _driver.Then(DriverServiceState.Running, DriverServiceState.Stopped);

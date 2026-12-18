@@ -293,7 +293,7 @@ internal sealed class EngineLifecycleController
             DriverLoadedReason = paused ? driverLoadedReason : null,
             ChangesRefused = _controlPlane.ChangesRefused,
             ActiveFlows = _flowTracker.GetActiveConnections().Count,
-            ActiveRules = _ruleEngine.GetAllRules().Count,
+            ActiveRules = _ruleEngine.GetAllRules().Count(rule => rule.IsActiveNow()),
             StartedAt = _startedAt,
             PacketsDelayed = _interceptor.TotalDelayed,
             PacketsDropped = _interceptor.TotalDropped,
