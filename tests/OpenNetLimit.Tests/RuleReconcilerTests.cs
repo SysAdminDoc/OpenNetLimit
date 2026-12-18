@@ -100,6 +100,27 @@ public class RuleReconcilerTests
     }
 
     [Fact]
+    public void Reconcile_DoesNotApplyConnectionFilteredLimitProcessWide()
+    {
+        var rules = new RuleEngine();
+        var limiter = new ProcessRateLimiter();
+        var flows = new FlowTracker();
+
+        flows.RegisterFlow(MakeFlowKey(), 100, "chrome", null);
+        rules.AddRule(new BandwidthRule
+        {
+            ProcessName = "chrome",
+            RemotePortFilter = 443,
+            DownloadBytesPerSecond = 50_000
+        });
+
+        var reconciler = new RuleReconciler(rules, limiter, flows);
+        reconciler.Reconcile();
+
+        Assert.False(limiter.HasLimit(100));
+    }
+
+    [Fact]
     public void Reconcile_RespectsDirection_DownloadOnly()
     {
         var rules = new RuleEngine();
@@ -195,6 +216,15 @@ public class RuleReconcilerTests
             delay = TimeSpan.Zero;
             return true;
         }
+        public bool TryReserveWholePc(uint processId, int byteCount, bool isUpload, TimeSpan maxDelay, out TimeSpan delay)
+        {
+            delay = TimeSpan.Zero;
+            return true;
+        }
+        public Dictionary<uint, TrafficPriority> Priorities { get; } = new();
+        public void SetPriority(uint processId, TrafficPriority priority) => Priorities[processId] = priority;
+        public TrafficPriority PriorityOf(uint processId) =>
+            Priorities.TryGetValue(processId, out var priority) ? priority : TrafficPriority.Normal;
         public WholePcLimit? PcLimit { get; private set; }
         public void SetPcLimit(WholePcLimit? limit) => PcLimit = limit;
         public bool TryGetLimit(uint processId, out long downloadBytesPerSecond, out long uploadBytesPerSecond)
@@ -218,6 +248,7 @@ public class RuleReconcilerTests
         {
             Limits.Remove(processId);
             Blocked.Remove(processId);
+            Priorities.Remove(processId);
         }
         public void RemoveAll()
         {
@@ -686,7 +717,7 @@ public class RuleReconcilerTests
         public IReadOnlyList<ProcessTrafficInfo> GetAllProcesses() =>
             Failing ? throw new InvalidOperationException("stats unavailable") : _stats.GetAllProcesses();
         public TrafficSnapshot TakeSnapshot() => new();
-        public TrafficSnapshot TakeUsage() => new();
+        public TrafficUsageDelta TakeUsage() => new();
         public event Action<TrafficSnapshot>? OnSnapshot { add { } remove { } }
     }
 
@@ -734,6 +765,70 @@ public class RuleReconcilerTests
             rules.AddRule(new BandwidthRule { ProcessName = "curl", DownloadBytesPerSecond = 262_144 }));
 
         Assert.Equal((262_144L, 0L), limiter.Limits[500]);
+    }
+
+    [Fact]
+    public void AllowRuleWithAPriority_SetsThePriorityAndNoRates()
+    {
+        var rules = new RuleEngine();
+        var limiter = new RecordingLimiter();
+        var flows = new FlowTracker();
+        Wire(rules, limiter, flows);
+        flows.RegisterFlow(MakeFlowKey(), 500, "steam", null);
+
+        var rule = new BandwidthRule { ProcessName = "steam", Action = RuleAction.Allow, TrafficPriority = TrafficPriority.Low };
+        rules.AddRule(rule);
+
+        Assert.Equal((0L, 0L), limiter.Limits[500]);
+        Assert.Equal(TrafficPriority.Low, limiter.PriorityOf(500));
+
+        var normal = rule.Clone();
+        normal.TrafficPriority = TrafficPriority.Normal;
+        rules.UpdateRule(normal);
+
+        Assert.False(limiter.HasLimit(500));
+        Assert.Equal(TrafficPriority.Normal, limiter.PriorityOf(500));
+    }
+
+    [Fact]
+    public void LimitRuleWithAPriority_SetsBoth()
+    {
+        var rules = new RuleEngine();
+        var limiter = new RecordingLimiter();
+        var flows = new FlowTracker();
+        Wire(rules, limiter, flows);
+
+        rules.AddRule(new BandwidthRule { ProcessName = "zoom", DownloadBytesPerSecond = 262_144, TrafficPriority = TrafficPriority.High });
+        flows.RegisterFlow(MakeFlowKey(), 500, "zoom", null);
+
+        Assert.Equal((262_144L, 0L), limiter.Limits[500]);
+        Assert.Equal(TrafficPriority.High, limiter.PriorityOf(500));
+    }
+
+    [Fact]
+    public void QuotaThrottle_KeepsTheRulesPriority()
+    {
+        var rules = new RuleEngine();
+        var limiter = new RecordingLimiter();
+        var flows = new FlowTracker();
+        var stats = new TrafficMonitor();
+        var quotas = new QuotaTracker(rules, stats);
+        var reconciler = Wire(rules, limiter, flows, quotas);
+        flows.RegisterFlow(MakeFlowKey(), 500, "steam", null);
+        rules.AddRule(new BandwidthRule
+        {
+            ProcessName = "steam",
+            Action = RuleAction.Allow,
+            TrafficPriority = TrafficPriority.Low,
+            Quota = new QuotaConfig { LimitBytes = 1_000, OnExceeded = QuotaAction.Throttle, ThrottleBytesPerSecond = 50_000 }
+        });
+
+        stats.RecordBytes(500, "steam", 5000, false);
+        quotas.Update();
+        Assert.True(reconciler.ReconcileIfChanged());
+
+        Assert.Equal((50_000L, 50_000L), limiter.Limits[500]);
+        Assert.Equal(TrafficPriority.Low, limiter.PriorityOf(500));
     }
 }
 

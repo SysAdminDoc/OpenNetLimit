@@ -4,6 +4,7 @@ namespace OpenNetLimit.Core;
 public static class WindowsFolders
 {
     private static readonly string[] Folders = Read();
+    private static readonly string[] System32Only = [Folders[0]];
 
     /// <summary>
     /// Whether the program at <paramref name="programPath"/> sits directly in System32 or SysWOW64.
@@ -11,6 +12,12 @@ public static class WindowsFolders
     /// means Windows' own program only there. A path with no folder isn't in either.
     /// </summary>
     public static bool Contain(string? programPath) => In(programPath, Folders);
+
+    /// <summary>
+    /// Whether the program at <paramref name="programPath"/> sits directly in System32 (not SysWOW64).
+    /// Native 64-bit Windows daemons (lsass, csrss, services, dns, dhcp, dnscache) only run from System32.
+    /// </summary>
+    public static bool ContainSystem32(string? programPath) => In(programPath, System32Only);
 
     /// <summary>
     /// Whether a path someone wrote in a rule names a program in System32 or SysWOW64, however

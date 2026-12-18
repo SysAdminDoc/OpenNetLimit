@@ -17,6 +17,13 @@ public sealed class ServiceHosts : IServiceHosts, IDisposable
     internal static readonly TimeSpan MinReadGap = TimeSpan.FromSeconds(1);
 
     /// <summary>
+    /// Shorter refresh interval used while at least one svchost is actively limited or blocked,
+    /// so a networking service starting inside that shared svchost is detected within seconds
+    /// rather than waiting for the 30-second background poll.
+    /// </summary>
+    internal static readonly TimeSpan FastRefreshInterval = TimeSpan.FromSeconds(2);
+
+    /// <summary>
     /// Starts watching a process and calls <c>exited</c> when it goes. Returns null when the
     /// process is gone already or started after <c>readStartedUtc</c>, which means its id went to
     /// another process since the read, and <see cref="Unwatched"/> when it can't be watched but
@@ -31,6 +38,8 @@ public sealed class ServiceHosts : IServiceHosts, IDisposable
     private readonly Func<DateTime> _utcNow;
     private readonly WatchExit _watchExit;
     private readonly Action<Action> _queue;
+    private readonly TimeSpan _fastRefreshInterval;
+    private readonly Timer _fastRefreshTimer;
     private readonly object _readLock = new();
     private volatile FrozenDictionary<uint, string[]> _hosts = FrozenDictionary<uint, string[]>.Empty;
 
@@ -44,6 +53,17 @@ public sealed class ServiceHosts : IServiceHosts, IDisposable
     private int _readQueued;
     private bool _disposed;
 
+    /// <summary>
+    /// Guards the fast-refresh timer. Not <see cref="_readLock"/>: the packet loop reaches
+    /// <see cref="SetFastRefresh"/> through a new flow, and a read holds that lock for as long as
+    /// the service manager takes to answer.
+    /// </summary>
+    private readonly object _timerLock = new();
+    private volatile bool _fastRefreshActive;
+    private bool _timerDisposed;
+
+    internal bool FastRefreshActive => _fastRefreshActive;
+
     public ServiceHosts() : this(ReadServiceManager, () => DateTime.UtcNow, WatchProcess, work => ThreadPool.QueueUserWorkItem(_ => work()))
     {
     }
@@ -52,12 +72,48 @@ public sealed class ServiceHosts : IServiceHosts, IDisposable
     /// <param name="watchExit">Watches each process read. Leaving it out keeps every process unwatched.</param>
     /// <param name="queue">Runs a read asked for by <see cref="Resolve"/> off the caller's thread.</param>
     internal ServiceHosts(Func<IReadOnlyDictionary<uint, string[]>> read, Func<DateTime> utcNow,
-        WatchExit? watchExit = null, Action<Action>? queue = null)
+        WatchExit? watchExit = null, Action<Action>? queue = null, TimeSpan? fastRefreshInterval = null)
     {
         _read = read;
         _utcNow = utcNow;
         _watchExit = watchExit ?? ((_, _, _) => Unwatched);
         _queue = queue ?? (work => ThreadPool.QueueUserWorkItem(_ => work()));
+        _fastRefreshInterval = fastRefreshInterval ?? FastRefreshInterval;
+        _fastRefreshTimer = new Timer(OnFastRefreshTick, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+    }
+
+    public void SetFastRefresh(bool active)
+    {
+        // Nearly every call changes nothing, and it comes from the packet loop: no lock for those.
+        if (_fastRefreshActive == active)
+            return;
+        lock (_timerLock)
+        {
+            if (_timerDisposed || _fastRefreshActive == active)
+                return;
+            _fastRefreshActive = active;
+            _fastRefreshTimer.Change(
+                active ? _fastRefreshInterval : Timeout.InfiniteTimeSpan,
+                active ? _fastRefreshInterval : Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    private void OnFastRefreshTick(object? _)
+    {
+        if (Interlocked.Exchange(ref _readQueued, 1) == 1)
+            return;
+        try
+        {
+            Refresh();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning($"Fast refresh of svchost services failed: {ex}");
+        }
+        finally
+        {
+            Volatile.Write(ref _readQueued, 0);
+        }
     }
 
     public event Action? Changed;
@@ -162,8 +218,9 @@ public sealed class ServiceHosts : IServiceHosts, IDisposable
                     if (watch.Handle is null)
                         continue;
                 }
-                hosts[processId] = services.Order(StringComparer.OrdinalIgnoreCase).ToArray();
+                // Record into watches before ordering services so an exception never leaks the watch handle.
                 watches[processId] = watch;
+                hosts[processId] = services.Order(StringComparer.OrdinalIgnoreCase).ToArray();
             }
         }
         catch
@@ -202,6 +259,8 @@ public sealed class ServiceHosts : IServiceHosts, IDisposable
         finally
         {
             token.Handle?.Dispose();
+            // The id is free now. Whatever gets it next has its own token, read afresh.
+            ProcessToken.Forget(processId);
         }
     }
 
@@ -215,6 +274,12 @@ public sealed class ServiceHosts : IServiceHosts, IDisposable
             foreach (var watch in _watches.Values)
                 watch.Handle?.Dispose();
             _watches.Clear();
+        }
+        lock (_timerLock)
+        {
+            _timerDisposed = true;
+            _fastRefreshActive = false;
+            _fastRefreshTimer.Dispose();
         }
     }
 

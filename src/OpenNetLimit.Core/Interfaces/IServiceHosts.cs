@@ -28,4 +28,11 @@ public interface IServiceHosts
     /// before its id can go to another process.
     /// </summary>
     event Action? Changed;
+
+    /// <summary>
+    /// Enables or disables fast service-list refresh while one or more svchost processes are
+    /// actively limited or blocked, shortening the window before a newly started networking
+    /// service inside a shared svchost is detected and unprotected.
+    /// </summary>
+    void SetFastRefresh(bool active) { }
 }

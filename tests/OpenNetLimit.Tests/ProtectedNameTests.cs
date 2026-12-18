@@ -239,4 +239,161 @@ public class ProtectedNameTests
     {
         Assert.Equal(expected, ProcessImage.DrivePath(device));
     }
+
+    [Fact]
+    public void ProcessToken_RecognizesSystemAndServiceSids_AndRejectsOrdinaryUser()
+    {
+        var systemSid = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.LocalSystemSid, null);
+        var localServiceSid = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.LocalServiceSid, null);
+        var networkServiceSid = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.NetworkServiceSid, null);
+        var serviceGroupSid = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.ServiceSid, null);
+        var ntServiceSid = new System.Security.Principal.SecurityIdentifier("S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464");
+        var userSid = new System.Security.Principal.SecurityIdentifier("S-1-5-21-3623811015-3361044348-30300820-1001");
+        var usersGroupSid = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.BuiltinUsersSid, null);
+
+        Assert.True(ProcessToken.IsSystemOrServiceSid(systemSid));
+        Assert.True(ProcessToken.IsSystemOrServiceSid(localServiceSid));
+        Assert.True(ProcessToken.IsSystemOrServiceSid(networkServiceSid));
+        Assert.False(ProcessToken.IsSystemOrServiceSid(userSid, [usersGroupSid]));
+        // Per-user Windows services carry NT AUTHORITY\SERVICE or NT SERVICE\* in TokenGroups.
+        Assert.True(ProcessToken.IsSystemOrServiceSid(userSid, [usersGroupSid, serviceGroupSid]));
+        Assert.True(ProcessToken.IsSystemOrServiceSid(userSid, [usersGroupSid, ntServiceSid]));
+    }
+
+    [Fact]
+    public void ProcessToken_KernelPidsAreSystem_AndCurrentUserProcessMatchesIdentity()
+    {
+        Assert.Equal(true, ProcessToken.IsSystemOrService(0));
+        Assert.Equal(true, ProcessToken.IsSystemOrService(4));
+
+        bool runningAsSystem = System.Security.Principal.WindowsIdentity.GetCurrent().IsSystem;
+        var currentResult = ProcessToken.IsSystemOrService((uint)Environment.ProcessId);
+        Assert.Equal(runningAsSystem, currentResult);
+    }
+
+    [Fact]
+    public void ProtectedProcesses_UserLaunchedSystem32Svchost_GetsNoProtection()
+    {
+        var svchostPath = Path.Combine(Windows, "System32", "svchost.exe");
+        var lsassPath = Path.Combine(Windows, "System32", "lsass.exe");
+
+        // User-launched copy running under an ordinary user token cannot spoof Windows protection.
+        Assert.Equal(ProcessProtection.None, ProtectedProcesses.Of("svchost", null, svchostPath, isSystemOrServiceToken: false));
+        Assert.Equal(ProcessProtection.None, ProtectedProcesses.Of("lsass", null, lsassPath, isSystemOrServiceToken: false));
+        // Real system/service token (or unreadable PPL token = null) keeps protection.
+        Assert.Equal(ProcessProtection.Windows, ProtectedProcesses.Of("svchost", null, svchostPath, isSystemOrServiceToken: true));
+        Assert.Equal(ProcessProtection.Windows, ProtectedProcesses.Of("lsass", null, lsassPath, isSystemOrServiceToken: null));
+    }
+
+    [Theory]
+    [InlineData("dns")]
+    [InlineData("dhcp")]
+    [InlineData("dnscache")]
+    [InlineData("lsass")]
+    [InlineData("csrss")]
+    [InlineData("services")]
+    public void ProtectedProcesses_DoesNotTrustSysWOW64ForNativeSystem32Daemons(string name)
+    {
+        var wow64Path = Path.Combine(Windows, "SysWOW64", name + ".exe");
+        var sys32Path = Path.Combine(Windows, "System32", name + ".exe");
+
+        Assert.Equal(ProcessProtection.None, ProtectedProcesses.Of(name, null, wow64Path));
+        Assert.NotEqual(ProcessProtection.None, ProtectedProcesses.Of(name, null, sys32Path));
+    }
+
+    [Fact]
+    public void ProtectedProcesses_ALockedToken_KeepsProtectionOnlyForKernelPplAndVouchedSvchosts()
+    {
+        var svchostPath = Path.Combine(Windows, "System32", "svchost.exe");
+        var lsassPath = Path.Combine(Windows, "System32", "lsass.exe");
+        var dnsPath = Path.Combine(Windows, "System32", "dns.exe");
+
+        // lsass and the like refuse even SYSTEM, so a locked token is what the real one looks like.
+        Assert.Equal(ProcessProtection.Windows, ProtectedProcesses.Of("lsass", null, lsassPath, TokenCheck.Unreadable));
+        // A svchost the service list vouches for keeps what its services give it.
+        Assert.Equal(ProcessProtection.Networking, ProtectedProcesses.Of("svchost", ["Dnscache"], svchostPath, TokenCheck.Unreadable));
+        // Anything else that locks its token against SYSTEM is someone's program under a Windows name.
+        Assert.Equal(ProcessProtection.None, ProtectedProcesses.Of("svchost", null, svchostPath, TokenCheck.Unreadable));
+        Assert.Equal(ProcessProtection.None, ProtectedProcesses.Of("dns", null, dnsPath, TokenCheck.Unreadable));
+    }
+
+    [Fact]
+    public void ProtectedProcesses_TokenCheckOverload_MatchesTheTrueFalseUnknownOne()
+    {
+        var svchostPath = Path.Combine(Windows, "System32", "svchost.exe");
+        var lsassPath = Path.Combine(Windows, "System32", "lsass.exe");
+
+        Assert.Equal(ProcessProtection.None, ProtectedProcesses.Of("lsass", null, lsassPath, TokenCheck.User));
+        Assert.Equal(ProcessProtection.Windows, ProtectedProcesses.Of("svchost", null, svchostPath, TokenCheck.SystemOrService));
+        Assert.Equal(ProcessProtection.Windows, ProtectedProcesses.Of("lsass", null, lsassPath, TokenCheck.NotChecked));
+        Assert.Equal(ProcessProtection.Windows, ProtectedProcesses.Of("svchost", null, svchostPath, TokenCheck.NotChecked));
+        Assert.Equal(ProcessProtection.None, ProtectedProcesses.Of("chrome", null, svchostPath, TokenCheck.Unreadable));
+    }
+
+    [Fact]
+    public void TokenCheckCache_ReadsAProcessOnce_UntilItsForgottenOrGoesStale()
+    {
+        long now = 0;
+        int reads = 0;
+        var cache = new TokenCheckCache(_ => { reads++; return TokenCheck.User; }, () => now);
+
+        Assert.Equal(TokenCheck.User, cache.Get(1234));
+        Assert.Equal(TokenCheck.User, cache.Get(1234));
+        Assert.Equal(1, reads);
+
+        // The process exited: the next one to get its id is read afresh.
+        cache.Forget(1234);
+        cache.Get(1234);
+        Assert.Equal(2, reads);
+
+        now += TokenCheckCache.TtlMs;
+        cache.Get(1234);
+        Assert.Equal(3, reads);
+    }
+
+    [Fact]
+    public void TokenCheckCache_AReadThatAnExitOvertook_IsntKept()
+    {
+        TokenCheckCache? cache = null;
+        int reads = 0;
+        cache = new TokenCheckCache(processId =>
+        {
+            // The process exits while its token is being read.
+            if (++reads == 1)
+                cache!.Forget(processId);
+            return TokenCheck.SystemOrService;
+        }, () => 0);
+
+        cache.Get(1234);
+        cache.Get(1234);
+
+        Assert.Equal(2, reads);
+    }
+
+    [Fact]
+    public void TokenCheckCache_KernelIdsAreNeverRead_AndTheCacheStaysBounded()
+    {
+        uint next = 100;
+        var cache = new TokenCheckCache(_ => TokenCheck.NotChecked, () => 0);
+
+        Assert.Equal(TokenCheck.SystemOrService, cache.Get(0));
+        Assert.Equal(TokenCheck.SystemOrService, cache.Get(4));
+        Assert.Equal(0, cache.Count);
+
+        for (int i = 0; i < TokenCheckCache.MaxEntries * 3; i++)
+            cache.Get(next++);
+        Assert.True(cache.Count <= TokenCheckCache.MaxEntries);
+    }
+
+    [Fact]
+    public void ProcessToken_CachedCheck_IsKeyedByProcessIdAlone()
+    {
+        var self = (uint)Environment.ProcessId;
+        var now = ProcessToken.IsSystemOrServiceCached(self, DateTime.UtcNow);
+
+        // When the process was first seen no longer splits the cache into one entry per call.
+        Assert.Equal(now, ProcessToken.IsSystemOrServiceCached(self, DateTime.UtcNow.AddMinutes(-5)));
+        Assert.Equal(now, ProcessToken.IsSystemOrServiceCached(self));
+        Assert.Equal(ProcessToken.ToBool(ProcessToken.CheckCached(self)), now);
+    }
 }

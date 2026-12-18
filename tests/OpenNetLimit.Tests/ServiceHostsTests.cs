@@ -35,6 +35,10 @@ internal sealed class FakeServiceHosts : IServiceHosts
     public IReadOnlyList<string>? Resolve(uint processId, string processName) => ServicesIn(processId);
 
     public void Refresh() => Changed?.Invoke();
+
+    public bool FastRefreshActive { get; private set; }
+
+    public void SetFastRefresh(bool active) => FastRefreshActive = active;
 }
 
 public class ServiceHostsTests
@@ -479,5 +483,157 @@ public class ServiceHostsTests
         Assert.Equal(new[] { "Dnscache" }, ProtectedProcesses.NetworkingIn(["BITS", "Dnscache"]));
         Assert.Empty(ProtectedProcesses.NetworkingIn(["BITS"]));
         Assert.Empty(ProtectedProcesses.NetworkingIn(null));
+    }
+
+    [Fact]
+    public void FastRefresh_DetectsNetworkingServiceJoiningSharedSvchostQuickly()
+    {
+        var sync = new object();
+        var running = new Dictionary<uint, string[]> { [200] = ["BITS"] };
+        using var hosts = new ServiceHosts(
+            () => { lock (sync) return new Dictionary<uint, string[]>(running); },
+            () => DateTime.UtcNow,
+            (_, _, _) => ServiceHosts.Unwatched,
+            fastRefreshInterval: TimeSpan.FromMilliseconds(35));
+
+        hosts.Refresh();
+        Assert.Equal(new[] { "BITS" }, hosts.ServicesIn(200));
+        Assert.False(hosts.FastRefreshActive);
+
+        using var changed = new ManualResetEventSlim(false);
+        hosts.Changed += () => changed.Set();
+
+        hosts.SetFastRefresh(true);
+        Assert.True(hosts.FastRefreshActive);
+
+        lock (sync)
+            running[200] = ["BITS", "Dnscache"];
+
+        Assert.True(changed.Wait(TimeSpan.FromSeconds(2)), "Fast refresh should detect the new networking service promptly.");
+        Assert.Contains("Dnscache", hosts.ServicesIn(200)!);
+
+        hosts.SetFastRefresh(false);
+        Assert.False(hosts.FastRefreshActive);
+    }
+
+    [Fact]
+    public void RuleReconciler_EnablesFastRefreshOnlyWhileSvchostIsLimited()
+    {
+        var rules = new OpenNetLimit.Engine.Rules.RuleEngine();
+        var limiter = new OpenNetLimit.Engine.RateLimiting.ProcessRateLimiter();
+        var flows = new OpenNetLimit.Engine.Interception.FlowTracker();
+        var hosts = new FakeServiceHosts();
+        var reconciler = new OpenNetLimit.Engine.Rules.RuleReconciler(rules, limiter, flows, serviceHosts: hosts);
+
+        hosts.Set(200, "BITS");
+        var key = new OpenNetLimit.Core.Models.FlowKey(
+            OpenNetLimit.Core.Models.TransportProtocol.Tcp,
+            System.Net.IPAddress.Parse("192.168.1.2"), 50000,
+            System.Net.IPAddress.Parse("93.184.216.34"), 443);
+        flows.RegisterFlow(key, 200, "svchost", Path.Combine(Environment.SystemDirectory, "svchost.exe"));
+
+        rules.AddRule(new OpenNetLimit.Core.Models.BandwidthRule
+        {
+            ServiceName = "BITS",
+            Action = OpenNetLimit.Core.Models.RuleAction.Limit,
+            DownloadBytesPerSecond = 500_000
+        });
+
+        reconciler.Reconcile();
+        Assert.True(limiter.HasLimit(200));
+        Assert.True(hosts.FastRefreshActive);
+
+        // Once Dnscache joins PID 200, reconciling lifts the limit and turns fast refresh off.
+        hosts.Set(200, "BITS", "Dnscache");
+        reconciler.Reconcile();
+        Assert.False(limiter.HasLimit(200));
+        Assert.False(hosts.FastRefreshActive);
+    }
+
+    [Fact]
+    public void RuleReconciler_ABlockOnAService_TurnsFastRefreshOnToo()
+    {
+        var rules = new OpenNetLimit.Engine.Rules.RuleEngine();
+        var limiter = new OpenNetLimit.Engine.RateLimiting.ProcessRateLimiter();
+        var flows = new OpenNetLimit.Engine.Interception.FlowTracker();
+        var hosts = new FakeServiceHosts();
+        var reconciler = new OpenNetLimit.Engine.Rules.RuleReconciler(rules, limiter, flows, serviceHosts: hosts);
+        var block = new OpenNetLimit.Core.Models.BandwidthRule
+        {
+            ServiceName = "BITS",
+            Action = OpenNetLimit.Core.Models.RuleAction.Block
+        };
+
+        // A blocked service's svchost is dropped packet by packet and never limited here, but a
+        // networking service joining it still has to be seen quickly.
+        rules.AddRule(block);
+        reconciler.Reconcile();
+        Assert.True(hosts.FastRefreshActive);
+
+        rules.RemoveRule(block.Id);
+        reconciler.Reconcile();
+        Assert.False(hosts.FastRefreshActive);
+    }
+
+    [Fact]
+    public void RuleReconciler_ALimitedCopyNamedSvchost_LeavesFastRefreshOff()
+    {
+        var rules = new OpenNetLimit.Engine.Rules.RuleEngine();
+        var limiter = new OpenNetLimit.Engine.RateLimiting.ProcessRateLimiter();
+        var flows = new OpenNetLimit.Engine.Interception.FlowTracker();
+        var hosts = new FakeServiceHosts();
+        var reconciler = new OpenNetLimit.Engine.Rules.RuleReconciler(rules, limiter, flows, serviceHosts: hosts);
+        var copy = Path.Combine(Path.GetTempPath(), "tools", "svchost.exe");
+        var key = new OpenNetLimit.Core.Models.FlowKey(
+            OpenNetLimit.Core.Models.TransportProtocol.Tcp,
+            System.Net.IPAddress.Parse("192.168.1.2"), 50001,
+            System.Net.IPAddress.Parse("93.184.216.34"), 443);
+        flows.RegisterFlow(key, 300, "svchost", copy);
+
+        rules.AddRule(new OpenNetLimit.Core.Models.BandwidthRule
+        {
+            ProcessPath = copy,
+            Action = OpenNetLimit.Core.Models.RuleAction.Limit,
+            DownloadBytesPerSecond = 500_000
+        });
+        reconciler.Reconcile();
+
+        // Someone's program under that name runs no services, so there's nothing to watch for.
+        Assert.True(limiter.HasLimit(300));
+        Assert.False(hosts.FastRefreshActive);
+    }
+
+    [Fact]
+    public async Task SetFastRefresh_DoesntWaitForASlowServiceListRead()
+    {
+        using var reading = new ManualResetEventSlim(false);
+        using var release = new ManualResetEventSlim(false);
+        using var hosts = new ServiceHosts(() =>
+        {
+            reading.Set();
+            release.Wait(TimeSpan.FromSeconds(10));
+            return new Dictionary<uint, string[]>();
+        }, () => DateTime.UtcNow, fastRefreshInterval: TimeSpan.FromHours(1));
+
+        var refresh = Task.Run(() => hosts.Refresh());
+        try
+        {
+            Assert.True(reading.Wait(TimeSpan.FromSeconds(5)));
+            // The packet loop asks on every flow while the list is being read. Neither the
+            // change nor the far more common no-change call may wait for that read.
+            var asked = Task.Run(() =>
+            {
+                hosts.SetFastRefresh(false);
+                hosts.SetFastRefresh(true);
+                hosts.SetFastRefresh(true);
+            });
+            await asked.WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.True(hosts.FastRefreshActive);
+        }
+        finally
+        {
+            release.Set();
+            await refresh.WaitAsync(TimeSpan.FromSeconds(10));
+        }
     }
 }

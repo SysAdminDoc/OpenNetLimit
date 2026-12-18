@@ -11,7 +11,14 @@ public class RuleReconciler
     private readonly IFlowTracker _flowTracker;
     private readonly QuotaTracker? _quotaTracker;
     private readonly IServiceHosts? _serviceHosts;
+    private readonly Func<uint, TokenCheck>? _tokenCheck;
     private readonly object _lock = new();
+
+    /// <summary>
+    /// An active Block rule names a service, as of the last reconcile. Its svchost is dropped per
+    /// packet and never limited here, so it needs the fast service refresh as much as a limited one.
+    /// </summary>
+    private bool _serviceBlocked;
 
     /// <summary>
     /// The process each limit set here was meant for. A limit outlives the process's open
@@ -30,14 +37,22 @@ public class RuleReconciler
     /// The services in each process, which service rules match on. Without it every svchost is
     /// treated as Windows' own and left alone.
     /// </param>
+    /// <param name="isSystemToken">The older true/false/unknown token check. <paramref name="tokenCheck"/> wins when both are given.</param>
+    /// <param name="tokenCheck">
+    /// What the token of a process with a Windows name says, which tells a locked token apart
+    /// from one that wasn't checked.
+    /// </param>
     public RuleReconciler(IRuleEngine ruleEngine, IRateLimiter rateLimiter, IFlowTracker flowTracker,
-        QuotaTracker? quotaTracker = null, IServiceHosts? serviceHosts = null)
+        QuotaTracker? quotaTracker = null, IServiceHosts? serviceHosts = null, Func<uint, bool?>? isSystemToken = null,
+        Func<uint, TokenCheck>? tokenCheck = null)
     {
         _ruleEngine = ruleEngine;
         _rateLimiter = rateLimiter;
         _flowTracker = flowTracker;
         _quotaTracker = quotaTracker;
         _serviceHosts = serviceHosts;
+        _tokenCheck = tokenCheck
+            ?? (isSystemToken is { } isSystem ? (uint processId) => ProcessToken.FromBool(isSystem(processId)) : null);
         _flowTracker.FlowRegistered += EnsureLimit;
     }
 
@@ -48,6 +63,7 @@ public class RuleReconciler
             var rules = _ruleEngine.GetAllRules();
             _usedUpQuotas = UsedUpQuotas(rules);
             _inputs = Inputs(rules, _usedUpQuotas);
+            _serviceBlocked = rules.Any(r => r.ServiceName is not null && r.Action == RuleAction.Block && r.IsActiveNow());
 
             var connections = _flowTracker.GetActiveConnections();
             var connected = new HashSet<uint>();
@@ -86,6 +102,8 @@ public class RuleReconciler
                     _applied.Remove(processId);
                 }
             }
+
+            UpdateFastRefreshLocked();
         }
     }
 
@@ -144,7 +162,24 @@ public class RuleReconciler
             }
             if (PolicyFor(processId, processName, processPath) is { } policy)
                 Apply(processId, processName, processPath, policy);
+
+            UpdateFastRefreshLocked();
         }
+    }
+
+    private void UpdateFastRefreshLocked()
+    {
+        if (_serviceHosts is null)
+            return;
+        // Windows' own svchost only: someone's program named svchost.exe elsewhere runs no services.
+        bool hasLimitedSvchost = _serviceBlocked;
+        foreach (var (_, process) in _applied)
+        {
+            if (hasLimitedSvchost)
+                break;
+            hasLimitedSvchost = BandwidthRule.IsServiceHost(process.Name, process.Path);
+        }
+        _serviceHosts.SetFastRefresh(hasLimitedSvchost);
     }
 
     private void Apply(uint processId, string processName, string? processPath, Policy policy)
@@ -156,9 +191,14 @@ public class RuleReconciler
     private void Enforce(uint processId, Policy policy)
     {
         if (policy.Drop)
+        {
             _rateLimiter.Block(processId);
+        }
         else
+        {
             _rateLimiter.SetLimit(processId, policy.Download, policy.Upload);
+            _rateLimiter.SetPriority(processId, policy.Priority);
+        }
     }
 
     private static bool IsSameProcess((string Name, string? Path) holder, string processName, string? processPath) =>
@@ -173,7 +213,10 @@ public class RuleReconciler
     private Policy? PolicyFor(uint processId, string processName, string? processPath)
     {
         var services = _serviceHosts?.Resolve(processId, processName);
-        if (ProtectedProcesses.Of(processName, services, processPath) != ProcessProtection.None)
+        var tokenCheck = ProtectedProcesses.MayBeProtected(processName) && _tokenCheck is { } check
+            ? check(processId)
+            : TokenCheck.NotChecked;
+        if (ProtectedProcesses.Of(processName, services, processPath, tokenCheck) != ProcessProtection.None)
             return null;
         var policy = RuleLimitFor(processName, processPath, services);
         foreach (var rule in _usedUpQuotas)
@@ -189,15 +232,22 @@ public class RuleReconciler
 
     private Policy? RuleLimitFor(string processName, string? processPath, IReadOnlyList<string>? services)
     {
-        var rule = _ruleEngine.FindMatchingRule(processName, processPath, services);
-        if (rule is null || rule.Action != RuleAction.Limit || !rule.IsActiveNow())
+        var rule = _ruleEngine is RuleEngine concrete
+            ? concrete.FindProcessWideRule(processName, processPath, services)
+            : _ruleEngine.GetAllRules().FirstOrDefault(r =>
+                !r.HasConnectionFilters && r.IsActiveNow() && r.MatchesProcess(processName, processPath, services));
+        if (rule is null || rule.Action == RuleAction.Block || !rule.IsActiveNow())
             return null;
 
-        long download = rule.Direction is RuleDirection.Both or RuleDirection.Download
+        // An Allow rule sets no rates, only how the app shares the whole-PC limit.
+        bool limits = rule.Action == RuleAction.Limit;
+        long download = limits && rule.Direction is RuleDirection.Both or RuleDirection.Download
             ? rule.DownloadBytesPerSecond : 0;
-        long upload = rule.Direction is RuleDirection.Both or RuleDirection.Upload
+        long upload = limits && rule.Direction is RuleDirection.Both or RuleDirection.Upload
             ? rule.UploadBytesPerSecond : 0;
-        return download > 0 || upload > 0 ? new Policy(download, upload, Drop: false) : null;
+        return download > 0 || upload > 0 || rule.TrafficPriority != TrafficPriority.Normal
+            ? new Policy(download, upload, Drop: false, rule.TrafficPriority)
+            : null;
     }
 
     /// <summary>A quota throttle caps both directions, unless the rule's own limit is lower.</summary>
@@ -207,7 +257,7 @@ public class RuleReconciler
             return policy;
         if (policy is not { } current)
             return new Policy(bytesPerSecond, bytesPerSecond, Drop: false);
-        return new Policy(Tighter(current.Download, bytesPerSecond), Tighter(current.Upload, bytesPerSecond), Drop: false);
+        return current with { Download = Tighter(current.Download, bytesPerSecond), Upload = Tighter(current.Upload, bytesPerSecond) };
     }
 
     private static long Tighter(long limit, long throttle) => limit > 0 ? Math.Min(limit, throttle) : throttle;
@@ -233,7 +283,8 @@ public class RuleReconciler
         return rules.Where(r => r.IsActiveNow()).Select(r => (r.Id, usedUp.Contains(r.Id))).ToHashSet();
     }
 
-    private readonly record struct Policy(long Download, long Upload, bool Drop)
+    private readonly record struct Policy(long Download, long Upload, bool Drop,
+        TrafficPriority Priority = TrafficPriority.Normal)
     {
         public static Policy Blocked => new(0, 0, Drop: true);
     }
