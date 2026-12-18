@@ -698,6 +698,9 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
 
         uint processId = connection.ProcessId;
         string processName = connection.ProcessName;
+        // The name's read by the tick count too, so the monitor can tell it from the next
+        // process's with the clock set since.
+        long? namedAtMs = FlowTracker.IdentifiedAtTickMs(connection);
 
         var remoteAddr = endpoints.RemoteAddress;
         var remotePort = endpoints.RemotePort;
@@ -722,7 +725,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             {
                 // Held, not blocked: nothing counts, and the app still shows in the list.
                 _trafficMonitor.RecordBytes(processId, processName, 0, isOutbound, connection.ProcessPath,
-                    connection.IdentifiedAt);
+                    connection.IdentifiedAt, namedAtMs);
                 if (verdict == AskGate.Verdict.HoldAndAsk)
                     _connectionLog.Log(new ConnectionLogEntry
                     {
@@ -743,7 +746,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             // Dropped bytes never reached the app, so they don't count as its traffic or
             // fill its quota. Recording zero still lists the app.
             _trafficMonitor.RecordBytes(processId, processName, 0, isOutbound, connection.ProcessPath,
-                connection.IdentifiedAt);
+                connection.IdentifiedAt, namedAtMs);
             _connectionLog.Log(new ConnectionLogEntry
             {
                 ProcessId = processId,
@@ -763,7 +766,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             connection.AddBytesReceived(payloadLength);
 
         _trafficMonitor.RecordBytes(processId, processName, payloadLength, isOutbound, connection.ProcessPath,
-            connection.IdentifiedAt);
+            connection.IdentifiedAt, namedAtMs);
 
         bool kernel = processId == SocketOwners.SystemProcessId;
         var fate = Charge(_rateLimiter, _scheduler, processId, protection, flowKey.Protocol, remotePort,

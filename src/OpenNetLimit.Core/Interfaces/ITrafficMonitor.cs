@@ -8,8 +8,12 @@ public interface ITrafficMonitor
     /// When <paramref name="processName"/> was read for the ID, when that was before now (a name
     /// read with the socket tables, say). The process may have exited since and left the ID to another.
     /// </param>
+    /// <param name="namedAtTickMs">
+    /// The same moment by <see cref="Environment.TickCount64"/>, when the caller read it. Setting
+    /// the clock doesn't move the tick count, so the name is told old from new by it when it can be.
+    /// </param>
     void RecordBytes(uint processId, string processName, int byteCount, bool isUpload, string? processPath = null,
-        DateTime? namedAt = null);
+        DateTime? namedAt = null, long? namedAtTickMs = null);
     ProcessTrafficInfo? GetProcessInfo(uint processId);
     IReadOnlyList<ProcessTrafficInfo> GetAllProcesses();
 

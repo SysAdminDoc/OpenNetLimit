@@ -20,6 +20,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     private readonly HoldProcess? _holdProcess;
     private readonly IFlowTracker? _flows;
     private readonly Func<DateTime> _utcNow;
+    private readonly Func<long> _tickMs;
     private readonly Func<uint, TokenCheck>? _tokenCheck;
     private readonly object _sampleLock = new();
 
@@ -76,10 +77,12 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     /// Without <paramref name="holdProcess"/> no process is held and none leaves the list.
     /// A process that leaves it takes its flows in <paramref name="flows"/> with it.
     /// <paramref name="ruleEngine"/> tells which apps a Block rule drops: those never reach the rate limiter.
+    /// <paramref name="tickMs"/> stands in for <see cref="Environment.TickCount64"/>.
     /// </summary>
     internal TrafficMonitor(TimeSpan snapshotInterval, IRateLimiter? rateLimiter, bool sampleOnTimer,
         IServiceHosts? serviceHosts = null, HoldProcess? holdProcess = null, Func<DateTime>? utcNow = null,
-        IFlowTracker? flows = null, IRuleEngine? ruleEngine = null, Func<uint, TokenCheck>? tokenCheck = null)
+        IFlowTracker? flows = null, IRuleEngine? ruleEngine = null, Func<uint, TokenCheck>? tokenCheck = null,
+        Func<long>? tickMs = null)
     {
         _intervalSeconds = snapshotInterval.TotalSeconds;
         _rateLimiter = rateLimiter;
@@ -88,6 +91,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         _holdProcess = holdProcess;
         _flows = flows;
         _utcNow = utcNow ?? (() => DateTime.UtcNow);
+        _tickMs = tickMs ?? (() => Environment.TickCount64);
         _tokenCheck = tokenCheck;
         _snapshotTimer = sampleOnTimer
             ? new Timer(OnSnapshotTick, null, snapshotInterval, snapshotInterval)
@@ -95,7 +99,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     }
 
     public void RecordBytes(uint processId, string processName, int byteCount, bool isUpload, string? processPath = null,
-        DateTime? namedAt = null)
+        DateTime? namedAt = null, long? namedAtTickMs = null)
     {
         var counter = _counters.GetOrAdd(processId, _ => new TrafficCounter());
         if (isUpload)
@@ -110,19 +114,20 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
                 ProcessId = processId,
                 ProcessName = processName,
                 ProcessPath = processPath,
+                FirstSeenAtTickMs = _tickMs(),
                 FirstSeenAt = _utcNow(),
                 LastActivityAt = DateTime.UtcNow
             };
             // Before the entry is out: the process is held against it.
             if (namedAt is { } at)
-                seen.NamedBy(at);
+                seen.NamedBy(at, namedAtTickMs);
             EnrichProcessInfo(seen);
             info = _processes.GetOrAdd(processId, seen);
             if (ReferenceEquals(info, seen))
                 HoldFromFirstSight(processId, seen);
         }
         if (namedAt is { } named)
-            info.NamedBy(named);
+            info.NamedBy(named, namedAtTickMs);
 
         // Always use atomic AddBytes to prevent first-packet race —
         // two threads can both make a new entry, the loser's is
@@ -149,7 +154,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         if (_holdProcess is null || Volatile.Read(ref _disposed))
             return;
         var since = HeldSince(info);
-        var process = _holdProcess(processId, since);
+        var process = _holdProcess(processId, since.Utc);
         // Gone already: the next sample finds that out for itself.
         if (process is null)
             return;
@@ -172,8 +177,25 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     /// packet (a socket read's name, say) can be from a process that exited unseen, and the one
     /// that has the ID must have started before them.
     /// </summary>
-    private static DateTime HeldSince(ProcessTrafficInfo info) =>
-        info.NamedSince is { } named && named < info.FirstSeenAt ? named : info.FirstSeenAt;
+    private static Moment HeldSince(ProcessTrafficInfo info)
+    {
+        var firstSeen = new Moment(info.FirstSeenAt, info.FirstSeenAtTickMs);
+        if (info.NamedSince is not { } named)
+            return firstSeen;
+        var oldestName = new Moment(named.Utc, named.TickMs);
+        return oldestName.Before(firstSeen) ? oldestName : firstSeen;
+    }
+
+    /// <summary>A moment by the clock, and by <see cref="Environment.TickCount64"/> when that's known.</summary>
+    private readonly record struct Moment(DateTime Utc, long? TickMs)
+    {
+        /// <summary>
+        /// Whether this came first: by the tick count when both have one, since setting the clock
+        /// doesn't move it, and by the clock otherwise.
+        /// </summary>
+        public bool Before(Moment other) =>
+            TickMs is { } ms && other.TickMs is { } otherMs ? ms < otherMs : Utc < other.Utc;
+    }
 
     private void EnrichProcessInfo(ProcessTrafficInfo info)
     {
@@ -325,9 +347,9 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
             // A name older than the hold came in since (a late read of the socket tables). The
             // process held must have had the ID then too, or the name was for one before it,
             // which has exited.
-            if (since < held.Since)
+            if (since.Before(held.Since))
             {
-                if (held.Process.StartedUtc is { } started && HeldProcess.StartedSince(started, since, now))
+                if (held.Process.StartedUtc is { } started && StartedAfter(held.Process, started, since, now))
                 {
                     _held[processId] = held with { Process = HeldProcess.StartedAfterAName(held.Process, started) };
                     return true;
@@ -339,12 +361,22 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         }
         held?.Process.Dispose();
         _held.Remove(processId);
-        var process = _holdProcess(processId, since);
+        var process = _holdProcess(processId, since.Utc);
         if (process is null)
             return true;
         _held[processId] = held = new Held(info, process, since, now);
         return held.Process.HasExited;
     }
+
+    /// <summary>
+    /// Whether the process held, which started at <paramref name="startedUtc"/>, started after
+    /// <paramref name="since"/>, so it can't be the one named then. By the tick count when both
+    /// have one, so setting the clock while it ran can't keep an old name or drop its own.
+    /// </summary>
+    private static bool StartedAfter(IHeldProcess process, DateTime startedUtc, Moment since, DateTime now) =>
+        process.StartedTickMs is { } startedMs && since.TickMs is { } sinceMs
+            ? startedMs > sinceMs
+            : HeldProcess.StartedSince(startedUtc, since.Utc, now);
 
     /// <summary>
     /// A process that couldn't be held (opening it failed for a moment, say) is taken to be
@@ -433,9 +465,12 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         }
     }
 
-    /// <param name="Since">From when the process held must have had the ID, as of the last check.</param>
+    /// <param name="Since">
+    /// From when the process held must have had the ID, as of the last check, by the clock and by
+    /// the tick count when that's known.
+    /// </param>
     /// <param name="HeldAt">When it was held, or last tried when it couldn't be.</param>
-    private sealed record Held(ProcessTrafficInfo Info, IHeldProcess Process, DateTime Since, DateTime HeldAt);
+    private sealed record Held(ProcessTrafficInfo Info, IHeldProcess Process, Moment Since, DateTime HeldAt);
 
     /// <summary>The speeds from the last closed window. Reading it changes nothing.</summary>
     public TrafficSnapshot TakeSnapshot()

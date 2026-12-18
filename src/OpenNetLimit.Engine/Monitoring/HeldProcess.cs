@@ -112,11 +112,21 @@ internal sealed class HeldProcess : IHeldProcess
                 return new Gone(freeSince, nowMs - (long)(now - freeSince).TotalMilliseconds);
             }
             startedUtc = started;
-            // Right unless the clock was set between the process starting and now, as above.
-            startedTickMs = nowMs - (long)(now - started).TotalMilliseconds;
+            startedTickMs = TickCountAt(started, now, nowMs);
         }
         return new HeldProcess(handle, startedUtc, startedTickMs);
     }
+
+    /// <summary>
+    /// A process's start at <paramref name="startedUtc"/> by the tick count, counted back from
+    /// <paramref name="nowUtc"/>, which is <paramref name="nowMs"/>. Right unless the clock was set
+    /// between the start and now. Null when the clock reads before the start: it was set back since
+    /// by more than the process has run (time sync putting right a clock that was hours fast at
+    /// boot, say), and counted back the start would land after now, so every name read since it
+    /// started would look older than it.
+    /// </summary>
+    internal static long? TickCountAt(DateTime startedUtc, DateTime nowUtc, long nowMs) =>
+        startedUtc > nowUtc ? null : nowMs - (long)(nowUtc - startedUtc).TotalMilliseconds;
 
     /// <summary>
     /// A process held for the ID that turned out to have started at <paramref name="startedUtc"/>,

@@ -35,6 +35,12 @@ public class FlowTracker : IFlowTracker
         public long? IdentifiedAtMs { get; init; }
     }
 
+    /// <summary>
+    /// <see cref="ConnectionInfo.IdentifiedAt"/> by <see cref="Environment.TickCount64"/>, for a
+    /// flow this tracker handed out with one. Null otherwise.
+    /// </summary>
+    internal static long? IdentifiedAtTickMs(ConnectionInfo connection) => (connection as Tracked)?.IdentifiedAtMs;
+
     /// <summary>How long a cutoff is kept, by the tick count. Names on their way in are microseconds old.</summary>
     private static readonly TimeSpan ForgottenKeptFor = TimeSpan.FromMinutes(1);
 

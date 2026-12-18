@@ -71,34 +71,47 @@ public class ProcessTrafficInfo
 
     public DateTime FirstSeenAt { get; set; } = DateTime.UtcNow;
 
-    private long _namedSinceTicks = long.MaxValue;
-
     /// <summary>
-    /// When the oldest name behind its bytes was read, null until bytes come with one. The ID
-    /// may have been another process's then, so the one that has it now must have started first.
+    /// <see cref="FirstSeenAt"/> by <see cref="Environment.TickCount64"/>, when the monitor read
+    /// it. Setting the clock doesn't move the tick count.
     /// </summary>
     [JsonIgnore]
-    public DateTime? NamedSince
-    {
-        get
-        {
-            long ticks = Volatile.Read(ref _namedSinceTicks);
-            return ticks == long.MaxValue ? null : new DateTime(ticks, DateTimeKind.Utc);
-        }
-    }
+    public long? FirstSeenAtTickMs { get; init; }
 
-    /// <summary>Notes bytes that came with a name read at <paramref name="namedAt"/>.</summary>
-    public void NamedBy(DateTime namedAt)
+    /// <summary>A name's read, by the clock and by the tick count when that's known.</summary>
+    private sealed record NameRead(DateTime Utc, long? TickMs);
+
+    private NameRead? _namedSince;
+
+    /// <summary>
+    /// When the oldest name behind its bytes was read, null until bytes come with one, with the
+    /// tick count it was read at when that came too. The two are from the same name. The ID may
+    /// have been another process's then, so the one that has it now must have started first.
+    /// </summary>
+    [JsonIgnore]
+    public (DateTime Utc, long? TickMs)? NamedSince =>
+        Volatile.Read(ref _namedSince) is { } named ? (named.Utc, named.TickMs) : null;
+
+    /// <summary>
+    /// Notes bytes that came with a name read at <paramref name="namedAt"/>, and at
+    /// <paramref name="namedAtTickMs"/> by the tick count when that's known. Names that both have
+    /// one are told old from new by the tick count, so setting the clock can't reorder them.
+    /// </summary>
+    public void NamedBy(DateTime namedAt, long? namedAtTickMs = null)
     {
-        long ticks = namedAt.Ticks;
-        long seen = Volatile.Read(ref _namedSinceTicks);
-        while (ticks < seen)
+        NameRead? read = null;
+        var seen = Volatile.Read(ref _namedSince);
+        while (seen is null || IsOlder(namedAt, namedAtTickMs, seen))
         {
-            long prior = Interlocked.CompareExchange(ref _namedSinceTicks, ticks, seen);
-            if (prior == seen)
+            read ??= new NameRead(namedAt, namedAtTickMs);
+            var prior = Interlocked.CompareExchange(ref _namedSince, read, seen);
+            if (ReferenceEquals(prior, seen))
                 return;
             seen = prior;
         }
     }
+
+    private static bool IsOlder(DateTime namedAt, long? namedAtTickMs, NameRead than) =>
+        namedAtTickMs is { } ms && than.TickMs is { } thanMs ? ms < thanMs : namedAt < than.Utc;
     public DateTime LastActivityAt { get; set; } = DateTime.UtcNow;
 }

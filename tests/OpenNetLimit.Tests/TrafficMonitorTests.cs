@@ -6,6 +6,7 @@ using OpenNetLimit.Engine.Interception;
 using OpenNetLimit.Engine.Monitoring;
 using OpenNetLimit.Engine.RateLimiting;
 using OpenNetLimit.Engine.Rules;
+using SharpDivert;
 using Xunit;
 
 namespace OpenNetLimit.Tests;
@@ -143,8 +144,8 @@ public class TrafficMonitorTests
     private readonly Dictionary<uint, DateTime> _startedAt = new();
     private DateTime _now = new(2026, 11, 15, 12, 0, 0, DateTimeKind.Utc);
 
-    private TrafficMonitor Held(IServiceHosts? hosts = null, IFlowTracker? flows = null) =>
-        new(TimeSpan.FromSeconds(1), null, sampleOnTimer: false, hosts, Hold, () => _now, flows);
+    private TrafficMonitor Held(IServiceHosts? hosts = null, IFlowTracker? flows = null, Func<long>? tickMs = null) =>
+        new(TimeSpan.FromSeconds(1), null, sampleOnTimer: false, hosts, Hold, () => _now, flows, tickMs: tickMs);
 
     /// <summary>Like <see cref="HeldProcess.Hold"/>: a process that started after the entry was seen isn't the one seen.</summary>
     private IHeldProcess? Hold(uint processId, DateTime firstSeenUtc)
@@ -440,6 +441,121 @@ public class TrafficMonitorTests
         Assert.Null(flows.LookupConnection(Flow(3)));
         Assert.Equal("chrome", flows.LookupConnection(Flow(2))?.ProcessName);
     }
+
+    [Fact]
+    public void ALateNameReadWhileTheClockWasFast_IsStillOlderThanTheHeldProcess_ByTheTickCount()
+    {
+        long tick = 9_000;
+        var flows = new FlowTracker(() => _now, () => tick);
+        var chromeStarted = _now;
+        // With the clock an hour fast, a read of the socket tables named the svchost that had the
+        // ID before chrome. The clock was put right, svchost exited and chrome got its ID.
+        var namedForSvchost = chromeStarted - TimeSpan.FromSeconds(1) + TimeSpan.FromHours(1);
+        long namedForSvchostMs = tick;
+        tick = 10_000;
+        var chrome = new FakeProcess { StartedUtc = chromeStarted, StartedTickMs = tick };
+        _running[200] = chrome;
+        tick += 1_000;
+        _now += TimeSpan.FromSeconds(1);
+        flows.RegisterFlow(Flow(2), 200, "chrome", ChromePath);
+        using var monitor = Held(flows: flows, tickMs: () => tick);
+        var chromeFlow = flows.LookupConnection(Flow(2))!;
+        monitor.RecordBytes(200, "chrome", 100, isUpload: false, ChromePath, chromeFlow.IdentifiedAt,
+            FlowTracker.IdentifiedAtTickMs(chromeFlow));
+        monitor.SampleRates();
+        Assert.False(chrome.LetGo);
+
+        // A late packet on svchost's connection, named by that read. By the clock it's an hour
+        // newer than chrome, by the tick count a second older.
+        tick += 1_000;
+        _now += TimeSpan.FromSeconds(1);
+        flows.RegisterFlow(Flow(1), 200, "svchost", SvchostPath, namedForSvchost, namedForSvchostMs);
+        monitor.RecordBytes(200, "svchost", 40, isUpload: false, SvchostPath, namedForSvchost, namedForSvchostMs);
+        monitor.SampleRates();
+
+        // The ID changed hands: the row goes with svchost's flow, and chrome's flow stays.
+        Assert.True(chrome.LetGo);
+        Assert.Empty(monitor.GetAllProcesses());
+        Assert.Null(flows.LookupConnection(Flow(1)));
+        Assert.Equal("chrome", flows.LookupConnection(Flow(2))?.ProcessName);
+    }
+
+    [Fact]
+    public void ALateNameReadWhileTheClockWasBack_IsStillNewerThanTheHeldProcess_ByTheTickCount()
+    {
+        long tick = 10_000;
+        var flows = new FlowTracker(() => _now, () => tick);
+        var chrome = new FakeProcess { StartedUtc = _now, StartedTickMs = tick };
+        _running[200] = chrome;
+        tick += 1_000;
+        _now += TimeSpan.FromSeconds(1);
+        flows.RegisterFlow(Flow(2), 200, "chrome", ChromePath);
+        using var monitor = Held(flows: flows, tickMs: () => tick);
+        var first = flows.LookupConnection(Flow(2))!;
+        monitor.RecordBytes(200, "chrome", 100, isUpload: false, ChromePath, first.IdentifiedAt,
+            FlowTracker.IdentifiedAtTickMs(first));
+        monitor.SampleRates();
+
+        // The clock goes back an hour, a read of the socket tables names chrome for another
+        // connection, and the clock is put right again before a packet on it comes in. By the
+        // clock the name is an hour older than chrome, by the tick count a second newer.
+        tick += 1_000;
+        _now += TimeSpan.FromSeconds(1) - TimeSpan.FromHours(1);
+        flows.RegisterFlow(Flow(3), 200, "chrome", ChromePath);
+        tick += 1_000;
+        _now += TimeSpan.FromHours(1) + TimeSpan.FromSeconds(1);
+        var late = flows.LookupConnection(Flow(3))!;
+        monitor.RecordBytes(200, "chrome", 40, isUpload: false, ChromePath, late.IdentifiedAt,
+            FlowTracker.IdentifiedAtTickMs(late));
+        monitor.SampleRates();
+
+        // Chrome had the ID all along: its row, its hold and its connections stay.
+        Assert.False(chrome.LetGo);
+        Assert.Equal(140, Assert.Single(monitor.GetAllProcesses()).TotalBytesReceived);
+        Assert.Equal("chrome", flows.LookupConnection(Flow(2))?.ProcessName);
+        Assert.Equal("chrome", flows.LookupConnection(Flow(3))?.ProcessName);
+    }
+
+    [Fact]
+    public void ALatePacketOnAFlowNamedWhileTheClockWasFast_TellsTheMonitorItsTickCount()
+    {
+        long tick = 9_000;
+        var flows = new FlowTracker(() => _now, () => tick);
+        var chromeStarted = _now;
+        // With the clock an hour fast, the updater that had the ID before chrome was named for a
+        // connection. The clock was put right, the updater exited and chrome got its ID.
+        var namedForUpdater = chromeStarted - TimeSpan.FromSeconds(1) + TimeSpan.FromHours(1);
+        long namedForUpdaterMs = tick;
+        tick = 10_000;
+        var chrome = new FakeProcess { StartedUtc = chromeStarted, StartedTickMs = tick };
+        _running[200] = chrome;
+        tick += 1_000;
+        _now += TimeSpan.FromSeconds(1);
+        flows.RegisterFlow(Flow(2), 200, "chrome", ChromePath);
+        using var monitor = Held(flows: flows, tickMs: () => tick);
+        using var interceptor = new WinDivertInterceptor(flows, new ProcessRateLimiter(), new RuleEngine(), monitor,
+            new DriverPreflightTests.FakeDriverService(), new FakeServiceHosts());
+        interceptor.ProcessNetworkPacket(Sent(Flow(2)), Outbound());
+        monitor.SampleRates();
+        Assert.Equal("chrome", Assert.Single(monitor.GetAllProcesses()).ProcessName);
+
+        // A late packet on the updater's connection, before the socket tables are read again.
+        tick += 1_000;
+        _now += TimeSpan.FromSeconds(1);
+        flows.RegisterFlow(Flow(1), 200, "updater", null, namedForUpdater, namedForUpdaterMs);
+        interceptor.ProcessNetworkPacket(Sent(Flow(1)), Outbound());
+        monitor.SampleRates();
+
+        Assert.True(chrome.LetGo);
+        Assert.Empty(monitor.GetAllProcesses());
+        Assert.Null(flows.LookupConnection(Flow(1)));
+        Assert.Equal("chrome", flows.LookupConnection(Flow(2))?.ProcessName);
+    }
+
+    private static byte[] Sent(FlowKey flow) =>
+        WinDivertInterceptorTests.Ipv4Tcp(flow.LocalAddress, flow.LocalPort, flow.RemoteAddress, flow.RemotePort, 100);
+
+    private static WinDivertAddress Outbound() => new() { Layer = WinDivert.Layer.Network, Outbound = true };
 
     [Fact]
     public void AProcessGoneBeforeItCouldBeHeld_LeavesNoCutoffBehind()
@@ -756,6 +872,19 @@ public class TrafficMonitorTests
         child.Kill();
         child.WaitForExit();
         Assert.True(held.HasExited);
+    }
+
+    [Fact]
+    public void HeldProcess_AStartTheClockWentBackPast_HasNoTickCount()
+    {
+        var started = new DateTime(2026, 11, 15, 22, 0, 0, DateTimeKind.Utc);
+
+        // Held a minute after it started, its start is a minute back on the tick count.
+        Assert.Equal(40_000, HeldProcess.TickCountAt(started, started.AddMinutes(1), 100_000));
+        // It started at boot with the clock five hours fast, which Windows Time then put right.
+        // Counted back, it would have started hours after it was held, so the tick count can't
+        // say whether a name came before it, and the clock decides.
+        Assert.Null(HeldProcess.TickCountAt(started, started.AddMinutes(1).AddHours(-5), 100_000));
     }
 
     [Fact]
