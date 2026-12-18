@@ -8,6 +8,13 @@ public interface IRuleEngine
     void AddRule(BandwidthRule rule);
     void RemoveRule(Guid ruleId);
     void UpdateRule(BandwidthRule rule);
+
+    /// <summary>
+    /// Replaces a rule that's there and returns true, or changes nothing and returns false when
+    /// there's none with its id. <see cref="UpdateRule"/> adds one that's missing, which is right
+    /// for an import but brought back a rule someone deleted while another window still showed it.
+    /// </summary>
+    bool TryUpdateRule(BandwidthRule rule);
     BandwidthRule? GetRule(Guid ruleId);
     IReadOnlyList<BandwidthRule> GetAllRules();
 

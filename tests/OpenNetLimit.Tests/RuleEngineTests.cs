@@ -795,4 +795,41 @@ public class RuleEngineTests
         Assert.NotNull(byAlias);
         Assert.Null(byNameAlone);
     }
+
+    [Fact]
+    public void TryUpdateRule_OfARuleDeletedSince_ChangesNothing()
+    {
+        // UpdateRule adds a rule it can't find, so an edit sent from an old copy brought back a
+        // rule someone had deleted in the meantime.
+        var engine = new RuleEngine();
+        var rule = new BandwidthRule { ProcessName = "steam", DownloadBytesPerSecond = 1024 };
+        engine.AddRule(rule);
+        var off = rule.Clone();
+        off.Enabled = false;
+        engine.RemoveRule(rule.Id);
+        bool changed = false;
+        engine.OnRulesChanged += () => changed = true;
+
+        Assert.False(engine.TryUpdateRule(off));
+
+        Assert.Empty(engine.GetAllRules());
+        Assert.False(changed);
+        // The delete can still be undone with the rule as it was.
+        engine.AddRule(rule.Clone());
+        Assert.True(Assert.Single(engine.GetAllRules()).Enabled);
+    }
+
+    [Fact]
+    public void TryUpdateRule_OfARuleThatsThere_ChangesIt()
+    {
+        var engine = new RuleEngine();
+        var rule = new BandwidthRule { ProcessName = "steam", DownloadBytesPerSecond = 1024 };
+        engine.AddRule(rule);
+        var off = rule.Clone();
+        off.Enabled = false;
+
+        Assert.True(engine.TryUpdateRule(off));
+
+        Assert.False(Assert.Single(engine.GetAllRules()).Enabled);
+    }
 }

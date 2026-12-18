@@ -168,6 +168,26 @@ public class RuleEngine : IRuleEngine
         OnRulesChanged?.Invoke();
     }
 
+    public bool TryUpdateRule(BandwidthRule rule)
+    {
+        if (rule is null)
+            throw new ArgumentException("A rule in the list is empty.");
+        lock (_lock)
+        {
+            var index = _rules.FindIndex(r => r.Id == rule.Id);
+            if (index < 0)
+                return false;
+            var existing = _rules[index];
+            ValidateRule(rule, existing);
+            RefuseNewServiceHostRule(rule, existing);
+            _rules[index] = rule;
+            CountQuotaStop(rule);
+            SortByPriority();
+        }
+        OnRulesChanged?.Invoke();
+        return true;
+    }
+
     /// <summary>The rule as it was when removed lately, or null. Caller holds the lock.</summary>
     private BandwidthRule? RemovedLately(Guid ruleId) =>
         _removedOrder.TryGetValue(ruleId, out var removed) ? removed.Rule : null;

@@ -210,6 +210,7 @@
   <data name="Rules_TurnedOff" xml:space="preserve"><value>已停用 {0} 的规则。</value></data>
   <data name="Rules_Deleted" xml:space="preserve"><value>已删除 {0} 的规则。</value></data>
   <data name="Rules_Restored" xml:space="preserve"><value>已恢复 {0} 的规则。</value></data>
+  <data name="Rules_Gone" xml:space="preserve"><value>{0} 的规则已在别处被删除，因此未做任何更改。</value></data>
   <data name="Rules_Exported" xml:space="preserve"><value>规则已保存到 {1}（共 {0} 条）。</value></data>
   <data name="Rules_Imported" xml:space="preserve"><value>已从 {1} 导入规则（共 {0} 条）。</value></data>
   <data name="Rules_FileError" xml:space="preserve"><value>无法使用该文件：{0}</value></data>

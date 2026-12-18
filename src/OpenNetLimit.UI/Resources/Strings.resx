@@ -219,6 +219,7 @@
   <data name="Rules_TurnedOff" xml:space="preserve"><value>Turned off the rule for {0}.</value></data>
   <data name="Rules_Deleted" xml:space="preserve"><value>Deleted the rule for {0}.</value></data>
   <data name="Rules_Restored" xml:space="preserve"><value>Put back the rule for {0}.</value></data>
+  <data name="Rules_Gone" xml:space="preserve"><value>The rule for {0} was deleted somewhere else, so nothing was changed.</value></data>
   <data name="Rules_Exported" xml:space="preserve"><value>Saved the rules to {1} ({0} in all).</value></data>
   <data name="Rules_Imported" xml:space="preserve"><value>Added the rules from {1} ({0} in all).</value></data>
   <data name="Rules_FileError" xml:space="preserve"><value>Couldn't use that file: {0}</value></data>

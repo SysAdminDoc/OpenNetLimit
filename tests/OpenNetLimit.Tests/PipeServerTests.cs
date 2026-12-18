@@ -139,18 +139,55 @@ public class PipeServerTests
     // An uncaught refusal from the rule engine used to drop the client's connection.
     [Theory]
     [InlineData("ADD_RULE", """{"downloadBytesPerSecond":1024}""")]
-    [InlineData("UPDATE_RULE", """{"id":"8c0f8b0e-4a39-4f4e-9d55-4f7f6c7a0c11","processName":" "}""")]
+    [InlineData("UPDATE_RULE", """{"id":"{rule}","processName":" "}""")]
     [InlineData("IMPORT_RULES", """[{"processName":"chrome"},{"action":1}]""")]
     public async Task RuleWithoutAProgram_IsRefusedWithAReason(string command, string payload)
     {
         var rules = new RuleEngine();
+        var steam = new BandwidthRule { ProcessName = "steam" };
+        rules.AddRule(steam);
         var server = CreateServer(rules, new RecordingLogger(), "unused");
 
-        var reply = await server.ProcessCommandAsync(command, payload, CancellationToken.None);
+        var reply = await server.ProcessCommandAsync(command, payload.Replace("{rule}", steam.Id.ToString()), CancellationToken.None);
 
         Assert.Contains("\"error\"", reply);
         Assert.Contains("ProcessName or ProcessPath", reply);
+        Assert.Equal("steam", Assert.Single(rules.GetAllRules()).ProcessName);
+    }
+
+    [Fact]
+    public async Task UpdateOfARuleDeletedElsewhere_SaysItsGone_AndDoesntBringItBack()
+    {
+        // The app sends UPDATE_RULE from the row it last loaded. A rule the CLI deleted since
+        // came back when the app turned it off or saved it.
+        var rules = new RuleEngine();
+        var rule = new BandwidthRule { ProcessName = "steam", DownloadBytesPerSecond = 1024 };
+        rules.AddRule(rule);
+        var server = CreateServer(rules, new RecordingLogger(), "unused");
+        rules.RemoveRule(rule.Id);
+
+        var reply = await server.ProcessCommandAsync("UPDATE_RULE",
+            $$"""{"id":"{{rule.Id}}","processName":"steam","downloadBytesPerSecond":1024,"enabled":false}""", CancellationToken.None);
+
+        Assert.Contains(IpcProtocol.RuleNotFound, reply);
+        Assert.Contains("\"error\"", reply);
         Assert.Empty(rules.GetAllRules());
+    }
+
+    [Fact]
+    public async Task ImportOfARuleDeletedElsewhere_StillPutsItBack()
+    {
+        var rules = new RuleEngine();
+        var rule = new BandwidthRule { ProcessName = "steam", DownloadBytesPerSecond = 1024 };
+        rules.AddRule(rule);
+        var export = rules.ExportRules();
+        var server = CreateServer(rules, new RecordingLogger(), "unused");
+        rules.RemoveRule(rule.Id);
+
+        var reply = await server.ProcessCommandAsync("IMPORT_RULES", export, CancellationToken.None);
+
+        Assert.Contains("\"ok\":true", reply);
+        Assert.Equal(rule.Id, Assert.Single(rules.GetAllRules()).Id);
     }
 
     [Fact]
@@ -613,6 +650,20 @@ public class PipeServerTests
             FirstLineDeadline = firstLineDeadline ?? TimeSpan.FromSeconds(10),
             ClientIsElevated = clientIsElevated ?? PipeServer.IsClientElevated,
             IdentifyClient = identifyClient ?? PipeServer.IdentifyByToken
+        };
+    }
+
+    /// <summary>
+    /// Answers the Rules tab's commands the way the service's pipe does, past the administrator
+    /// check, with <paramref name="rules"/> behind it.
+    /// </summary>
+    internal static Func<string, Task<string?>> ServeRules(RuleEngine rules)
+    {
+        var server = CreateServer(rules, new RecordingLogger(), "unused");
+        return async command =>
+        {
+            var parts = command.Split(' ', 2);
+            return await server.ProcessCommandAsync(parts[0], parts.Length > 1 ? parts[1] : string.Empty, CancellationToken.None);
         };
     }
 

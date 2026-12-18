@@ -207,7 +207,6 @@ public class RestApiRouterTests
 
     [Theory]
     [InlineData("POST", "/api/v1/rules", """{"downloadBytesPerSecond":1024}""")]
-    [InlineData("PUT", "/api/v1/rules/8c0f8b0e-4a39-4f4e-9d55-4f7f6c7a0c11", """{"processPath":""}""")]
     [InlineData("POST", "/api/v1/rules/import", """[{"action":1}]""")]
     public async Task RuleWithoutAProgram_IsABadRequest(string method, string path, string body)
     {
@@ -217,6 +216,37 @@ public class RestApiRouterTests
 
         Assert.Equal(400, response.StatusCode);
         Assert.Contains("ProcessName or ProcessPath", response.Body);
+        Assert.Empty(rules.GetAllRules());
+    }
+
+    [Fact]
+    public async Task PutRule_ThatDropsItsProgram_IsABadRequest_AndChangesNothing()
+    {
+        var (_, rules, router) = CreateRouter("secret");
+        var rule = new BandwidthRule { ProcessName = "chrome" };
+        rules.AddRule(rule);
+
+        var response = await router.HandleAsync(new RestApiRequest("PUT", $"/api/v1/rules/{rule.Id}", string.Empty,
+            """{"processPath":""}""", IsLoopback: true, ApiKey: "secret"));
+
+        Assert.Equal(400, response.StatusCode);
+        Assert.Contains("ProcessName or ProcessPath", response.Body);
+        Assert.Equal("chrome", Assert.Single(rules.GetAllRules()).ProcessName);
+    }
+
+    [Fact]
+    public async Task PutRule_OfARuleDeletedElsewhere_IsNotFound_AndDoesntBringItBack()
+    {
+        var (_, rules, router) = CreateRouter("secret");
+        var rule = new BandwidthRule { ProcessName = "chrome" };
+        rules.AddRule(rule);
+        rules.RemoveRule(rule.Id);
+
+        var response = await router.HandleAsync(new RestApiRequest("PUT", $"/api/v1/rules/{rule.Id}", string.Empty,
+            """{"processName":"chrome","enabled":false}""", IsLoopback: true, ApiKey: "secret"));
+
+        Assert.Equal(404, response.StatusCode);
+        Assert.Contains(OpenNetLimit.Core.IPC.IpcProtocol.RuleNotFound, response.Body);
         Assert.Empty(rules.GetAllRules());
     }
 

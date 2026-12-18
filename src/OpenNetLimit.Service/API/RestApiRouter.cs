@@ -333,7 +333,9 @@ public sealed class RestApiRouter
                 return RestApiResponse.Error(400, "invalid rule", JsonOptions);
 
             rule.Id = id;
-            _ruleEngine.UpdateRule(rule);
+            // A rule deleted since the caller read it stays deleted, as over the pipe.
+            if (!_ruleEngine.TryUpdateRule(rule))
+                return RestApiResponse.Error(404, IpcProtocol.RuleNotFound, JsonOptions);
             return RestApiResponse.Json(200, new { ok = true, id }, JsonOptions);
         }
         catch (JsonException ex)

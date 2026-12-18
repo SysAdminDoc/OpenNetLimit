@@ -1,5 +1,7 @@
 using System.Text.Json.Nodes;
+using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
+using OpenNetLimit.Engine.Rules;
 using OpenNetLimit.UI.Services;
 using OpenNetLimit.UI.ViewModels;
 using Xunit;
@@ -491,5 +493,61 @@ public sealed class RulesViewModelTests : IDisposable
         Assert.Empty(_sent);
         Assert.True(vm.MessageIsError);
         Assert.StartsWith(LocalizationManager.Format("Rules_FileError", string.Empty), vm.Message);
+    }
+
+    [Fact]
+    public async Task ToggleOfARuleDeletedElsewhere_ReloadsAndSaysItsGone()
+    {
+        // Turn off sent the row the tab last loaded, and the service added it back.
+        _replies["RULES"] = $$"""[{"id":"{{Guid.NewGuid()}}","processName":"steam","downloadBytesPerSecond":2048}]""";
+        var vm = Create();
+        vm.CanEdit = true;
+        await vm.RefreshAsync();
+        _replies["UPDATE_RULE"] = $$"""{"error":"{{IpcProtocol.RuleNotFound}}"}""";
+        _replies["RULES"] = "[]";
+        _sent.Clear();
+
+        await vm.SetEnabledAsync(vm.Rules[0], enabled: false);
+
+        Assert.Equal(new[] { "UPDATE_RULE", "RULES", "QUOTAS", "ALERT_RULES" }, SentVerbs);
+        Assert.Empty(vm.Rules);
+        Assert.True(vm.HasNoRules);
+        Assert.True(vm.MessageIsError);
+        Assert.Equal(LocalizationManager.Format("Rules_Gone", "steam"), vm.Message);
+    }
+
+    [Fact]
+    public async Task SaveOfARuleDeletedElsewhere_ReloadsAndSaysItsGone()
+    {
+        _replies["UPDATE_RULE"] = $$"""{"error":"{{IpcProtocol.RuleNotFound}}"}""";
+        var vm = Create();
+
+        var error = await vm.SaveRuleAsync(new BandwidthRule { ProcessName = "chrome", DownloadBytesPerSecond = 1024 }, isNew: false);
+
+        Assert.Equal(LocalizationManager.Format("Rules_Gone", "chrome"), error);
+        Assert.Equal(new[] { "UPDATE_RULE", "RULES", "QUOTAS", "ALERT_RULES" }, SentVerbs);
+        Assert.Equal(error, vm.Message);
+        Assert.True(vm.MessageIsError);
+    }
+
+    [Fact]
+    public async Task EditingARuleThroughTheService_NeverBringsBackOneDeletedElsewhere()
+    {
+        var engine = new RuleEngine();
+        engine.AddRule(new BandwidthRule { ProcessName = "steam", DownloadBytesPerSecond = 2048 });
+        var vm = new RulesViewModel(PipeServerTests.ServeRules(engine)) { CanEdit = true };
+        await vm.RefreshAsync();
+        var row = vm.Rules[0];
+        // The command line deletes it while the tab still shows it.
+        engine.RemoveRule(row.Rule.Id);
+
+        await vm.SetEnabledAsync(row, enabled: false);
+        var saved = row.Rule.Clone();
+        saved.DownloadBytesPerSecond = 4096;
+        var error = await vm.SaveRuleAsync(saved, isNew: false);
+
+        Assert.Empty(engine.GetAllRules());
+        Assert.Equal(LocalizationManager.Format("Rules_Gone", "steam"), error);
+        Assert.Empty(vm.Rules);
     }
 }

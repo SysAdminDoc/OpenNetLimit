@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using OpenNetLimit.Core;
+using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.UI.Services;
 
@@ -235,7 +236,10 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     public async Task<string?> SaveRuleAsync(BandwidthRule rule, bool isNew)
     {
         var json = JsonSerializer.Serialize(rule, JsonOptions);
-        var error = await SendWriteAsync($"{(isNew ? "ADD_RULE" : "UPDATE_RULE")} {json}");
+        var reply = await _send($"{(isNew ? "ADD_RULE" : "UPDATE_RULE")} {json}");
+        if (!isNew && IsRuleGone(reply))
+            return await ShowRuleGoneAsync(RuleRow.TargetOf(rule));
+        var error = WriteErrorOf(reply);
         if (error is not null)
             return error;
         _undo = null;
@@ -247,7 +251,13 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     {
         var rule = row.Rule.Clone();
         rule.Enabled = enabled;
-        var error = await SendWriteAsync($"UPDATE_RULE {JsonSerializer.Serialize(rule, JsonOptions)}");
+        var reply = await _send($"UPDATE_RULE {JsonSerializer.Serialize(rule, JsonOptions)}");
+        if (IsRuleGone(reply))
+        {
+            await ShowRuleGoneAsync(row.Target);
+            return;
+        }
+        var error = WriteErrorOf(reply);
         if (error is not null)
         {
             ShowError(error);
@@ -255,6 +265,37 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         }
         _undo = null;
         await ReloadAfterChangeAsync(LocalizationManager.Format(enabled ? "Rules_TurnedOn" : "Rules_TurnedOff", row.Target));
+    }
+
+    /// <summary>Whether the service answered an update with <see cref="IpcProtocol.RuleNotFound"/>.</summary>
+    internal static bool IsRuleGone(string? reply)
+    {
+        if (reply is null)
+            return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(reply);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("error", out var error)
+                && error.ValueKind == JsonValueKind.String
+                && error.GetString() == IpcProtocol.RuleNotFound;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The rule was deleted somewhere else (the command line, another window) after the tab loaded
+    /// it, and the service won't bring it back on an update. The tab reloads so it's gone here
+    /// too, and says so. Returns what it said.
+    /// </summary>
+    private async Task<string> ShowRuleGoneAsync(string target)
+    {
+        var gone = LocalizationManager.Format("Rules_Gone", target);
+        ShowError(await ReloadAsync() is { } reloadError ? $"{gone} {reloadError}" : gone);
+        return gone;
     }
 
     /// <summary>Deletes right away. The message bar offers to put it back.</summary>

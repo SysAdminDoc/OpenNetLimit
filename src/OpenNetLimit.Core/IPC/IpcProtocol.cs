@@ -5,6 +5,8 @@ public static class IpcProtocol
     public const string PipeName = "OpenNetLimit";
     public const int ProtocolVersion = 1;
 
+    public const string RuleNotFound = "rule not found";
+
     public static readonly HashSet<string> ReadCommands = new(StringComparer.OrdinalIgnoreCase)
     {
         "SNAPSHOT", "RULES", "PROCESSES", "STATUS", "CONNECTION_LOG", "EXPORT_RULES",

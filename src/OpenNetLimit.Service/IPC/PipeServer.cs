@@ -800,7 +800,10 @@ public class PipeServer
             var rule = JsonSerializer.Deserialize<BandwidthRule>(payload, JsonOptions);
             if (rule is null) return ErrorResponse("invalid rule");
 
-            _ruleEngine.UpdateRule(rule);
+            // A rule deleted since the client read it stays deleted. Adding one back is ADD_RULE's
+            // job, and IMPORT_RULES still puts back the rules a file holds.
+            if (!_ruleEngine.TryUpdateRule(rule))
+                return ErrorResponse(IpcProtocol.RuleNotFound);
             return JsonSerializer.Serialize(new { ok = true, id = rule.Id }, JsonOptions);
         }
         catch (JsonException ex)
