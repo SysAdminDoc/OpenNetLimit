@@ -25,6 +25,10 @@ public class TunnelAdaptersTests
         public List<IPAddress> IpHttpsServers { get; } = [];
         public Exception? IpHttpsFail { get; set; }
 
+        /// <summary>The Teredo client's local port, null while it isn't running.</summary>
+        public ushort? TeredoPort { get; set; }
+        public Exception? TeredoFail { get; set; }
+
         /// <summary>Runs once the read has its list, before it's published.</summary>
         public Action? DuringRead { get; set; }
 
@@ -37,7 +41,8 @@ public class TunnelAdaptersTests
                 DuringRead?.Invoke();
                 return list;
             }, () => VpnFail is null ? VpnServers.ToList() : throw VpnFail,
-            () => IpHttpsFail is null ? IpHttpsServers.ToList() : throw IpHttpsFail, () => Now, Queued.Add);
+            () => IpHttpsFail is null ? IpHttpsServers.ToList() : throw IpHttpsFail,
+            () => TeredoFail is null ? TeredoPort : throw TeredoFail, () => Now, Queued.Add);
 
         public void RunQueued()
         {
@@ -623,6 +628,44 @@ public class TunnelAdaptersTests
 
         Assert.False(adapters.IsTransitionServer(IPAddress.Parse("65.54.227.120")));
         Assert.True(adapters.IsTransitionServer(IpHttpsServer));
+    }
+
+    [Fact]
+    public void TheTeredoClientsPort_IsReadWithTheList_AndTheLastOneStaysWhenWindowsCantSay()
+    {
+        var fake = new FakeAdapters();
+        fake.Adapters.AddRange([RealAdapter, Teredo]);
+        fake.TeredoPort = 61964;
+        var adapters = Read(fake);
+
+        Assert.True(adapters.IsTeredoPort(61964));
+        // Not the same port with its bytes the other way round, nor the one Teredo listens on
+        // for multicast.
+        Assert.False(adapters.IsTeredoPort(3314));
+        Assert.False(adapters.IsTeredoPort(3544));
+
+        fake.TeredoFail = new Win32Exception(1168);
+        fake.Now = 60_000;
+        adapters.IsTunnel(11);
+        fake.RunQueued();
+        Assert.True(adapters.IsTeredoPort(61964));
+
+        // The client stops.
+        fake.TeredoFail = null;
+        fake.TeredoPort = null;
+        fake.Now = 120_000;
+        adapters.IsTunnel(11);
+        fake.RunQueued();
+        Assert.False(adapters.IsTeredoPort(61964));
+    }
+
+    [Fact]
+    public void TheTeredoClientsPort_IsReadFromWindows()
+    {
+        // Most PCs have the client off, which reads as no port rather than an error.
+        var port = TransitionServers.ReadTeredoPort();
+
+        Assert.True(port is null or > 0);
     }
 
     [Theory]

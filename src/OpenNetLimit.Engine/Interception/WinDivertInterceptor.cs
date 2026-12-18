@@ -773,7 +773,8 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             payloadLength, closesFlow, isOutbound, remoteAddr, addr.Loopback,
             _tunnelAdapters.SideOf(addr.Network.IfIdx), out var delay,
             carriesAWindowsVpn: protection == ProcessProtection.Windows
-                && (CarriesAWindowsVpn(processId, remoteAddr) || CarriesATransitionTunnel(processId, remoteAddr)),
+                && (CarriesAWindowsVpn(processId, remoteAddr)
+                    || CarriesATransitionTunnel(processId, flowKey.Protocol, endpoints.LocalPort, remoteAddr)),
             tunnelOnLookupPort: kernel && _lookupPortTunnels.Saw(flowKey.Protocol, endpoints, payloadLength));
         return Apply(fate, processId, packet, addr, delay, _scheduler);
     }
@@ -790,13 +791,16 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         && (processId == SocketOwners.SystemProcessId || WindowsVpnServers.HostedIn(_serviceHosts.ServicesIn(processId)));
 
     /// <summary>
-    /// Whether a packet of the kernel's, or of a svchost running IP Helper, goes to or comes from
-    /// the Teredo or IP-HTTPS server: what carries one of Windows' IPv6 transition tunnels. What
-    /// crosses the tunnel counts on its own interface, so this side mustn't count as well.
-    /// Grouped with other services, the svchost's other traffic still counts.
+    /// Whether a packet of the kernel's, or of a svchost running IP Helper, carries one of
+    /// Windows' IPv6 transition tunnels: it goes to or comes from the Teredo or IP-HTTPS server,
+    /// or it's UDP on the Teredo client's local port, which Teredo's data to relays and peers at
+    /// any address goes through. What crosses the tunnel counts on its own interface, so this
+    /// side mustn't count as well. Grouped with other services, the svchost's other traffic still
+    /// counts: nothing else in it can have the Teredo client's port.
     /// </summary>
-    private bool CarriesATransitionTunnel(uint processId, IPAddress remote) =>
-        _tunnelAdapters.IsTransitionServer(remote)
+    private bool CarriesATransitionTunnel(uint processId, TransportProtocol protocol, int localPort, IPAddress remote) =>
+        (_tunnelAdapters.IsTransitionServer(remote)
+            || (protocol == TransportProtocol.Udp && _tunnelAdapters.IsTeredoPort(localPort)))
         && (processId == SocketOwners.SystemProcessId || TransitionServers.HostedIn(_serviceHosts.ServicesIn(processId)));
 
     /// <summary>

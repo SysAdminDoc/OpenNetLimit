@@ -1,15 +1,17 @@
 using System.Buffers.Binary;
+using System.ComponentModel;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
 namespace OpenNetLimit.Engine.Interception;
 
 /// <summary>
 /// The servers of the IPv6 transition tunnels the IP Helper service (iphlpsvc) runs: Teredo's,
-/// which the Teredo address names, and IP-HTTPS's, from the URL DirectAccess or netsh sets.
-/// What crosses those tunnels counts on their interfaces, so what IP Helper sends their servers
-/// mustn't count as well.
+/// which the Teredo address names, and IP-HTTPS's, from the URL DirectAccess or netsh sets, and
+/// the local port the Teredo client uses. What crosses those tunnels counts on their interfaces,
+/// so what carries it mustn't count as well.
 /// </summary>
 internal static class TransitionServers
 {
@@ -87,4 +89,28 @@ internal static class TransitionServers
         }
         return null;
     }
+
+    private const uint NoError = 0;
+    private const uint ErrorNotReady = 21;
+    private const uint ErrorNotSupported = 50;
+
+    /// <summary>
+    /// The local UDP port the Teredo client sends and receives on. Its data goes to relays and
+    /// peers at any address, not only the server, so this is what tells it apart. Null while the
+    /// client isn't running, as on most PCs. Throws when Windows can't say, so the last one stays.
+    /// </summary>
+    public static ushort? ReadTeredoPort()
+    {
+        // In host byte order: checked on Windows 11 against the socket IP Helper's svchost holds.
+        uint result = GetTeredoPort(out ushort port);
+        return result switch
+        {
+            NoError => port == 0 ? null : port,
+            ErrorNotReady or ErrorNotSupported => null,
+            _ => throw new Win32Exception((int)result)
+        };
+    }
+
+    [DllImport("iphlpapi.dll")]
+    private static extern uint GetTeredoPort(out ushort port);
 }

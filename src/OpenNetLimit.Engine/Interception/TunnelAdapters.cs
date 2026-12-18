@@ -19,7 +19,7 @@ namespace OpenNetLimit.Engine.Interception;
 /// server as its gateway or a route of its own, or when neither shows, every tunnel without a
 /// carrier of its own. A Windows VPN's encrypted side leaves every tunnel as it is, since its PPP
 /// link counts inside. Its server comes from RAS with the list, as do the Teredo and IP-HTTPS
-/// servers, whose tunnels count on their own interfaces. One whose server is on the local network
+/// servers and the Teredo client's port, whose tunnels count on their own interfaces. One whose server is on the local network
 /// counts as local traffic, like the Tailscale and ZeroTier peers that talk to each other
 /// directly over it.
 /// </summary>
@@ -60,13 +60,13 @@ internal sealed class TunnelAdapters
 
     /// <summary>
     /// One read: the interfaces, which are tunnels and which dial-up links, which interface each
-    /// address is on, which tunnel goes through or to each address its routes name, and the
-    /// servers of Windows' own VPN connections and of Teredo and IP-HTTPS.
+    /// address is on, which tunnel goes through or to each address its routes name, the servers
+    /// of Windows' own VPN connections and of Teredo and IP-HTTPS, and the Teredo client's port.
     /// </summary>
     private sealed record Snapshot(FrozenSet<uint> Known, FrozenSet<uint> Tunnels, FrozenSet<uint> Links,
         FrozenDictionary<IPAddress, uint> Owners, FrozenDictionary<IPAddress, uint> TunnelHops,
         FrozenSet<IPAddress> VpnServers, FrozenSet<IPAddress> TeredoServers, FrozenSet<IPAddress> IpHttpsServers,
-        long ReadAtMs);
+        ushort? TeredoPort, long ReadAtMs);
 
     /// <summary>
     /// An encrypted side the limit can't count, by the server it goes to. <see cref="Tunnel"/> is
@@ -133,6 +133,7 @@ internal sealed class TunnelAdapters
     private readonly Func<IEnumerable<Adapter>> _read;
     private readonly Func<IEnumerable<IPAddress>> _readVpnServers;
     private readonly Func<IEnumerable<IPAddress>> _readIpHttpsServers;
+    private readonly Func<ushort?> _readTeredoPort;
     private readonly Func<long> _nowMs;
     private readonly Action<Action> _run;
     private volatile Snapshot _snapshot;
@@ -153,8 +154,8 @@ internal sealed class TunnelAdapters
     private readonly ConcurrentDictionary<uint, long> _lookedFor = new();
 
     public TunnelAdapters()
-        : this(ReadAdapters, WindowsVpnServers.Read, TransitionServers.ReadIpHttps, () => Environment.TickCount64,
-            work => ThreadPool.UnsafeQueueUserWorkItem(_ => work(), null))
+        : this(ReadAdapters, WindowsVpnServers.Read, TransitionServers.ReadIpHttps, TransitionServers.ReadTeredoPort,
+            () => Environment.TickCount64, work => ThreadPool.UnsafeQueueUserWorkItem(_ => work(), null))
     {
     }
 
@@ -169,22 +170,31 @@ internal sealed class TunnelAdapters
     {
     }
 
-    /// <param name="readVpnServers">Reads the servers of Windows' own VPN connections.</param>
-    /// <param name="readIpHttpsServers">Reads the addresses of the IP-HTTPS server IP Helper is set to.</param>
-    /// <param name="run">Runs a read of the adapter list. The service runs it on the thread pool.</param>
     internal TunnelAdapters(Func<IEnumerable<Adapter>> read, Func<IEnumerable<IPAddress>> readVpnServers,
         Func<IEnumerable<IPAddress>> readIpHttpsServers, Func<long> nowMs, Action<Action> run)
+        : this(read, readVpnServers, readIpHttpsServers, () => null, nowMs, run)
+    {
+    }
+
+    /// <param name="readVpnServers">Reads the servers of Windows' own VPN connections.</param>
+    /// <param name="readIpHttpsServers">Reads the addresses of the IP-HTTPS server IP Helper is set to.</param>
+    /// <param name="readTeredoPort">Reads the Teredo client's local UDP port, null while it isn't running.</param>
+    /// <param name="run">Runs a read of the adapter list. The service runs it on the thread pool.</param>
+    internal TunnelAdapters(Func<IEnumerable<Adapter>> read, Func<IEnumerable<IPAddress>> readVpnServers,
+        Func<IEnumerable<IPAddress>> readIpHttpsServers, Func<ushort?> readTeredoPort, Func<long> nowMs,
+        Action<Action> run)
     {
         _read = read;
         _readVpnServers = readVpnServers;
         _readIpHttpsServers = readIpHttpsServers;
+        _readTeredoPort = readTeredoPort;
         _nowMs = nowMs;
         _run = run;
         long now = nowMs();
         // Already due, so the first packet starts the first read.
         _snapshot = new Snapshot(FrozenSet<uint>.Empty, FrozenSet<uint>.Empty, FrozenSet<uint>.Empty,
             FrozenDictionary<IPAddress, uint>.Empty, FrozenDictionary<IPAddress, uint>.Empty, FrozenSet<IPAddress>.Empty,
-            FrozenSet<IPAddress>.Empty, FrozenSet<IPAddress>.Empty, now - RefreshEveryMs);
+            FrozenSet<IPAddress>.Empty, FrozenSet<IPAddress>.Empty, null, now - RefreshEveryMs);
         _carrierAtMs = now - UncountedCarrierCountsForMs;
     }
 
@@ -200,6 +210,12 @@ internal sealed class TunnelAdapters
         var snapshot = _snapshot;
         return snapshot.TeredoServers.Contains(address) || snapshot.IpHttpsServers.Contains(address);
     }
+
+    /// <summary>
+    /// Whether a local UDP port is the Teredo client's, as of the last read. Teredo's data goes to
+    /// relays and peers at any address, from that port.
+    /// </summary>
+    public bool IsTeredoPort(int localPort) => _snapshot.TeredoPort is { } port && port == localPort;
 
     /// <summary>Whether the interface a packet crossed is a VPN tunnel, as of the last read.</summary>
     public bool IsTunnel(uint interfaceIndex)
@@ -506,7 +522,8 @@ internal sealed class TunnelAdapters
             _snapshot = new Snapshot(known.ToFrozenSet(), tunnels.ToFrozenSet(), links.ToFrozenSet(),
                 owners.ToFrozenDictionary(), tunnelHops.ToFrozenDictionary(),
                 ReadServers(_readVpnServers, last.VpnServers, "Windows' VPN connections"), teredoServers.ToFrozenSet(),
-                ReadServers(_readIpHttpsServers, last.IpHttpsServers, "the IP-HTTPS server"), readAt);
+                ReadServers(_readIpHttpsServers, last.IpHttpsServers, "the IP-HTTPS server"),
+                ReadTeredoPort(_readTeredoPort, last.TeredoPort), readAt);
             foreach (var index in _lookedFor.Keys)
                 if (known.Contains(index))
                     _lookedFor.TryRemove(index, out _);
@@ -534,6 +551,20 @@ internal sealed class TunnelAdapters
         catch (Exception ex)
         {
             Trace.TraceWarning($"Couldn't read {what}: {ex.Message}");
+            return last;
+        }
+    }
+
+    /// <summary>The Teredo client's port, or the last one when Windows can't say.</summary>
+    private static ushort? ReadTeredoPort(Func<ushort?> read, ushort? last)
+    {
+        try
+        {
+            return read();
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning($"Couldn't read the Teredo client's port: {ex.Message}");
             return last;
         }
     }

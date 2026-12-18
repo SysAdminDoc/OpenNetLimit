@@ -241,6 +241,49 @@ public class WinDivertInterceptorTests
     }
 
     [Fact]
+    public void TeredoThroughARelay_StaysOutOfTheWholePcLimit_ByTheTeredoClientsPort()
+    {
+        using var monitor = NewMonitor();
+        var flows = new FlowTracker();
+        var hosts = new FakeServiceHosts();
+        // IP Helper grouped with the Task Scheduler and BITS, as under 3.5 GB of RAM. No process
+        // has this ID.
+        const uint grouped = 0x7FFF_FF00;
+        hosts.Set(grouped, "Schedule", "iphlpsvc", "BITS");
+        var svchost = Path.Combine(Environment.SystemDirectory, "svchost.exe");
+        const ushort teredoPort = 61964;
+        var relay = IPAddress.Parse("203.0.113.80");
+        var peer = IPAddress.Parse("198.51.100.90");
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Udp, Pc, teredoPort, relay, 3544), grouped, "svchost", svchost);
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Udp, Pc, teredoPort, peer, 51413), SocketOwners.SystemProcessId,
+            "System", null);
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Udp, Pc, 50300, relay, 3544), grouped, "svchost", svchost);
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Tcp, Pc, teredoPort, Server, 443), grouped, "svchost", svchost);
+        var teredo = new TunnelAdapters.Adapter(70, 131, "Teredo Tunneling Pseudo-Interface",
+            [IPAddress.Parse("2001:0:4136:e378:8000:63bf:3fff:fdd2")]);
+        var adapters = new TunnelAdapters(() => [teredo], () => [], () => [], () => teredoPort, () => 0, work => work());
+        adapters.SideOf(0);
+        using var interceptor = new WinDivertInterceptor(flows, LimiterWithThePcLimitUsedUp(), new RuleEngine(), monitor,
+            new DriverPreflightTests.FakeDriverService(), hosts, adapters);
+
+        // Teredo's data goes to relays and peers anywhere, not its server, from the client's port.
+        // What crosses the tunnel counts on its interface, so what carries it doesn't count again.
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4Udp(Pc, teredoPort, relay, 3544, new byte[1000]),
+            Network(outbound: true)));
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4Udp(relay, 3544, Pc, teredoPort, new byte[1000]),
+            Network(outbound: false)));
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4Udp(peer, 51413, Pc, teredoPort, new byte[1000]),
+            Network(outbound: false)));
+        Assert.Equal(0, interceptor.TotalDelayed);
+
+        // The svchost's UDP from another port, and TCP on the same number, still count.
+        Assert.False(interceptor.ProcessNetworkPacket(Ipv4Udp(Pc, 50300, relay, 3544, new byte[1000]),
+            Network(outbound: true)));
+        Assert.False(interceptor.ProcessNetworkPacket(Ipv4Tcp(Server, 443, Pc, teredoPort, 1000), Network(outbound: false)));
+        Assert.Equal(2, interceptor.TotalDelayed);
+    }
+
+    [Fact]
     public void AKernelFlowOnALookupPort_CountsOnceItCarriesMoreThanLookups()
     {
         using var monitor = NewMonitor();
