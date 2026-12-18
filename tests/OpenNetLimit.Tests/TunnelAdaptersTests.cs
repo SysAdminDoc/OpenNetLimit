@@ -21,18 +21,23 @@ public class TunnelAdaptersTests
         public List<IPAddress> VpnServers { get; } = [];
         public Exception? VpnFail { get; set; }
 
+        /// <summary>The IP-HTTPS server's addresses, as its URL resolves.</summary>
+        public List<IPAddress> IpHttpsServers { get; } = [];
+        public Exception? IpHttpsFail { get; set; }
+
         /// <summary>Runs once the read has its list, before it's published.</summary>
         public Action? DuringRead { get; set; }
 
         public TunnelAdapters Create() => new(() =>
-        {
-            Reads++;
-            if (Fail is not null)
-                throw Fail;
-            var list = Adapters.ToList();
-            DuringRead?.Invoke();
-            return list;
-        }, () => VpnFail is null ? VpnServers.ToList() : throw VpnFail, () => Now, Queued.Add);
+            {
+                Reads++;
+                if (Fail is not null)
+                    throw Fail;
+                var list = Adapters.ToList();
+                DuringRead?.Invoke();
+                return list;
+            }, () => VpnFail is null ? VpnServers.ToList() : throw VpnFail,
+            () => IpHttpsFail is null ? IpHttpsServers.ToList() : throw IpHttpsFail, () => Now, Queued.Add);
 
         public void RunQueued()
         {
@@ -493,6 +498,185 @@ public class TunnelAdaptersTests
 
         Assert.Equal(TunnelAdapters.Side.CountsHere, adapters.SideOf(40));
         Assert.Equal(TunnelAdapters.Side.CountedOnItsCarrier, adapters.SideOf(50));
+    }
+
+    [Fact]
+    public void AnEncryptedCarrier_ToTheServerATunnelGoesThrough_IsThatTunnelsAlone()
+    {
+        var fake = new FakeAdapters();
+        // A third-party IPsec client's adapter, with its server as the gateway.
+        fake.Adapters.AddRange([RealAdapter, WireGuard, SecureLink with { Hops = [Server] }]);
+        var adapters = Read(fake);
+
+        // Its ESP hides what it carries, but the gateway says whose it is, so WireGuard keeps
+        // counting as its UDP, and not twice.
+        fake.Now = 5_000;
+        adapters.SawUnparsed(Ip(Pc, Server, 50, new byte[100]), 11, outbound: true);
+        Assert.Equal(TunnelAdapters.Side.PastALink, adapters.SideOf(50));
+        Assert.Equal(TunnelAdapters.Side.CountedOnItsCarrier, adapters.SideOf(40));
+
+        // ESP to a server no tunnel goes through could still be anyone's.
+        adapters.SawUnparsed(Ip(Pc, OtherServer, 50, new byte[100]), 11, outbound: true);
+        Assert.Equal(TunnelAdapters.Side.CountsHere, adapters.SideOf(40));
+        Assert.Equal(TunnelAdapters.Side.PastALink, adapters.SideOf(50));
+    }
+
+    [Fact]
+    public void AnEncryptedCarrier_ToAHostATunnelHasARouteTo_IsThatTunnelsToo()
+    {
+        var fake = new FakeAdapters();
+        var v6Server = IPAddress.Parse("2001:db8::9");
+        fake.Adapters.AddRange([RealAdapter, WireGuard, SiteLink with { Hops = [v6Server] }]);
+        var adapters = Read(fake);
+
+        fake.Now = 5_000;
+        adapters.SawUnparsed(Ip(IPAddress.Parse("2001:db8:1::27"), v6Server, 50, new byte[100]), 11, outbound: true);
+
+        Assert.Equal(TunnelAdapters.Side.PastALink, adapters.SideOf(51));
+        Assert.Equal(TunnelAdapters.Side.CountedOnItsCarrier, adapters.SideOf(40));
+    }
+
+    [Fact]
+    public void RouteHops_ReadEachRoutesGatewayAndTheHostItGoesToAlone()
+    {
+        var hops = new Dictionary<uint, List<IPAddress>>();
+
+        RouteHops.Add(Route(50, IPAddress.Any, 0, Server), hops);
+        RouteHops.Add(Route(50, OtherServer, 32, IPAddress.Any), hops);
+        // On the link, to a whole network, and the broadcast every interface has: none of them a hop.
+        RouteHops.Add(Route(50, IPAddress.Parse("10.8.0.0"), 24, IPAddress.Any), hops);
+        RouteHops.Add(Route(50, IPAddress.Broadcast, 32, IPAddress.Any), hops);
+        RouteHops.Add(Route(51, IPAddress.IPv6Any, 0, IPAddress.Parse("fd00:8::1")), hops);
+        RouteHops.Add(Route(51, IPAddress.Parse("2001:db8::9"), 128, IPAddress.IPv6Any), hops);
+        RouteHops.Add(Route(51, IPAddress.Parse("fd00:8::"), 64, IPAddress.IPv6Any), hops);
+        RouteHops.Add(Route(50, IPAddress.Any, 0, Server), hops);
+
+        Assert.Equal([Server, OtherServer], hops[50]);
+        Assert.Equal([IPAddress.Parse("fd00:8::1"), IPAddress.Parse("2001:db8::9")], hops[51]);
+    }
+
+    /// <summary>A MIB_IPFORWARD_ROW2 on an interface, to a prefix, through a next hop.</summary>
+    private static byte[] Route(uint index, IPAddress destination, byte prefixLength, IPAddress nextHop)
+    {
+        var row = new byte[RouteHops.RowSize];
+        BinaryPrimitives.WriteUInt32LittleEndian(row.AsSpan(8), index);
+        SockAddr(destination).CopyTo(row, 12);
+        row[40] = prefixLength;
+        SockAddr(nextHop).CopyTo(row, 44);
+        return row;
+
+        static byte[] SockAddr(IPAddress address)
+        {
+            var sockAddr = new byte[28];
+            bool v4 = address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork;
+            BinaryPrimitives.WriteUInt16LittleEndian(sockAddr, (ushort)(v4 ? 2 : 23));
+            address.GetAddressBytes().CopyTo(sockAddr, v4 ? 4 : 8);
+            return sockAddr;
+        }
+    }
+
+    [Fact]
+    public void TheRealList_GivesEachAdapterTheGatewaysItsRoutesGoThrough()
+    {
+        var adapters = TunnelAdapters.ReadAdapters().ToList();
+
+        foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (!adapter.Supports(NetworkInterfaceComponent.IPv4))
+                continue;
+            var properties = adapter.GetIPProperties();
+            uint index = (uint)properties.GetIPv4Properties().Index;
+            foreach (var gateway in properties.GatewayAddresses.Select(gateway => gateway.Address)
+                         .Where(gateway => gateway.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork
+                             && !gateway.Equals(IPAddress.Any)))
+                Assert.Contains(adapters, read => read.Index == index && read.Hops?.Contains(gateway) == true);
+        }
+    }
+
+    private static readonly IPAddress IpHttpsServer = IPAddress.Parse("198.51.100.44");
+
+    /// <summary>Teredo as Windows sets it up, with Microsoft's server, 65.54.227.120, in its address.</summary>
+    private static readonly TunnelAdapters.Adapter Teredo = new(70, 131, "Teredo Tunneling Pseudo-Interface",
+        [IPAddress.Parse("2001:0:4136:e378:8000:63bf:3fff:fdd2")]);
+
+    [Fact]
+    public void TheTeredoAndIpHttpsServers_AreReadWithTheList_AndAnIpHttpsServerThatDoesntResolveStays()
+    {
+        var fake = new FakeAdapters();
+        fake.Adapters.AddRange([RealAdapter, Teredo]);
+        fake.IpHttpsServers.Add(IpHttpsServer);
+        var adapters = Read(fake);
+
+        // A Teredo server answers from the address after its own as well.
+        Assert.True(adapters.IsTransitionServer(IPAddress.Parse("65.54.227.120")));
+        Assert.True(adapters.IsTransitionServer(IPAddress.Parse("65.54.227.121")));
+        Assert.True(adapters.IsTransitionServer(IpHttpsServer));
+        Assert.False(adapters.IsTransitionServer(Server));
+        Assert.False(adapters.IsWindowsVpnServer(IpHttpsServer));
+
+        // Teredo goes offline, and the IP-HTTPS server's name doesn't resolve this time.
+        fake.Adapters.Remove(Teredo);
+        fake.IpHttpsFail = new System.Net.Sockets.SocketException(11001);
+        fake.Now = 60_000;
+        adapters.IsTunnel(11);
+        fake.RunQueued();
+
+        Assert.False(adapters.IsTransitionServer(IPAddress.Parse("65.54.227.120")));
+        Assert.True(adapters.IsTransitionServer(IpHttpsServer));
+    }
+
+    [Theory]
+    [InlineData("2001:0:4136:e378:8000:63bf:3fff:fdd2", "65.54.227.120", "65.54.227.121")]
+    [InlineData("2001:0:ffff:ffff::1", "255.255.255.255", null)]
+    // Documentation, 6to4 and IPv4 addresses aren't Teredo's.
+    [InlineData("2001:db8::1", null, null)]
+    [InlineData("2002:c000:21b::c000:21b", null, null)]
+    [InlineData("65.54.227.120", null, null)]
+    public void TeredoServers_AreTheServerATeredoAddressNames_AndTheOneAfterIt(string address, string? server,
+        string? secondary)
+    {
+        var expected = new[] { server, secondary }.OfType<string>().Select(IPAddress.Parse);
+
+        Assert.Equal(expected, TransitionServers.TeredoServers(IPAddress.Parse(address)));
+    }
+
+    [Theory]
+    [InlineData("https://da.contoso.com:443/IPHTTPS", "da.contoso.com")]
+    [InlineData(" https://203.0.113.50/IPHTTPS ", "203.0.113.50")]
+    [InlineData("https://[2001:db8::50]:443/IPHTTPS", "2001:db8::50")]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    [InlineData("da.contoso.com", null)]
+    public void IpHttpsHost_IsTheHostOfTheUrlIpHelperConnectsTo(string? url, string? host)
+    {
+        Assert.Equal(host, TransitionServers.IpHttpsHost(url));
+    }
+
+    [Fact]
+    public void TheIpHttpsServer_IsLookedUpByItsName_UnlessItsUrlHasTheAddress()
+    {
+        var looked = new List<string>();
+        IPAddress[] Resolve(string host)
+        {
+            looked.Add(host);
+            return [IPAddress.Parse("203.0.113.50")];
+        }
+
+        Assert.Equal([IPAddress.Parse("203.0.113.50")],
+            TransitionServers.ReadIpHttps(() => "https://da.contoso.com/IPHTTPS", Resolve));
+        Assert.Equal([IPAddress.Parse("198.51.100.7")],
+            TransitionServers.ReadIpHttps(() => "https://198.51.100.7/IPHTTPS", Resolve));
+        Assert.Empty(TransitionServers.ReadIpHttps(() => null, Resolve));
+        Assert.Equal(["da.contoso.com"], looked);
+    }
+
+    [Fact]
+    public void TheRealIpHttpsRead_ReadsWhatIpHelperIsSetTo()
+    {
+        // Most PCs have no IP-HTTPS URL, which reads as no server rather than failing.
+        var servers = TransitionServers.ReadIpHttps();
+
+        Assert.All(servers, server => Assert.NotEqual(IPAddress.Any, server));
     }
 
     [Fact]

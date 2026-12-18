@@ -189,6 +189,57 @@ public class WinDivertInterceptorTests
         Assert.Equal(2, interceptor.TotalDelayed);
     }
 
+    private static readonly IPAddress TeredoServer = IPAddress.Parse("65.54.227.120");
+    private static readonly IPAddress IpHttpsServer = IPAddress.Parse("198.51.100.44");
+
+    [Fact]
+    public void AServiceHostRunningIpHelper_LeavesWhatGoesToTheTransitionServersOutOfTheWholePcLimit()
+    {
+        using var monitor = NewMonitor();
+        var flows = new FlowTracker();
+        var hosts = new FakeServiceHosts();
+        // Under 3.5 GB of RAM Windows hosts IP Helper in one svchost with the Task Scheduler and
+        // BITS. No process has these IDs.
+        const uint grouped = 0x7FFF_FF00;
+        const uint app = 0x7FFF_FF04;
+        hosts.Set(grouped, "Schedule", "iphlpsvc", "BITS");
+        var svchost = Path.Combine(Environment.SystemDirectory, "svchost.exe");
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Udp, Pc, 50200, TeredoServer, 3544), grouped, "svchost", svchost);
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Udp, Pc, 50201, IPAddress.Parse("65.54.227.121"), 3544),
+            grouped, "svchost", svchost);
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Tcp, Pc, 50202, IpHttpsServer, 443), grouped, "svchost", svchost);
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Tcp, Pc, 50203, IpHttpsServer, 443), SocketOwners.SystemProcessId,
+            "System", null);
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Tcp, Pc, 50204, Server, 443), grouped, "svchost", svchost);
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Tcp, Pc, 50205, IpHttpsServer, 443), app, "chrome",
+            @"C:\Program Files\Google\Chrome\Application\chrome.exe");
+        var teredo = new TunnelAdapters.Adapter(70, 131, "Teredo Tunneling Pseudo-Interface",
+            [IPAddress.Parse("2001:0:4136:e378:8000:63bf:3fff:fdd2")]);
+        var adapters = new TunnelAdapters(() => [teredo], () => [], () => [IpHttpsServer], () => 0, work => work());
+        adapters.SideOf(0);
+        using var interceptor = new WinDivertInterceptor(flows, LimiterWithThePcLimitUsedUp(), new RuleEngine(), monitor,
+            new DriverPreflightTests.FakeDriverService(), hosts, adapters);
+
+        // What crosses Teredo and IP-HTTPS counts on their interfaces, so what carries it to their
+        // servers doesn't count again.
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4Udp(Pc, 50200, TeredoServer, 3544, new byte[1000]),
+            Network(outbound: true)));
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4Udp(TeredoServer, 3544, Pc, 50200, new byte[1000]),
+            Network(outbound: false)));
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4Udp(IPAddress.Parse("65.54.227.121"), 3544, Pc, 50201,
+            new byte[1000]), Network(outbound: false)));
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4Tcp(Pc, 50202, IpHttpsServer, 443, 1000), Network(outbound: true)));
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4Tcp(IpHttpsServer, 443, Pc, 50202, 1000), Network(outbound: false)));
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4Tcp(IpHttpsServer, 443, Pc, 50203, 1000), Network(outbound: false)));
+        Assert.Equal(0, interceptor.TotalDelayed);
+
+        // The Task Scheduler and BITS in the same svchost still count, and so does an app that
+        // talks to that server.
+        Assert.False(interceptor.ProcessNetworkPacket(Ipv4Tcp(Server, 443, Pc, 50204, 1000), Network(outbound: false)));
+        Assert.False(interceptor.ProcessNetworkPacket(Ipv4Tcp(IpHttpsServer, 443, Pc, 50205, 1000), Network(outbound: false)));
+        Assert.Equal(2, interceptor.TotalDelayed);
+    }
+
     [Fact]
     public void AKernelFlowOnALookupPort_CountsOnceItCarriesMoreThanLookups()
     {

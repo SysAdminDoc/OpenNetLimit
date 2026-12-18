@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Frozen;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -14,20 +15,22 @@ namespace OpenNetLimit.Engine.Interception;
 /// The list is read off the packet thread, again a minute after the last read, or two seconds
 /// after a packet names an interface it doesn't have yet (a VPN that just connected).
 /// A VPN whose encrypted side can't be counted (ESP, GRE, IP in IP) has its tunnel side counted
-/// instead: the tunnel whose address the carried packets come from, or when that doesn't show,
-/// every tunnel without a carrier of its own. A Windows VPN's encrypted side leaves every tunnel
-/// as it is, since its PPP link counts inside. Its server comes from RAS with the list. One whose
-/// server is on the local network counts as local traffic, like the Tailscale and ZeroTier peers
-/// that talk to each other directly over it.
+/// instead: the tunnel whose address the carried packets come from, or the one that has the
+/// server as its gateway or a route of its own, or when neither shows, every tunnel without a
+/// carrier of its own. A Windows VPN's encrypted side leaves every tunnel as it is, since its PPP
+/// link counts inside. Its server comes from RAS with the list, as do the Teredo and IP-HTTPS
+/// servers, whose tunnels count on their own interfaces. One whose server is on the local network
+/// counts as local traffic, like the Tailscale and ZeroTier peers that talk to each other
+/// directly over it.
 /// </summary>
 internal sealed class TunnelAdapters
 {
     /// <summary>
-    /// One network interface: its index, its IANA interface type, its description and the
-    /// addresses it has in the family it was read for.
+    /// One network interface: its index, its IANA interface type, its description, and the
+    /// addresses it has and its routes go through or to in the family it was read for.
     /// </summary>
     internal readonly record struct Adapter(uint Index, int Type, string Description,
-        IReadOnlyList<IPAddress>? Addresses = null);
+        IReadOnlyList<IPAddress>? Addresses = null, IReadOnlyList<IPAddress>? Hops = null);
 
     /// <summary>How the whole-PC limit takes a packet on an interface.</summary>
     internal enum Side
@@ -57,10 +60,13 @@ internal sealed class TunnelAdapters
 
     /// <summary>
     /// One read: the interfaces, which are tunnels and which dial-up links, which interface each
-    /// address is on, and the servers of Windows' own VPN connections.
+    /// address is on, which tunnel goes through or to each address its routes name, and the
+    /// servers of Windows' own VPN connections and of Teredo and IP-HTTPS.
     /// </summary>
     private sealed record Snapshot(FrozenSet<uint> Known, FrozenSet<uint> Tunnels, FrozenSet<uint> Links,
-        FrozenDictionary<IPAddress, uint> Owners, FrozenSet<IPAddress> VpnServers, long ReadAtMs);
+        FrozenDictionary<IPAddress, uint> Owners, FrozenDictionary<IPAddress, uint> TunnelHops,
+        FrozenSet<IPAddress> VpnServers, FrozenSet<IPAddress> TeredoServers, FrozenSet<IPAddress> IpHttpsServers,
+        long ReadAtMs);
 
     /// <summary>
     /// An encrypted side the limit can't count, by the server it goes to. <see cref="Tunnel"/> is
@@ -126,6 +132,7 @@ internal sealed class TunnelAdapters
 
     private readonly Func<IEnumerable<Adapter>> _read;
     private readonly Func<IEnumerable<IPAddress>> _readVpnServers;
+    private readonly Func<IEnumerable<IPAddress>> _readIpHttpsServers;
     private readonly Func<long> _nowMs;
     private readonly Action<Action> _run;
     private volatile Snapshot _snapshot;
@@ -146,7 +153,7 @@ internal sealed class TunnelAdapters
     private readonly ConcurrentDictionary<uint, long> _lookedFor = new();
 
     public TunnelAdapters()
-        : this(ReadAdapters, WindowsVpnServers.Read, () => Environment.TickCount64,
+        : this(ReadAdapters, WindowsVpnServers.Read, TransitionServers.ReadIpHttps, () => Environment.TickCount64,
             work => ThreadPool.UnsafeQueueUserWorkItem(_ => work(), null))
     {
     }
@@ -156,24 +163,43 @@ internal sealed class TunnelAdapters
     {
     }
 
-    /// <param name="readVpnServers">Reads the servers of Windows' own VPN connections.</param>
-    /// <param name="run">Runs a read of the adapter list. The service runs it on the thread pool.</param>
     internal TunnelAdapters(Func<IEnumerable<Adapter>> read, Func<IEnumerable<IPAddress>> readVpnServers,
         Func<long> nowMs, Action<Action> run)
+        : this(read, readVpnServers, () => [], nowMs, run)
+    {
+    }
+
+    /// <param name="readVpnServers">Reads the servers of Windows' own VPN connections.</param>
+    /// <param name="readIpHttpsServers">Reads the addresses of the IP-HTTPS server IP Helper is set to.</param>
+    /// <param name="run">Runs a read of the adapter list. The service runs it on the thread pool.</param>
+    internal TunnelAdapters(Func<IEnumerable<Adapter>> read, Func<IEnumerable<IPAddress>> readVpnServers,
+        Func<IEnumerable<IPAddress>> readIpHttpsServers, Func<long> nowMs, Action<Action> run)
     {
         _read = read;
         _readVpnServers = readVpnServers;
+        _readIpHttpsServers = readIpHttpsServers;
         _nowMs = nowMs;
         _run = run;
         long now = nowMs();
         // Already due, so the first packet starts the first read.
         _snapshot = new Snapshot(FrozenSet<uint>.Empty, FrozenSet<uint>.Empty, FrozenSet<uint>.Empty,
-            FrozenDictionary<IPAddress, uint>.Empty, FrozenSet<IPAddress>.Empty, now - RefreshEveryMs);
+            FrozenDictionary<IPAddress, uint>.Empty, FrozenDictionary<IPAddress, uint>.Empty, FrozenSet<IPAddress>.Empty,
+            FrozenSet<IPAddress>.Empty, FrozenSet<IPAddress>.Empty, now - RefreshEveryMs);
         _carrierAtMs = now - UncountedCarrierCountsForMs;
     }
 
     /// <summary>Whether an address is the server of a VPN Windows dialed (SSTP, L2TP, PPTP, IKEv2), as of the last read.</summary>
     public bool IsWindowsVpnServer(IPAddress address) => _snapshot.VpnServers.Contains(address);
+
+    /// <summary>
+    /// Whether an address is the Teredo server or the IP-HTTPS server, which IP Helper carries
+    /// IPv6 to over UDP and HTTPS, as of the last read.
+    /// </summary>
+    public bool IsTransitionServer(IPAddress address)
+    {
+        var snapshot = _snapshot;
+        return snapshot.TeredoServers.Contains(address) || snapshot.IpHttpsServers.Contains(address);
+    }
 
     /// <summary>Whether the interface a packet crossed is a VPN tunnel, as of the last read.</summary>
     public bool IsTunnel(uint interfaceIndex)
@@ -277,13 +303,15 @@ internal sealed class TunnelAdapters
     /// Which tunnel a carrier sent to this server is for. A Windows VPN's server marks none: its
     /// PPP link counts inside. Otherwise the tunnel is the one whose address the carried packet
     /// comes from, when that shows. One from a 6to4 or ISATAP address marks none either, since
-    /// what those carry counts on them.
+    /// what those carry counts on them. When what it carries doesn't show (ESP), the tunnel that
+    /// has the server as its gateway or a route of its own to it is the one.
     /// </summary>
     private static Carrier Weigh(ReadOnlySpan<byte> packet, int protocol, int offset, ReadOnlySpan<byte> server,
         Snapshot snapshot, long now)
     {
         uint? tunnel = null;
-        bool marks = !snapshot.VpnServers.Contains(new IPAddress(server));
+        var serverAddress = new IPAddress(server);
+        bool marks = !snapshot.VpnServers.Contains(serverAddress);
         if (marks && CarriedSource(packet, protocol, offset) is { } source
             && snapshot.Owners.TryGetValue(source, out uint owner))
         {
@@ -292,6 +320,8 @@ internal sealed class TunnelAdapters
             else
                 marks = false;
         }
+        else if (marks && snapshot.TunnelHops.TryGetValue(serverAddress, out uint routed))
+            tunnel = routed;
         return new Carrier(server.ToArray(), tunnel, marks, snapshot, now);
     }
 
@@ -453,18 +483,30 @@ internal sealed class TunnelAdapters
             var tunnels = new HashSet<uint>();
             var links = new HashSet<uint>();
             var owners = new Dictionary<IPAddress, uint>();
+            var tunnelHops = new Dictionary<IPAddress, uint>();
+            var teredoServers = new HashSet<IPAddress>();
             foreach (var adapter in _read())
             {
                 known.Add(adapter.Index);
                 if (IsTunnel(adapter.Type, adapter.Description))
+                {
                     tunnels.Add(adapter.Index);
+                    foreach (var hop in adapter.Hops ?? [])
+                        tunnelHops.TryAdd(hop, adapter.Index);
+                }
                 else if (adapter.Type == Ppp)
                     links.Add(adapter.Index);
                 foreach (var address in adapter.Addresses ?? [])
+                {
                     owners.TryAdd(address, adapter.Index);
+                    teredoServers.UnionWith(TransitionServers.TeredoServers(address));
+                }
             }
+            var last = _snapshot;
             _snapshot = new Snapshot(known.ToFrozenSet(), tunnels.ToFrozenSet(), links.ToFrozenSet(),
-                owners.ToFrozenDictionary(), ReadVpnServers(_snapshot.VpnServers), readAt);
+                owners.ToFrozenDictionary(), tunnelHops.ToFrozenDictionary(),
+                ReadServers(_readVpnServers, last.VpnServers, "Windows' VPN connections"), teredoServers.ToFrozenSet(),
+                ReadServers(_readIpHttpsServers, last.IpHttpsServers, "the IP-HTTPS server"), readAt);
             foreach (var index in _lookedFor.Keys)
                 if (known.Contains(index))
                     _lookedFor.TryRemove(index, out _);
@@ -478,34 +520,63 @@ internal sealed class TunnelAdapters
         }
     }
 
-    /// <summary>The servers of Windows' own VPN connections, or the last ones when RAS can't say.</summary>
-    private FrozenSet<IPAddress> ReadVpnServers(FrozenSet<IPAddress> last)
+    /// <summary>
+    /// Servers read off the system (RAS's connections, the IP-HTTPS server), or the last ones
+    /// when it can't say.
+    /// </summary>
+    private static FrozenSet<IPAddress> ReadServers(Func<IEnumerable<IPAddress>> read, FrozenSet<IPAddress> last,
+        string what)
     {
         try
         {
-            return _readVpnServers().ToFrozenSet();
+            return read().ToFrozenSet();
         }
         catch (Exception ex)
         {
-            Trace.TraceWarning($"Couldn't read Windows' VPN connections: {ex.Message}");
+            Trace.TraceWarning($"Couldn't read {what}: {ex.Message}");
             return last;
         }
     }
 
     internal static IEnumerable<Adapter> ReadAdapters()
     {
+        var hops = ReadRouteHops();
         foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
         {
             var properties = adapter.GetIPProperties();
             // Both give the interface's index, but an adapter may run only one of the two.
             if (adapter.Supports(NetworkInterfaceComponent.IPv4))
-                yield return new Adapter((uint)properties.GetIPv4Properties().Index, (int)adapter.NetworkInterfaceType,
-                    adapter.Description, AddressesOf(properties, AddressFamily.InterNetwork));
+            {
+                uint index = (uint)properties.GetIPv4Properties().Index;
+                yield return new Adapter(index, (int)adapter.NetworkInterfaceType, adapter.Description,
+                    AddressesOf(properties, AddressFamily.InterNetwork), HopsOf(hops, index, AddressFamily.InterNetwork));
+            }
             if (adapter.Supports(NetworkInterfaceComponent.IPv6))
-                yield return new Adapter((uint)properties.GetIPv6Properties().Index, (int)adapter.NetworkInterfaceType,
-                    adapter.Description, AddressesOf(properties, AddressFamily.InterNetworkV6));
+            {
+                uint index = (uint)properties.GetIPv6Properties().Index;
+                yield return new Adapter(index, (int)adapter.NetworkInterfaceType, adapter.Description,
+                    AddressesOf(properties, AddressFamily.InterNetworkV6),
+                    HopsOf(hops, index, AddressFamily.InterNetworkV6));
+            }
         }
     }
+
+    /// <summary>The routing table's hops, or none when it can't be read: the tunnels still show, only not by their routes.</summary>
+    private static Dictionary<uint, List<IPAddress>> ReadRouteHops()
+    {
+        try
+        {
+            return RouteHops.Read();
+        }
+        catch (Win32Exception ex)
+        {
+            Trace.TraceWarning($"Couldn't read the routes: {ex.Message}");
+            return [];
+        }
+    }
+
+    private static List<IPAddress>? HopsOf(Dictionary<uint, List<IPAddress>> hops, uint index, AddressFamily family) =>
+        hops.TryGetValue(index, out var all) ? all.Where(hop => hop.AddressFamily == family).ToList() : null;
 
     /// <summary>An adapter's addresses in one family, without the scope link-local IPv6 ones carry, as packets have them.</summary>
     private static List<IPAddress> AddressesOf(IPInterfaceProperties properties, AddressFamily family) =>

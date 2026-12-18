@@ -769,7 +769,8 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         var fate = Charge(_rateLimiter, _scheduler, processId, protection, flowKey.Protocol, remotePort,
             payloadLength, closesFlow, isOutbound, remoteAddr, addr.Loopback,
             _tunnelAdapters.SideOf(addr.Network.IfIdx), out var delay,
-            carriesAWindowsVpn: protection == ProcessProtection.Windows && CarriesAWindowsVpn(processId, remoteAddr),
+            carriesAWindowsVpn: protection == ProcessProtection.Windows
+                && (CarriesAWindowsVpn(processId, remoteAddr) || CarriesATransitionTunnel(processId, remoteAddr)),
             tunnelOnLookupPort: kernel && _lookupPortTunnels.Saw(flowKey.Protocol, endpoints, payloadLength));
         return Apply(fate, processId, packet, addr, delay, _scheduler);
     }
@@ -784,6 +785,16 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     private bool CarriesAWindowsVpn(uint processId, IPAddress remote) =>
         _tunnelAdapters.IsWindowsVpnServer(remote)
         && (processId == SocketOwners.SystemProcessId || WindowsVpnServers.HostedIn(_serviceHosts.ServicesIn(processId)));
+
+    /// <summary>
+    /// Whether a packet of the kernel's, or of a svchost running IP Helper, goes to or comes from
+    /// the Teredo or IP-HTTPS server: what carries one of Windows' IPv6 transition tunnels. What
+    /// crosses the tunnel counts on its own interface, so this side mustn't count as well.
+    /// Grouped with other services, the svchost's other traffic still counts.
+    /// </summary>
+    private bool CarriesATransitionTunnel(uint processId, IPAddress remote) =>
+        _tunnelAdapters.IsTransitionServer(remote)
+        && (processId == SocketOwners.SystemProcessId || TransitionServers.HostedIn(_serviceHosts.ServicesIn(processId)));
 
     /// <summary>
     /// Carries out what <see cref="Charge"/> decided: true when the packet goes in this batch,
@@ -1033,7 +1044,8 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     /// VPN tunnel whose encrypted side the limit counts on the real adapter isn't counted here
     /// as well, and past a dial-up link a private address isn't the local network.
     /// <paramref name="carriesAWindowsVpn"/> says the packet is the encrypted side of a VPN
-    /// Windows dialed, whose PPP link counts it inside, so the whole-PC limit leaves it alone.
+    /// Windows dialed, whose PPP link counts it inside, or what carries Teredo or IP-HTTPS, whose
+    /// interfaces count it, so the whole-PC limit leaves it alone.
     /// <paramref name="tunnelOnLookupPort"/> says the kernel's flow on a DNS or NTP port has sent
     /// more than lookups, so its small packets count as well.
     /// </summary>
