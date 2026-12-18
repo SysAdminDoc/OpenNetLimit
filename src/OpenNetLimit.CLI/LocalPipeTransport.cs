@@ -1,5 +1,6 @@
 using System.IO.Pipes;
 using System.Net;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -263,7 +264,10 @@ internal static class LocalPipeTransport
         CancellationToken ct = default,
         TimeSpan? replyTimeout = null)
     {
-        using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+        // Identification lets the service see who's asking without being able to act as this
+        // user, which a program holding the pipe name in its place could otherwise do.
+        using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous,
+            TokenImpersonationLevel.Identification);
         await pipe.ConnectAsync(connectTimeoutMs, ct);
 
         var utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);

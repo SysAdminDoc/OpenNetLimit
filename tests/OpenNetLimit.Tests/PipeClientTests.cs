@@ -1,4 +1,5 @@
 using System.IO.Pipes;
+using System.Security.Principal;
 using System.Text;
 using OpenNetLimit.UI.Services;
 using Xunit;
@@ -37,6 +38,53 @@ public sealed class PipeClientTests
         Assert.Equal(ConnectionState.Disconnected, client.State);
         stop.Cancel();
         await serverTask;
+    }
+
+    [Fact]
+    public async Task TheApp_LetsTheServiceIdentifyIt_ButNotActAsIt()
+    {
+        // A program holding the pipe's name while the service was stopped could act as an elevated
+        // app it impersonated. Identification lets the other end read who it is and nothing more.
+        var pipeName = $"OpenNetLimit-UiTest-{Guid.NewGuid():N}";
+        var serving = AnswerWithTheClientsImpersonationLevel(pipeName);
+        using var client = new PipeClient(pipeName);
+
+        Assert.True(await client.ConnectAsync());
+        var reply = await client.SendCommandAsync("STATUS", TimeSpan.FromSeconds(10));
+
+        Assert.Equal(nameof(TokenImpersonationLevel.Identification), reply);
+        await serving;
+    }
+
+    /// <summary>
+    /// A stand-in service that reads one line, then answers with how far the client let it act as
+    /// the client: the level of the token it gets by impersonating it.
+    /// </summary>
+    internal static Task AnswerWithTheClientsImpersonationLevel(string pipeName)
+    {
+        var server = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        return Task.Run(async () =>
+        {
+            using (server)
+            {
+                await server.WaitForConnectionAsync().WaitAsync(TimeSpan.FromSeconds(10));
+                var utf8 = new UTF8Encoding(false);
+                using var reader = new StreamReader(server, utf8, leaveOpen: true);
+                using var writer = new StreamWriter(server, utf8, leaveOpen: true) { AutoFlush = true };
+                await reader.ReadLineAsync();
+                // Loaded first: at Identification the thread can't read anything from disk while it
+                // acts as the client, and a failed assembly load stays failed for the whole run.
+                using (var self = WindowsIdentity.GetCurrent(TokenAccessLevels.Query))
+                    _ = self.ImpersonationLevel;
+                var level = TokenImpersonationLevel.None;
+                server.RunAsClient(() =>
+                {
+                    using var identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Query);
+                    level = identity.ImpersonationLevel;
+                });
+                await writer.WriteLineAsync(level.ToString());
+            }
+        });
     }
 
     [Fact]

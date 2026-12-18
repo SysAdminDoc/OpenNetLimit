@@ -266,4 +266,19 @@ public sealed class LocalPipeTransportTests
         Assert.False(succeeded);
         Assert.Contains("unauthorized", body);
     }
+
+    [Fact]
+    public async Task SendCommandAsync_LetsTheServiceIdentifyTheCaller_ButNotActAsIt()
+    {
+        // An elevated onl is worth impersonating to a program holding the pipe's name while the
+        // service is stopped. Identification lets the other end read who it is and nothing more.
+        var pipeName = $"OpenNetLimit-Test-Level-{Guid.NewGuid():N}";
+        var serving = PipeClientTests.AnswerWithTheClientsImpersonationLevel(pipeName);
+
+        var (succeeded, body) = await LocalPipeTransport.SendCommandAsync("STATUS", pipeName, replyTimeout: TimeSpan.FromSeconds(10));
+        await serving;
+
+        Assert.True(succeeded);
+        Assert.Equal(nameof(System.Security.Principal.TokenImpersonationLevel.Identification), body);
+    }
 }

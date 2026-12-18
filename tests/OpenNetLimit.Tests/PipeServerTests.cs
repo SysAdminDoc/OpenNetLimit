@@ -22,8 +22,12 @@ namespace OpenNetLimit.Tests;
 
 public class PipeServerTests
 {
-    [Fact]
-    public async Task Client_IsIdentifiedAsTheUserItRunsAs()
+    // The app and the CLI connect at Identification, so a program squatting the pipe name can't
+    // act as them. A client at the default level (an older one) is still identified.
+    [Theory]
+    [InlineData(TokenImpersonationLevel.Identification)]
+    [InlineData(TokenImpersonationLevel.Impersonation)]
+    public async Task Client_IsIdentifiedAsTheUserItRunsAs(TokenImpersonationLevel level)
     {
         using var self = WindowsIdentity.GetCurrent();
         var elevated = new WindowsPrincipal(self).IsInRole(WindowsBuiltInRole.Administrator);
@@ -34,8 +38,7 @@ public class PipeServerTests
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var serving = server.StartAsync(cts.Token);
 
-        // Connected the same way the UI's PipeClient connects.
-        using (var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut))
+        using (var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.None, level))
         {
             await client.ConnectAsync(5000, cts.Token);
             using var reader = new StreamReader(client, Encoding.UTF8);

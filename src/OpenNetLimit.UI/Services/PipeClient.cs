@@ -42,7 +42,10 @@ public sealed class PipeClient : IDisposable
             Disconnect();
 
             // Asynchronous, so a read that waits too long for its reply can be cancelled.
-            _pipe = new NamedPipeClientStream(".", _pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            // Identification lets the service see who's asking without being able to act as
+            // this user, which a program holding the pipe name in its place could otherwise do.
+            _pipe = new NamedPipeClientStream(".", _pipeName, PipeDirection.InOut, PipeOptions.Asynchronous,
+                System.Security.Principal.TokenImpersonationLevel.Identification);
             await _pipe.ConnectAsync(2000, ct);
 
             _reader = new StreamReader(_pipe, Encoding.UTF8);
