@@ -10,6 +10,8 @@ namespace OpenNetLimit.Bench;
 /// trips, and UDP delivery at a steady rate. Run it with the service stopped and again with it
 /// running to see what the packet engine costs. Every loopback packet passes through WinDivert
 /// while the service runs, so the difference is the engine's overhead.
+/// <c>onl-bench download</c> measures something else: how closely a real download holds to a
+/// limit (see <see cref="DownloadBench"/>).
 /// </summary>
 internal static class Program
 {
@@ -17,6 +19,9 @@ internal static class Program
 
     private static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == "download")
+            return DownloadBench.Run(args[1..]);
+
         var seconds = 5;
         var json = false;
         var only = new List<string>();
@@ -38,6 +43,7 @@ internal static class Program
             else
             {
                 Console.Error.WriteLine($"Usage: onl-bench [--seconds N] [--only {string.Join(',', AllTests)}] [--json]");
+                Console.Error.WriteLine($"       {DownloadBench.Usage["Usage: ".Length..]}");
                 return 2;
             }
         }

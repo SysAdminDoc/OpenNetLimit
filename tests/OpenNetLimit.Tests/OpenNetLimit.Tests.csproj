@@ -33,6 +33,8 @@
     <ProjectReference Include="..\..\src\OpenNetLimit.Engine\OpenNetLimit.Engine.csproj" />
     <ProjectReference Include="..\..\src\OpenNetLimit.Service\OpenNetLimit.Service.csproj" />
     <ProjectReference Include="..\..\src\OpenNetLimit.UI\OpenNetLimit.UI.csproj" />
+    <!-- The bench's download math, and a build of the bench with every test run. -->
+    <ProjectReference Include="..\..\tools\OpenNetLimit.Bench\OpenNetLimit.Bench.csproj" />
   </ItemGroup>
 
 </Project>
