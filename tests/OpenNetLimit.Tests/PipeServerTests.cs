@@ -497,6 +497,78 @@ public class PipeServerTests
         await serving;
     }
 
+    [Fact]
+    public async Task ASilentClientWithoutAdminRights_WaitsInTheSlotsLeftForEveryone()
+    {
+        // Who a client is was known only from its first line, so someone reconnecting in a loop
+        // without ever sending one could hold every slot, the ones kept for administrators too.
+        using var self = WindowsIdentity.GetCurrent();
+        var elevated = new WindowsPrincipal(self).IsInRole(WindowsBuiltInRole.Administrator);
+        var pipeName = $"OpenNetLimit-test-{Guid.NewGuid():N}";
+        var server = CreateServer(new RuleEngine(), new RecordingLogger(), pipeName, maxClients: 3, maxNonAdminClients: 1);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var serving = server.StartAsync(cts.Token);
+
+        using (var silent = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut))
+        {
+            await silent.ConnectAsync(5000, cts.Token);
+
+            var reply = await SendOnce(pipeName, "STATUS", cts.Token);
+
+            // Two slots are free, but they're kept for administrators.
+            if (elevated)
+                Assert.DoesNotContain("busy", reply);
+            else
+                Assert.Contains("busy", reply);
+        }
+
+        cts.Cancel();
+        await serving;
+    }
+
+    [Fact]
+    public async Task AnElevatedClient_GetsAKeptSlot_WhileSilentOnesFillTheRest()
+    {
+        var pipeName = $"OpenNetLimit-test-{Guid.NewGuid():N}";
+        int connections = 0;
+        var server = CreateServer(new RuleEngine(), new RecordingLogger(), pipeName, maxClients: 3, maxNonAdminClients: 1,
+            clientIsElevated: _ => Interlocked.Increment(ref connections) == 3,
+            identifyClient: _ => (@"BUILTIN\Administrators", true));
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var serving = server.StartAsync(cts.Token);
+
+        using (var silent = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut))
+        {
+            await silent.ConnectAsync(5000, cts.Token);
+
+            var notElevated = await SendOnce(pipeName, "STATUS", cts.Token);
+            var elevatedReply = await SendOnce(pipeName, "STATUS", cts.Token);
+
+            Assert.Contains("busy", notElevated);
+            Assert.NotNull(elevatedReply);
+            Assert.DoesNotContain("busy", elevatedReply);
+        }
+
+        cts.Cancel();
+        await serving;
+    }
+
+    [Fact]
+    public async Task TheClientsProcess_IsKnownAsSoonAsItConnects()
+    {
+        using var self = WindowsIdentity.GetCurrent();
+        var elevated = new WindowsPrincipal(self).IsInRole(WindowsBuiltInRole.Administrator);
+        var pipeName = $"OpenNetLimit-test-{Guid.NewGuid():N}";
+        using var serverEnd = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        var connecting = serverEnd.WaitForConnectionAsync();
+        using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut);
+        await client.ConnectAsync(5000);
+        await connecting;
+
+        Assert.Equal((uint)Environment.ProcessId, PipeServer.ClientProcessId(serverEnd));
+        Assert.Equal(elevated, PipeServer.IsClientElevated(serverEnd));
+    }
+
     /// <summary>Connects as the UI does, sends one line and reads one back. Null when the pipe closed first.</summary>
     private static async Task<string?> SendOnce(string pipeName, string line, CancellationToken ct)
     {
@@ -517,7 +589,9 @@ public class PipeServerTests
 
     private static PipeServer CreateServer(RuleEngine rules, RecordingLogger logger, string pipeName,
         ControlPlaneState? controlPlane = null, BandwidthAlertTracker? alerts = null,
-        int maxClients = 64, TimeSpan? firstLineDeadline = null)
+        int maxClients = 64, TimeSpan? firstLineDeadline = null, int maxNonAdminClients = 48,
+        Func<NamedPipeServerStream, bool>? clientIsElevated = null,
+        Func<NamedPipeServerStream, (string Identity, bool IsAdmin)>? identifyClient = null)
     {
         var monitor = new TrafficMonitor();
         return new PipeServer(
@@ -532,7 +606,10 @@ public class PipeServerTests
         {
             PipeName = pipeName,
             MaxClients = maxClients,
-            FirstLineDeadline = firstLineDeadline ?? TimeSpan.FromSeconds(10)
+            MaxNonAdminClients = maxNonAdminClients,
+            FirstLineDeadline = firstLineDeadline ?? TimeSpan.FromSeconds(10),
+            ClientIsElevated = clientIsElevated ?? PipeServer.IsClientElevated,
+            IdentifyClient = identifyClient ?? PipeServer.IdentifyByToken
         };
     }
 

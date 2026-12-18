@@ -1,10 +1,13 @@
 using System.IO.Pipes;
 using System.Net;
+using System.Runtime.InteropServices;
+using System.Security;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Win32.SafeHandles;
 using OpenNetLimit.Core;
 using OpenNetLimit.Core.Interfaces;
 using OpenNetLimit.Core.IPC;
@@ -136,7 +139,18 @@ public class PipeServer
                 Refuse(pipe, ct);
                 continue;
             }
-            _ = Task.Run(() => HandleClient(pipe, ct), CancellationToken.None);
+            // Who a client is shows only after its first line, so one reconnecting in a loop
+            // without ever sending one held every slot, the ones kept for administrators too.
+            // Its process says up front whether it's elevated.
+            bool countedNonAdmin = !ClientIsElevated(pipe);
+            if (countedNonAdmin && Interlocked.Increment(ref _nonAdminClients) > MaxNonAdminClients)
+            {
+                Interlocked.Decrement(ref _nonAdminClients);
+                Interlocked.Decrement(ref _clients);
+                Refuse(pipe, ct);
+                continue;
+            }
+            _ = Task.Run(() => HandleClient(pipe, countedNonAdmin, ct), CancellationToken.None);
         }
     }
 
@@ -232,10 +246,10 @@ public class PipeServer
         return security;
     }
 
-    private async Task HandleClient(NamedPipeServerStream pipe, CancellationToken ct)
+    /// <param name="countedNonAdmin">Whether the client was counted against <see cref="MaxNonAdminClients"/> as it connected.</param>
+    private async Task HandleClient(NamedPipeServerStream pipe, bool countedNonAdmin, CancellationToken ct)
     {
         string clientIdentity = "unknown";
-        bool countedNonAdmin = false;
         try
         {
             using (pipe)
@@ -275,15 +289,22 @@ public class PipeServer
                     }
                     if (line is null) break;
 
-                    // Windows only lets a pipe server impersonate its client after reading data
+                    // Windows only lets a pipe server read its client's token after reading data
                     // from it. Asking at connect time always failed, so every client, an elevated
                     // UI included, was "unknown" and non-admin and every limit change was refused.
                     if (clientIsAdmin is null)
                     {
-                        clientIdentity = GetClientIdentity(pipe);
-                        clientIsAdmin = IsClientAdmin(pipe);
+                        var (identity, admin) = IdentifyClient(pipe);
+                        clientIdentity = identity;
+                        clientIsAdmin = admin;
                         _logger.LogInformation("IPC client connected: {Identity} (admin={IsAdmin})", clientIdentity, clientIsAdmin);
-                        if (clientIsAdmin == false)
+                        if (admin && countedNonAdmin)
+                        {
+                            // Its process didn't look elevated, or couldn't be read, but its token is an administrator's.
+                            Interlocked.Decrement(ref _nonAdminClients);
+                            countedNonAdmin = false;
+                        }
+                        else if (!admin && !countedNonAdmin)
                         {
                             countedNonAdmin = true;
                             if (Interlocked.Increment(ref _nonAdminClients) > MaxNonAdminClients)
@@ -392,36 +413,136 @@ public class PipeServer
         }
     }
 
-    private static string GetClientIdentity(NamedPipeServerStream pipe)
+    /// <summary>
+    /// Whether a client counts as elevated the moment it connects, read from its process. Only for
+    /// counting it against <see cref="MaxNonAdminClients"/>: what it may change is decided from its
+    /// own token once it sends a line.
+    /// </summary>
+    internal Func<NamedPipeServerStream, bool> ClientIsElevated { get; init; } = IsClientElevated;
+
+    /// <summary>Who a client is and whether it's an administrator, read once it has sent a line.</summary>
+    internal Func<NamedPipeServerStream, (string Identity, bool IsAdmin)> IdentifyClient { get; init; } = IdentifyByToken;
+
+    /// <summary>The id of the process at the other end of the pipe, or null when Windows won't say.</summary>
+    internal static uint? ClientProcessId(NamedPipeServerStream pipe) =>
+        GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var processId) ? processId : null;
+
+    /// <summary>
+    /// Whether the process at the other end of the pipe runs elevated as an administrator. False
+    /// when that can't be read (it exited, or it's protected), which only means it waits in the
+    /// slots left for everyone until its first line shows who it is.
+    /// </summary>
+    internal static bool IsClientElevated(NamedPipeServerStream pipe)
     {
-        try
+        if (ClientProcessId(pipe) is not { } processId)
+            return false;
+        using var process = OpenProcess(ProcessQueryLimitedInformation, false, processId);
+        if (process.IsInvalid)
+            return false;
+        // Duplicate too, since checking a group copies a process token into one that can be checked.
+        if (!OpenProcessToken(process, TokenQuery | TokenDuplicate, out var token))
         {
-            return pipe.GetImpersonationUserName();
+            token.Dispose();
+            return false;
         }
-        catch
+        using (token)
         {
-            return "unknown";
+            try
+            {
+                using var identity = new WindowsIdentity(token.DangerousGetHandle());
+                return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+            }
+            catch (Exception ex) when (ex is SecurityException or ArgumentException or UnauthorizedAccessException)
+            {
+                return false;
+            }
         }
     }
 
-    private static bool IsClientAdmin(NamedPipeServerStream pipe)
+    /// <summary>
+    /// Who the client is and whether it's an administrator, read from its token. That works at
+    /// the Identification level the app and the CLI connect at, which lets the service look at
+    /// their token but never act as them. Windows lets a pipe server read it only after reading
+    /// data from the client, so asking at connect time made every client "unknown" and non-admin.
+    /// A token that can't be read leaves the client "unknown" and not an administrator.
+    /// </summary>
+    internal static (string Identity, bool IsAdmin) IdentifyByToken(NamedPipeServerStream pipe)
     {
+        // Only the token is opened while acting as the client. At Identification the thread can't
+        // read the disk then, and a DLL or assembly that failed to load there stays failed. Calling
+        // these once first finds advapi32 while the disk can still be read.
+        if (OpenThreadToken(GetCurrentThread(), TokenQuery, openAsSelf: true, out var own))
+            _ = CloseHandle(own);
+
+        IntPtr token = IntPtr.Zero;
         try
         {
-            bool isAdmin = false;
             pipe.RunAsClient(() =>
             {
-                using var identity = WindowsIdentity.GetCurrent();
-                var principal = new WindowsPrincipal(identity);
-                isAdmin = principal.IsInRole(WindowsBuiltInRole.Administrator);
+                // Opened with the service's own rights, since an Identification token can't open anything.
+                if (!OpenThreadToken(GetCurrentThread(), TokenQuery, openAsSelf: true, out token))
+                    token = IntPtr.Zero;
             });
-            return isAdmin;
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return false;
+            return ("unknown", false);
+        }
+        if (token == IntPtr.Zero)
+            return ("unknown", false);
+
+        try
+        {
+            using var identity = new WindowsIdentity(token);
+            return (AccountName(identity.User), new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator));
+        }
+        catch (Exception ex) when (ex is SecurityException or ArgumentException or UnauthorizedAccessException)
+        {
+            return ("unknown", false);
+        }
+        finally
+        {
+            _ = CloseHandle(token);
         }
     }
+
+    /// <summary>The account's name, looked up as the service rather than as the client, or its SID when there's none.</summary>
+    private static string AccountName(SecurityIdentifier? user)
+    {
+        if (user is null)
+            return "unknown";
+        try
+        {
+            return user.Translate(typeof(NTAccount)).Value;
+        }
+        catch (SystemException)
+        {
+            // Not mapped to a name (a deleted account), or the lookup failed.
+            return user.Value;
+        }
+    }
+
+    private const uint ProcessQueryLimitedInformation = 0x1000;
+    private const uint TokenQuery = 0x0008;
+    private const uint TokenDuplicate = 0x0002;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetNamedPipeClientProcessId(SafePipeHandle pipe, out uint clientProcessId);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern SafeProcessHandle OpenProcess(uint desiredAccess, bool inheritHandle, uint processId);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool OpenProcessToken(SafeProcessHandle process, uint desiredAccess, out SafeAccessTokenHandle token);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentThread();
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool OpenThreadToken(IntPtr thread, uint desiredAccess, bool openAsSelf, out IntPtr token);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr handle);
 
     private static readonly HashSet<string> RuleChanges = new(StringComparer.OrdinalIgnoreCase)
     {
