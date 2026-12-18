@@ -112,15 +112,27 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     public string TotalDownload
     {
         get => _totalDownload;
-        set => SetField(ref _totalDownload, value);
+        set
+        {
+            if (SetField(ref _totalDownload, value))
+                OnPropertyChanged(nameof(DownloadSpeedName));
+        }
     }
+
+    public string DownloadSpeedName => LocalizationManager.Format("Metric_DownloadAutomation", TotalDownload);
 
     private string _totalUpload = "0 B/s";
     public string TotalUpload
     {
         get => _totalUpload;
-        set => SetField(ref _totalUpload, value);
+        set
+        {
+            if (SetField(ref _totalUpload, value))
+                OnPropertyChanged(nameof(UploadSpeedName));
+        }
     }
+
+    public string UploadSpeedName => LocalizationManager.Format("Metric_UploadAutomation", TotalUpload);
 
     private int _activeConnectionCount;
     public int ActiveConnectionCount
@@ -1129,6 +1141,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(PermissionModeDisplay));
         OnPropertyChanged(nameof(ThemeDisplay));
         OnPropertyChanged(nameof(LanguageDisplay));
+        OnPropertyChanged(nameof(DownloadSpeedName));
+        OnPropertyChanged(nameof(UploadSpeedName));
         OnPropertyChanged(nameof(UpdatesDisplay));
         OnPropertyChanged(nameof(UpdateAvailableDisplay));
         PriorityChoice.Relocalize();

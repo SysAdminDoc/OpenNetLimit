@@ -172,6 +172,8 @@
   <data name="Metric_Download" xml:space="preserve"><value>下载</value></data>
   <data name="Metric_Upload" xml:space="preserve"><value>上传</value></data>
   <data name="Metric_LiveTotal" xml:space="preserve"><value>所有应用实时合计</value></data>
+  <data name="Metric_DownloadAutomation" xml:space="preserve"><value>下载速度：{0}</value></data>
+  <data name="Metric_UploadAutomation" xml:space="preserve"><value>上传速度：{0}</value></data>
   <data name="Metric_Applications" xml:space="preserve"><value>活跃应用</value></data>
   <data name="Metric_ApplicationsHint" xml:space="preserve"><value>当前正在使用网络</value></data>
   <data name="Chart_LiveTitle" xml:space="preserve"><value>实时吞吐</value></data>

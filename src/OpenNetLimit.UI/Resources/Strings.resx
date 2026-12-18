@@ -171,6 +171,8 @@
   <data name="Metric_Download" xml:space="preserve"><value>DOWNLOAD</value></data>
   <data name="Metric_Upload" xml:space="preserve"><value>UPLOAD</value></data>
   <data name="Metric_LiveTotal" xml:space="preserve"><value>Live across all applications</value></data>
+  <data name="Metric_DownloadAutomation" xml:space="preserve"><value>Download speed: {0}</value></data>
+  <data name="Metric_UploadAutomation" xml:space="preserve"><value>Upload speed: {0}</value></data>
   <data name="Metric_Applications" xml:space="preserve"><value>ACTIVE APPLICATIONS</value></data>
   <data name="Metric_ApplicationsHint" xml:space="preserve"><value>Currently using the network</value></data>
   <data name="Chart_LiveTitle" xml:space="preserve"><value>Live throughput</value></data>

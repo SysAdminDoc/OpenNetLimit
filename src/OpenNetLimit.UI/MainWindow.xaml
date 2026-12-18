@@ -35,7 +35,7 @@
                 <Image Grid.Column="0" Source="Assets/OpenNetLimit.png"
                        Width="48" Height="48" Margin="0,0,14,0"
                        VerticalAlignment="Center"
-                       AutomationProperties.Name="OpenNetLimit logo"/>
+                       AutomationProperties.Name="{loc:Loc Setup_LogoAutomation}"/>
 
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock Text="{loc:Loc Main_Title}" FontSize="22" FontWeight="Bold"/>
@@ -109,7 +109,7 @@
                                     <TextBlock Text="{loc:Loc Metric_Download}" Style="{StaticResource EyebrowText}"/>
                                     <TextBlock Text="{Binding TotalDownload, Mode=OneWay}" FontSize="24" FontWeight="SemiBold"
                                                Foreground="{DynamicResource DownloadBrush}"
-                                               AutomationProperties.Name="{Binding TotalDownload, StringFormat='Download speed: {0}'}"/>
+                                               AutomationProperties.Name="{Binding DownloadSpeedName}"/>
                                     <TextBlock Text="{loc:Loc Metric_LiveTotal}" Style="{StaticResource SectionSubtitle}"/>
                                 </StackPanel>
                             </Grid>
@@ -126,7 +126,7 @@
                                     <TextBlock Text="{loc:Loc Metric_Upload}" Style="{StaticResource EyebrowText}" Foreground="{DynamicResource UploadBrush}"/>
                                     <TextBlock Text="{Binding TotalUpload, Mode=OneWay}" FontSize="24" FontWeight="SemiBold"
                                                Foreground="{DynamicResource UploadBrush}"
-                                               AutomationProperties.Name="{Binding TotalUpload, StringFormat='Upload speed: {0}'}"/>
+                                               AutomationProperties.Name="{Binding UploadSpeedName}"/>
                                     <TextBlock Text="{loc:Loc Metric_LiveTotal}" Style="{StaticResource SectionSubtitle}"/>
                                 </StackPanel>
                             </Grid>
@@ -811,7 +811,7 @@
                             ToolTip="{loc:Loc Updates_Tooltip}"
                             AutomationProperties.Name="{Binding UpdatesDisplay}"/>
                     <Button Content="{Binding ThemeDisplay}" Style="{StaticResource CompactButton}" MinWidth="98"
-                            Click="OnToggleTheme" AutomationProperties.Name="{Binding ThemeDisplay, StringFormat='Current {0}'}"/>
+                            Click="OnToggleTheme" AutomationProperties.Name="{Binding ThemeDisplay}"/>
                     <Button Content="{Binding LanguageDisplay}" Style="{StaticResource CompactButton}" MinWidth="106"
                             Margin="8,0,0,0" Click="OnToggleLanguage" AutomationProperties.Name="{Binding LanguageDisplay}"/>
                 </StackPanel>

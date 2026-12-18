@@ -171,6 +171,8 @@
   <data name="Metric_Download" xml:space="preserve"><value>DESCARGA</value></data>
   <data name="Metric_Upload" xml:space="preserve"><value>CARGA</value></data>
   <data name="Metric_LiveTotal" xml:space="preserve"><value>En vivo en todas las aplicaciones</value></data>
+  <data name="Metric_DownloadAutomation" xml:space="preserve"><value>Velocidad de descarga: {0}</value></data>
+  <data name="Metric_UploadAutomation" xml:space="preserve"><value>Velocidad de carga: {0}</value></data>
   <data name="Metric_Applications" xml:space="preserve"><value>APLICACIONES ACTIVAS</value></data>
   <data name="Metric_ApplicationsHint" xml:space="preserve"><value>Usando la red en este momento</value></data>
   <data name="Chart_LiveTitle" xml:space="preserve"><value>Tráfico en vivo</value></data>
