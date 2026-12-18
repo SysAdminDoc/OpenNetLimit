@@ -21,17 +21,34 @@ internal static class WpfApp
         var started = new TaskCompletionSource<Dispatcher>(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
+            App app;
             try
             {
-                var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-                app.InitializeComponent();
-                started.SetResult(Dispatcher.CurrentDispatcher);
+                app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             }
             catch (Exception ex)
             {
                 started.SetException(ex);
                 return;
             }
+            // Application's constructor queues its Startup event for the dispatcher's first turn.
+            // App.xaml, which hooks App.OnStartup to it, loads after that turn, so the app's real
+            // start never runs here. It took the single-instance lock a launched app needs, then
+            // shut this app down after the first test, and would open the main window on the
+            // desktop whenever it got the lock.
+            Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Normal, () =>
+            {
+                try
+                {
+                    app.InitializeComponent();
+                    started.SetResult(Dispatcher.CurrentDispatcher);
+                }
+                catch (Exception ex)
+                {
+                    started.SetException(ex);
+                    Dispatcher.CurrentDispatcher.InvokeShutdown();
+                }
+            });
             Dispatcher.Run();
         })
         {
