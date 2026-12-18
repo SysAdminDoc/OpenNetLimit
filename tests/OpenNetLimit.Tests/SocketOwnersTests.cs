@@ -23,6 +23,8 @@ public class SocketOwnersTests
         public Dictionary<uint, long?> Started { get; } = [];
         public int Reads { get; private set; }
         public long Now { get; set; }
+        public DateTime UtcNow { get; set; } = DateTime.UtcNow;
+        public long TickMs { get; set; } = Environment.TickCount64;
 
         public SocketOwners Create(FlowTracker tracker) => new(tracker, () =>
         {
@@ -32,7 +34,7 @@ public class SocketOwnersTests
         {
             Identified.Add(pid);
             return new ProcessIdentity($"app{pid}", $@"C:\Apps\app{pid}.exe");
-        }, pid => Started.GetValueOrDefault(pid, 1), clock: () => Now);
+        }, pid => Started.GetValueOrDefault(pid, 1), clock: () => Now, utcNow: () => UtcNow, tickMs: () => TickMs);
     }
 
     private const uint SystemPid = SocketOwners.SystemProcessId;
@@ -320,12 +322,96 @@ public class SocketOwnersTests
         tables.Started[4242] = 2;
         tables.Sockets[0] = new OpenSocket(TransportProtocol.Tcp, Local, 51000, 4242);
         owners.Refresh();
-        // One that can't be opened can't be told apart, so it's named every time.
+        // One that can't be opened can't be told apart, so it's named again, once a minute.
         tables.Started[4242] = null;
         owners.Refresh();
         owners.Refresh();
+        Assert.Equal([4242u, 4242u, 4242u], tables.Identified);
+        tables.TickMs += 60_000;
+        owners.Refresh();
 
         Assert.Equal([4242u, 4242u, 4242u, 4242u], tables.Identified);
+    }
+
+    [Fact]
+    public void AProcessWhoseStartCantBeRead_IsNamedAgainAtMostOnceAMinute_UnderItsOldTime()
+    {
+        var tracker = new FlowTracker();
+        var tables = new FakeTables();
+        tables.Sockets.Add(new OpenSocket(TransportProtocol.Tcp, Local, 51000, 4242));
+        tables.Started[4242] = null;
+        var owners = tables.Create(tracker);
+        var firstRead = tables.UtcNow;
+        owners.Refresh();
+
+        // Naming it lists every process on the PC, and a read can be on the flow thread.
+        tables.UtcNow += TimeSpan.FromSeconds(30);
+        tables.TickMs += 30_000;
+        owners.Refresh();
+        owners.Refresh();
+        Assert.Equal([4242u], tables.Identified);
+        // The name kept is as old as the read that made it, so a forget since then still reaches it.
+        Assert.True(owners.TryAdopt(Https, isOutbound: true));
+        Assert.Equal(firstRead, tracker.LookupConnection(Https)!.IdentifiedAt);
+
+        tables.UtcNow += TimeSpan.FromSeconds(30);
+        tables.TickMs += 30_000;
+        owners.Refresh();
+        Assert.Equal([4242u, 4242u], tables.Identified);
+    }
+
+    [Fact]
+    public void ANameReadBeforeTheClockWentBack_GoesWithAForgetAfterIt()
+    {
+        var now = new DateTime(2026, 11, 15, 12, 0, 0, DateTimeKind.Utc);
+        long tick = 0;
+        var tracker = new FlowTracker(() => now, () => tick);
+        var sockets = new List<OpenSocket> { new(TransportProtocol.Tcp, Local, 51000, 4242) };
+        var owners = new SocketOwners(tracker, () => sockets.ToList(), _ => new ProcessIdentity("svchost", null),
+            _ => 1, utcNow: () => now, tickMs: () => tick);
+        owners.Refresh();
+        Assert.True(owners.TryAdopt(Https, isOutbound: true));
+
+        // Two seconds on, the clock goes back an hour, and the process is found gone, unheld.
+        tick += 2_000;
+        now -= TimeSpan.FromHours(1);
+        tracker.ForgetProcess(4242, now, tick);
+
+        Assert.Null(tracker.LookupConnection(Https));
+        // A late packet on its socket, before the tables are read again, can't bring it back.
+        owners.TryAdopt(Https, isOutbound: true);
+        Assert.Null(tracker.LookupConnection(Https));
+    }
+
+    [Fact]
+    public void AFlowEventHandledAfterItsProcessWasLetGo_IsNamedAsOfTheEvent()
+    {
+        var now = new DateTime(2026, 11, 15, 12, 0, 0, DateTimeKind.Utc);
+        long tick = 0;
+        long qpc = 0;
+        var tracker = new FlowTracker(() => now, () => tick);
+        var owners = new SocketOwners(tracker, () => [], pid => new ProcessIdentity($"app{pid}", null), _ => 1,
+            clock: () => qpc, utcNow: () => now, tickMs: () => tick);
+        owners.Refresh();
+
+        // The flow layer reports a connection just before the process exits. While the event
+        // waits its turn, the process is found gone and let go.
+        long eventAt = qpc;
+        qpc += Stopwatch.Frequency;
+        tick += 1_000;
+        now += TimeSpan.FromSeconds(1);
+        tracker.ForgetHeldProcess(4242);
+        qpc += Stopwatch.Frequency / 10;
+        tick += 100;
+        now += TimeSpan.FromMilliseconds(100);
+
+        Assert.True(owners.RegisterEstablished(Https, 4242, eventAt, out _, out _));
+        Assert.Null(tracker.LookupConnection(Https));
+
+        // A connection the next process with the ID makes afterwards is its own.
+        var next = Https with { LocalPort = 51001 };
+        Assert.True(owners.RegisterEstablished(next, 4242, qpc, out _, out _));
+        Assert.Equal(now, tracker.LookupConnection(next)!.IdentifiedAt);
     }
 
     [Fact]

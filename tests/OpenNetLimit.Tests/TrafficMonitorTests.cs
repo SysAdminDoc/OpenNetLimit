@@ -123,6 +123,8 @@ public class TrafficMonitorTests
     {
         public bool HasExited { get; set; }
         public DateTime? IdFreeSince { get; init; }
+        public long? IdFreeSinceTickMs { get; init; }
+        public DateTime? StartedUtc { get; init; }
         public bool LetGo { get; private set; }
         public Action? OnLetGo { get; init; }
 
@@ -345,6 +347,60 @@ public class TrafficMonitorTests
 
         Assert.True(svchost.LetGo);
         Assert.Null(flows.LookupConnection(Flow(1)));
+    }
+
+    [Fact]
+    public void AnUnheldExit_GoesByTheTickCount_WhenTheClockWentBackSinceItsFlowsWereNamed()
+    {
+        long tick = 0;
+        var flows = new FlowTracker(() => _now, () => tick);
+        flows.RegisterFlow(Flow(1), 200, "svchost", SvchostPath);
+
+        // The clock goes back an hour, and the process is found gone before it could be held.
+        tick += 1_000;
+        _now -= TimeSpan.FromHours(1);
+        _running[200] = new FakeProcess { HasExited = true, IdFreeSince = _now, IdFreeSinceTickMs = tick };
+        tick += 1_000;
+        _now += TimeSpan.FromSeconds(1);
+        // The next process with the ID connects before the old one leaves the list.
+        flows.RegisterFlow(Flow(2), 200, "chrome", ChromePath);
+        using var monitor = Held(flows: flows);
+        monitor.RecordBytes(200, "svchost", 100, isUpload: false, SvchostPath);
+        monitor.SampleRates();
+
+        Assert.Null(flows.LookupConnection(Flow(1)));
+        Assert.Equal("chrome", flows.LookupConnection(Flow(2))?.ProcessName);
+    }
+
+    [Fact]
+    public void ANameOlderThanTheHeldProcess_ComingInAfterTheHold_TakesTheOldProcessesFlowAway()
+    {
+        var flows = new FlowTracker(() => _now, () => 0);
+        var chromeStarted = _now;
+        var chrome = new FakeProcess { StartedUtc = chromeStarted };
+        _running[200] = chrome;
+        _now += TimeSpan.FromSeconds(1);
+        flows.RegisterFlow(Flow(2), 200, "chrome", ChromePath);
+        using var monitor = Held(flows: flows);
+        monitor.RecordBytes(200, "chrome", 100, isUpload: false, ChromePath, flows.LookupConnection(Flow(2))!.IdentifiedAt);
+        monitor.SampleRates();
+
+        // A late packet on a connection of the svchost that had the ID before chrome, named by a
+        // read of the socket tables from before chrome started.
+        _now += TimeSpan.FromSeconds(1);
+        var namedForSvchost = chromeStarted - TimeSpan.FromSeconds(5);
+        flows.RegisterFlow(Flow(1), 200, "svchost", SvchostPath, namedForSvchost);
+        monitor.RecordBytes(200, "svchost", 40, isUpload: false, SvchostPath, namedForSvchost);
+        monitor.SampleRates();
+
+        // svchost's flow goes, chrome's stays, and chrome's next bytes start a row of its own.
+        Assert.Null(flows.LookupConnection(Flow(1)));
+        Assert.Equal("chrome", flows.LookupConnection(Flow(2))?.ProcessName);
+        Assert.True(chrome.LetGo);
+        _running[200] = new FakeProcess { StartedUtc = chromeStarted };
+        monitor.RecordBytes(200, "chrome", 60, isUpload: false, ChromePath, flows.LookupConnection(Flow(2))!.IdentifiedAt);
+        monitor.SampleRates();
+        Assert.Equal(60, Assert.Single(monitor.GetAllProcesses()).TotalBytesReceived);
     }
 
     [Fact]
@@ -645,11 +701,16 @@ public class TrafficMonitorTests
         // A tick past its start stamp, which can be up to 15.6 ms behind when it really started.
         Assert.InRange(replaced.IdFreeSince!.Value - child.StartTime.ToUniversalTime(),
             TimeSpan.FromMilliseconds(15.625), TimeSpan.FromMilliseconds(20));
+        // The same moment on the tick count, as far as the clock hasn't been set since.
+        var sinceFree = DateTime.UtcNow - replaced.IdFreeSince!.Value;
+        Assert.InRange(Environment.TickCount64 - replaced.IdFreeSinceTickMs!.Value,
+            (long)sinceFree.TotalMilliseconds - 100, (long)sinceFree.TotalMilliseconds + 100);
 
         using var held = HeldProcess.Hold(processId, DateTime.UtcNow);
         Assert.NotNull(held);
         Assert.NotSame(HeldProcess.Unheld, held);
         Assert.False(held.HasExited);
+        Assert.Equal(child.StartTime.ToUniversalTime(), held.StartedUtc);
 
         child.Kill();
         child.WaitForExit();
@@ -660,12 +721,16 @@ public class TrafficMonitorTests
     public void HeldProcess_ForAnIdNoProcessHas_SaysSinceWhenItWasFree()
     {
         var before = DateTime.UtcNow;
+        long beforeMs = Environment.TickCount64;
         using var gone = HeldProcess.Hold(uint.MaxValue - 3, before.AddMinutes(-1));
         var after = DateTime.UtcNow;
+        long afterMs = Environment.TickCount64;
 
         Assert.NotNull(gone);
         Assert.True(gone.HasExited);
         Assert.InRange(gone.IdFreeSince!.Value, before, after);
+        Assert.InRange(gone.IdFreeSinceTickMs!.Value, beforeMs, afterMs);
+        Assert.Null(gone.StartedUtc);
     }
 
     [Fact]

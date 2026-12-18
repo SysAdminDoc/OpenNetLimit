@@ -563,6 +563,124 @@ public class FlowTrackerTests
     }
 
     [Fact]
+    public void AForgetByTheTickCount_SweepsAFlowNamedBeforeTheClockWentBack()
+    {
+        var now = new DateTime(2026, 11, 15, 12, 0, 0, DateTimeKind.Utc);
+        long tick = 0;
+        var tracker = new FlowTracker(() => now, () => tick);
+        tracker.RegisterFlow(MakeFlowKey(1), 200, "svchost", null);
+
+        // Three seconds on, the clock goes back an hour, and the process is found gone, unheld.
+        tick += 3_000;
+        now = now - TimeSpan.FromHours(1) + TimeSpan.FromSeconds(3);
+        var idFree = now;
+        long idFreeMs = tick;
+        tick += 500;
+        now += TimeSpan.FromMilliseconds(500);
+        tracker.ForgetProcess(200, idFree, idFreeMs);
+
+        Assert.Null(tracker.LookupConnection(MakeFlowKey(1)));
+    }
+
+    [Fact]
+    public void ANameMadeAfterTheIdWasFree_WhileTheClockRanAhead_IsKept()
+    {
+        var now = new DateTime(2026, 11, 15, 12, 0, 0, DateTimeKind.Utc);
+        long tick = 0;
+        var tracker = new FlowTracker(() => now, () => tick);
+        var idFree = now;
+        long idFreeMs = tick;
+
+        // The clock jumps an hour ahead, and the next process with the ID is named.
+        tick += 1_000;
+        now += TimeSpan.FromHours(1);
+        var named = now;
+        long namedMs = tick;
+        // The clock is put back, the old process is forgotten, and the new one's flow comes in.
+        tick += 1_000;
+        now = idFree + TimeSpan.FromSeconds(2);
+        tracker.ForgetProcess(200, idFree, idFreeMs);
+        tracker.RegisterFlow(MakeFlowKey(1), 200, "chrome", null, named, namedMs);
+
+        Assert.Equal("chrome", tracker.LookupConnection(MakeFlowKey(1))?.ProcessName);
+    }
+
+    [Fact]
+    public void ANameMadeWhileTheClockWasBack_IsKept_WhenItComesInAfterTheClockIsPutRight()
+    {
+        var now = new DateTime(2026, 11, 15, 12, 0, 0, DateTimeKind.Utc);
+        var cutoff = now;
+        long tick = 0;
+        var tracker = new FlowTracker(() => now, () => tick);
+        tracker.ForgetProcess(200, cutoff, tick);
+
+        // The clock goes back an hour, and the next process with the ID is named. Nothing looks
+        // at the cutoff until the clock is put right five seconds later and the flow comes in.
+        tick += 5_000;
+        now = cutoff - TimeSpan.FromHours(1) + TimeSpan.FromSeconds(5);
+        var named = now;
+        long namedMs = tick;
+        tick += 5_000;
+        now = cutoff + TimeSpan.FromSeconds(10);
+        tracker.RegisterFlow(MakeFlowKey(1), 200, "chrome", null, named, namedMs);
+        // A name of the old process from before the forget is still turned away.
+        tracker.RegisterFlow(MakeFlowKey(2), 200, "svchost", null, cutoff - TimeSpan.FromSeconds(1), -1_000);
+
+        Assert.Equal("chrome", tracker.LookupConnection(MakeFlowKey(1))?.ProcessName);
+        Assert.Null(tracker.LookupConnection(MakeFlowKey(2)));
+    }
+
+    [Fact]
+    public void AFlowOfTheNextProcess_NamedAfterTheClockWentBack_OutlivesTheForget()
+    {
+        var now = new DateTime(2026, 11, 15, 12, 0, 0, DateTimeKind.Utc);
+        long tick = 0;
+        var tracker = new FlowTracker(() => now, () => tick);
+        var idFree = now;
+        long idFreeMs = tick;
+
+        // The clock goes back an hour, and the next process with the ID connects before the old
+        // one is forgotten.
+        tick += 1_000;
+        now -= TimeSpan.FromHours(1);
+        tracker.RegisterFlow(MakeFlowKey(1), 200, "chrome", null);
+        tick += 1_000;
+        now += TimeSpan.FromSeconds(1);
+        tracker.ForgetProcess(200, idFree, idFreeMs);
+        tracker.RegisterFlow(MakeFlowKey(2), 200, "svchost", null, idFree - TimeSpan.FromSeconds(1), idFreeMs - 1_000);
+
+        Assert.Equal("chrome", tracker.LookupConnection(MakeFlowKey(1))?.ProcessName);
+        Assert.Null(tracker.LookupConnection(MakeFlowKey(2)));
+    }
+
+    [Fact]
+    public void AForgetBetweenTheCheckAndTheInsert_StillTurnsTheNameAway()
+    {
+        var now = new DateTime(2026, 11, 15, 12, 0, 0, DateTimeKind.Utc);
+        long tick = 0;
+        FlowTracker tracker = null!;
+        tracker = new FlowTracker(() => now, () => tick);
+        var registered = new List<string>();
+        tracker.FlowRegistered += (_, name, _) => registered.Add(name);
+        var namedEarlier = now;
+        long namedEarlierMs = tick;
+        tick += 1_000;
+        now += TimeSpan.FromSeconds(1);
+
+        // The process is let go after its name passed the check and before the flow went in, so
+        // the forget's sweep can't have seen it.
+        tracker.AfterNameChecked = () =>
+        {
+            tracker.AfterNameChecked = null;
+            tracker.ForgetHeldProcess(200);
+        };
+        tracker.RegisterFlow(MakeFlowKey(1), 200, "svchost", null, namedEarlier, namedEarlierMs);
+
+        Assert.Null(tracker.LookupConnection(MakeFlowKey(1)));
+        Assert.Empty(registered);
+    }
+
+    [Fact]
     public void GetActiveConnections_ExcludesClosed()
     {
         var tracker = new FlowTracker();

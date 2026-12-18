@@ -148,7 +148,8 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     {
         if (_holdProcess is null || Volatile.Read(ref _disposed))
             return;
-        var process = _holdProcess(processId, HeldSince(info));
+        var since = HeldSince(info);
+        var process = _holdProcess(processId, since);
         // Gone already: the next sample finds that out for itself.
         if (process is null)
             return;
@@ -159,7 +160,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
             if (listed && !(_held.TryGetValue(processId, out var held) && ReferenceEquals(held.Info, info)))
             {
                 held?.Process.Dispose();
-                _held[processId] = new Held(info, process, _utcNow());
+                _held[processId] = new Held(info, process, since, _utcNow());
                 return;
             }
         }
@@ -317,16 +318,30 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         if (_holdProcess is null)
             return false;
         var now = _utcNow();
-        if (!_held.TryGetValue(processId, out var held) || !ReferenceEquals(held.Info, info)
-            || DueAnotherTry(processId, held, now))
+        var since = HeldSince(info);
+        if (_held.TryGetValue(processId, out var held) && ReferenceEquals(held.Info, info))
         {
-            held?.Process.Dispose();
-            _held.Remove(processId);
-            var process = _holdProcess(processId, HeldSince(info));
-            if (process is null)
-                return true;
-            _held[processId] = held = new Held(info, process, now);
+            // A name older than the hold came in since (a late read of the socket tables). The
+            // process held must have had the ID then too, or the name was for one before it,
+            // which has exited.
+            if (since < held.Since)
+            {
+                if (held.Process.StartedUtc is { } started && HeldProcess.StartedSince(started, since, now))
+                {
+                    _held[processId] = held with { Process = HeldProcess.StartedAfterAName(held.Process, started) };
+                    return true;
+                }
+                _held[processId] = held = held with { Since = since };
+            }
+            if (!DueAnotherTry(processId, held, now))
+                return held.Process.HasExited;
         }
+        held?.Process.Dispose();
+        _held.Remove(processId);
+        var process = _holdProcess(processId, since);
+        if (process is null)
+            return true;
+        _held[processId] = held = new Held(info, process, since, now);
         return held.Process.HasExited;
     }
 
@@ -375,7 +390,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         if (process is null)
             _flows?.ForgetProcess(processId);
         else if (process.IdFreeSince is { } freeSince)
-            _flows?.ForgetProcess(processId, freeSince);
+            _flows?.ForgetProcess(processId, freeSince, process.IdFreeSinceTickMs);
         else
             _flows?.ForgetHeldProcess(processId);
         process?.Dispose();
@@ -417,8 +432,9 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         }
     }
 
+    /// <param name="Since">From when the process held must have had the ID, as of the last check.</param>
     /// <param name="HeldAt">When it was held, or last tried when it couldn't be.</param>
-    private sealed record Held(ProcessTrafficInfo Info, IHeldProcess Process, DateTime HeldAt);
+    private sealed record Held(ProcessTrafficInfo Info, IHeldProcess Process, DateTime Since, DateTime HeldAt);
 
     /// <summary>The speeds from the last closed window. Reading it changes nothing.</summary>
     public TrafficSnapshot TakeSnapshot()

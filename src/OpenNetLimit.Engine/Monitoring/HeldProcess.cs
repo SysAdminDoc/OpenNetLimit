@@ -16,6 +16,15 @@ internal interface IHeldProcess : IDisposable
     /// ID before that time was the old process's.
     /// </summary>
     DateTime? IdFreeSince => null;
+
+    /// <summary>
+    /// <see cref="IdFreeSince"/> by <see cref="Environment.TickCount64"/>, when it's known. Setting
+    /// the clock doesn't move the tick count, so names that have one are told old from new by it.
+    /// </summary>
+    long? IdFreeSinceTickMs => null;
+
+    /// <summary>When the process held started, if it's held and that could be read.</summary>
+    DateTime? StartedUtc => null;
 }
 
 /// <summary>
@@ -51,9 +60,15 @@ internal sealed class HeldProcess : IHeldProcess
 
     private readonly ProcessWait _process;
 
-    private HeldProcess(SafeWaitHandle handle) => _process = new ProcessWait(handle);
+    private HeldProcess(SafeWaitHandle handle, DateTime? startedUtc)
+    {
+        _process = new ProcessWait(handle);
+        StartedUtc = startedUtc;
+    }
 
     public bool HasExited => _process.WaitOne(0);
+
+    public DateTime? StartedUtc { get; }
 
     public void Dispose() => _process.Dispose();
 
@@ -64,21 +79,40 @@ internal sealed class HeldProcess : IHeldProcess
             return Unheld;
         // Anything named for the ID before this was named for this process or an earlier one.
         var lookedAt = DateTime.UtcNow;
+        long lookedAtMs = Environment.TickCount64;
         var handle = OpenProcess(Synchronize | ProcessQueryLimitedInformation, false, processId);
         if (handle.IsInvalid)
         {
             int error = Marshal.GetLastWin32Error();
             handle.Dispose();
-            return error == ErrorInvalidParameter ? new Gone(lookedAt) : Unheld;
+            return error == ErrorInvalidParameter ? new Gone(lookedAt, lookedAtMs) : Unheld;
         }
-        if (GetProcessTimes(handle, out long created, out _, out _, out _)
-            && StartedSince(DateTime.FromFileTimeUtc(created), firstSeenUtc, DateTime.UtcNow))
+        DateTime? startedUtc = null;
+        if (GetProcessTimes(handle, out long created, out _, out _, out _))
         {
-            handle.Dispose();
-            return new Gone(DateTime.FromFileTimeUtc(created) + StartStampLag);
+            var started = DateTime.FromFileTimeUtc(created);
+            long nowMs = Environment.TickCount64;
+            var now = DateTime.UtcNow;
+            if (StartedSince(started, firstSeenUtc, now))
+            {
+                handle.Dispose();
+                // The start by the tick count, counted back from now. Right unless the clock was
+                // set between the new process starting and now.
+                var freeSince = started + StartStampLag;
+                return new Gone(freeSince, nowMs - (long)(now - freeSince).TotalMilliseconds);
+            }
+            startedUtc = started;
         }
-        return new HeldProcess(handle);
+        return new HeldProcess(handle, startedUtc);
     }
+
+    /// <summary>
+    /// A process held for the ID that turned out to have started at <paramref name="startedUtc"/>,
+    /// after a name read for the ID: the one named exited, and the ID went to this one. It reads
+    /// as exited, freed by the clock only, and lets the hold go with it.
+    /// </summary>
+    internal static IHeldProcess StartedAfterAName(IHeldProcess held, DateTime startedUtc) =>
+        new Gone(startedUtc + StartStampLag, null, held);
 
     /// <summary>
     /// When the process that has the ID started, as a FILETIME. Null when it can't be opened or
@@ -116,16 +150,19 @@ internal sealed class HeldProcess : IHeldProcess
         }
     }
 
-    /// <summary>A process that exited, whose ID may be another one's from <see cref="IdFreeSince"/> on.</summary>
-    private sealed class Gone(DateTime idFreeSince) : IHeldProcess
+    /// <summary>
+    /// A process that exited, whose ID may be another one's from <see cref="IdFreeSince"/> on. A
+    /// hold on the process that has the ID now is let go with it.
+    /// </summary>
+    private sealed class Gone(DateTime idFreeSince, long? idFreeSinceTickMs, IHeldProcess? held = null) : IHeldProcess
     {
         public bool HasExited => true;
 
         public DateTime? IdFreeSince => idFreeSince;
 
-        public void Dispose()
-        {
-        }
+        public long? IdFreeSinceTickMs => idFreeSinceTickMs;
+
+        public void Dispose() => held?.Dispose();
     }
 
     [DllImport("kernel32.dll", SetLastError = true)]

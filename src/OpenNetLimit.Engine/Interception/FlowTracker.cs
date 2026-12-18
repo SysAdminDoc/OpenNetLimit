@@ -19,13 +19,21 @@ public class FlowTracker : IFlowTracker
     private readonly ConcurrentDictionary<uint, ForgetMark> _forgottenBefore = new();
 
     /// <summary>
-    /// A forget's cutoff, and when it was made by the clock and by the tick count, which setting
-    /// the clock doesn't move.
+    /// A forget's cutoff by the clock, and by the tick count when that's known, and when it was
+    /// made by both. <paramref name="VoidByClock"/> is set once the clock is found to have gone
+    /// back since: the cutoff turns no name away by the clock from then on.
     /// </summary>
-    private readonly record struct ForgetMark(DateTime Before, DateTime MadeAt, long MadeAtMs);
+    private readonly record struct ForgetMark(DateTime Before, long? BeforeMs, DateTime MadeAt, long MadeAtMs,
+        bool VoidByClock = false);
 
     /// <summary>A moment by the clock and by the tick count, read together.</summary>
     private readonly record struct Instant(DateTime Utc, long TickMs);
+
+    /// <summary>A flow, with the tick count its name was read at when that's known.</summary>
+    private sealed class Tracked : ConnectionInfo
+    {
+        public long? IdentifiedAtMs { get; init; }
+    }
 
     /// <summary>How long a cutoff is kept, by the tick count. Names on their way in are microseconds old.</summary>
     private static readonly TimeSpan ForgottenKeptFor = TimeSpan.FromMinutes(1);
@@ -40,6 +48,12 @@ public class FlowTracker : IFlowTracker
         _utcNow = utcNow;
         _tickMs = tickMs;
     }
+
+    /// <summary>
+    /// Runs between a name's first check against the forgotten processes and its flow going in.
+    /// Tests forget the process there, where the forget's sweep can't see the flow.
+    /// </summary>
+    internal Action? AfterNameChecked { get; set; }
 
     /// <summary>
     /// The tick count, then the clock, for a check. A thread held up between the two reads makes
@@ -57,21 +71,25 @@ public class FlowTracker : IFlowTracker
     public event Action<uint, DateTime?>? ForgettingProcess;
 
     public void RegisterFlow(FlowKey flowKey, uint processId, string processName, string? processPath,
-        DateTime? identifiedAt = null)
+        DateTime? identifiedAt = null, long? identifiedAtTickMs = null)
     {
         var now = Now();
         var registeredAt = now.Utc;
         var namedAt = identifiedAt ?? registeredAt;
-        if (Forgotten(processId, namedAt, now))
+        // Named now, it's named by both. A name from before now has a tick count only if the caller had one.
+        long? namedAtMs = identifiedAt is null ? now.TickMs : identifiedAtTickMs;
+        if (Forgotten(processId, namedAt, namedAtMs, now))
             return;
-        var connection = new ConnectionInfo
+        AfterNameChecked?.Invoke();
+        var connection = new Tracked
         {
             FlowKey = flowKey,
             ProcessId = processId,
             ProcessName = processName,
             ProcessPath = processPath,
             EstablishedAt = registeredAt,
-            IdentifiedAt = identifiedAt ?? registeredAt
+            IdentifiedAt = namedAt,
+            IdentifiedAtMs = namedAtMs
         };
         var stored = _flows.AddOrUpdate(flowKey, connection, (_, existing) =>
         {
@@ -82,7 +100,7 @@ public class FlowTracker : IFlowTracker
             // established again on the same ports (a UDP flow Windows deleted for being idle, and
             // the app sent on again), and every report it makes, System's included, is followed by
             // a deleted event of its own.
-            var updated = new ConnectionInfo
+            var updated = new Tracked
             {
                 FlowKey = flowKey,
                 ProcessId = processId,
@@ -90,7 +108,8 @@ public class FlowTracker : IFlowTracker
                 ProcessPath = processPath,
                 // Named again, it's still the connection it was.
                 EstablishedAt = existing.ProcessId == processId ? existing.EstablishedAt : registeredAt,
-                IdentifiedAt = identifiedAt ?? registeredAt
+                IdentifiedAt = namedAt,
+                IdentifiedAtMs = namedAtMs
             };
             updated.AddBytesSent(existing.BytesSent);
             updated.AddBytesReceived(existing.BytesReceived);
@@ -98,7 +117,7 @@ public class FlowTracker : IFlowTracker
         });
         // Forgotten while this went in, and missed by the forget's sweep of the flows. The clock
         // is read again, since a forget made while this thread was held up is newer than the first read.
-        if (Forgotten(processId, namedAt, Now()))
+        if (Forgotten(processId, namedAt, namedAtMs, Now()))
         {
             _flows.TryRemove(KeyValuePair.Create(flowKey, stored));
             return;
@@ -108,33 +127,49 @@ public class FlowTracker : IFlowTracker
 
     /// <summary>
     /// Whether a flow named at <paramref name="namedAt"/> was named for a process that's been
-    /// forgotten since. A name stamped well past <paramref name="now"/> was made before the clock
-    /// was set back, and the clock hasn't gone back since the forget, so it's older than that too.
-    /// A cutoff found void is dropped, so putting the clock right again can't bring it back to
-    /// turn away the names it let in meanwhile.
+    /// forgotten since. When the name and the cutoff both have a tick count, that decides: setting
+    /// the clock doesn't move it. Otherwise the clock does. A name stamped well past
+    /// <paramref name="now"/> was made before the clock was set back, and the clock hasn't gone
+    /// back since the forget, so it's older than that too. A cutoff found void by the clock stays
+    /// void, so putting the clock right again can't bring it back to turn away the names it let in
+    /// meanwhile.
     /// </summary>
-    private bool Forgotten(uint processId, DateTime namedAt, Instant now)
+    private bool Forgotten(uint processId, DateTime namedAt, long? namedAtMs, Instant now)
     {
         if (!_forgottenBefore.TryGetValue(processId, out var mark))
             return false;
-        if (!StillHolds(mark, now))
+        if (Expired(mark, now))
         {
             _forgottenBefore.TryRemove(KeyValuePair.Create(processId, mark));
+            return false;
+        }
+        if (namedAtMs is { } namedMs && mark.BeforeMs is { } beforeMs)
+            return namedMs < beforeMs;
+        if (mark.VoidByClock || !ClockHeld(mark, now))
+        {
+            // One with a tick count still turns away the names that have one.
+            if (mark.BeforeMs is null)
+                _forgottenBefore.TryRemove(KeyValuePair.Create(processId, mark));
+            else if (!mark.VoidByClock)
+                _forgottenBefore.TryUpdate(processId, mark with { VoidByClock = true }, mark);
             return false;
         }
         return namedAt < mark.Before || namedAt - now.Utc > HeldProcess.ClockSlack;
     }
 
+    /// <summary>A cutoff is kept for a minute by the tick count.</summary>
+    private static bool Expired(ForgetMark mark, Instant now) =>
+        TimeSpan.FromMilliseconds(now.TickMs - mark.MadeAtMs) >= ForgottenKeptFor;
+
     /// <summary>
-    /// Whether a cutoff still turns names away: it's under a minute old by the tick count, and the
-    /// clock hasn't fallen back more than <see cref="HeldProcess.ClockSlack"/> against the tick
-    /// count since it was made. One made before the clock went back would turn away every
-    /// process that got the ID until the clock caught up.
+    /// Whether the clock hasn't fallen back more than <see cref="HeldProcess.ClockSlack"/> against
+    /// the tick count since the cutoff was made. One made before the clock went back would turn
+    /// away every process that got the ID until the clock caught up.
     /// </summary>
-    private static bool StillHolds(ForgetMark mark, Instant now)
+    private static bool ClockHeld(ForgetMark mark, Instant now)
     {
         var age = TimeSpan.FromMilliseconds(now.TickMs - mark.MadeAtMs);
-        return age < ForgottenKeptFor && now.Utc - mark.MadeAt >= age - HeldProcess.ClockSlack;
+        return now.Utc - mark.MadeAt >= age - HeldProcess.ClockSlack;
     }
 
     public void UnregisterFlow(FlowKey flowKey)
@@ -145,7 +180,7 @@ public class FlowTracker : IFlowTracker
         // it with no process would credit its last packets to process 0.
         while (_flows.TryGetValue(flowKey, out var existing))
         {
-            var closed = new ConnectionInfo
+            var closed = new Tracked
             {
                 FlowKey = existing.FlowKey,
                 ProcessId = existing.ProcessId,
@@ -153,6 +188,7 @@ public class FlowTracker : IFlowTracker
                 ProcessPath = existing.ProcessPath,
                 EstablishedAt = existing.EstablishedAt,
                 IdentifiedAt = existing.IdentifiedAt,
+                IdentifiedAtMs = (existing as Tracked)?.IdentifiedAtMs,
                 ClosedAt = _utcNow()
             };
             // What it moved stays with it: the connection list shows a closed flow's totals, and
@@ -166,31 +202,32 @@ public class FlowTracker : IFlowTracker
 
     /// <summary>
     /// Drops the process's flows named before <paramref name="identifiedBefore"/>, or all of them
-    /// when it's null, and turns away names from before it that come in late. The sweep and
-    /// <see cref="ForgettingProcess"/> get the cutoff as given, even one well past the clock: they
-    /// act once, on what's there, which was all named before now. Held to the clock, they'd only
-    /// spare the old process's names from before the clock went back.
+    /// when it's null, and turns away names from before it that come in late. With
+    /// <paramref name="identifiedBeforeTickMs"/>, names that have a tick count go by that instead.
+    /// The sweep and <see cref="ForgettingProcess"/> get the cutoff as given, even one well past
+    /// the clock: they act once, on what's there, which was all named before now. Held to the
+    /// clock, they'd only spare the old process's names from before the clock went back.
     /// </summary>
-    public void ForgetProcess(uint processId, DateTime? identifiedBefore = null)
+    public void ForgetProcess(uint processId, DateTime? identifiedBefore = null, long? identifiedBeforeTickMs = null)
     {
         if (identifiedBefore is { } cutoff)
-            MarkForgotten(processId, cutoff);
+            MarkForgotten(processId, cutoff, identifiedBeforeTickMs);
         ForgettingProcess?.Invoke(processId, identifiedBefore);
-        Sweep(processId, identifiedBefore);
+        Sweep(processId, identifiedBefore, identifiedBeforeTickMs);
     }
 
     public void ForgetHeldProcess(uint processId)
     {
-        MarkForgotten(processId, null);
+        MarkForgotten(processId, null, null);
         ForgettingProcess?.Invoke(processId, null);
-        Sweep(processId, null);
+        Sweep(processId, null, null);
     }
 
     /// <summary>
     /// Turns away names for <paramref name="processId"/> from before <paramref name="before"/>, or
     /// from before now when it's null, for the next minute.
     /// </summary>
-    private void MarkForgotten(uint processId, DateTime? before)
+    private void MarkForgotten(uint processId, DateTime? before, long? beforeMs)
     {
         // The clock, then the tick count. A thread held up between the two reads makes the clock
         // look ahead of the mark from then on. The other way round, the mark would look made after
@@ -198,31 +235,48 @@ public class FlowTracker : IFlowTracker
         var madeAt = _utcNow();
         long madeAtMs = _tickMs();
         var cutoff = before ?? madeAt;
+        long? cutoffMs = before is null ? madeAtMs : beforeMs;
         // A cutoff well past the clock was taken before the clock went back. Held to it, whatever
         // gets the ID next would be turned away for the minute. Names from before the clock went
         // back read as ahead of it and are turned away all the same.
         if (cutoff - madeAt > HeldProcess.ClockSlack)
             cutoff = madeAt;
-        var mark = new ForgetMark(cutoff, madeAt, madeAtMs);
+        var mark = new ForgetMark(cutoff, cutoffMs, madeAt, madeAtMs);
         var now = Now();
         foreach (var (otherId, other) in _forgottenBefore)
-            if (!StillHolds(other, now))
+            if (Expired(other, now) || (other.BeforeMs is null && !ClockHeld(other, now)))
                 _forgottenBefore.TryRemove(KeyValuePair.Create(otherId, other));
         // Forgotten again, the later cutoff stays, kept for a minute from this forget.
-        _forgottenBefore.AddOrUpdate(processId, mark,
-            (_, earlier) => StillHolds(earlier, now) && earlier.Before > cutoff ? mark with { Before = earlier.Before } : mark);
+        _forgottenBefore.AddOrUpdate(processId, mark, (_, earlier) => Merged(earlier, mark, now));
     }
 
-    private void Sweep(uint processId, DateTime? identifiedBefore)
+    private static ForgetMark Merged(ForgetMark earlier, ForgetMark mark, Instant now)
+    {
+        if (Expired(earlier, now))
+            return mark;
+        if (!earlier.VoidByClock && ClockHeld(earlier, now) && earlier.Before > mark.Before)
+            mark = mark with { Before = earlier.Before };
+        if (earlier.BeforeMs is { } earlierMs && (mark.BeforeMs is not { } markMs || earlierMs > markMs))
+            mark = mark with { BeforeMs = earlierMs };
+        return mark;
+    }
+
+    private void Sweep(uint processId, DateTime? identifiedBefore, long? identifiedBeforeMs)
     {
         foreach (var (flowKey, connection) in _flows)
         {
             // Only the exact entry seen: a flow registered again meanwhile is someone else's.
             if (connection.ProcessId == processId
-                && (identifiedBefore is null || connection.IdentifiedAt < identifiedBefore))
+                && (identifiedBefore is not { } before || NamedBefore(connection, before, identifiedBeforeMs)))
                 _flows.TryRemove(KeyValuePair.Create(flowKey, connection));
         }
     }
+
+    /// <summary>By the tick count when the flow's name and the cutoff both have one, else by the clock.</summary>
+    private static bool NamedBefore(ConnectionInfo connection, DateTime before, long? beforeMs) =>
+        connection is Tracked { IdentifiedAtMs: { } namedMs } && beforeMs is { } cutoffMs
+            ? namedMs < cutoffMs
+            : connection.IdentifiedAt < before;
 
     public uint? LookupProcessId(FlowKey flowKey)
     {

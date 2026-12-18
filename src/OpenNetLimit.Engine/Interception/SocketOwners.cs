@@ -27,7 +27,18 @@ internal sealed class SocketOwners
     /// When it counts as named: the read's start, or the process's start if that's later. Never
     /// well past the clock when it was named, so a clock set back can't put it out of a forget's reach.
     /// </param>
-    private readonly record struct Owner(uint ProcessId, ProcessIdentity Identity, long? StartedAt, DateTime IdentifiedAt);
+    /// <param name="IdentifiedAtMs">The same moment by the tick count, which setting the clock doesn't move.</param>
+    private readonly record struct Owner(uint ProcessId, ProcessIdentity Identity, long? StartedAt, DateTime IdentifiedAt,
+        long IdentifiedAtMs);
+
+    /// <summary>A moment by the clock and by the tick count, read together.</summary>
+    private readonly record struct Stamp(DateTime Utc, long TickMs);
+
+    /// <summary>
+    /// How often a process whose start can't be read is named again. Naming one lists every
+    /// process on the PC, and a read can be on the flow thread.
+    /// </summary>
+    private static readonly TimeSpan UnreadableNamedEvery = TimeSpan.FromMinutes(1);
 
     private readonly IFlowTracker _flowTracker;
     private readonly Func<IReadOnlyList<OpenSocket>> _readSockets;
@@ -35,6 +46,7 @@ internal sealed class SocketOwners
     private readonly Func<uint, long?> _startedAt;
     private readonly Func<long> _clock;
     private readonly Func<DateTime> _utcNow;
+    private readonly Func<long> _tickMs;
     private readonly ConcurrentDictionary<FlowKey, (SocketKey Socket, uint ProcessId)> _adopted = new();
     private readonly object _refreshLock = new();
     private volatile Dictionary<SocketKey, Owner> _owners = new();
@@ -43,8 +55,9 @@ internal sealed class SocketOwners
     /// <param name="startedAt">When the process with an ID started, or null when that can't be read.</param>
     /// <param name="clock">Timestamps on the clock WinDivert stamps events with (QueryPerformanceCounter).</param>
     /// <param name="utcNow">The clock the flow tracker and the traffic monitor go by.</param>
+    /// <param name="tickMs">The tick count in milliseconds (<see cref="Environment.TickCount64"/>), as the flow tracker reads it.</param>
     public SocketOwners(IFlowTracker flowTracker, Func<IReadOnlyList<OpenSocket>> readSockets, Func<uint, ProcessIdentity> identify,
-        Func<uint, long?> startedAt, Func<long>? clock = null, Func<DateTime>? utcNow = null)
+        Func<uint, long?> startedAt, Func<long>? clock = null, Func<DateTime>? utcNow = null, Func<long>? tickMs = null)
     {
         _flowTracker = flowTracker;
         _readSockets = readSockets;
@@ -52,7 +65,18 @@ internal sealed class SocketOwners
         _startedAt = startedAt;
         _clock = clock ?? Stopwatch.GetTimestamp;
         _utcNow = utcNow ?? (() => DateTime.UtcNow);
+        _tickMs = tickMs ?? (() => Environment.TickCount64);
         flowTracker.ForgettingProcess += Forget;
+    }
+
+    /// <summary>
+    /// The tick count, then the clock. A thread held up between the two reads makes the clock look
+    /// ahead, which reads as a name made a little later than it was by the clock only.
+    /// </summary>
+    private Stamp Now()
+    {
+        long tickMs = _tickMs();
+        return new Stamp(_utcNow(), tickMs);
     }
 
     public int AdoptedFlowCount => _adopted.Count;
@@ -81,7 +105,7 @@ internal sealed class SocketOwners
     private void RefreshLocked()
     {
         Volatile.Write(ref _lastReadStarted, _clock());
-        var readAt = _utcNow();
+        var readAt = Now();
         var known = _owners.Values
             .GroupBy(owner => owner.ProcessId)
             .ToDictionary(group => group.Key, group => group.First());
@@ -111,16 +135,29 @@ internal sealed class SocketOwners
     /// <summary>
     /// The name the last read gave the ID, while the process that has it started when that one
     /// did. A process that exits with only a listening socket never sends a packet, so nothing
-    /// tells this to forget it, and Windows can give its ID to another program meanwhile.
+    /// tells this to forget it, and Windows can give its ID to another program meanwhile. A process
+    /// whose start can't be read can't be told from the next one, and naming it lists every process
+    /// on the PC, so it's named again about once a minute and keeps the time of the read that named
+    /// it meanwhile, which a forget since then still reaches.
     /// </summary>
-    private Owner Name(uint processId, Dictionary<uint, Owner> known, DateTime readAt)
+    private Owner Name(uint processId, Dictionary<uint, Owner> known, Stamp readAt)
     {
         // Read before the name, so a process that takes the ID in between is named again next time.
         long? startedAt = _startedAt(processId);
-        var now = _utcNow();
-        if (startedAt is not null && known.TryGetValue(processId, out var last) && last.StartedAt == startedAt)
-            return last with { IdentifiedAt = NoLaterThan(readAt, now) };
-        return new Owner(processId, _identify(processId), startedAt, NamedAt(readAt, startedAt, now));
+        var now = Now();
+        if (known.TryGetValue(processId, out var last))
+        {
+            if (startedAt is not null && last.StartedAt == startedAt)
+            {
+                var stamp = NoLaterThan(readAt, now);
+                return last with { IdentifiedAt = stamp.Utc, IdentifiedAtMs = stamp.TickMs };
+            }
+            if (startedAt is null && last.StartedAt is null
+                && TimeSpan.FromMilliseconds(now.TickMs - last.IdentifiedAtMs) < UnreadableNamedEvery)
+                return last;
+        }
+        var named = NamedAt(readAt, startedAt, now);
+        return new Owner(processId, _identify(processId), startedAt, named.Utc, named.TickMs);
     }
 
     /// <summary>
@@ -128,14 +165,18 @@ internal sealed class SocketOwners
     /// (while the tables were being read): a name is never older than its process, or the next
     /// process check would take it for an earlier one that had the ID.
     /// </summary>
-    private static DateTime NamedAt(DateTime readAt, long? startedAt, DateTime now)
+    private static Stamp NamedAt(Stamp readAt, long? startedAt, Stamp now)
     {
         var named = readAt;
         if (startedAt is { } started && started > 0)
         {
             var startedUtc = DateTime.FromFileTimeUtc(started) + HeldProcess.StartStampLag;
-            if (startedUtc > named)
-                named = startedUtc;
+            if (startedUtc > named.Utc)
+            {
+                // By the tick count, as far past the read as by the clock, and no later than now.
+                long startedMs = readAt.TickMs + (long)(startedUtc - readAt.Utc).TotalMilliseconds;
+                named = new Stamp(startedUtc, Math.Min(startedMs, now.TickMs));
+            }
         }
         return NoLaterThan(named, now);
     }
@@ -144,15 +185,17 @@ internal sealed class SocketOwners
     /// A start or a read stamped well past the clock happened before the clock was set back. A
     /// name that far ahead would outlast every forget until the clock caught up, so it's named now.
     /// </summary>
-    private static DateTime NoLaterThan(DateTime named, DateTime now) =>
-        named - now > HeldProcess.ClockSlack ? now : named;
+    private static Stamp NoLaterThan(Stamp named, Stamp now) =>
+        named.Utc - now.Utc > HeldProcess.ClockSlack ? now : named;
 
     /// <summary>
     /// Drops the sockets of a process that exited. The last read can be 30 seconds old, and a
     /// late packet on one of them would adopt a flow for the process again, under its name, for
     /// whatever process Windows gives the ID to next. The next read names that process afresh
     /// instead of reusing the name it had. Sockets a read found after <paramref name="identifiedBefore"/>
-    /// are the next process's, and stay.
+    /// are the next process's, and stay. This goes by the clock only: with the clock set back
+    /// since a read, an old owner can stay until the next read, but the flow tracker turns away
+    /// the flows it would adopt by the tick count.
     /// </summary>
     public void Forget(uint processId, DateTime? identifiedBefore = null)
     {
@@ -186,7 +229,8 @@ internal sealed class SocketOwners
             {
                 processId = owner.ProcessId;
                 identity = owner.Identity;
-                _flowTracker.RegisterFlow(flowKey, processId, identity.Name, identity.Path, owner.IdentifiedAt);
+                _flowTracker.RegisterFlow(flowKey, processId, identity.Name, identity.Path, owner.IdentifiedAt,
+                    owner.IdentifiedAtMs);
                 return true;
             }
             if (_flowTracker.LookupConnection(flowKey) is { IsActive: true } known && known.FlowKey == flowKey
@@ -196,10 +240,27 @@ internal sealed class SocketOwners
                 return false;
             }
         }
-        var identifiedAt = _utcNow();
+        // Named as of the event: the flow layer saw the process own the flow then. Named when the
+        // event is handled, a process found gone and let go meanwhile would have its flow back,
+        // under its name, for whatever process gets the ID next.
+        var identifiedAt = EventTime(eventTimestamp);
         identity = _identify(processId);
-        _flowTracker.RegisterFlow(flowKey, processId, identity.Name, identity.Path, identifiedAt);
+        _flowTracker.RegisterFlow(flowKey, processId, identity.Name, identity.Path, identifiedAt.Utc, identifiedAt.TickMs);
         return true;
+    }
+
+    /// <summary>
+    /// When an event stamped <paramref name="eventTimestamp"/> on the flow layer's clock happened, by
+    /// the clock and the tick count, counted back from now. Now when the stamp isn't in the past.
+    /// </summary>
+    private Stamp EventTime(long eventTimestamp)
+    {
+        long clock = _clock();
+        var now = Now();
+        if (clock <= eventTimestamp)
+            return now;
+        var waited = Stopwatch.GetElapsedTime(eventTimestamp, clock);
+        return new Stamp(now.Utc - waited, now.TickMs - (long)waited.TotalMilliseconds);
     }
 
     private bool TryFindRealOwner(in FlowKey flowKey, long eventTimestamp, out Owner owner)
@@ -227,7 +288,8 @@ internal sealed class SocketOwners
             ends.RemoteAddress, (ushort)ends.RemotePort);
         // Named as of the read, which can be 30 seconds old. When the process exited since and
         // its ID went to another, the flow goes with it.
-        _flowTracker.RegisterFlow(flowKey, owner.ProcessId, owner.Identity.Name, owner.Identity.Path, owner.IdentifiedAt);
+        _flowTracker.RegisterFlow(flowKey, owner.ProcessId, owner.Identity.Name, owner.Identity.Path, owner.IdentifiedAt,
+            owner.IdentifiedAtMs);
         _adopted[flowKey] = (socket, owner.ProcessId);
         return true;
     }

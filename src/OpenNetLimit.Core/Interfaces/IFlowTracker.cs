@@ -11,8 +11,12 @@ public interface IFlowTracker
     /// When the process was last known to be the one named, if that was before now (a name read
     /// with the socket tables, say). It's what <see cref="ForgetProcess"/> goes by.
     /// </param>
+    /// <param name="identifiedAtTickMs">
+    /// The same moment by <see cref="Environment.TickCount64"/>, when the caller read it. Setting
+    /// the clock doesn't move the tick count, so a forget that has one goes by it instead.
+    /// </param>
     void RegisterFlow(FlowKey flowKey, uint processId, string processName, string? processPath,
-        DateTime? identifiedAt = null);
+        DateTime? identifiedAt = null, long? identifiedAtTickMs = null);
     void UnregisterFlow(FlowKey flowKey);
     uint? LookupProcessId(FlowKey flowKey);
     ConnectionInfo? LookupConnection(FlowKey flowKey);
@@ -34,8 +38,11 @@ public interface IFlowTracker
     /// process from <paramref name="identifiedBefore"/> on, only flows named before then go, and
     /// one named before then that's registered afterwards is turned away. Without it, nothing is
     /// known about who has the ID: every flow goes, and nothing new is left to turn a later one away.
+    /// With <paramref name="identifiedBeforeTickMs"/>, the same cutoff by
+    /// <see cref="Environment.TickCount64"/>, names that carry a tick count go by that instead, so
+    /// the clock being set while the process ran can't spare an old name or drop a new one.
     /// </summary>
-    void ForgetProcess(uint processId, DateTime? identifiedBefore = null);
+    void ForgetProcess(uint processId, DateTime? identifiedBefore = null, long? identifiedBeforeTickMs = null);
 
     /// <summary>
     /// Drops the flows of a process that exited while it was held, so no other process can have
