@@ -28,6 +28,7 @@ builder.Logging.AddEventLog(settings =>
 builder.Services.AddSingleton<IFlowTracker, FlowTracker>();
 builder.Services.AddSingleton<IRateLimiter, ProcessRateLimiter>();
 builder.Services.AddSingleton<IServiceHosts, ServiceHosts>();
+builder.Services.AddSingleton<INetworkWatcher, NetworkWatcher>();
 builder.Services.AddSingleton<ITrafficMonitor>(services => TrafficMonitor.ForService(
     services.GetRequiredService<IRateLimiter>(), services.GetRequiredService<IServiceHosts>(),
     services.GetRequiredService<IFlowTracker>(), services.GetRequiredService<IRuleEngine>()));

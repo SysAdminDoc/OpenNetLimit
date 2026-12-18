@@ -28,6 +28,7 @@ public class EngineWorker : BackgroundService
     private readonly ITrafficMonitor _trafficMonitor;
     private readonly IServiceHosts? _serviceHosts;
     private readonly AskGate? _askGate;
+    private readonly INetworkWatcher? _network;
     private readonly Func<CancellationToken, Task> _runControlPipe;
     private readonly Func<bool> _isAdmin;
     private readonly BandwidthAlertTracker _alertTracker;
@@ -95,10 +96,11 @@ public class EngineWorker : BackgroundService
         DriverUnloader driverUnloader,
         IServiceHosts serviceHosts,
         AskGate askGate,
+        INetworkWatcher network,
         ILogger<EngineWorker> logger)
         : this(interceptor, ruleEngine, rateLimiter, flowTracker, trafficMonitor, pipeServer.StartAsync,
             alertTracker, pluginManager, controlPlane, logger, DefaultDataDir, IsRunningAsAdmin, driverUnloader,
-            serviceHosts, askGate)
+            serviceHosts, askGate, network)
     {
     }
 
@@ -117,11 +119,13 @@ public class EngineWorker : BackgroundService
         Func<bool> isAdmin,
         DriverUnloader driverUnloader,
         IServiceHosts? serviceHosts = null,
-        AskGate? askGate = null)
+        AskGate? askGate = null,
+        INetworkWatcher? network = null)
     {
         _interceptor = interceptor;
         _serviceHosts = serviceHosts;
         _askGate = askGate;
+        _network = network;
         _ruleEngine = ruleEngine;
         _rateLimiter = rateLimiter;
         _flowTracker = flowTracker;
@@ -240,6 +244,12 @@ public class EngineWorker : BackgroundService
             tokenCheck: ProtectedProcesses.CheckToken);
         if (_serviceHosts is not null)
             _serviceHosts.Changed += OnServicesChanged;
+        if (_network is not null)
+        {
+            // Subscribed before the first read is handed over, so a change in between isn't missed.
+            _network.Changed += OnNetworkChanged;
+            _ruleEngine.Network = _network.Current;
+        }
         if (_ruleEngine is RuleEngine concreteEngine)
         {
             concreteEngine.OnRulesChanged += () =>
@@ -317,6 +327,28 @@ public class EngineWorker : BackgroundService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Rule reconciliation after a service change failed");
+        }
+    }
+
+    /// <summary>
+    /// The PC joined or left a network, or the connection's cost changed. Rules that follow the
+    /// network go on or off to match. The log leaves out the networks' names, which can say where
+    /// the PC is.
+    /// </summary>
+    private void OnNetworkChanged()
+    {
+        try
+        {
+            var network = _network?.Current;
+            _ruleEngine.Network = network;
+            _logger.LogInformation("The network changed: {Count} connected, metered {Metered}",
+                network?.NetworkNames.Length ?? 0, network?.Metered);
+            _reconciler?.ReconcileAfterRuleChange();
+            SaveQuotas(onlyWhenDue: true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Rule reconciliation after a network change failed");
         }
     }
 
