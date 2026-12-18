@@ -1,0 +1,296 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+              <xsd:attribute name="xml:space" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Action_Back" xml:space="preserve"><value>返回</value></data>
+  <data name="Action_Cancel" xml:space="preserve"><value>取消</value></data>
+  <data name="Action_Finish" xml:space="preserve"><value>完成</value></data>
+  <data name="Action_Next" xml:space="preserve"><value>下一步</value></data>
+  <data name="Action_Ok" xml:space="preserve"><value>确定</value></data>
+  <data name="Action_Skip" xml:space="preserve"><value>跳过</value></data>
+  <data name="Alert_BalloonTitle" xml:space="preserve"><value>OpenNetLimit 带宽告警</value></data>
+  <data name="Chart_Automation" xml:space="preserve"><value>实时流量图表</value></data>
+  <data name="Chart_Download" xml:space="preserve"><value>下载</value></data>
+  <data name="Chart_Kbps" xml:space="preserve"><value>KB/s</value></data>
+  <data name="Chart_Upload" xml:space="preserve"><value>上传</value></data>
+  <data name="Column_DownloadPerSecond" xml:space="preserve"><value>下载/秒</value></data>
+  <data name="Column_Limit" xml:space="preserve"><value>限速</value></data>
+  <data name="Column_PID" xml:space="preserve"><value>PID</value></data>
+  <data name="Column_Process" xml:space="preserve"><value>进程</value></data>
+  <data name="Column_TotalDown" xml:space="preserve"><value>累计下载</value></data>
+  <data name="Column_TotalUp" xml:space="preserve"><value>累计上传</value></data>
+  <data name="Column_UploadPerSecond" xml:space="preserve"><value>上传/秒</value></data>
+  <data name="Engine_NoAnswer" xml:space="preserve"><value>服务没有说明原因。请确认服务正在运行，然后重试。</value></data>
+  <data name="Engine_NoReply_Title" xml:space="preserve"><value>服务无响应</value></data>
+  <data name="Engine_ConnectionLost" xml:space="preserve"><value>服务应答前连接已断开。主窗口状态栏会显示是否成功。</value></data>
+  <data name="Label_Download" xml:space="preserve"><value>下载：</value></data>
+  <data name="Label_Upload" xml:space="preserve"><value>上传：</value></data>
+  <data name="LanguageDisplay" xml:space="preserve"><value>语言：{0}</value></data>
+  <data name="Limit_None" xml:space="preserve"><value>无</value></data>
+  <data name="Limit_Protected" xml:space="preserve"><value>Windows（永不限速）</value></data>
+  <data name="Process_ProtectedNetworking" xml:space="preserve"><value>规则不会限制它：它运行着 {0}，Windows 保持联网需要这些服务。</value></data>
+  <data name="Process_ProtectedWindows" xml:space="preserve"><value>规则不会限制它：Windows 需要它。</value></data>
+  <data name="Process_ProtectedUnknown" xml:space="preserve"><value>在确认其中的服务之前，规则不会限制这个 svchost。</value></data>
+  <data name="Main_Title" xml:space="preserve"><value>OpenNetLimit</value></data>
+  <data name="Main_WindowTitle" xml:space="preserve"><value>OpenNetLimit</value></data>
+  <data name="Menu_AdminRequired" xml:space="preserve"><value>需要管理员权限</value></data>
+  <data name="Menu_RemoveLimit" xml:space="preserve"><value>移除限速</value></data>
+  <data name="Menu_SelectAppFirst" xml:space="preserve"><value>在列表中右键点击应用即可限速</value></data>
+  <data name="Menu_SetBandwidthLimit" xml:space="preserve"><value>设置带宽限速…</value></data>
+  <data name="Mode_Administrator" xml:space="preserve"><value>管理员</value></data>
+  <data name="Mode_ReadOnly" xml:space="preserve"><value>只读</value></data>
+  <data name="Pause_Failed_Title" xml:space="preserve"><value>暂停失败</value></data>
+  <data name="Pause_StillLoaded_Title" xml:space="preserve"><value>已暂停，但驱动仍处于加载状态</value></data>
+  <data name="Pause_Unloaded_Body" xml:space="preserve"><value>OpenNetLimit 已完全卸载，可以放心启动游戏了。</value></data>
+  <data name="Pause_StayNotSaved_Body" xml:space="preserve"><value>「重启后保持暂停」的选择没能保存，重启后会结束暂停。</value></data>
+  <data name="Pause_StayNotCleared_Body" xml:space="preserve"><value>之前的「重启后保持暂停」没能清除，重启后仍会保持暂停。</value></data>
+  <data name="Pause_CanResume_Body" xml:space="preserve"><value>WinDivert 驱动已卸载，现在可以恢复。</value></data>
+  <data name="Pause_Unloaded_Title" xml:space="preserve"><value>驱动已卸载</value></data>
+  <data name="ProcessGrid_Automation" xml:space="preserve"><value>进程流量列表</value></data>
+  <data name="RateUnit_Kbps" xml:space="preserve"><value>KB/s</value></data>
+  <data name="Resume_Done_Body" xml:space="preserve"><value>限速与封禁规则已重新生效。</value></data>
+  <data name="Resume_Done_Title" xml:space="preserve"><value>已恢复</value></data>
+  <data name="Resume_StayNotCleared_Body" xml:space="preserve"><value>「重启后保持暂停」没能清除，重启后 OpenNetLimit 仍会以暂停状态启动。</value></data>
+  <data name="Resume_Failed_Title" xml:space="preserve"><value>恢复失败</value></data>
+  <data name="ServiceStatus_Automation" xml:space="preserve"><value>服务状态</value></data>
+  <data name="SetLimit_DownloadAutomation" xml:space="preserve"><value>下载限速（KB/s）</value></data>
+  <data name="SetLimit_DownloadLabel" xml:space="preserve"><value>下载：</value></data>
+  <data name="SetLimit_InvalidMessage" xml:space="preserve"><value>请输入有效的非负数字。</value></data>
+  <data name="SetLimit_InvalidTitle" xml:space="preserve"><value>输入无效</value></data>
+  <data name="SetLimit_ProcessLabel" xml:space="preserve"><value>限速对象：{0}</value></data>
+  <data name="SetLimit_ServiceLabel" xml:space="preserve"><value>为 {0} 服务限速</value></data>
+  <data name="SetLimit_ServicePick" xml:space="preserve"><value>选择要限速的服务</value></data>
+  <data name="SetLimit_ServiceAutomation" xml:space="preserve"><value>要限速的服务</value></data>
+  <data name="SetLimit_SharedOne" xml:space="preserve"><value>{1} 与 {0} 运行在同一进程，此限速也会影响它。</value></data>
+  <data name="SetLimit_SharedMany" xml:space="preserve"><value>{1} 与 {0} 运行在同一进程，此限速也会影响它们。</value></data>
+  <data name="SetLimit_Title" xml:space="preserve"><value>设置带宽限速</value></data>
+  <data name="SetLimit_UploadAutomation" xml:space="preserve"><value>上传限速（KB/s）</value></data>
+  <data name="SetLimit_UploadLabel" xml:space="preserve"><value>上传：</value></data>
+  <data name="SetLimit_ZeroHint" xml:space="preserve"><value>设为 0 即移除限速。</value></data>
+  <data name="Setup_ReadyBodyPrimary" xml:space="preserve"><value>OpenNetLimit 将连接后台服务并开始显示你的网络活动。</value></data>
+  <data name="Setup_ReadyBodySecondary" xml:space="preserve"><value>在列表中右键任意进程即可设置带宽限速；系统托盘图标可快速访问。</value></data>
+  <data name="Setup_ReadyHint" xml:space="preserve"><value>点击「完成」打开主窗口。</value></data>
+  <data name="Setup_ReadyTitle" xml:space="preserve"><value>设置完成！</value></data>
+  <data name="Setup_RequirementsAntivirus" xml:space="preserve"><value>部分杀毒或 EDR 软件可能拦截 WinDivert 驱动，如有需要请添加例外。</value></data>
+  <data name="Setup_RequirementsPrivileges" xml:space="preserve"><value>加载 WinDivert 网络驱动需要管理员权限。</value></data>
+  <data name="Setup_RequirementsService" xml:space="preserve"><value>监控与限速依赖 OpenNetLimit 服务运行。</value></data>
+  <data name="Setup_RequirementsStorage" xml:space="preserve"><value>流量规则、统计与日志保存在 %ProgramData%\OpenNetLimit。</value></data>
+  <data name="Setup_RequirementsTitle" xml:space="preserve"><value>环境要求</value></data>
+  <data name="Setup_Title" xml:space="preserve"><value>OpenNetLimit：首次运行设置</value></data>
+  <data name="Setup_WelcomeBody" xml:space="preserve"><value>OpenNetLimit 可监控并控制 Windows 电脑上每个应用的网络带宽。</value></data>
+  <data name="Setup_WelcomeHint" xml:space="preserve"><value>本向导会帮你完成基本设置，之后随时可以修改。</value></data>
+  <data name="Setup_WelcomeTitle" xml:space="preserve"><value>欢迎使用 OpenNetLimit</value></data>
+  <data name="Status_Connected" xml:space="preserve"><value>已连接</value></data>
+  <data name="Status_Connecting" xml:space="preserve"><value>连接中…</value></data>
+  <data name="Status_Disconnected" xml:space="preserve"><value>未连接</value></data>
+  <data name="Status_EngineFailed" xml:space="preserve"><value>启动失败</value></data>
+  <data name="Status_EngineFailed_Detail" xml:space="preserve"><value>服务正在运行，但无法启动数据包过滤。详情见 C:\ProgramData\OpenNetLimit\last-error.txt。</value></data>
+  <data name="Status_Paused" xml:space="preserve"><value>已暂停</value></data>
+  <data name="Status_Paused_Detail" xml:space="preserve"><value>数据包过滤已关闭，WinDivert 驱动已卸载。可从托盘菜单恢复。</value></data>
+  <data name="Status_ServiceDisconnected" xml:space="preserve"><value>服务已断开</value></data>
+  <data name="Status_ServiceNotInstalled" xml:space="preserve"><value>服务未安装</value></data>
+  <data name="Status_ServiceNotInstalled_Detail" xml:space="preserve"><value>请用 OpenNetLimit 安装程序安装服务；若使用 ZIP 版，请在该目录以管理员身份打开 PowerShell 运行 Install-Service.ps1。</value></data>
+  <data name="Status_ServiceNotRunning" xml:space="preserve"><value>服务未运行</value></data>
+  <data name="Status_ServiceNotRunning_Detail" xml:space="preserve"><value>服务已安装但已停止。请以管理员身份打开 PowerShell 执行：Start-Service OpenNetLimit</value></data>
+  <data name="StatusBar_ActiveRules" xml:space="preserve"><value>生效规则：{0}</value></data>
+  <data name="StatusBar_Automation" xml:space="preserve"><value>状态栏</value></data>
+  <data name="StatusBar_Connections" xml:space="preserve"><value>连接数：{0}</value></data>
+  <data name="StatusBar_Mode" xml:space="preserve"><value>模式：{0}</value></data>
+  <data name="StatusBar_RecentAlerts" xml:space="preserve"><value>最近告警：{0}</value></data>
+  <data name="Theme_Dark" xml:space="preserve"><value>深色</value></data>
+  <data name="Theme_Light" xml:space="preserve"><value>浅色</value></data>
+  <data name="ThemeDisplay" xml:space="preserve"><value>主题：{0}</value></data>
+  <data name="UpdatesDisplay" xml:space="preserve"><value>更新：{0}</value></data>
+  <data name="Updates_On" xml:space="preserve"><value>开</value></data>
+  <data name="Updates_Off" xml:space="preserve"><value>关</value></data>
+  <data name="Updates_Tooltip" xml:space="preserve"><value>每天在 GitHub 检查一次新版本，不会自动下载。</value></data>
+  <data name="Update_Available" xml:space="preserve"><value>有新版本 {0} 可用</value></data>
+  <data name="Update_Available_Tooltip" xml:space="preserve"><value>打开发布页面</value></data>
+  <data name="TrafficSummary_Automation" xml:space="preserve"><value>流量汇总</value></data>
+  <data name="Tab_Realtime" xml:space="preserve"><value>实时</value></data>
+  <data name="Tab_History" xml:space="preserve"><value>历史</value></data>
+  <data name="History_Automation" xml:space="preserve"><value>历史带宽图表</value></data>
+  <data name="History_AllProcesses" xml:space="preserve"><value>全部进程</value></data>
+  <data name="History_Hourly" xml:space="preserve"><value>每小时</value></data>
+  <data name="History_Daily" xml:space="preserve"><value>每天</value></data>
+  <data name="History_Received" xml:space="preserve"><value>接收</value></data>
+  <data name="History_Sent" xml:space="preserve"><value>发送</value></data>
+  <data name="History_Bytes" xml:space="preserve"><value>MB</value></data>
+  <data name="History_Refresh" xml:space="preserve"><value>刷新</value></data>
+  <data name="Tray_Exit" xml:space="preserve"><value>退出</value></data>
+  <data name="Tray_Pause" xml:space="preserve"><value>为游戏暂停</value></data>
+  <data name="Tray_Resume" xml:space="preserve"><value>恢复</value></data>
+  <data name="Tray_Show" xml:space="preserve"><value>显示</value></data>
+  <data name="Tray_StayPaused" xml:space="preserve"><value>重启后保持暂停</value></data>
+  <data name="Tray_TooltipPaused" xml:space="preserve"><value>OpenNetLimit（已暂停）</value></data>
+  <data name="Main_Subtitle" xml:space="preserve"><value>Windows 上按应用控制带宽</value></data>
+  <data name="Service_Label" xml:space="preserve"><value>引擎</value></data>
+  <data name="Metric_Download" xml:space="preserve"><value>下载</value></data>
+  <data name="Metric_Upload" xml:space="preserve"><value>上传</value></data>
+  <data name="Metric_LiveTotal" xml:space="preserve"><value>所有应用实时合计</value></data>
+  <data name="Metric_Applications" xml:space="preserve"><value>活跃应用</value></data>
+  <data name="Metric_ApplicationsHint" xml:space="preserve"><value>当前正在使用网络</value></data>
+  <data name="Chart_LiveTitle" xml:space="preserve"><value>实时吞吐</value></data>
+  <data name="Chart_LiveSubtitle" xml:space="preserve"><value>下载与上传合计活动</value></data>
+  <data name="Chart_WindowLabel" xml:space="preserve"><value>最近 60 秒</value></data>
+  <data name="ProcessList_Title" xml:space="preserve"><value>应用</value></data>
+  <data name="ProcessList_Hint" xml:space="preserve"><value>右键应用可设置或移除带宽限速。</value></data>
+  <data name="History_Title" xml:space="preserve"><value>带宽历史</value></data>
+  <data name="History_Subtitle" xml:space="preserve"><value>按应用查看接收与发送的数据。</value></data>
+  <data name="Setup_StepWelcome" xml:space="preserve"><value>欢迎</value></data>
+  <data name="Setup_StepRequirements" xml:space="preserve"><value>环境要求</value></data>
+  <data name="Setup_StepReady" xml:space="preserve"><value>就绪</value></data>
+  <data name="Setup_StepOneOfThree" xml:space="preserve"><value>第 1 步，共 3 步</value></data>
+  <data name="Setup_StepTwoOfThree" xml:space="preserve"><value>第 2 步，共 3 步</value></data>
+  <data name="Setup_StepThreeOfThree" xml:space="preserve"><value>第 3 步，共 3 步</value></data>
+  <data name="Setup_LocalNote" xml:space="preserve"><value>规则与流量历史都保存在这台 Windows 电脑上。</value></data>
+  <data name="Setup_WelcomeCardTitle" xml:space="preserve"><value>看看谁在占用你的网络</value></data>
+  <data name="SetLimit_Subtitle" xml:space="preserve"><value>为此应用设置独立的上限。</value></data>
+  <data name="Tab_Rules" xml:space="preserve"><value>规则</value></data>
+  <data name="Rules_Title" xml:space="preserve"><value>规则</value></data>
+  <data name="Rules_Subtitle" xml:space="preserve"><value>服务当前生效的所有限速、封禁与时段规则。</value></data>
+  <data name="Rules_Add" xml:space="preserve"><value>添加规则</value></data>
+  <data name="Rules_Edit" xml:space="preserve"><value>编辑</value></data>
+  <data name="Rules_TurnOn" xml:space="preserve"><value>启用</value></data>
+  <data name="Rules_TurnOff" xml:space="preserve"><value>停用</value></data>
+  <data name="Rules_Delete" xml:space="preserve"><value>删除</value></data>
+  <data name="Rules_Undo" xml:space="preserve"><value>撤销</value></data>
+  <data name="Rules_Import" xml:space="preserve"><value>导入</value></data>
+  <data name="Rules_Export" xml:space="preserve"><value>导出</value></data>
+  <data name="Rules_Refresh" xml:space="preserve"><value>刷新</value></data>
+  <data name="Rules_Empty" xml:space="preserve"><value>还没有规则。可以在这里添加，或在「实时」标签页右键应用。</value></data>
+  <data name="Rules_GridAutomation" xml:space="preserve"><value>规则列表</value></data>
+  <data name="Column_Program" xml:space="preserve"><value>程序</value></data>
+  <data name="Column_Name" xml:space="preserve"><value>名称</value></data>
+  <data name="Column_Action" xml:space="preserve"><value>动作</value></data>
+  <data name="Column_Schedule" xml:space="preserve"><value>时段</value></data>
+  <data name="Column_Group" xml:space="preserve"><value>分组</value></data>
+  <data name="Column_Quota" xml:space="preserve"><value>流量上限</value></data>
+  <data name="Column_State" xml:space="preserve"><value>状态</value></data>
+  <data name="Column_Direction" xml:space="preserve"><value>监控方向</value></data>
+  <data name="Column_Threshold" xml:space="preserve"><value>超过</value></data>
+  <data name="Column_Cooldown" xml:space="preserve"><value>重复间隔</value></data>
+  <data name="Rules_ActionLimit" xml:space="preserve"><value>限速</value></data>
+  <data name="Rules_ActionBlock" xml:space="preserve"><value>封禁</value></data>
+  <data name="Rules_ActionAllow" xml:space="preserve"><value>放行</value></data>
+  <data name="Rules_Always" xml:space="preserve"><value>始终</value></data>
+  <data name="Rules_TimeRange" xml:space="preserve"><value>{0} 至 {1}</value></data>
+  <data name="Rules_QuotaDaily" xml:space="preserve"><value>今日 {0} / {1}</value></data>
+  <data name="Rules_QuotaWeekly" xml:space="preserve"><value>本周 {0} / {1}</value></data>
+  <data name="Rules_QuotaMonthly" xml:space="preserve"><value>本月 {0} / {1}</value></data>
+  <data name="Rules_QuotaUsedUp" xml:space="preserve"><value>（已用完）</value></data>
+  <data name="Rules_On" xml:space="preserve"><value>开</value></data>
+  <data name="Rules_Off" xml:space="preserve"><value>关</value></data>
+  <data name="Rules_NoService" xml:space="preserve"><value>无法连接 OpenNetLimit 服务，请确认它正在运行。</value></data>
+  <data name="Rules_ServiceError" xml:space="preserve"><value>服务拒绝了该操作：{0}</value></data>
+  <data name="Rules_Added" xml:space="preserve"><value>已为 {0} 添加规则。</value></data>
+  <data name="Rules_ServiceTarget" xml:space="preserve"><value>{0}（服务）</value></data>
+  <data name="Rules_Saved" xml:space="preserve"><value>已保存 {0} 的规则。</value></data>
+  <data name="Rules_TurnedOn" xml:space="preserve"><value>已启用 {0} 的规则。</value></data>
+  <data name="Rules_TurnedOff" xml:space="preserve"><value>已停用 {0} 的规则。</value></data>
+  <data name="Rules_Deleted" xml:space="preserve"><value>已删除 {0} 的规则。</value></data>
+  <data name="Rules_Restored" xml:space="preserve"><value>已恢复 {0} 的规则。</value></data>
+  <data name="Rules_Exported" xml:space="preserve"><value>规则已保存到 {1}（共 {0} 条）。</value></data>
+  <data name="Rules_Imported" xml:space="preserve"><value>已从 {1} 导入规则（共 {0} 条）。</value></data>
+  <data name="Rules_FileError" xml:space="preserve"><value>无法使用该文件：{0}</value></data>
+  <data name="Rules_ImportNotList" xml:space="preserve"><value>该文件不是规则列表。可以从 OpenNetLimit 导出规则查看格式。</value></data>
+  <data name="Rules_ImportTooBig" xml:space="preserve"><value>文件太大，无法一次导入，请拆分成更小的文件。</value></data>
+  <data name="Rules_FileFilter" xml:space="preserve"><value>规则文件 (*.json)|*.json|所有文件 (*.*)|*.*</value></data>
+  <data name="Rules_ImportTitle" xml:space="preserve"><value>导入规则</value></data>
+  <data name="Rules_ExportTitle" xml:space="preserve"><value>导出规则</value></data>
+  <data name="Alerts_Title" xml:space="preserve"><value>告警</value></data>
+  <data name="Alerts_Subtitle" xml:space="preserve"><value>当应用速度超过阈值时通知你。</value></data>
+  <data name="Alerts_Add" xml:space="preserve"><value>添加告警</value></data>
+  <data name="Alerts_Empty" xml:space="preserve"><value>还没有告警。</value></data>
+  <data name="Alerts_GridAutomation" xml:space="preserve"><value>告警列表</value></data>
+  <data name="Alerts_EveryApp" xml:space="preserve"><value>所有应用</value></data>
+  <data name="Alerts_Download" xml:space="preserve"><value>下载</value></data>
+  <data name="Alerts_Upload" xml:space="preserve"><value>上传</value></data>
+  <data name="Alerts_Both" xml:space="preserve"><value>下载 + 上传</value></data>
+  <data name="Alerts_CooldownMinutes" xml:space="preserve"><value>{0} 分钟</value></data>
+  <data name="Alerts_Added" xml:space="preserve"><value>已添加告警 {0}。</value></data>
+  <data name="Alerts_Saved" xml:space="preserve"><value>已保存告警 {0}。</value></data>
+  <data name="Alerts_Deleted" xml:space="preserve"><value>已删除告警 {0}。</value></data>
+  <data name="Alerts_Restored" xml:space="preserve"><value>已恢复告警 {0}。</value></data>
+  <data name="Action_Save" xml:space="preserve"><value>保存</value></data>
+  <data name="RateUnit_MB" xml:space="preserve"><value>MB</value></data>
+  <data name="RuleEditor_AddTitle" xml:space="preserve"><value>添加规则</value></data>
+  <data name="RuleEditor_EditTitle" xml:space="preserve"><value>编辑规则</value></data>
+  <data name="RuleEditor_Subtitle" xml:space="preserve"><value>选择应用，再设置规则的动作和生效时间。</value></data>
+  <data name="RuleEditor_ProgramLabel" xml:space="preserve"><value>程序</value></data>
+  <data name="RuleEditor_ProgramHint" xml:space="preserve"><value>可以填文件名（如 chrome.exe）、完整路径，或两者都填。</value></data>
+  <data name="RuleEditor_PathLabel" xml:space="preserve"><value>完整路径</value></data>
+  <data name="RuleEditor_ServiceLabel" xml:space="preserve"><value>服务</value></data>
+  <data name="RuleEditor_ServiceHint" xml:space="preserve"><value>也可以填 Windows 服务名（如 BITS、DoSvc），限制其所在的 svchost。</value></data>
+  <data name="RuleEditor_ServiceAlone" xml:space="preserve"><value>服务规则不能再填程序或路径，请清空其中一项。</value></data>
+  <data name="RuleEditor_UseService" xml:space="preserve"><value>svchost 同时承载多个 Windows 服务，请在「服务」里填要限制的那个（如 BITS）。</value></data>
+  <data name="RuleEditor_Browse" xml:space="preserve"><value>浏览</value></data>
+  <data name="RuleEditor_BrowseFilter" xml:space="preserve"><value>程序 (*.exe)|*.exe</value></data>
+  <data name="RuleEditor_NameLabel" xml:space="preserve"><value>名称（可选）</value></data>
+  <data name="RuleEditor_ActionLabel" xml:space="preserve"><value>动作</value></data>
+  <data name="RuleEditor_DownloadLabel" xml:space="preserve"><value>下载</value></data>
+  <data name="RuleEditor_UploadLabel" xml:space="preserve"><value>上传</value></data>
+  <data name="RuleEditor_ZeroHint" xml:space="preserve"><value>填 0 表示该方向不限速。</value></data>
+  <data name="RuleEditor_HoursLabel" xml:space="preserve"><value>时段</value></data>
+  <data name="RuleEditor_To" xml:space="preserve"><value>至</value></data>
+  <data name="RuleEditor_SpeedLabel" xml:space="preserve"><value>速度</value></data>
+  <data name="RuleEditor_ScheduleHint" xml:space="preserve"><value>24 小时制时间，如 09:00。不填时段则全天生效，不勾选星期则每天都生效。</value></data>
+  <data name="RuleEditor_DaysLabel" xml:space="preserve"><value>星期</value></data>
+  <data name="RuleEditor_GroupLabel" xml:space="preserve"><value>分组</value></data>
+  <data name="RuleEditor_Enabled" xml:space="preserve"><value>已启用</value></data>
+  <data name="RuleEditor_QuotaCheck" xml:space="preserve"><value>流量上限</value></data>
+  <data name="RuleEditor_QuotaLabel" xml:space="preserve"><value>上限</value></data>
+  <data name="RuleEditor_PeriodDaily" xml:space="preserve"><value>每天</value></data>
+  <data name="RuleEditor_PeriodWeekly" xml:space="preserve"><value>每周</value></data>
+  <data name="RuleEditor_PeriodMonthly" xml:space="preserve"><value>每月</value></data>
+  <data name="RuleEditor_WhenUsedUp" xml:space="preserve"><value>用完后</value></data>
+  <data name="RuleEditor_QuotaThrottle" xml:space="preserve"><value>降速</value></data>
+  <data name="RuleEditor_QuotaBlock" xml:space="preserve"><value>封禁</value></data>
+  <data name="RuleEditor_QuotaWarn" xml:space="preserve"><value>仅提醒</value></data>
+  <data name="RuleEditor_SlowTo" xml:space="preserve"><value>降速到</value></data>
+  <data name="RuleEditor_NeedTarget" xml:space="preserve"><value>请输入程序名、完整路径或服务名。</value></data>
+  <data name="RuleEditor_BadNumber" xml:space="preserve"><value>请使用整数，如 512。</value></data>
+  <data name="RuleEditor_NeedLimit" xml:space="preserve"><value>请设置大于 0 的下载/上传限速、添加流量上限，或选择其它动作。</value></data>
+  <data name="RuleEditor_BadTime" xml:space="preserve"><value>两个时间都要按「时:分」填写，如 09:00 和 17:30。</value></data>
+  <data name="RuleEditor_NeedQuota" xml:space="preserve"><value>请输入大于 0 MB 的流量上限。</value></data>
+  <data name="RuleEditor_NeedThrottle" xml:space="preserve"><value>请输入降速目标速度（大于 0 KB/s）。</value></data>
+  <data name="AlertEditor_AddTitle" xml:space="preserve"><value>添加告警</value></data>
+  <data name="AlertEditor_EditTitle" xml:space="preserve"><value>编辑告警</value></data>
+  <data name="AlertEditor_Subtitle" xml:space="preserve"><value>当应用速度超过阈值时通知你。</value></data>
+  <data name="AlertEditor_ProgramHint" xml:space="preserve"><value>两项都留空表示监控所有应用。</value></data>
+  <data name="AlertEditor_DirectionLabel" xml:space="preserve"><value>监控</value></data>
+  <data name="AlertEditor_ThresholdLabel" xml:space="preserve"><value>超过</value></data>
+  <data name="AlertEditor_CooldownLabel" xml:space="preserve"><value>重复间隔</value></data>
+  <data name="AlertEditor_Minutes" xml:space="preserve"><value>分钟</value></data>
+  <data name="AlertEditor_NeedThreshold" xml:space="preserve"><value>请输入大于 0 KB/s 的速度。</value></data>
+  <data name="Metric_PcLimit" xml:space="preserve"><value>全机限速</value></data>
+  <data name="PcLimit_Off" xml:space="preserve"><value>关闭</value></data>
+  <data name="PcLimit_OffHint" xml:space="preserve"><value>电脑总流量不限</value></data>
+  <data name="PcLimit_InternetOnly" xml:space="preserve"><value>仅互联网流量，所有应用共享</value></data>
+  <data name="PcLimit_WithLan" xml:space="preserve"><value>全部流量，含局域网</value></data>
+  <data name="PcLimit_Change" xml:space="preserve"><value>更改</value></data>
+  <data name="PcLimit_Title" xml:space="preserve"><value>全机限速</value></data>
+  <data name="PcLimit_Subtitle" xml:space="preserve"><value>全机所有应用共享的一个总上限。</value></data>
+  <data name="PcLimit_Scope" xml:space="preserve"><value>单独限速的应用同时受两者约束。</value></data>
+  <data name="PcLimit_ZeroHint" xml:space="preserve"><value>0 表示该方向不限；两个方向都为 0 即关闭。</value></data>
+  <data name="PcLimit_IncludeLan" xml:space="preserve"><value>也统计局域网流量</value></data>
+</root>
