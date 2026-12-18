@@ -18,6 +18,12 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     private readonly IRuleEngine _ruleEngine;
     private readonly ITrafficMonitor _trafficMonitor;
     private readonly PacketScheduler _scheduler = new();
+
+    /// <summary>
+    /// Delays what the PC routes. A packet goes back out through the handle it came from, so
+    /// these leave through the forward handle on a pacer of their own.
+    /// </summary>
+    private readonly PacketScheduler _forwardScheduler = new();
     private readonly ConnectionLogger _connectionLog = new();
     private readonly DnsDomainCache _dnsCache = new();
     private readonly TunnelAdapters _tunnelAdapters = new();
@@ -48,6 +54,16 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     /// </summary>
     internal const WinDivert.Flag NetworkLayerFlags = 0;
 
+    /// <summary>The forward layer diverts what the PC routes for others, so it can be held to the whole-PC limit.</summary>
+    internal const WinDivert.Flag ForwardLayerFlags = 0;
+
+    /// <summary>
+    /// What packets no process owns are charged as: what the PC routes or translates for WSL, a
+    /// VM or another device, and what nothing here can read. No process has this ID, since
+    /// Windows hands out multiples of four.
+    /// </summary>
+    internal const uint UnownedTrafficId = uint.MaxValue;
+
     /// <summary>
     /// The driver drops packets once more are waiting than its queue holds. The defaults are
     /// 4096 packets and 4 MB, which a fast download fills in a few milliseconds (with receive
@@ -67,10 +83,12 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     internal const int NetworkBufferBytes = NetworkBatchSize * WinDivert.MTUMax;
 
     private WinDivert? _networkHandle;
+    private WinDivert? _forwardHandle;
     private WinDivert? _flowHandle;
     private CancellationTokenSource? _cts;
     private readonly DriverPreflight _preflight;
     private Task? _networkTask;
+    private Task? _forwardTask;
     private Task? _flowTask;
 
     private volatile bool _isRunning;
@@ -85,9 +103,9 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     public PacketScheduler Scheduler => _scheduler;
 
     public long TotalBlocked => Volatile.Read(ref _totalBlocked);
-    public long TotalDelayed => _scheduler.TotalDelayed;
-    public long TotalDropped => _scheduler.TotalDropped;
-    public long TotalSent => _scheduler.TotalSent;
+    public long TotalDelayed => _scheduler.TotalDelayed + _forwardScheduler.TotalDelayed;
+    public long TotalDropped => _scheduler.TotalDropped + _forwardScheduler.TotalDropped;
+    public long TotalSent => _scheduler.TotalSent + _forwardScheduler.TotalSent;
     public ConnectionLogger ConnectionLog => _connectionLog;
 
     public IReadOnlyList<object> GetRecentConnectionLog(int maxCount) =>
@@ -166,6 +184,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             _networkHandle = OpenHandle(WinDivert.Layer.Network, NetworkLayerFlags);
             _networkHandle.QueueLength = NetworkQueueLength;
             _networkHandle.QueueSize = NetworkQueueBytes;
+            _forwardHandle = TryOpenForwardHandle();
         }
         catch
         {
@@ -175,10 +194,14 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             _flowHandle = null;
             _networkHandle?.Dispose();
             _networkHandle = null;
+            _forwardHandle?.Dispose();
+            _forwardHandle = null;
             throw;
         }
 
         _scheduler.SetHandle(_networkHandle);
+        if (_forwardHandle is not null)
+            _forwardScheduler.SetHandle(_forwardHandle);
 
         _flowTask = Task.Factory.StartNew(
             () => FlowLoop(_cts.Token),
@@ -186,11 +209,19 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             TaskCreationOptions.LongRunning,
             TaskScheduler.Default);
 
+        var networkHandle = _networkHandle;
         _networkTask = Task.Factory.StartNew(
-            () => NetworkLoop(_cts.Token),
+            () => PacketLoop(networkHandle, _scheduler, ProcessNetworkPacket, "NetworkLoop", _cts.Token),
             _cts.Token,
             TaskCreationOptions.LongRunning,
             TaskScheduler.Default);
+
+        if (_forwardHandle is { } forwardHandle)
+            _forwardTask = Task.Factory.StartNew(
+                () => PacketLoop(forwardHandle, _forwardScheduler, ProcessForwardPacket, "ForwardLoop", _cts.Token),
+                _cts.Token,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default);
 
         // The first read happens right away, after the flow handle is open, so every connection
         // is either reported by the flow layer or found in the tables. The service list is read
@@ -213,6 +244,30 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         catch (Exception ex)
         {
             Trace.TraceWarning($"Reading the socket tables failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// The forward layer, which carries what the PC routes without NAT, such as a PC set up as a
+    /// router. Windows' NAT, which WSL and Hyper-V's Default Switch go through, hands what it
+    /// translates back to the network layer instead, where no process owns it. A PC that can't
+    /// open this layer still limits everything else, so a failure costs only routed traffic.
+    /// </summary>
+    private static WinDivert? TryOpenForwardHandle()
+    {
+        WinDivert? handle = null;
+        try
+        {
+            handle = OpenHandle(WinDivert.Layer.NetworkForward, ForwardLayerFlags);
+            handle.QueueLength = NetworkQueueLength;
+            handle.QueueSize = NetworkQueueBytes;
+            return handle;
+        }
+        catch (Exception ex) when (ex is WinDivertOpenException or WinDivertException)
+        {
+            handle?.Dispose();
+            Trace.TraceWarning($"Opening WinDivert's forward layer failed, so routed traffic won't count toward the whole-PC limit: {ex.Message}");
+            return null;
         }
     }
 
@@ -267,10 +322,11 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         _socketRefreshTimer?.Dispose();
         _socketRefreshTimer = null;
 
-        // Both loops wait inside RecvEx, which never sees the cancellation. Without this a stop
+        // The loops wait inside RecvEx, which never sees the cancellation. Without this a stop
         // waited for the next packet and the next flow event, often several seconds. Shutting
         // down receive makes a waiting RecvEx return once its queue is empty.
         ShutdownReceive(_networkHandle);
+        ShutdownReceive(_forwardHandle);
         ShutdownReceive(_flowHandle);
 
         try
@@ -282,6 +338,14 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
 
         try
         {
+            if (_forwardTask is not null)
+                await _forwardTask.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) { }
+        _forwardTask = null;
+
+        try
+        {
             if (_flowTask is not null)
                 await _flowTask.ConfigureAwait(false);
         }
@@ -289,9 +353,12 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
 
         // Detached, not disposed, so a later start can attach the new handle.
         _scheduler.Detach();
+        _forwardScheduler.Detach();
         _networkHandle?.Dispose();
+        _forwardHandle?.Dispose();
         _flowHandle?.Dispose();
         _networkHandle = null;
+        _forwardHandle = null;
         _flowHandle = null;
 
         _isRunning = false;
@@ -381,14 +448,17 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         }
     }
 
-    private void NetworkLoop(CancellationToken ct)
+    /// <summary>
+    /// Receives a handle's packets in batches, handles each, and sends on the ones that go now.
+    /// The network and forward layers each run one, with the pacer of their own handle.
+    /// </summary>
+    private void PacketLoop(WinDivert handle, PacketScheduler scheduler,
+        Func<Memory<byte>, WinDivertAddress, bool> processPacket, string name, CancellationToken ct)
     {
         var buffer = new byte[NetworkBufferBytes];
         var addrBuffer = new WinDivertAddress[NetworkBatchSize];
-        var handle = _networkHandle!;
         PacketBatchSender send = (packets, addrs) => handle.SendEx(packets, addrs);
-        Func<Memory<byte>, WinDivertAddress, bool> processPacket = ProcessNetworkPacket;
-        Action<Exception> onPacketError = OnPacketError;
+        Action<Exception> onPacketError = ex => OnPacketError(scheduler, ex);
         int consecutiveErrors = 0;
 
         while (!ct.IsCancellationRequested)
@@ -404,10 +474,10 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
                     continue;
 
                 int lost = HandleBatch(buffer, totalBytes, addrBuffer, totalPackets, processPacket, onPacketError,
-                    send, _scheduler, out var sendError);
+                    send, scheduler, out var sendError);
                 if (lost > 0)
                 {
-                    _scheduler.RecordDrops(lost);
+                    scheduler.RecordDrops(lost);
                     _sendFailures.Warn($"Reinjecting packets failed, {lost} or more lost: {sendError?.Message}");
                 }
             }
@@ -418,10 +488,10 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             catch (Exception ex)
             {
                 consecutiveErrors++;
-                Trace.TraceError($"NetworkLoop error ({consecutiveErrors}): {ex.Message}");
+                Trace.TraceError($"{name} error ({consecutiveErrors}): {ex.Message}");
                 if (consecutiveErrors >= 10)
                 {
-                    Trace.TraceError("NetworkLoop: too many consecutive errors, stopping");
+                    Trace.TraceError($"{name}: too many consecutive errors, stopping");
                     _isRunning = false;
                     break;
                 }
@@ -567,9 +637,9 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         }
     }
 
-    private void OnPacketError(Exception ex)
+    private void OnPacketError(PacketScheduler scheduler, Exception ex)
     {
-        _scheduler.RecordDrop();
+        scheduler.RecordDrop();
         _packetErrors.Error($"Handling a packet failed, so it was dropped: {ex.Message}");
     }
 
@@ -577,7 +647,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     /// Processes one captured network packet. Returns true if the packet should be reinjected
     /// immediately in the current SendEx batch, or false if it was dropped or queued for delay.
     /// </summary>
-    private bool ProcessNetworkPacket(Memory<byte> packet, WinDivertAddress addr)
+    internal bool ProcessNetworkPacket(Memory<byte> packet, WinDivertAddress addr)
     {
         var parsed = ParsePacket(packet);
         if (parsed is null)
@@ -585,7 +655,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             // ESP, GRE or IP in IP sent on a real adapter is a VPN's encrypted side, which
             // nothing here counts. What crosses its tunnel has to count there instead.
             _tunnelAdapters.SawUnparsed(packet.Span, addr.Network.IfIdx, addr.Outbound);
-            return true;
+            return ChargeUnparsed(_scheduler, packet, addr, forwarded: false);
         }
 
         var (flowKey, payloadLength, payloadData, closesFlow) = parsed.Value;
@@ -595,16 +665,22 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         // the DNS Client service, not the app, and domain rules need them either way.
         TryCacheDnsResponse(_dnsCache, flowKey, isOutbound, payloadData.Span);
 
+        var endpoints = PacketEndpoints.From(flowKey, isOutbound);
         var connection = _flowTracker.LookupConnection(flowKey);
         if (connection is null && _socketOwners.TryAdopt(flowKey, isOutbound))
             connection = _flowTracker.LookupConnection(flowKey);
         if (connection is null)
-            return true;
+        {
+            // What Windows' NAT translates for WSL or a VM comes back with no socket behind it.
+            var unowned = ChargeUnowned(_rateLimiter, _scheduler, endpoints.RemotePort, payloadLength, closesFlow,
+                isOutbound, endpoints.RemoteAddress, addr.Loopback, _tunnelAdapters.SideOf(addr.Network.IfIdx),
+                out var wait);
+            return Apply(unowned, UnownedTrafficId, packet, addr, wait, _scheduler);
+        }
 
         uint processId = connection.ProcessId;
         string processName = connection.ProcessName;
 
-        var endpoints = PacketEndpoints.From(flowKey, isOutbound);
         var remoteAddr = endpoints.RemoteAddress;
         var remotePort = endpoints.RemotePort;
         var protocolStr = ProtocolName(flowKey.Protocol);
@@ -674,19 +750,124 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         var fate = Charge(_rateLimiter, _scheduler, processId, protection, flowKey.Protocol, remotePort,
             payloadLength, closesFlow, isOutbound, remoteAddr, addr.Loopback,
             _tunnelAdapters.SideOf(addr.Network.IfIdx), out var delay);
+        return Apply(fate, processId, packet, addr, delay, _scheduler);
+    }
+
+    /// <summary>
+    /// Carries out what <see cref="Charge"/> decided: true when the packet goes in this batch,
+    /// false when it was dropped or staged to leave later.
+    /// </summary>
+    private static bool Apply(PacketFate fate, uint processId, Memory<byte> packet, in WinDivertAddress addr,
+        TimeSpan delay, PacketScheduler scheduler)
+    {
         if (fate == PacketFate.Drop)
         {
-            _scheduler.RecordDrop();
+            scheduler.RecordDrop();
             return false;
         }
         if (fate == PacketFate.Delay)
         {
             // Held until this batch's own packets are out; see HandleBatch.
-            _scheduler.Stage(processId, packet.Span, addr, delay);
+            scheduler.Stage(processId, packet.Span, addr, delay);
             return false;
         }
-
         return true;
+    }
+
+    /// <summary>
+    /// One packet the PC routes for someone else. No process owns it and no app limit applies,
+    /// but it counts toward the whole-PC limit in the direction its far end gives it: from outside
+    /// the local network it's a download, and on its way out of it an upload. The forward layer
+    /// marks no direction.
+    /// </summary>
+    internal bool ProcessForwardPacket(Memory<byte> packet, WinDivertAddress addr)
+    {
+        var parsed = ParsePacket(packet);
+        if (parsed is null)
+            return ChargeUnparsed(_forwardScheduler, packet, addr, forwarded: true);
+
+        var (flowKey, payloadLength, _, closesFlow) = parsed.Value;
+        // A packet's key runs from its source to its destination.
+        bool upload = IsRoutedUpload(flowKey.LocalAddress, flowKey.RemoteAddress);
+        var endpoints = PacketEndpoints.From(flowKey, upload);
+        var fate = ChargeUnowned(_rateLimiter, _forwardScheduler, endpoints.RemotePort, payloadLength, closesFlow,
+            upload, endpoints.RemoteAddress, loopback: false, _tunnelAdapters.SideOf(addr.Network.IfIdx), out var delay);
+        return Apply(fate, UnownedTrafficId, packet, addr, delay, _forwardScheduler);
+    }
+
+    private static bool IsRoutedUpload(IPAddress source, IPAddress destination) =>
+        PcLimitScope.IsLocalNetwork(source) && !PcLimitScope.IsLocalNetwork(destination);
+
+    private const int Icmp = 1;
+    private const int IcmpV6 = 58;
+
+    /// <summary>
+    /// Charges a packet the parser can't read (a fragment past the first, or a protocol other
+    /// than TCP and UDP) by its size, as one no process owns. ICMP never waits: it carries the
+    /// path MTU and unreachable messages connections depend on. On the network layer a VPN's
+    /// encrypted side doesn't count either, since what crosses its tunnel counts there. Routed,
+    /// it's all there is of a VPN inside a VM.
+    /// </summary>
+    private bool ChargeUnparsed(PacketScheduler scheduler, Memory<byte> packet, in WinDivertAddress addr, bool forwarded)
+    {
+        if (!TryReadIpHeader(packet.Span, out var source, out var destination, out int protocol, out int payloadLength)
+            || protocol is Icmp or IcmpV6
+            || (!forwarded && TunnelAdapters.IsCarrier(protocol)))
+            return true;
+
+        bool isOutbound = forwarded ? IsRoutedUpload(source, destination) : addr.Outbound;
+        var fate = ChargeUnowned(_rateLimiter, scheduler, remotePort: 0, payloadLength, closesFlow: false, isOutbound,
+            isOutbound ? destination : source, addr.Loopback, _tunnelAdapters.SideOf(addr.Network.IfIdx), out var delay);
+        return Apply(fate, UnownedTrafficId, packet, addr, delay, scheduler);
+    }
+
+    /// <summary>
+    /// Where an IP packet is from and to, the protocol it carries past IPv6's extension headers,
+    /// and how many bytes follow its fixed header. False for anything but IPv4 or IPv6.
+    /// </summary>
+    internal static bool TryReadIpHeader(ReadOnlySpan<byte> packet, out IPAddress source, out IPAddress destination,
+        out int protocol, out int payloadLength)
+    {
+        source = destination = IPAddress.None;
+        payloadLength = 0;
+        if (!TunnelAdapters.TryReadCarried(packet, out protocol, out _))
+            return false;
+        if (packet[0] >> 4 == 4)
+        {
+            int headerLength = (packet[0] & 0x0F) * 4;
+            int totalLength = Math.Min(BinaryPrimitives.ReadUInt16BigEndian(packet[2..]), packet.Length);
+            if (headerLength < 20 || totalLength < headerLength)
+                return false;
+            source = new IPAddress(packet.Slice(12, 4));
+            destination = new IPAddress(packet.Slice(16, 4));
+            payloadLength = totalLength - headerLength;
+            return true;
+        }
+        source = new IPAddress(packet.Slice(8, 16));
+        destination = new IPAddress(packet.Slice(24, 16));
+        payloadLength = Math.Min(BinaryPrimitives.ReadUInt16BigEndian(packet[4..]), packet.Length - 40);
+        return true;
+    }
+
+    /// <summary>
+    /// Charges a packet no process owns: what the PC routes or translates for WSL, a VM or another
+    /// device, and what the parser can't read. It counts toward the whole-PC limit as the kernel's
+    /// own traffic does (lookups, address renewals and time checks stay free) and never toward an
+    /// app limit. It counts only when its far end is outside the local network, even with the
+    /// local network included: a VM's packets also cross between the PC and the VM, and chatter
+    /// on the local network that no program takes shouldn't use the limit up.
+    /// </summary>
+    internal static PacketFate ChargeUnowned(IRateLimiter limiter, PacketScheduler scheduler, int remotePort,
+        int payloadLength, bool closesFlow, bool isOutbound, IPAddress remote, bool loopback, TunnelAdapters.Side side,
+        out TimeSpan delay)
+    {
+        bool pastALink = side == TunnelAdapters.Side.PastALink;
+        bool pcLimitCounts = side != TunnelAdapters.Side.CountedOnItsCarrier
+            && (pastALink || !PcLimitScope.IsLocalNetwork(remote))
+            && PcLimitScope.Applies(limiter.PcLimit, isOutbound, remote, loopback, pastALink);
+        var limits = LimitsFor(ProcessProtection.Windows, TransportProtocol.Other, remotePort, payloadLength, closesFlow,
+            pcLimitCounts, hasAppLimit: false, kernel: true);
+        return Reserve(limiter, scheduler, UnownedTrafficId, limits, payloadLength, isOutbound, out delay);
     }
 
     /// <summary>
@@ -817,12 +998,19 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         ProcessProtection protection, TransportProtocol protocol, int remotePort, int payloadLength, bool closesFlow,
         bool isOutbound, IPAddress remote, bool loopback, TunnelAdapters.Side side, out TimeSpan delay)
     {
-        delay = TimeSpan.Zero;
         bool pcLimitCounts = side != TunnelAdapters.Side.CountedOnItsCarrier
             && PcLimitScope.Applies(limiter.PcLimit, isOutbound, remote, loopback,
                 pastALink: side == TunnelAdapters.Side.PastALink);
         var limits = LimitsFor(protection, protocol, remotePort, payloadLength, closesFlow, pcLimitCounts,
             limiter.HasRateLimit(processId), kernel: processId == SocketOwners.SystemProcessId);
+        return Reserve(limiter, scheduler, processId, limits, payloadLength, isOutbound, out delay);
+    }
+
+    /// <summary>Reserves a packet's place under the limits it waits for; see <see cref="Charge"/>.</summary>
+    private static PacketFate Reserve(IRateLimiter limiter, PacketScheduler scheduler, uint processId,
+        PacketLimits limits, int payloadLength, bool isOutbound, out TimeSpan delay)
+    {
+        delay = TimeSpan.Zero;
         if (!limits.Any)
             return PacketFate.Send;
         if (!scheduler.HasRoom(processId))
@@ -1018,5 +1206,6 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             task.ConfigureAwait(false).GetAwaiter().GetResult();
         _cts?.Dispose();
         _scheduler.Dispose();
+        _forwardScheduler.Dispose();
     }
 }

@@ -5,6 +5,7 @@ using OpenNetLimit.Core.Models;
 using OpenNetLimit.Engine.Interception;
 using OpenNetLimit.Engine.Monitoring;
 using OpenNetLimit.Engine.RateLimiting;
+using OpenNetLimit.Engine.Rules;
 using SharpDivert;
 using Xunit;
 
@@ -35,6 +36,129 @@ public class WinDivertInterceptorTests
         // loopback burst was lost and fast downloads stalled. At the maximum none were lost.
         Assert.Equal(WinDivert.QueueLengthMax, WinDivertInterceptor.NetworkQueueLength);
         Assert.Equal(WinDivert.QueueSizeMax, WinDivertInterceptor.NetworkQueueBytes);
+    }
+
+    [Fact]
+    public void ForwardLayer_DivertsPacketsSoTheyCanBeShaped()
+    {
+        Assert.False(WinDivertInterceptor.ForwardLayerFlags.HasFlag(WinDivert.Flag.Sniff));
+        Assert.False(WinDivertInterceptor.ForwardLayerFlags.HasFlag(WinDivert.Flag.RecvOnly));
+    }
+
+    // Packets no program owns. Windows' NAT hands what it translates for WSL and Hyper-V's
+    // Default Switch back to the network layer, where no socket owns it; what the PC routes
+    // without NAT only crosses the forward layer; and nothing here can read ICMP or fragments.
+    // All of it went past the whole-PC limit uncounted.
+    private static readonly IPAddress Pc = IPAddress.Parse("192.168.1.27");
+    private static readonly IPAddress Vm = IPAddress.Parse("172.20.0.2");
+    private static readonly IPAddress Server = IPAddress.Parse("203.0.113.9");
+
+    private static ProcessRateLimiter LimiterWithThePcLimitUsedUp(bool includeLan = false)
+    {
+        var limiter = new ProcessRateLimiter(() => 0);
+        limiter.SetPcLimit(new WholePcLimit
+        {
+            DownloadBytesPerSecond = 10_000,
+            UploadBytesPerSecond = 10_000,
+            IncludeLan = includeLan
+        });
+        // A new bucket starts full at 64 KB.
+        Assert.True(limiter.TryReserveWholePc(65_536, isUpload: false, PacketScheduler.MaxDelay, out _));
+        Assert.True(limiter.TryReserveWholePc(65_536, isUpload: true, PacketScheduler.MaxDelay, out _));
+        return limiter;
+    }
+
+    private static WinDivertInterceptor NewInterceptor(ProcessRateLimiter limiter, TrafficMonitor monitor) =>
+        new(new FlowTracker(), limiter, new RuleEngine(), monitor, new DriverPreflightTests.FakeDriverService(),
+            new FakeServiceHosts());
+
+    private static TrafficMonitor NewMonitor() => new(TimeSpan.FromSeconds(1), null, sampleOnTimer: false);
+
+    private static WinDivertAddress Network(bool outbound) => new() { Layer = WinDivert.Layer.Network, Outbound = outbound };
+
+    private static WinDivertAddress Forwarded() => new() { Layer = WinDivert.Layer.NetworkForward };
+
+    [Fact]
+    public void APacketNoProgramOwns_WaitsForTheWholePcLimit()
+    {
+        using var monitor = NewMonitor();
+        using var interceptor = NewInterceptor(LimiterWithThePcLimitUsedUp(), monitor);
+
+        // A WSL download as Windows' NAT hands it back on the way in, and its upload on the way out.
+        Assert.False(interceptor.ProcessNetworkPacket(Ipv4Tcp(Server, 443, Pc, 50123, 1000), Network(outbound: false)));
+        Assert.False(interceptor.ProcessNetworkPacket(Ipv4Tcp(Pc, 50123, Server, 443, 1000), Network(outbound: true)));
+
+        Assert.Equal(2, interceptor.TotalDelayed);
+        // No app gets it on its row.
+        Assert.Empty(monitor.GetAllProcesses());
+    }
+
+    [Fact]
+    public void APacketNoProgramOwns_LeavesLookupsAcksAndTheLocalNetworkFree()
+    {
+        using var monitor = NewMonitor();
+        using var interceptor = NewInterceptor(LimiterWithThePcLimitUsedUp(includeLan: true), monitor);
+
+        // A VM's lookup, as Windows' own are.
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4Udp(IPAddress.Parse("1.1.1.1"), 53, Pc, 51000, new byte[100]),
+            Network(outbound: false)));
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4Tcp(Server, 443, Pc, 50123, 0), Network(outbound: false)));
+        // Even with the local network included: a VM's packets cross between the PC and the VM
+        // as well, and chatter on the local network nobody takes shouldn't use the limit up.
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4Tcp(IPAddress.Parse("192.168.1.50"), 445, Pc, 50124, 1000),
+            Network(outbound: false)));
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4Tcp(Server, 443, Vm, 40000, 1000), Network(outbound: true)));
+
+        Assert.Equal(0, interceptor.TotalDelayed);
+    }
+
+    [Fact]
+    public void APacketNothingCanRead_CountsBySize_ButNotAVpnsCarrierOrIcmp()
+    {
+        using var monitor = NewMonitor();
+        using var interceptor = NewInterceptor(LimiterWithThePcLimitUsedUp(), monitor);
+        var fragment = Ipv4(Server, Pc, 17, new byte[1000]);
+        BinaryPrimitives.WriteUInt16BigEndian(fragment.AsSpan(6), 185);
+
+        Assert.False(interceptor.ProcessNetworkPacket(fragment, Network(outbound: false)));
+        // What a VPN's ESP carries counts inside its tunnel instead.
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4(Server, Pc, 50, new byte[1000]), Network(outbound: false)));
+        // Path MTU and unreachable messages are never held up.
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4(Server, Pc, 1, new byte[1000]), Network(outbound: false)));
+
+        Assert.Equal(1, interceptor.TotalDelayed);
+    }
+
+    [Fact]
+    public void ARoutedPacket_CountsTowardTheWholePcLimit_ByWhereItsFarEndIs()
+    {
+        using var monitor = NewMonitor();
+        using var interceptor = NewInterceptor(LimiterWithThePcLimitUsedUp(includeLan: true), monitor);
+
+        Assert.False(interceptor.ProcessForwardPacket(Ipv4Tcp(Server, 443, Vm, 40000, 1000), Forwarded()));
+        Assert.False(interceptor.ProcessForwardPacket(Ipv4Tcp(Vm, 40000, Server, 443, 1000), Forwarded()));
+        // A VPN inside the VM sends ESP nothing else here sees, so its carrier is what counts.
+        Assert.False(interceptor.ProcessForwardPacket(Ipv4(Server, Vm, 50, new byte[1000]), Forwarded()));
+        Assert.Equal(3, interceptor.TotalDelayed);
+
+        // The VM's lookups, its ACKs and what it says to the local network go straight through.
+        Assert.True(interceptor.ProcessForwardPacket(Ipv4Udp(IPAddress.Parse("1.1.1.1"), 53, Vm, 40001, new byte[100]),
+            Forwarded()));
+        Assert.True(interceptor.ProcessForwardPacket(Ipv4Tcp(Server, 443, Vm, 40000, 0), Forwarded()));
+        Assert.True(interceptor.ProcessForwardPacket(Ipv4Tcp(IPAddress.Parse("192.168.1.50"), 445, Vm, 40002, 1000),
+            Forwarded()));
+        Assert.True(interceptor.ProcessForwardPacket(Ipv4(Server, Vm, 1, new byte[1000]), Forwarded()));
+        Assert.Equal(3, interceptor.TotalDelayed);
+    }
+
+    [Fact]
+    public void ARoutedPacket_WithNoWholePcLimit_GoesStraightThrough()
+    {
+        using var monitor = NewMonitor();
+        using var interceptor = NewInterceptor(new ProcessRateLimiter(() => 0), monitor);
+
+        Assert.True(interceptor.ProcessForwardPacket(Ipv4Tcp(Server, 443, Vm, 40000, 1000), Forwarded()));
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4Tcp(Server, 443, Pc, 50123, 1000), Network(outbound: false)));
     }
 
     [Theory]

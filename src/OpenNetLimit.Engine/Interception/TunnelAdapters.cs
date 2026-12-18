@@ -165,42 +165,71 @@ internal sealed class TunnelAdapters
     /// Whether an IP packet carries another one the way only a tunnel does, and so is nothing
     /// the whole-PC limit counts: ESP, AH, GRE, or IPv4 or IPv6 inside IP.
     /// </summary>
-    internal static bool IsUncountedCarrier(ReadOnlySpan<byte> packet)
+    internal static bool IsUncountedCarrier(ReadOnlySpan<byte> packet) =>
+        TryReadCarried(packet, out int protocol, out _) && IsCarrier(protocol);
+
+    /// <summary>
+    /// The protocol an IP packet carries, past IPv6's option, routing and fragment headers, and
+    /// where what it carries starts: -1 past the first fragment, where that's the middle of the
+    /// packet, or when the headers run past its end. False for anything but IPv4 or IPv6, or an
+    /// IPv6 header cut short.
+    /// </summary>
+    internal static bool TryReadCarried(ReadOnlySpan<byte> packet, out int protocol, out int offset)
     {
+        protocol = 0;
+        offset = -1;
         if (packet.IsEmpty)
             return false;
         int version = packet[0] >> 4;
         if (version == 4)
-            return packet.Length >= 20 && IsCarrier(packet[9]);
+        {
+            if (packet.Length < 20)
+                return false;
+            protocol = packet[9];
+            int headerLength = (packet[0] & 0x0F) * 4;
+            bool firstFragment = (((packet[6] << 8) | packet[7]) & 0x1FFF) == 0;
+            if (firstFragment && headerLength >= 20 && headerLength <= packet.Length)
+                offset = headerLength;
+            return true;
+        }
         if (version != 6 || packet.Length < 40)
             return false;
         // IPv6 can put option, routing and fragment headers ahead of what it carries. A tunnel's
         // packet too big for the path goes in fragments, for one.
         int next = packet[6];
-        int offset = 40;
+        int at = 40;
         for (int i = 0; i < MaxExtensionHeaders; i++)
         {
             switch (next)
             {
-                case HopByHop or Routing or DestinationOptions when packet.Length >= offset + 2:
-                    next = packet[offset];
-                    offset += (packet[offset + 1] + 1) * 8;
+                case HopByHop or Routing or DestinationOptions when packet.Length >= at + 2:
+                    next = packet[at];
+                    at += (packet[at + 1] + 1) * 8;
                     break;
-                case Fragment when packet.Length >= offset + 8:
-                    next = packet[offset];
+                case Fragment when packet.Length >= at + 8:
+                    next = packet[at];
                     // Past the first fragment, what follows is the middle of the packet.
-                    if (((packet[offset + 2] << 8) | packet[offset + 3]) >> 3 != 0)
-                        return IsCarrier(next);
-                    offset += 8;
+                    if (((packet[at + 2] << 8) | packet[at + 3]) >> 3 != 0)
+                    {
+                        protocol = next;
+                        return true;
+                    }
+                    at += 8;
                     break;
+                case HopByHop or Routing or DestinationOptions or Fragment:
+                    return false;
                 default:
-                    return IsCarrier(next);
+                    protocol = next;
+                    if (at <= packet.Length)
+                        offset = at;
+                    return true;
             }
         }
         return false;
     }
 
-    private static bool IsCarrier(int protocol) => protocol is IPv4InIP or IPv6InIP or Gre or Esp or Ah;
+    /// <summary>ESP, AH, GRE, or IPv4 or IPv6 inside IP: what only a tunnel's encrypted side is.</summary>
+    internal static bool IsCarrier(int protocol) => protocol is IPv4InIP or IPv6InIP or Gre or Esp or Ah;
 
     /// <summary>Whether an interface of this type and description is a VPN tunnel.</summary>
     internal static bool IsTunnel(int type, string description)

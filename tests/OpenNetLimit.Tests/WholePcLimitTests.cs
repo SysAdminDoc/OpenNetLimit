@@ -561,6 +561,35 @@ public sealed class WholePcLimitTests
             ChargeDownload(limiter, AppPid, ProcessProtection.None, ownAddress, loopback: false));
     }
 
+    private WinDivertInterceptor.PacketFate ChargeUnownedDownload(ProcessRateLimiter limiter, string remote,
+        bool loopback = false, TunnelAdapters.Side side = TunnelAdapters.Side.Ordinary, int remotePort = 443)
+    {
+        using var scheduler = new PacketScheduler();
+        var fate = WinDivertInterceptor.ChargeUnowned(limiter, scheduler, remotePort, payloadLength: 1000,
+            closesFlow: false, isOutbound: false, IPAddress.Parse(remote), loopback, side, out var delay);
+        Assert.Equal(fate == WinDivertInterceptor.PacketFate.Delay, delay > TimeSpan.Zero);
+        return fate;
+    }
+
+    [Fact]
+    public void Charge_APacketNoProgramOwns_CountsLikeTheKernelsOwnWithNoAppLimit()
+    {
+        var limiter = LimiterWithItsPcLimitUsedUp(Down(10_000));
+        // Nothing names it, so no app limit can reach it, whatever has one.
+        limiter.SetLimit(WinDivertInterceptor.UnownedTrafficId, downloadBytesPerSecond: 1, uploadBytesPerSecond: 1);
+
+        Assert.Equal(WinDivertInterceptor.PacketFate.Delay, ChargeUnownedDownload(limiter, "203.0.113.9"));
+        Assert.Equal(WinDivertInterceptor.PacketFate.Send, ChargeUnownedDownload(limiter, "203.0.113.9", remotePort: 53));
+        Assert.Equal(WinDivertInterceptor.PacketFate.Send, ChargeUnownedDownload(limiter, "203.0.113.9", loopback: true));
+        // A tunnel's own side counts on its carrier, as the PC's own packets do.
+        Assert.Equal(WinDivertInterceptor.PacketFate.Send,
+            ChargeUnownedDownload(limiter, "203.0.113.9", side: TunnelAdapters.Side.CountedOnItsCarrier));
+        // Past a Windows VPN link a private address is the company network, which counts.
+        Assert.Equal(WinDivertInterceptor.PacketFate.Delay,
+            ChargeUnownedDownload(limiter, "10.20.30.40", side: TunnelAdapters.Side.PastALink));
+        Assert.Equal(WinDivertInterceptor.PacketFate.Send, ChargeUnownedDownload(limiter, "10.20.30.40"));
+    }
+
     [Fact]
     public void Charge_AnAppWithItsOwnLimit_WaitsForItsOwnLimitToo()
     {
