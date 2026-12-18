@@ -58,6 +58,15 @@ public class ProcessTrafficInfo
     public long? DownloadLimitBytesPerSecond { get; set; }
     public long? UploadLimitBytesPerSecond { get; set; }
 
+    /// <summary>
+    /// Every packet it sends or gets is dropped: a Block rule on it, or a used-up quota that blocks.
+    /// A Block rule that only covers some of its connections doesn't count.
+    /// </summary>
+    public bool IsBlocked { get; set; }
+
+    /// <summary>How it shares the whole-PC limit, from the rule in force on it.</summary>
+    public TrafficPriority TrafficPriority { get; set; } = TrafficPriority.Normal;
+
     public int ActiveConnectionCount { get; set; }
 
     public DateTime FirstSeenAt { get; set; } = DateTime.UtcNow;

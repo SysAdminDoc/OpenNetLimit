@@ -45,8 +45,8 @@ public sealed class WholePcLimitTests
 
         _now += 500;
 
-        Assert.True(limiter.TryReserve(8, 50_000, isUpload: false, wholePc: true, MaxDelay, out var halfASecondLater));
-        Assert.True(limiter.TryReserve(8, 50_000, isUpload: false, wholePc: true, MaxDelay, out var overThat));
+        Assert.True(limiter.TryReserve(7, 50_000, isUpload: false, wholePc: true, MaxDelay, out var halfASecondLater));
+        Assert.True(limiter.TryReserve(7, 50_000, isUpload: false, wholePc: true, MaxDelay, out var overThat));
         Assert.Equal(TimeSpan.Zero, halfASecondLater);
         Assert.Equal(TimeSpan.FromSeconds(0.5), overThat);
     }
@@ -107,7 +107,8 @@ public sealed class WholePcLimitTests
         limiter.TryReserve(1, 65_536, isUpload: false, wholePc: true, MaxDelay, out _);
 
         Assert.False(limiter.TryReserve(1, 65_536, isUpload: false, wholePc: true, MaxDelay, out _));
-        Assert.True(limiter.TryReserve(2, 1_000_000 - 65_536, isUpload: false, wholePc: true, MaxDelay, out var rest));
+        // Neither the PC's limit nor the app's share of it was charged for the dropped packet.
+        Assert.True(limiter.TryReserveWholePc(1, 1_000_000 - 65_536, isUpload: false, MaxDelay, out var rest));
 
         Assert.Equal(TimeSpan.Zero, rest);
     }
@@ -136,9 +137,13 @@ public sealed class WholePcLimitTests
         limiter.TryReserve(1, 1, isUpload: false, wholePc: true, MaxDelay, out var unchanged);
         limiter.SetPcLimit(Down(200_000));
         limiter.TryReserve(1, 1, isUpload: false, wholePc: true, MaxDelay, out var changed);
+        limiter.TryReserve(1, 100_000, isUpload: false, wholePc: true, MaxDelay, out var atNewRate);
 
         Assert.True(unchanged > TimeSpan.Zero);
-        Assert.Equal(TimeSpan.Zero, changed);
+        // Changing the rate preserves the queued debt so new packets don't overtake already-queued ones,
+        // while subsequent bytes are paced at the new 200 KB/s rate (+0.5 s for 100 KB).
+        Assert.True(changed >= unchanged, $"changed {changed} should be >= unchanged {unchanged}");
+        Assert.InRange((atNewRate - changed).TotalSeconds, 0.49, 0.51);
     }
 
     [Fact]
@@ -373,7 +378,8 @@ public sealed class WholePcLimitTests
         string remote, bool loopback = false, int remotePort = 443, TransportProtocol protocol = TransportProtocol.Tcp,
         TunnelAdapters.Side side = TunnelAdapters.Side.Ordinary, int payloadLength = 1000)
     {
-        var fate = WinDivertInterceptor.Charge(limiter, new PacketScheduler(), processId, protection, protocol,
+        using var scheduler = new PacketScheduler();
+        var fate = WinDivertInterceptor.Charge(limiter, scheduler, processId, protection, protocol,
             remotePort, payloadLength, closesFlow: false, isOutbound: false, IPAddress.Parse(remote), loopback, side,
             out var delay);
         Assert.Equal(fate == WinDivertInterceptor.PacketFate.Delay, delay > TimeSpan.Zero);
@@ -571,7 +577,8 @@ public sealed class WholePcLimitTests
     {
         var limiter = LimiterWithItsPcLimitUsedUp(Down(10_000));
 
-        var fate = WinDivertInterceptor.Charge(limiter, new PacketScheduler(), AppPid, ProcessProtection.None,
+        using var scheduler = new PacketScheduler();
+        var fate = WinDivertInterceptor.Charge(limiter, scheduler, AppPid, ProcessProtection.None,
             TransportProtocol.Tcp, 443, payloadLength: 1000, closesFlow: false, isOutbound: true,
             IPAddress.Parse("203.0.113.9"), loopback: false, side: TunnelAdapters.Side.Ordinary, out var delay);
 
@@ -613,11 +620,36 @@ public sealed class WholePcLimitTests
     }
 
     [Fact]
+    public void Charge_APacketFreeToGo_StillWaitsBehindItsAppsQueuedPackets()
+    {
+        // A bucket can have room again before the packets charged ahead of it have left. Sent at
+        // once, the next packet overtook them, and TCP read that as loss.
+        var limiter = NewLimiter();
+        limiter.SetLimit(AppPid, downloadBytesPerSecond: 100_000_000, uploadBytesPerSecond: 100_000_000);
+        using var scheduler = new PacketScheduler();
+        scheduler.Enqueue(AppPid, new byte[40], new WinDivertAddress[1], TimeSpan.FromSeconds(1));
+
+        var behind = WinDivertInterceptor.Charge(limiter, scheduler, AppPid, ProcessProtection.None, TransportProtocol.Tcp,
+            443, payloadLength: 1000, closesFlow: false, isOutbound: false, IPAddress.Parse("203.0.113.9"),
+            loopback: false, side: TunnelAdapters.Side.Ordinary, out var behindDelay);
+        var otherWay = WinDivertInterceptor.Charge(limiter, scheduler, AppPid, ProcessProtection.None, TransportProtocol.Tcp,
+            443, payloadLength: 1000, closesFlow: false, isOutbound: true, IPAddress.Parse("203.0.113.9"),
+            loopback: false, side: TunnelAdapters.Side.Ordinary, out _);
+
+        // It joins the queue with no wait of its own, behind the packet already there.
+        Assert.Equal(WinDivertInterceptor.PacketFate.Delay, behind);
+        Assert.Equal(TimeSpan.Zero, behindDelay);
+        // Nothing is queued the other way, so an upload isn't held behind a download.
+        Assert.Equal(WinDivertInterceptor.PacketFate.Send, otherWay);
+    }
+
+    [Fact]
     public void Charge_PastTheLongestWait_IsDropped()
     {
         var limiter = LimiterWithItsPcLimitUsedUp(Down(1_000));
 
-        var fate = WinDivertInterceptor.Charge(limiter, new PacketScheduler(), AppPid, ProcessProtection.None,
+        using var scheduler = new PacketScheduler();
+        var fate = WinDivertInterceptor.Charge(limiter, scheduler, AppPid, ProcessProtection.None,
             TransportProtocol.Tcp, 443, payloadLength: 60_000, closesFlow: false, isOutbound: false,
             IPAddress.Parse("203.0.113.9"), loopback: false, side: TunnelAdapters.Side.Ordinary, out _);
 

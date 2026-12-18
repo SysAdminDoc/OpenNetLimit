@@ -97,6 +97,12 @@ public class BandwidthRule
     public long DownloadBytesPerSecond { get; set; }
     public long UploadBytesPerSecond { get; set; }
 
+    /// <summary>
+    /// How the app shares the whole-PC limit with other apps when traffic fills it. Applies to
+    /// Limit and Allow rules. <see cref="Priority"/> is something else: the order rules match in.
+    /// </summary>
+    public TrafficPriority TrafficPriority { get; set; } = TrafficPriority.Normal;
+
     public string? RemoteAddressFilter { get; set; }
     public int? RemotePortFilter { get; set; }
     public string? ProtocolFilter { get; set; }
@@ -170,13 +176,34 @@ public class BandwidthRule
             }
             else
             {
-                if (!IPAddress.TryParse(RemoteAddressFilter, out var filterIp) ||
+                // Trimmed, as IsValidRemoteAddressFilter reads it: "1.2.3.4 " passed the check and
+                // then never matched, so a Block rule on it blocked nothing.
+                if (!IPAddress.TryParse(RemoteAddressFilter.AsSpan().Trim(), out var filterIp) ||
                     !filterIp.Equals(remoteAddress))
                     return false;
             }
         }
 
         return true;
+    }
+
+    /// <summary>Whether <paramref name="filter"/> is a valid IP address or IP/prefix CIDR.</summary>
+    public static bool IsValidRemoteAddressFilter(string filter)
+    {
+        if (string.IsNullOrWhiteSpace(filter))
+            return false;
+        var span = filter.AsSpan().Trim();
+        int slash = span.IndexOf('/');
+        if (slash < 0)
+            return IPAddress.TryParse(span, out _);
+        if (span[(slash + 1)..].IndexOf('/') >= 0)
+            return false;
+        if (!IPAddress.TryParse(span[..slash], out var network) ||
+            !int.TryParse(span[(slash + 1)..], System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out var prefixLen))
+            return false;
+        int maxBits = network.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 ? 128 : 32;
+        return prefixLen >= 0 && prefixLen <= maxBits;
     }
 
     public bool HasConnectionFilters =>
@@ -201,6 +228,25 @@ public class BandwidthRule
         return resolvedDomain.Equals(DnsDomainFilter, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// Whether the domain filter takes in any name the address was looked up by: the name its
+    /// address record has, or any alias (CNAME) that led to it. <paramref name="otherNames"/>
+    /// null means only <paramref name="resolvedDomain"/> is known.
+    /// </summary>
+    public bool MatchesDomain(string? resolvedDomain, IReadOnlyList<string>? otherNames)
+    {
+        if (DnsDomainFilter is null || MatchesDomain(resolvedDomain))
+            return true;
+        if (otherNames is null)
+            return false;
+        foreach (var name in otherNames)
+        {
+            if (MatchesDomain(name))
+                return true;
+        }
+        return false;
+    }
+
     public bool MatchesCountry(string? countryCode)
     {
         if (CountryFilter is not { Length: > 0 })
@@ -212,25 +258,36 @@ public class BandwidthRule
 
     private static bool MatchesCidr(IPAddress address, string cidr)
     {
-        var parts = cidr.Split('/');
-        if (parts.Length != 2 || !IPAddress.TryParse(parts[0], out var network) || !int.TryParse(parts[1], out var prefixLen))
+        var span = cidr.AsSpan().Trim();
+        int slash = span.IndexOf('/');
+        if (slash <= 0 || slash == span.Length - 1)
+            return false;
+        if (!IPAddress.TryParse(span[..slash], out var network) ||
+            !int.TryParse(span[(slash + 1)..], System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out var prefixLen))
             return false;
 
-        var networkBytes = network.GetAddressBytes();
-        var addressBytes = address.GetAddressBytes();
-        if (networkBytes.Length != addressBytes.Length)
+        Span<byte> networkBytes = stackalloc byte[16];
+        Span<byte> addressBytes = stackalloc byte[16];
+        if (!network.TryWriteBytes(networkBytes, out int netLen) ||
+            !address.TryWriteBytes(addressBytes, out int addrLen) ||
+            netLen != addrLen)
+            return false;
+
+        int maxBits = netLen * 8;
+        if (prefixLen < 0 || prefixLen > maxBits)
             return false;
 
         var fullBytes = prefixLen / 8;
         var remainingBits = prefixLen % 8;
 
-        for (int i = 0; i < fullBytes && i < networkBytes.Length; i++)
+        for (int i = 0; i < fullBytes; i++)
         {
             if (networkBytes[i] != addressBytes[i])
                 return false;
         }
 
-        if (remainingBits > 0 && fullBytes < networkBytes.Length)
+        if (remainingBits > 0)
         {
             var mask = (byte)(0xFF << (8 - remainingBits));
             if ((networkBytes[fullBytes] & mask) != (addressBytes[fullBytes] & mask))
@@ -252,6 +309,7 @@ public class BandwidthRule
         Direction = Direction,
         DownloadBytesPerSecond = DownloadBytesPerSecond,
         UploadBytesPerSecond = UploadBytesPerSecond,
+        TrafficPriority = TrafficPriority,
         RemoteAddressFilter = RemoteAddressFilter,
         RemotePortFilter = RemotePortFilter,
         ProtocolFilter = ProtocolFilter,

@@ -27,7 +27,23 @@ public interface IRateLimiter
     /// wait longer than <paramref name="maxDelay"/>: nothing was charged and it should be dropped.
     /// With no whole-PC limit that way it's always true and no delay.
     /// </summary>
-    bool TryReserveWholePc(int byteCount, bool isUpload, TimeSpan maxDelay, out TimeSpan delay);
+    bool TryReserveWholePc(int byteCount, bool isUpload, TimeSpan maxDelay, out TimeSpan delay) =>
+        TryReserveWholePc(0, byteCount, isUpload, maxDelay, out delay);
+
+    /// <summary>
+    /// Like the other overload, charged to <paramref name="processId"/>'s share of the whole-PC
+    /// limit: apps that fill it split it by their <see cref="TrafficPriority"/>.
+    /// </summary>
+    bool TryReserveWholePc(uint processId, int byteCount, bool isUpload, TimeSpan maxDelay, out TimeSpan delay);
+
+    /// <summary>
+    /// How the process shares the whole-PC limit. It lasts until <see cref="RemoveLimit"/>, and a
+    /// <see cref="Block"/> or a change of rates keeps it.
+    /// </summary>
+    void SetPriority(uint processId, TrafficPriority priority);
+
+    /// <summary>Normal unless <see cref="SetPriority"/> said otherwise.</summary>
+    TrafficPriority PriorityOf(uint processId);
 
     /// <summary>The limit on the whole PC's traffic, or null when there's none.</summary>
     WholePcLimit? PcLimit { get; }
@@ -48,4 +64,8 @@ public interface IRateLimiter
     void RemoveLimit(uint processId);
     void RemoveAll();
     bool HasLimit(uint processId);
+
+    /// <summary>Whether the process has a download or upload rate cap (excluding priority-only entries).</summary>
+    bool HasRateLimit(uint processId) =>
+        TryGetLimit(processId, out var dl, out var ul) && (dl > 0 || ul > 0);
 }
