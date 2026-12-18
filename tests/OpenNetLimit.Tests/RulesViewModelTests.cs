@@ -550,4 +550,34 @@ public sealed class RulesViewModelTests : IDisposable
         Assert.Equal(LocalizationManager.Format("Rules_Gone", "steam"), error);
         Assert.Empty(vm.Rules);
     }
+
+    [Fact]
+    public async Task DeleteThenUndo_OfAnOldRuleOnSvchostByPath_PutsItBack()
+    {
+        // A new rule on svchost is turned away, and undo adds the deleted one back the same way.
+        const string svchost = @"C:\Windows\System32\svchost.exe";
+        var engine = EngineFromRulesFile($$"""{"processPath":{{System.Text.Json.JsonSerializer.Serialize(svchost)}},"downloadBytesPerSecond":1024}""");
+        var vm = new RulesViewModel(PipeServerTests.ServeRules(engine)) { CanEdit = true };
+        await vm.RefreshAsync();
+        var row = Assert.Single(vm.Rules);
+        var id = row.Rule.Id;
+
+        await vm.DeleteRuleAsync(row);
+        Assert.Empty(engine.GetAllRules());
+        await vm.UndoAsync();
+
+        Assert.False(vm.MessageIsError, vm.Message);
+        Assert.Equal(LocalizationManager.Format("Rules_Restored", svchost), vm.Message);
+        Assert.Equal(id, Assert.Single(engine.GetAllRules()).Id);
+    }
+
+    /// <summary>A rule engine that loaded the service's own rules file, which takes rules no check has seen.</summary>
+    private RuleEngine EngineFromRulesFile(string rule)
+    {
+        var path = Path.Combine(_folder, "rules.json");
+        File.WriteAllText(path, $$"""{"version":1,"rules":[{{rule}}]}""");
+        var engine = new RuleEngine();
+        engine.LoadRules(path);
+        return engine;
+    }
 }
