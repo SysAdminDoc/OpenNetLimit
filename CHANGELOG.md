@@ -78,6 +78,7 @@
 - Screen readers hear the main window's logo, speed cards and theme button in the app's language.
 - Undo of a deleted rule works after the service restarts too. An older rule that new ones can't be (on svchost by its path, or on SharedAccess, icssvc or hns) used to be refused once the service had restarted.
 - Teredo, IP-HTTPS and a third-party IPsec VPN no longer count twice against the whole-PC limit. Windows runs their helper in a shared svchost on PCs with less memory, and their traffic counted there and again on the tunnel.
+- Teredo traffic that goes through a relay, or straight to another Teredo PC, no longer counts twice either. Only what went to the Teredo server was left out before.
 - The History tab's hourly labels show your local time. They were in UTC.
 - The setup wizard highlights its first step when it opens, and its Next button keeps the right label after a language change.
 
