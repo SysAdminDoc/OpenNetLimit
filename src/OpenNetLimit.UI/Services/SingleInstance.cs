@@ -15,7 +15,8 @@ namespace OpenNetLimit.UI.Services;
 /// launch while an administrator's window runs brings that one up and exits too.
 /// Windows won't let a process that isn't elevated open what an elevated one makes, so each
 /// elevation has names of its own, and the elevated copy makes its activate event with a security
-/// descriptor that lets the user's own processes set it, whatever their integrity level.
+/// descriptor that lets the signed-in user's processes set it, whatever their integrity level, even
+/// when the copy was elevated with another administrator's account.
 /// </summary>
 internal sealed class SingleInstance : IDisposable
 {
@@ -112,16 +113,18 @@ internal sealed class SingleInstance : IDisposable
     /// <summary>
     /// The elevated copy's activate event. By default an elevated process's objects are open to
     /// administrators alone and labeled high integrity, so a normal launch couldn't set it. This
-    /// one lets the same user set it and wait on it, and its low label lets that through from any
-    /// integrity level. If Windows won't make it that way, it's made the old way: a normal launch
-    /// then starts its own window, as it did before.
+    /// one lets the same user, and anyone signed in at the console, set it and wait on it: a copy
+    /// elevated with another administrator's password runs as that administrator, and the signed-in
+    /// user's normal launch has to reach it too. Its name is local to the session, so no other
+    /// session can. The low label lets that through from any integrity level. If Windows won't make
+    /// it that way, it's made the old way: a normal launch then starts its own window, as it did before.
     /// </summary>
     private static WaitHandle CreateSharedEvent(string name)
     {
         using var identity = WindowsIdentity.GetCurrent();
         var user = identity.User;
         if (user is not null && ConvertStringSecurityDescriptorToSecurityDescriptorW(
-                $"D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x100002;;;{user.Value})S:(ML;;NW;;;LW)",
+                $"D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x100002;;;{user.Value})(A;;0x100002;;;IU)S:(ML;;NW;;;LW)",
                 SddlRevision, out var descriptor, IntPtr.Zero))
         {
             try

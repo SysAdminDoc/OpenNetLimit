@@ -66,6 +66,22 @@ public sealed class SingleInstanceTests
         Assert.True(shown.Wait(TimeSpan.FromSeconds(5)), "Setting the event from low integrity didn't reach the elevated copy.");
     }
 
+    [Fact]
+    public void AnElevatedCopyRunAsAnotherAdministrator_CanStillBeBroughtUpFromTheSignedInUsersLaunch()
+    {
+        using var elevated = SingleInstance.TryAcquire(elevated: true, () => { }, () => { }, _prefix);
+        var name = SingleInstance.ActivateEventName(elevated: true, _prefix);
+
+        // Someone without admin rights who ran it with an administrator's password gets a copy that
+        // runs as that administrator in their own session. Their normal launch has to reach it.
+        using var readable = EventWaitHandleAcl.OpenExisting(name, EventWaitHandleRights.ReadPermissions);
+        var interactive = new SecurityIdentifier(WellKnownSidType.InteractiveSid, null);
+        var rules = readable.GetAccessControl().GetAccessRules(true, false, typeof(SecurityIdentifier))
+            .Cast<EventWaitHandleAccessRule>();
+        Assert.Contains(rules, rule => rule.IdentityReference == interactive && rule.AccessControlType == AccessControlType.Allow
+            && rule.EventWaitHandleRights.HasFlag(EventWaitHandleRights.Modify | EventWaitHandleRights.Synchronize));
+    }
+
     /// <summary>
     /// Runs <paramref name="action"/> on a thread of its own as this user at low integrity, the
     /// level Windows gives sandboxed processes, and returns what it threw.
