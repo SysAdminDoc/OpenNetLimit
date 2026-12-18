@@ -17,9 +17,9 @@ public sealed class ServiceHosts : IServiceHosts, IDisposable
     internal static readonly TimeSpan MinReadGap = TimeSpan.FromSeconds(1);
 
     /// <summary>
-    /// Shorter refresh interval used while at least one svchost is actively limited or blocked,
-    /// so a networking service starting inside that shared svchost is detected within seconds
-    /// rather than waiting for the 30-second background poll.
+    /// Shorter refresh interval used while a rule names a service or a svchost is limited, so a
+    /// service starting inside a shared svchost, or a networking service leaving one, is seen
+    /// within seconds rather than at the 30-second background poll.
     /// </summary>
     internal static readonly TimeSpan FastRefreshInterval = TimeSpan.FromSeconds(2);
 

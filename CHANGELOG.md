@@ -54,6 +54,7 @@
 - `last-error.txt` keeps one line per problem. A second problem used to replace the first, and a pause and resume deleted problems that hadn't gone away.
 - A stay-paused marker that couldn't be deleted at Resume is tried again every 30 seconds. Before, the next restart came up paused anyway.
 - When Windows starts DNS, DHCP or another networking service inside a svchost that a limit already covers, the limit comes off within 2 seconds instead of up to 30.
+- A rule on a service that Windows starts on demand, like BITS or Delivery Optimization, applies within 2 seconds of it starting inside a svchost that was already running. It used to wait up to 30. The same goes for a limit coming back once DNS or another networking service leaves that svchost.
 - A svchost that exited right after a failed read of the service list went unnoticed, and the service held on to it.
 - Scrollbars match the dark theme.
 - The last few seconds of traffic before the service stops are kept in the history.

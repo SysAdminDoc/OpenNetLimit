@@ -15,10 +15,12 @@ public class RuleReconciler
     private readonly object _lock = new();
 
     /// <summary>
-    /// An active Block rule names a service, as of the last reconcile. Its svchost is dropped per
-    /// packet and never limited here, so it needs the fast service refresh as much as a limited one.
+    /// An active rule names a service, as of the last reconcile. A demand-start service (BITS,
+    /// DoSvc) can start inside a svchost already read, and a networking service can leave one, and
+    /// on the 30-second background read the rule waited that long to apply. A blocked service's
+    /// svchost is dropped per packet and never limited here, so it needs the refresh too.
     /// </summary>
-    private bool _serviceBlocked;
+    private bool _serviceRuled;
 
     /// <summary>
     /// The process each limit set here was meant for. A limit outlives the process's open
@@ -64,7 +66,7 @@ public class RuleReconciler
             var network = _ruleEngine.Network;
             _usedUpQuotas = UsedUpQuotas(rules, network);
             _inputs = Inputs(rules, _usedUpQuotas, network);
-            _serviceBlocked = rules.Any(r => r.ServiceName is not null && r.Action == RuleAction.Block && r.IsActiveNow(network));
+            _serviceRuled = rules.Any(r => r.ServiceName is not null && r.IsActiveNow(network));
 
             var connections = _flowTracker.GetActiveConnections();
             var connected = new HashSet<uint>();
@@ -174,14 +176,14 @@ public class RuleReconciler
         if (_serviceHosts is null)
             return;
         // Windows' own svchost only: someone's program named svchost.exe elsewhere runs no services.
-        bool hasLimitedSvchost = _serviceBlocked;
+        bool fastRefresh = _serviceRuled;
         foreach (var (_, process) in _applied)
         {
-            if (hasLimitedSvchost)
+            if (fastRefresh)
                 break;
-            hasLimitedSvchost = BandwidthRule.IsServiceHost(process.Name, process.Path);
+            fastRefresh = BandwidthRule.IsServiceHost(process.Name, process.Path);
         }
-        _serviceHosts.SetFastRefresh(hasLimitedSvchost);
+        _serviceHosts.SetFastRefresh(fastRefresh);
     }
 
     private void Apply(uint processId, string processName, string? processPath, Policy policy)

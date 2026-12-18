@@ -563,7 +563,7 @@ public class ServiceHostsTests
     }
 
     [Fact]
-    public void RuleReconciler_EnablesFastRefreshOnlyWhileSvchostIsLimited()
+    public void RuleReconciler_KeepsFastRefreshOnWhileAServiceRuleIsActive()
     {
         var rules = new OpenNetLimit.Engine.Rules.RuleEngine();
         var limiter = new OpenNetLimit.Engine.RateLimiting.ProcessRateLimiter();
@@ -578,6 +578,47 @@ public class ServiceHostsTests
             System.Net.IPAddress.Parse("93.184.216.34"), 443);
         flows.RegisterFlow(key, 200, "svchost", Path.Combine(Environment.SystemDirectory, "svchost.exe"));
 
+        var rule = new OpenNetLimit.Core.Models.BandwidthRule
+        {
+            ServiceName = "BITS",
+            Action = OpenNetLimit.Core.Models.RuleAction.Limit,
+            DownloadBytesPerSecond = 500_000
+        };
+        rules.AddRule(rule);
+
+        reconciler.Reconcile();
+        Assert.True(limiter.HasLimit(200));
+        Assert.True(hosts.FastRefreshActive);
+
+        // Once Dnscache joins PID 200 the limit comes off, but the refresh stays quick: Dnscache
+        // leaving again has to put the BITS limit back within seconds, not at the 30-second read.
+        hosts.Set(200, "BITS", "Dnscache");
+        reconciler.Reconcile();
+        Assert.False(limiter.HasLimit(200));
+        Assert.True(hosts.FastRefreshActive);
+
+        rules.RemoveRule(rule.Id);
+        reconciler.Reconcile();
+        Assert.False(hosts.FastRefreshActive);
+    }
+
+    [Fact]
+    public void RuleReconciler_ARuleOnAServiceThatHasntStarted_TurnsFastRefreshOn()
+    {
+        var rules = new OpenNetLimit.Engine.Rules.RuleEngine();
+        var limiter = new OpenNetLimit.Engine.RateLimiting.ProcessRateLimiter();
+        var flows = new OpenNetLimit.Engine.Interception.FlowTracker();
+        var hosts = new FakeServiceHosts();
+        var reconciler = new OpenNetLimit.Engine.Rules.RuleReconciler(rules, limiter, flows, serviceHosts: hosts);
+
+        // BITS starts on demand inside a svchost that was read before it ran. Nothing is limited
+        // yet, so only the rule itself can keep the list fresh enough to catch it starting.
+        hosts.Set(200, "Schedule", "Themes");
+        var key = new OpenNetLimit.Core.Models.FlowKey(
+            OpenNetLimit.Core.Models.TransportProtocol.Tcp,
+            System.Net.IPAddress.Parse("192.168.1.2"), 50002,
+            System.Net.IPAddress.Parse("93.184.216.34"), 443);
+        flows.RegisterFlow(key, 200, "svchost", Path.Combine(Environment.SystemDirectory, "svchost.exe"));
         rules.AddRule(new OpenNetLimit.Core.Models.BandwidthRule
         {
             ServiceName = "BITS",
@@ -586,13 +627,31 @@ public class ServiceHostsTests
         });
 
         reconciler.Reconcile();
-        Assert.True(limiter.HasLimit(200));
+        Assert.False(limiter.HasLimit(200));
         Assert.True(hosts.FastRefreshActive);
 
-        // Once Dnscache joins PID 200, reconciling lifts the limit and turns fast refresh off.
-        hosts.Set(200, "BITS", "Dnscache");
+        hosts.Set(200, "BITS", "Schedule", "Themes");
         reconciler.Reconcile();
-        Assert.False(limiter.HasLimit(200));
+        Assert.True(limiter.HasLimit(200));
+    }
+
+    [Fact]
+    public void RuleReconciler_AServiceRuleThatsOff_LeavesFastRefreshOff()
+    {
+        var rules = new OpenNetLimit.Engine.Rules.RuleEngine();
+        var limiter = new OpenNetLimit.Engine.RateLimiting.ProcessRateLimiter();
+        var flows = new OpenNetLimit.Engine.Interception.FlowTracker();
+        var hosts = new FakeServiceHosts();
+        var reconciler = new OpenNetLimit.Engine.Rules.RuleReconciler(rules, limiter, flows, serviceHosts: hosts);
+        rules.AddRule(new OpenNetLimit.Core.Models.BandwidthRule
+        {
+            ServiceName = "BITS",
+            Enabled = false,
+            Action = OpenNetLimit.Core.Models.RuleAction.Limit,
+            DownloadBytesPerSecond = 500_000
+        });
+
+        reconciler.Reconcile();
         Assert.False(hosts.FastRefreshActive);
     }
 
