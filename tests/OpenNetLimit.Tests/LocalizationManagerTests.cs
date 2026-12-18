@@ -46,16 +46,48 @@ public class LocalizationManagerTests
     }
 
     [Fact]
-    public void EveryString_HasASpanishVersionWithTheSamePlaceholders()
+    public void SetCulture_ChineseFromWindows_PicksSimplifiedChineseOnlyForSimplifiedRegions()
     {
+        var originalCulture = LocalizationManager.CurrentCultureCode;
+
+        try
+        {
+            foreach (var windowsCulture in new[] { "zh-CN", "zh-SG", "zh-Hans" })
+            {
+                LocalizationManager.SetCulture(windowsCulture, save: false);
+
+                Assert.Equal("zh-Hans", LocalizationManager.CurrentCultureCode);
+                Assert.Equal("下载", LocalizationManager.Text("Chart_Download"));
+                Assert.Equal("主题：深色", LocalizationManager.Format("ThemeDisplay", LocalizationManager.Text("Theme_Dark")));
+            }
+
+            // Traditional Chinese has no translation, so it stays on English rather than Simplified.
+            LocalizationManager.SetCulture("zh-TW", save: false);
+            Assert.Equal("en", LocalizationManager.CurrentCultureCode);
+
+            LocalizationManager.SetCulture("not-a-culture", save: false);
+            Assert.Equal("en", LocalizationManager.CurrentCultureCode);
+        }
+        finally
+        {
+            LocalizationManager.SetCulture(originalCulture, save: false);
+        }
+    }
+
+    [Theory]
+    [InlineData("es")]
+    [InlineData("zh-Hans")]
+    public void EveryString_HasATranslationWithTheSamePlaceholders(string cultureCode)
+    {
+        Assert.Contains(cultureCode, LocalizationManager.SupportedCultureCodes);
         var resources = new ResourceManager("OpenNetLimit.UI.Resources.Strings", typeof(LocalizationManager).Assembly);
         var english = Strings(resources, CultureInfo.InvariantCulture);
-        var spanish = Strings(resources, CultureInfo.GetCultureInfo("es"));
+        var translated = Strings(resources, CultureInfo.GetCultureInfo(cultureCode));
 
-        Assert.Empty(english.Keys.Except(spanish.Keys).Order());
-        Assert.Empty(spanish.Keys.Except(english.Keys).Order());
+        Assert.Empty(english.Keys.Except(translated.Keys).Order());
+        Assert.Empty(translated.Keys.Except(english.Keys).Order());
         Assert.Empty(english.Keys
-            .Where(key => !Placeholders(english[key]).SequenceEqual(Placeholders(spanish[key])))
+            .Where(key => !Placeholders(english[key]).SequenceEqual(Placeholders(translated[key])))
             .Order());
     }
 

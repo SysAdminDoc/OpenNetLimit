@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
+  <!-- Simplified Chinese translation by yinwenhao1995 (pull request #7). -->
   <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
     <xsd:element name="root" msdata:IsDataSet="true">
       <xsd:complexType>
@@ -153,7 +154,7 @@
   <data name="Chart_LiveSubtitle" xml:space="preserve"><value>下载与上传合计活动</value></data>
   <data name="Chart_WindowLabel" xml:space="preserve"><value>最近 60 秒</value></data>
   <data name="ProcessList_Title" xml:space="preserve"><value>应用</value></data>
-  <data name="ProcessList_Hint" xml:space="preserve"><value>右键应用可设置或移除带宽限速。</value></data>
+  <data name="ProcessList_Hint" xml:space="preserve"><value>可以直接在行内输入限速、选择优先级或封禁应用。右键查看更多选项。</value></data>
   <data name="History_Title" xml:space="preserve"><value>带宽历史</value></data>
   <data name="History_Subtitle" xml:space="preserve"><value>按应用查看接收与发送的数据。</value></data>
   <data name="Setup_StepWelcome" xml:space="preserve"><value>欢迎</value></data>
@@ -293,4 +294,71 @@
   <data name="PcLimit_Scope" xml:space="preserve"><value>单独限速的应用同时受两者约束。</value></data>
   <data name="PcLimit_ZeroHint" xml:space="preserve"><value>0 表示该方向不限；两个方向都为 0 即关闭。</value></data>
   <data name="PcLimit_IncludeLan" xml:space="preserve"><value>也统计局域网流量</value></data>
+  <data name="ProcessList_SearchPlaceholder" xml:space="preserve"><value>筛选应用或服务…</value></data>
+  <data name="ProcessList_SearchAutomation" xml:space="preserve"><value>筛选应用</value></data>
+  <data name="ProcessList_ActiveOnly" xml:space="preserve"><value>仅显示活动</value></data>
+  <data name="ProcessList_ActiveOnlyHint" xml:space="preserve"><value>隐藏最近 10 秒内没有流量的应用</value></data>
+  <data name="AppLimit_Set" xml:space="preserve"><value>已为 {0} 设置限速：{1}</value></data>
+  <data name="AppLimit_Changed" xml:space="preserve"><value>已更改 {0} 的限速：{1}</value></data>
+  <data name="AppLimit_Removed" xml:space="preserve"><value>已移除 {0} 的限速。</value></data>
+  <data name="AppLimit_RemovedMany" xml:space="preserve"><value>已移除 {0} 的限速。</value></data>
+  <data name="AppLimit_NothingToRemove" xml:space="preserve"><value>{0} 没有可移除的限速。</value></data>
+  <data name="AppLimit_RemovedSome" xml:space="preserve"><value>已移除 {0} 的限速，但 {1} 的没有移除。{2}</value></data>
+  <data name="Limit_Blocked" xml:space="preserve"><value>已封禁</value></data>
+  <data name="Column_LimitKbps" xml:space="preserve"><value>限速 (KB/s)</value></data>
+  <data name="Column_Priority" xml:space="preserve"><value>优先级</value></data>
+  <data name="Priority_Low" xml:space="preserve"><value>低</value></data>
+  <data name="Priority_Normal" xml:space="preserve"><value>普通</value></data>
+  <data name="Priority_High" xml:space="preserve"><value>高</value></data>
+  <data name="Rules_PriorityNote" xml:space="preserve"><value>优先级：{0}</value></data>
+  <data name="RuleEditor_PriorityLabel" xml:space="preserve"><value>优先级</value></data>
+  <data name="RuleEditor_PriorityHint" xml:space="preserve"><value>全机限速用满时，各应用按优先级分配：「高」的份额是「普通」的四倍，「普通」是「低」的四倍。</value></data>
+  <data name="Inline_Block" xml:space="preserve"><value>封禁</value></data>
+  <data name="Inline_Unblock" xml:space="preserve"><value>解除封禁</value></data>
+  <data name="Inline_BlockHint" xml:space="preserve"><value>断开此应用的网络。解除封禁后，原来的限速仍然保留。</value></data>
+  <data name="Inline_UnblockHint" xml:space="preserve"><value>允许此应用重新联网。</value></data>
+  <data name="Inline_LimitHint" xml:space="preserve"><value>单位 KB/s，上下行分别填写。留空表示不限速，然后按 Enter。</value></data>
+  <data name="Inline_BlockedHint" xml:space="preserve"><value>解除封禁后才能更改它的限速或优先级。</value></data>
+  <data name="Inline_ServiceHost" xml:space="preserve"><value>Windows 在这个进程里运行多个服务。请右键它并选择「设置带宽限速…」，再选要限速的服务。</value></data>
+  <data name="Inline_BadNumber" xml:space="preserve"><value>请输入以 KB/s 为单位的整数，或留空表示不限速。</value></data>
+  <data name="Inline_DownloadAutomation" xml:space="preserve"><value>下载限速（KB/s）</value></data>
+  <data name="Inline_UploadAutomation" xml:space="preserve"><value>上传限速（KB/s）</value></data>
+  <data name="AppLimit_Blocked" xml:space="preserve"><value>已封禁 {0}。解除封禁后，原来的限速仍然保留。</value></data>
+  <data name="AppLimit_AlreadyBlocked" xml:space="preserve"><value>{0} 已被封禁。</value></data>
+  <data name="AppLimit_Unblocked" xml:space="preserve"><value>{0} 可以重新联网了。</value></data>
+  <data name="AppLimit_NotBlocked" xml:space="preserve"><value>{0} 没有被封禁。</value></data>
+  <data name="AppLimit_Priority" xml:space="preserve"><value>{0} 的优先级现在是「{1}」。</value></data>
+  <data name="AppLimit_PriorityWhileBlocked" xml:space="preserve"><value>{0} 已被封禁。解除封禁后才能更改它的优先级。</value></data>
+  <data name="AppLimit_PriorityAskFirst" xml:space="preserve"><value>{0} 正在等你决定是否允许联网。请先回答，再设置它的优先级。</value></data>
+  <data name="AppLimit_QuotaBlocked" xml:space="preserve"><value>{0} 已用完流量上限，在上限重置前会保持断网。想提前恢复的话，请在它的规则里提高或移除流量上限。</value></data>
+  <data name="Crash_Message" xml:space="preserve"><value>出现问题：{0}</value></data>
+  <data name="Crash_Startup" xml:space="preserve"><value>OpenNetLimit 无法启动：{0}</value></data>
+  <data name="Crash_Details" xml:space="preserve"><value>详细信息已保存到 {0}。</value></data>
+  <data name="Connections_None" xml:space="preserve"><value>目前没有打开的连接。</value></data>
+  <data name="Connections_Automation" xml:space="preserve"><value>打开的连接</value></data>
+  <data name="Connections_Expand" xml:space="preserve"><value>显示打开的连接</value></data>
+  <data name="Ask_ModeLabel" xml:space="preserve"><value>新应用联网前先询问</value></data>
+  <data name="Ask_ModeHint" xml:space="preserve"><value>没有规则的应用会先保持断网，直到你放行、封禁或为它限速。Windows 自带程序和只在本机内传输的流量不会等待。</value></data>
+  <data name="Ask_WaitingOne" xml:space="preserve"><value>{0} 个应用在等待</value></data>
+  <data name="Ask_WaitingMany" xml:space="preserve"><value>{0} 个应用在等待</value></data>
+  <data name="Ask_TurnedOn" xml:space="preserve"><value>询问模式已开启。没有规则的应用会等你回答后再联网。</value></data>
+  <data name="Ask_TurnedOff" xml:space="preserve"><value>询问模式已关闭。应用联网不再询问。</value></data>
+  <data name="Ask_WindowTitle" xml:space="preserve"><value>有应用请求联网</value></data>
+  <data name="Ask_PromptTitle" xml:space="preserve"><value>允许 {0} 联网吗？</value></data>
+  <data name="Ask_PromptDestination" xml:space="preserve"><value>它尝试通过 {1} 连接 {0}。</value></data>
+  <data name="Ask_PromptHeldOne" xml:space="preserve"><value>自 {1} 起已拦下 {0} 个数据包。</value></data>
+  <data name="Ask_PromptHeldMany" xml:space="preserve"><value>自 {1} 起已拦下 {0} 个数据包。</value></data>
+  <data name="Ask_PromptPosition" xml:space="preserve"><value>第 {0} 个，共 {1} 个</value></data>
+  <data name="Ask_Allow" xml:space="preserve"><value>放行</value></data>
+  <data name="Ask_AllowOnce" xml:space="preserve"><value>放行一次</value></data>
+  <data name="Ask_AllowOnceHint" xml:space="preserve"><value>在它关闭前允许联网，不保存规则。</value></data>
+  <data name="Ask_Block" xml:space="preserve"><value>封禁</value></data>
+  <data name="Ask_LimitLabel" xml:space="preserve"><value>或者放行并限速</value></data>
+  <data name="Ask_AllowWithLimit" xml:space="preserve"><value>放行并限速</value></data>
+  <data name="Ask_PromptNeedLimit" xml:space="preserve"><value>请输入下载或上传限速，或选择「放行」。</value></data>
+  <data name="Ask_Previous" xml:space="preserve"><value>上一个应用</value></data>
+  <data name="Ask_Next" xml:space="preserve"><value>下一个应用</value></data>
+  <data name="Ask_AdminRequired" xml:space="preserve"><value>请以管理员身份运行 OpenNetLimit 后再回答。</value></data>
+  <data name="Ask_Later" xml:space="preserve"><value>稍后</value></data>
+  <data name="Ask_LaterHint" xml:space="preserve"><value>暂时关闭此窗口。应用会继续等待，「应用」卡片会显示有几个在等待。</value></data>
 </root>

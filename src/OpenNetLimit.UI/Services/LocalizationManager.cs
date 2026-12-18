@@ -131,6 +131,26 @@ public sealed class LocalizationManager : INotifyPropertyChanged
                 return cultureCode;
         }
 
+        // Windows reports Chinese as zh-CN or zh-SG, which name their script only through the
+        // parent culture (zh-Hans). zh-TW and zh-HK lead to zh-Hant, which has no translation.
+        try
+        {
+            for (var culture = CultureInfo.GetCultureInfo(cultureName);
+                 !string.IsNullOrEmpty(culture.Name);
+                 culture = culture.Parent)
+            {
+                foreach (var cultureCode in CultureOrder)
+                {
+                    if (culture.Name.Equals(cultureCode, StringComparison.OrdinalIgnoreCase))
+                        return cultureCode;
+                }
+            }
+        }
+        catch (CultureNotFoundException)
+        {
+            // A name Windows doesn't know, like a hand-edited culture.txt.
+        }
+
         return DefaultCultureCode;
     }
 }

@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Simplified Chinese. The language button goes English, Spanish, Chinese, and a PC set to Chinese (China or Singapore) opens in it. Translated by @yinwenhao1995 (#7)
 - The app list works without menus now. Each row has download and upload boxes you type a limit into (Enter saves it, Escape puts it back, empty means no limit), a Priority picker and a Block button. Blocking keeps the app's limit for when you unblock it, and a blocked app's row says Blocked instead of showing a limit. When a wider rule, like one on the app's folder, is the one in force, the change goes on a rule of the app's own placed ahead of it, so it takes effect. A svchost row sends you to the right-click menu, since a limit there goes on one of its services
 - Expand a row in the app list to see the connections that app has open right now, with the protocol, where each one goes (by name when the PC looked one up) and how fast it's moving each way. `onl connections open --pid 1234` and `GET /api/v1/connections/open` list them too
 - Traffic priority. When the whole-PC limit is full, apps split it by priority. High gets four times the share of Normal, and Normal four times the share of Low. An app using less than its share still gets everything it asks for. Pick it in the app list or the rule editor, or use `onl rules add --priority High` and `trafficPriority` in the API. An Allow rule can carry a priority, so an app can get a bigger share without a limit of its own
