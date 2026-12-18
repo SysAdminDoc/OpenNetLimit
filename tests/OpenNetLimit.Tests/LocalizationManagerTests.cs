@@ -33,7 +33,8 @@ public class LocalizationManagerTests
             Assert.Equal("Descarga", LocalizationManager.Text("Chart_Download"));
             Assert.Equal("Tema: Oscuro", LocalizationManager.Format("ThemeDisplay", LocalizationManager.Text("Theme_Dark")));
 
-            LocalizationManager.SetCulture("fr-FR", save: false);
+            // The pseudo-locale Windows uses for testing, which no translation will ever claim.
+            LocalizationManager.SetCulture("qps-ploc", save: false);
 
             Assert.Equal("en", LocalizationManager.CurrentCultureCode);
             Assert.Equal("Download", LocalizationManager.Text("Chart_Download"));
@@ -74,12 +75,19 @@ public class LocalizationManagerTests
         }
     }
 
+    // Every language the app offers, so a new one is checked as soon as it's added to the list.
+    public static TheoryData<string> Translations()
+    {
+        var data = new TheoryData<string>();
+        foreach (var cultureCode in LocalizationManager.SupportedCultureCodes.Where(code => code != "en"))
+            data.Add(cultureCode);
+        return data;
+    }
+
     [Theory]
-    [InlineData("es")]
-    [InlineData("zh-Hans")]
+    [MemberData(nameof(Translations))]
     public void EveryString_HasATranslationWithTheSamePlaceholders(string cultureCode)
     {
-        Assert.Contains(cultureCode, LocalizationManager.SupportedCultureCodes);
         var resources = new ResourceManager("OpenNetLimit.UI.Resources.Strings", typeof(LocalizationManager).Assembly);
         var english = Strings(resources, CultureInfo.InvariantCulture);
         var translated = Strings(resources, CultureInfo.GetCultureInfo(cultureCode));

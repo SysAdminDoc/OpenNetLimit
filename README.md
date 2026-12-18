@@ -169,6 +169,18 @@ The screenshot script works on separate Windows desktops and never switches away
 ./scripts/capture-marketing.ps1
 ```
 
+## Add a language
+
+The app ships in English, Spanish and Simplified Chinese, and a new language is a single file plus one line of code.
+
+1. Copy `src/OpenNetLimit.UI/Resources/Strings.resx` to `Strings.<code>.resx` in the same folder, where `<code>` is the language's culture name (`fr`, `pt-BR`, `zh-Hant`).
+2. Translate every `<value>`. Keep placeholders like `{0}` and `{1:N0}` exactly as they are, and leave the `name` attributes alone.
+3. Add the code to `CultureOrder` in `src/OpenNetLimit.UI/Services/LocalizationManager.cs`.
+4. Run `dotnet test OpenNetLimit.sln -c Release --filter FullyQualifiedName~LocalizationManagerTests`. It fails on any missing string or changed placeholder.
+5. Start the app and press the Language button until your language comes up.
+
+Pull requests for new languages are welcome.
+
 ## How it is put together
 
 | Project | Responsibility |
