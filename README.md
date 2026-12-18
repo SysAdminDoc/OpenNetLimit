@@ -37,9 +37,10 @@ Use it when a download is wrecking a call or when a background app is chewing th
 
 | Capability | What you get |
 |---|---|
-| Live traffic | Current download and upload rates for each active process, plus a rolling connection chart |
-| Per-app control | Independent download and upload ceilings, blocking rules, wildcard paths, and protocol filters |
-| Whole-PC limit | One cap that all apps share, on internet traffic only unless you add the local network |
+| Live traffic | Current download and upload rates for each active process, the connections each one has open, and a rolling connection chart |
+| Per-app control | Download and upload limits you type right into the app list, a Block button on every row, wildcard paths and protocol filters |
+| Whole-PC limit | One cap that all apps share, split by each app's priority, on internet traffic only unless you add the local network |
+| Ask mode | An optional mode that holds back any app no rule names until you allow, block or limit it |
 | Usage history | Hourly or daily charts backed by a local database, with quotas and threshold alerts |
 | Repeatable rules | Schedules, app groups, import and export, plus a scriptable command-line client |
 | Local automation | A loopback REST API with keyed mutations and an explicit opt-in for remote access |
@@ -57,7 +58,7 @@ Use it when a download is wrecking a call or when a background app is chewing th
 
 ## Download
 
-Most people want the installer, `OpenNetLimit-v1.1.0-setup-win-x64.exe`. It sets up the service and a Start menu entry. The ZIP holds the same build for running from a folder you pick. Both are self-contained Windows x64 builds, so you don't need to install .NET.
+Most people want the installer, `OpenNetLimit-v1.1.0-setup-win-x64.exe`. It sets up the service and a Start menu entry. The ZIP holds the same build for running from a folder you pick. Both are self-contained Windows x64 builds, so you don't need to install .NET. They don't run on Arm PCs, since WinDivert has no Arm driver, and the installer says so.
 
 [Download OpenNetLimit 1.1.0](https://github.com/SysAdminDoc/OpenNetLimit/releases/latest)
 
@@ -83,19 +84,26 @@ OpenNetLimit loads the signed WinDivert kernel driver, so Windows requires admin
 
 ### Limit an application
 
-1. Find the process in the live traffic table.
-2. Right-click it and choose **Set Bandwidth Limit**.
-3. Enter either limit in KB/s, then select **OK**.
+1. Find the app in the **Applications** list on the **Real-time** tab.
+2. Type a download or upload limit in KB/s into its row and press Enter. Leave a box empty for no limit in that direction.
 
-The rule applies right away and keeps applying after the app restarts. OpenNetLimit won't block or limit system-critical Windows processes.
+The rule applies right away and keeps applying after the app restarts. Clearing both boxes takes the limit off. **Block** in the same row cuts the app off the network, and its limit is kept for when you unblock it. The arrow at the start of a row shows the connections the app has open right now, with where each one goes, its protocol and how fast it's moving. Right-click a row for the **Set Bandwidth Limit** dialog and the rest of the options. OpenNetLimit won't block or limit system-critical Windows processes.
 
-Windows Update, Delivery Optimization and other Windows services run inside `svchost.exe`, so the list shows each svchost with the services in it, like `svchost (BITS)`. A limit on one of those goes on the service, and it follows the service if Windows restarts it in another svchost. When several services share one svchost, the dialog asks which one and names the others the limit will slow too. A svchost running DNS, DHCP, RPC, the firewall, the connection sharing behind Mobile Hotspot and WSL, or another service Windows needs to stay online is never limited, and its row says why.
+Windows Update, Delivery Optimization and other Windows services run inside `svchost.exe`, so the list shows each svchost with the services in it, like `svchost (BITS)`. A limit on one of those goes on the service, so you set it from the right-click menu instead of the row, and it follows the service if Windows restarts it in another svchost. When several services share one svchost, the dialog asks which one and names the others the limit will slow too. A svchost running DNS, DHCP, RPC, the firewall, the connection sharing behind Mobile Hotspot and WSL, or another service Windows needs to stay online is never limited, and its row says why.
 
 ### Limit the whole PC
 
 The **Whole-PC limit** card on the **Real-time** tab caps every app's traffic added together. Select **Change**, enter the download and upload speeds in KB/s, and select **OK**. A 0 leaves that direction uncapped, and 0 in both turns the limit off.
 
 It only counts internet traffic by default, so copying files to a NAS or another PC at home still runs at full speed. Check **Count local network traffic too** if you want that capped as well. Traffic between programs on the PC itself is never counted, and traffic through a VPN counts once, not again inside the tunnel. Windows Update and other Windows services count toward it too, even the ones that have no limit of their own. Apps and services with their own limit stay under both. Changing it needs the app running as administrator.
+
+When several apps want more than the limit allows, they split it by the **Priority** picked in each app's row. High gets four times the share Normal gets, and Normal four times what Low gets. An app using less than its share still gets all it asks for, and the rest goes to the others. Without a whole-PC limit, priority changes nothing.
+
+### Ask before new apps connect
+
+Check **Ask before new apps connect** on the Applications card, and any app that no rule names is held off the network until you decide. A small window comes up in the corner of the screen with the app's name, where it tried to go, and buttons for **Allow**, **Allow once** and **Block**, plus **Allow with limit** for a speed you type. Allow, Block and a limit each save a rule, so that app won't ask again. Allow once lets it through until it closes. **Later** puts the window away and the card keeps a count of the apps still waiting. A connection that's being opened keeps retrying for about 20 seconds, so a quick answer usually lets it through without the app noticing.
+
+Windows' own programs, svchost, OpenNetLimit itself and traffic that stays on the PC never wait. A prompt nobody answers goes away after 30 minutes, and the app asks again the next time it tries. Turning Ask mode on or off and answering need the app running as administrator. It stays on through restarts.
 
 ### Manage rules and alerts
 
@@ -120,14 +128,19 @@ A pause ends when the service restarts. Check **Stay paused after restart** to k
 ./onl.exe snapshot
 ./onl.exe rules add --process steam.exe --download 8192 --upload 1024
 ./onl.exe rules add --service DoSvc --download 1024
+./onl.exe rules add --process zoom --action Allow --priority High
 ./onl.exe stats top --days 7 --limit 10
+./onl.exe stats daily --process steam --csv
 ./onl.exe pc-limit set --download 1024
+./onl.exe connections open --pid 1234
+./onl.exe ask on
 ./onl.exe selftest
 ./onl.exe pause --stay-paused
 ./onl.exe resume
+./onl.exe diagnose
 ```
 
-`selftest` limits the CLI itself for a few seconds and tells you whether the limit held. `pause` exits with code 2 when another program keeps the driver loaded, and says which one. Over REST they're `POST /api/v1/engine/pause?stay=true` and `POST /api/v1/engine/resume`. `pc-limit set` takes KB/s like `rules add`, `--include-lan` counts the local network too, and `pc-limit off` turns it off.
+`selftest` limits the CLI itself for a few seconds and tells you whether the limit held. `pause` exits with code 2 when another program keeps the driver loaded, and says which one. Over REST they're `POST /api/v1/engine/pause?stay=true` and `POST /api/v1/engine/resume`. `pc-limit set` takes KB/s like `rules add`, `--include-lan` counts the local network too, and `pc-limit off` turns it off. Plain `ask` lists the apps waiting in Ask mode, and `ask answer <id> allow` (or `once`, `block`, `limit --download 512`) answers one. `--csv` prints hourly or daily stats as CSV for a spreadsheet. `diagnose` saves a zip to attach to a bug report, with keys, secrets, user names, email addresses and remote addresses taken out. In a prompt run as administrator, changes work without setting up an API key.
 
 See the [CLI and REST API guide](docs/automation-api.md) for authentication, remote access, and the complete endpoint list.
 

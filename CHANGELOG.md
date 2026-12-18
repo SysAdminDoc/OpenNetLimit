@@ -2,8 +2,53 @@
 
 ## Unreleased
 
+### Added
+- The app list works without menus now. Each row has download and upload boxes you type a limit into (Enter saves it, Escape puts it back, empty means no limit), a Priority picker and a Block button. Blocking keeps the app's limit for when you unblock it, and a blocked app's row says Blocked instead of showing a limit. When a wider rule, like one on the app's folder, is the one in force, the change goes on a rule of the app's own placed ahead of it, so it takes effect. A svchost row sends you to the right-click menu, since a limit there goes on one of its services
+- Expand a row in the app list to see the connections that app has open right now, with the protocol, where each one goes (by name when the PC looked one up) and how fast it's moving each way. `onl connections open --pid 1234` and `GET /api/v1/connections/open` list them too
+- Traffic priority. When the whole-PC limit is full, apps split it by priority. High gets four times the share of Normal, and Normal four times the share of Low. An app using less than its share still gets everything it asks for. Pick it in the app list or the rule editor, or use `onl rules add --priority High` and `trafficPriority` in the API. An Allow rule can carry a priority, so an app can get a bigger share without a limit of its own
+- Ask mode. Check **Ask before new apps connect** (or run `onl ask on`) and an app no rule names stays offline until you answer. A window in the corner of the screen shows where it tried to go and offers Allow, Allow once, Block, or Allow with a speed limit. Every answer but Allow once saves a rule. Windows' own programs, svchost, OpenNetLimit and traffic that stays on the PC are never held, and a prompt nobody answers goes away after 30 minutes. `onl ask`, `onl ask answer` and `/api/v1/ask` do the same from scripts. Turning it on or off and answering need the API key or the app running as administrator
+- The snapshot in the API marks a process cut off by a rule with `isBlocked`, and shows its `trafficPriority`
+- A search box and an **Active only** switch on the app list. Search goes by app or service name, and Active only hides apps that haven't moved data in the last few seconds
+- `onl diagnose` saves a zip to attach to a bug report, with the service and driver state, `last-error.txt` and the service's settings. API keys, secrets, email addresses, remote addresses and your Windows user name are taken out, and app names and rules stay out unless you add `--include-apps`. The bug report form asks for it
+- `onl stats hourly` and `onl stats daily` take `--csv`, and the API takes `?format=csv`, for usage history you can open in a spreadsheet
+- `onl` works without an API key in a terminal run as administrator. When the API turns a change away for want of a key, it goes over the same local pipe the app uses
+- Starting OpenNetLimit while it's already running brings the open window forward instead of starting a second copy. Starting it as administrator while a normal copy sits in the tray takes over from that copy
+- An error in the app is written to `crash.log` next to its settings and shown in a message, where before it closed the app with nothing to go on
+
+### Changed
+- The engine reads and sends up to 64 packets per driver call instead of one, which takes a lot of the overhead off fast transfers. A packet that has to wait for its limit goes out on a high-resolution timer at the time it's due. Windows' ordinary timers fire about every 15 ms, so delayed packets used to leave in bursts
+- Rule lookups on the packet path no longer copy the rule list, so a long list costs less per packet
+- The installer and `Install-Service.ps1` set the service to restart itself if it ever crashes
+- The installer refuses Arm PCs with a message. WinDivert has no Arm driver, so the engine could never start there
+- `Uninstall-Service.ps1` also stops the WinDivert driver and removes the service's event log registration
+- The ZIP no longer carries the `assets` folder of logo and screenshot work, so the download is smaller
+
+### Security
+- Windows protection now also checks who a process runs as. Someone starting the real `svchost.exe` or `lsass.exe` from System32 under their own account no longer gets past every rule and Ask mode
+- Webhook plugins check the address they actually connect to, never go through a proxy and don't follow redirects. Before, a proxy on the PC got checked instead of the webhook's own server. More reserved ranges are refused too, like IPv6 addresses that carry a private IPv4 one inside
+- The local pipe limits how long a line can be and how many programs can be connected. A program that connects and says nothing is dropped after 10 seconds, and one past the limit is told the service is busy instead of waiting forever
+- The REST API gives up on a request whose headers or body don't arrive within 30 seconds, keeps track of at most 4,096 callers, and treats a request it can't place as remote, not local
+- VirusTotal lookups refuse files on network shares, device paths and links that lead to a share, as well as very large files, so the service never reaches out to another machine with its own account
+- GeoIP lookups skip carrier-grade NAT addresses (100.64.0.0/10) and private addresses written in IPv6 form, so they never leave the PC
+- CSV exports put a `'` in front of a name that starts like a spreadsheet formula, since a program's file name can start with `=`
+
 ### Fixed
 - Set limit and Remove limit in the app list now tell you what happened. If the service turns the change down (a limit on a networking service, say, or the service isn't running), the Applications card shows why in red, where before it looked like the change went through. When it works, the card says what changed, like "Removed the limits on BITS (service), DoSvc (service)."
+- The speed columns sort by speed. They used to sort by their text, so 9 KB/s came out above 10 MB/s.
+- Packets no longer go out of order right after a limit changes. The new limit used to start with a full allowance, so the next packet left at once while earlier ones still waited behind the old one.
+- A `rules.json` that an antivirus scan or backup had open when the service started used to load as no rules at all. The service now waits a few seconds for the file and tries again. The same goes for alerts, quotas, the whole-PC limit and Ask mode.
+- `last-error.txt` keeps one line per problem. A second problem used to replace the first, and a pause and resume deleted problems that hadn't gone away.
+- A stay-paused marker that couldn't be deleted at Resume is tried again every 30 seconds. Before, the next restart came up paused anyway.
+- When Windows starts DNS, DHCP or another networking service inside a svchost that a limit already covers, the limit comes off within 2 seconds instead of up to 30.
+- A svchost that exited right after a failed read of the service list went unnoticed, and the service held on to it.
+- Scrollbars match the dark theme.
+- The last few seconds of traffic before the service stops are kept in the history.
+- A slow VirusTotal or GeoIP answer no longer leaves an API request hanging, or cuts off the app's connection to the service. It comes back as an error saying the lookup didn't answer in time.
+- One webhook that times out no longer stops the plugins after it from getting the event.
+- A rule on a site's name now also matches when the site is reached through an alias, like `www.youtube.com` served from Google's own host names.
+- A rule's address filter with a space before or after it matches that address. It used to match nothing.
+- On a small screen or at a high display scale, like 1920x1080 at 150%, the window opens inside the screen instead of past its top and bottom edges, so it can be moved and minimized. When the window is too short for the live chart and five apps, the chart steps aside and the app list gets its room. Where the screen has space, the window opens taller, so the list shows more apps below the chart (#8).
+- The service no longer makes an empty `logs` folder in `%ProgramData%\OpenNetLimit`.
 
 ## 1.1.0 (2026-11-15)
 
