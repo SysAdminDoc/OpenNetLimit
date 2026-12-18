@@ -30,10 +30,15 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send)
     /// Limits the program, or the service when <paramref name="serviceName"/> names one in a
     /// svchost. Changes the rule the service applies to it when there is one, else adds one.
     /// <paramref name="processPath"/> lets a svchost copy outside Windows' folders be limited by
-    /// its path.
+    /// its path. A rule deleted somewhere else meanwhile is added again.
     /// </summary>
-    public async Task<LimitOutcome> SetAsync(string processName, long downloadBytesPerSec, long uploadBytesPerSec,
-        string? serviceName = null, string? processPath = null)
+    public Task<LimitOutcome> SetAsync(string processName, long downloadBytesPerSec, long uploadBytesPerSec,
+        string? serviceName = null, string? processPath = null) =>
+        AgainIfGoneAsync(() => SetOnceAsync(processName, downloadBytesPerSec, uploadBytesPerSec, serviceName, processPath),
+            processName);
+
+    private async Task<LimitOutcome> SetOnceAsync(string processName, long downloadBytesPerSec, long uploadBytesPerSec,
+        string? serviceName, string? processPath)
     {
         var (rules, readError) = await ReadRulesAsync();
         if (rules is null)
@@ -72,7 +77,10 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send)
         }
 
         var command = (isNew ? "ADD_RULE " : "UPDATE_RULE ") + JsonSerializer.Serialize(rule, JsonOptions);
-        if (RulesViewModel.WriteErrorOf(await send(command)) is { } error)
+        var reply = await send(command);
+        if (!isNew && RulesViewModel.IsRuleGone(reply))
+            return RuleGone;
+        if (RulesViewModel.WriteErrorOf(reply) is { } error)
             return Failed(error);
         return Done(hadLimit ? "AppLimit_Changed" : "AppLimit_Set", RuleRow.TargetOf(rule), RuleRow.LimitOf(rule));
     }
@@ -84,6 +92,18 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send)
     /// its own ahead of it. Blocks stay; Unblock is for those.
     /// </summary>
     public async Task<LimitOutcome> ClearLimitAsync(string processName, string? processPath)
+    {
+        var outcome = await ClearLimitOnceAsync(processName, processPath, "AppLimit_NothingToRemove");
+        if (!ReferenceEquals(outcome, RuleGone))
+            return outcome;
+        // Deleting the rule somewhere else took its limit off. A wider rule's limit is still lifted
+        // from the rules as they are now, and with none, the line says the rule went elsewhere.
+        outcome = await ClearLimitOnceAsync(processName, processPath, "Rules_Gone");
+        return ReferenceEquals(outcome, RuleGone) ? Done("Rules_Gone", processName) : outcome;
+    }
+
+    /// <param name="nothingLeftKey">What to say when no limit is left to take off.</param>
+    private async Task<LimitOutcome> ClearLimitOnceAsync(string processName, string? processPath, string nothingLeftKey)
     {
         var (rules, readError) = await ReadRulesAsync();
         if (rules is null)
@@ -115,10 +135,13 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send)
         }
         else
         {
-            return Done("AppLimit_NothingToRemove", processName);
+            return Done(nothingLeftKey, processName);
         }
 
-        if (RulesViewModel.WriteErrorOf(await send(command)) is { } error)
+        var reply = await send(command);
+        if (command.StartsWith("UPDATE_RULE ", StringComparison.Ordinal) && RulesViewModel.IsRuleGone(reply))
+            return RuleGone;
+        if (RulesViewModel.WriteErrorOf(reply) is { } error)
             return Failed(error);
         return Done("AppLimit_Removed", own is null ? processName : RuleRow.TargetOf(own));
     }
@@ -146,8 +169,12 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send)
     /// Lets the program connect again: its own Block rules go. When something would still hold it
     /// back (a wider Block rule, or Ask mode with no rule left on it), a rule of its own goes
     /// ahead of that: its Limit rule when it has one, so the limit is back, else an Allow rule.
+    /// A rule deleted somewhere else meanwhile means working that out again.
     /// </summary>
-    public async Task<LimitOutcome> UnblockAsync(string processName, string? processPath, bool askMode)
+    public Task<LimitOutcome> UnblockAsync(string processName, string? processPath, bool askMode) =>
+        AgainIfGoneAsync(() => UnblockOnceAsync(processName, processPath, askMode), processName);
+
+    private async Task<LimitOutcome> UnblockOnceAsync(string processName, string? processPath, bool askMode)
     {
         var (rules, readError) = await ReadRulesAsync();
         if (rules is null)
@@ -200,7 +227,11 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send)
 
         foreach (var command in commands)
         {
-            if (RulesViewModel.WriteErrorOf(await send(command)) is { } error)
+            // An update comes first, so a rule deleted elsewhere is found before anything changed.
+            var reply = await send(command);
+            if (command.StartsWith("UPDATE_RULE ", StringComparison.Ordinal) && RulesViewModel.IsRuleGone(reply))
+                return RuleGone;
+            if (RulesViewModel.WriteErrorOf(reply) is { } error)
                 return Failed(error);
         }
         return Done("AppLimit_Unblocked", processName);
@@ -211,10 +242,15 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send)
     /// priority: its own Limit or Allow rule changes, a wider one is copied into a rule of its own
     /// ahead of it (so the other programs it covers keep theirs), and with no rule an Allow rule
     /// of its own holds it. In Ask mode a program with no rule is waiting on its prompt, and an
-    /// Allow rule would answer that for the user, so the prompt comes first.
+    /// Allow rule would answer that for the user, so the prompt comes first. A rule deleted
+    /// somewhere else meanwhile means going by the rules as they are now.
     /// </summary>
-    public async Task<LimitOutcome> SetPriorityAsync(string processName, string? processPath, TrafficPriority priority,
-        bool askMode = false)
+    public Task<LimitOutcome> SetPriorityAsync(string processName, string? processPath, TrafficPriority priority,
+        bool askMode = false) =>
+        AgainIfGoneAsync(() => SetPriorityOnceAsync(processName, processPath, priority, askMode), processName);
+
+    private async Task<LimitOutcome> SetPriorityOnceAsync(string processName, string? processPath, TrafficPriority priority,
+        bool askMode)
     {
         var (rules, readError) = await ReadRulesAsync();
         if (rules is null)
@@ -259,7 +295,10 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send)
             command = "ADD_RULE " + JsonSerializer.Serialize(own, JsonOptions);
         }
 
-        if (RulesViewModel.WriteErrorOf(await send(command)) is { } error)
+        var reply = await send(command);
+        if (command.StartsWith("UPDATE_RULE ", StringComparison.Ordinal) && RulesViewModel.IsRuleGone(reply))
+            return RuleGone;
+        if (RulesViewModel.WriteErrorOf(reply) is { } error)
             return Failed(error);
         return Done("AppLimit_Priority", processName, PriorityName(priority));
     }
@@ -382,4 +421,23 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send)
         new(LocalizationManager.Format(key, args), IsError: false);
 
     private static LimitOutcome Failed(string error) => new(error, IsError: true);
+
+    /// <summary>
+    /// What a change returns, never shown, when the service turned its UPDATE_RULE down because the
+    /// rule was deleted somewhere else (onl, the REST API) after the change read the rules.
+    /// </summary>
+    private static readonly LimitOutcome RuleGone = new(string.Empty, IsError: true);
+
+    /// <summary>
+    /// Runs a change, and once more when the rule it changed was deleted somewhere else after it read
+    /// the rules. The service changes only a rule that's there, so the second run reads the rules
+    /// again and goes by them. Gone a second time, the line says so, the way the Rules tab does.
+    /// </summary>
+    private static async Task<LimitOutcome> AgainIfGoneAsync(Func<Task<LimitOutcome>> change, string target)
+    {
+        var outcome = await change();
+        if (ReferenceEquals(outcome, RuleGone))
+            outcome = await change();
+        return ReferenceEquals(outcome, RuleGone) ? Failed(LocalizationManager.Format("Rules_Gone", target)) : outcome;
+    }
 }

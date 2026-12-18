@@ -343,6 +343,98 @@ public sealed class InlineAppControlsTests
         Assert.Equal($"REMOVE_RULE {limit.Id}", _sent[1]);
     }
 
+    /// <summary>
+    /// Answers the UPDATE_RULE on <paramref name="deleted"/> the way the service does once that rule
+    /// was deleted somewhere else (onl, the REST API) after the app read the rules: "rule not
+    /// found", with the rule gone from the next list.
+    /// </summary>
+    private AppLimitActions DeletedElsewhere(BandwidthRule deleted) => new(command =>
+    {
+        _sent.Add(command);
+        if (command == "RULES")
+            return Task.FromResult<string?>(JsonSerializer.Serialize(_rules, WriteJson));
+        if (command.StartsWith("UPDATE_RULE ", StringComparison.Ordinal) && _rules.RemoveAll(r => r.Id == deleted.Id) > 0)
+            return Task.FromResult<string?>("""{"error":"rule not found"}""");
+        return Task.FromResult<string?>(Ok);
+    });
+
+    [Fact]
+    public async Task SetLimit_OnARuleDeletedElsewhere_AddsItAgain()
+    {
+        var limit = Own(RuleAction.Limit);
+        _rules = [limit];
+
+        var outcome = await DeletedElsewhere(limit).SetAsync("steam", 200 * 1024, 0, serviceName: null, SteamPath);
+
+        Assert.Equal(["RULES", "UPDATE_RULE", "RULES", "ADD_RULE"], Verbs);
+        var added = Sent(3, "ADD_RULE");
+        Assert.Equal(RuleAction.Limit, added.Action);
+        Assert.Equal(200 * 1024, added.DownloadBytesPerSecond);
+        Assert.False(outcome.IsError);
+        Assert.Equal(LocalizationManager.Format("AppLimit_Set", RuleRow.TargetOf(added), RuleRow.LimitOf(added)), outcome.Message);
+    }
+
+    [Fact]
+    public async Task ClearLimit_OnARuleDeletedElsewhere_SaysSo()
+    {
+        // The rule holding the limit is gone, so the limit is too. Nothing's left to change.
+        var limit = Own(RuleAction.Limit, trafficPriority: TrafficPriority.High);
+        _rules = [limit];
+
+        var outcome = await DeletedElsewhere(limit).ClearLimitAsync("steam", SteamPath);
+
+        Assert.Equal(["RULES", "UPDATE_RULE", "RULES"], Verbs);
+        Assert.False(outcome.IsError);
+        Assert.Equal(LocalizationManager.Format("Rules_Gone", "steam"), outcome.Message);
+    }
+
+    [Fact]
+    public async Task ClearLimit_OnARuleDeletedElsewhere_StillLiftsAWiderLimit()
+    {
+        var limit = Own(RuleAction.Limit, priority: 5);
+        _rules = [limit, Folder(RuleAction.Limit, 1)];
+
+        var outcome = await DeletedElsewhere(limit).ClearLimitAsync("steam", SteamPath);
+
+        Assert.Equal(["RULES", "UPDATE_RULE", "RULES", "ADD_RULE"], Verbs);
+        Assert.Equal(RuleAction.Allow, Sent(3, "ADD_RULE").Action);
+        Assert.False(outcome.IsError);
+        Assert.Equal(LocalizationManager.Format("AppLimit_Removed", "steam"), outcome.Message);
+    }
+
+    [Fact]
+    public async Task Unblock_OnARuleDeletedElsewhere_GoesByTheRulesLeft()
+    {
+        // In Ask mode an app no rule names is asked about again, so unblocking it still takes an Allow rule.
+        var block = Own(RuleAction.Block);
+        _rules = [block];
+
+        var outcome = await DeletedElsewhere(block).UnblockAsync("steam", SteamPath, askMode: true);
+
+        Assert.Equal(["RULES", "UPDATE_RULE", "RULES", "ADD_RULE"], Verbs);
+        Assert.Equal(RuleAction.Allow, Sent(3, "ADD_RULE").Action);
+        Assert.False(outcome.IsError);
+        Assert.Equal(LocalizationManager.Format("AppLimit_Unblocked", "steam"), outcome.Message);
+    }
+
+    [Fact]
+    public async Task Priority_OnARuleDeletedElsewhere_GoesOnARuleOfItsOwn()
+    {
+        var allow = Own(RuleAction.Allow);
+        _rules = [allow];
+
+        var outcome = await DeletedElsewhere(allow).SetPriorityAsync("steam", SteamPath, TrafficPriority.High);
+
+        Assert.Equal(["RULES", "UPDATE_RULE", "RULES", "ADD_RULE"], Verbs);
+        var added = Sent(3, "ADD_RULE");
+        Assert.Equal(RuleAction.Allow, added.Action);
+        Assert.Equal(TrafficPriority.High, added.TrafficPriority);
+        Assert.False(outcome.IsError);
+        Assert.Equal(
+            LocalizationManager.Format("AppLimit_Priority", "steam", AppLimitActions.PriorityName(TrafficPriority.High)),
+            outcome.Message);
+    }
+
     [Fact]
     public async Task ClearLimit_FromAWiderRule_AddsAnAllowAheadOfIt()
     {
