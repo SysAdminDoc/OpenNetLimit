@@ -84,6 +84,8 @@ public sealed class RestApiServer : BackgroundService
             _logger.LogInformation("REST API listening on {Urls}", string.Join(", ", _options.Urls));
             if (_options.RemoteEnabled)
                 _logger.LogWarning("Remote REST API is enabled; requests must include X-OpenNetLimit-Key");
+            if (PlainHttpWarning(_options.Urls) is { } plainHttp)
+                _logger.LogWarning("{Warning}", plainHttp);
 
             using var stopRegistration = stoppingToken.Register(() =>
             {
@@ -226,6 +228,21 @@ public sealed class RestApiServer : BackgroundService
 
         var body = RestApiRouter.CarriesBody(head.Method) ? await readBody() : string.Empty;
         return await _router.HandleAsync(head with { Body = body }, ct);
+    }
+
+    /// <summary>
+    /// What to warn about when the API listens on plain http beyond this PC, where the key and
+    /// every reply cross the network unencrypted. Null when it doesn't.
+    /// </summary>
+    internal static string? PlainHttpWarning(IReadOnlyList<string> urls)
+    {
+        var plain = urls.Where(url => url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            && !RestApiOptions.IsLoopbackPrefix(url)).ToList();
+        if (plain.Count == 0)
+            return null;
+        return $"The REST API listens on plain http beyond this PC ({string.Join(", ", plain)}), so the API key and every reply "
+            + "cross the network unencrypted. Use an https:// prefix with a certificate bound through netsh, or keep the API on "
+            + "this PC alone and reach it through an SSH tunnel. docs/automation-api.md shows both.";
     }
 
     /// <summary>

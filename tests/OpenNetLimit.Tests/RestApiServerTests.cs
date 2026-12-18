@@ -365,6 +365,38 @@ public class RestApiServerTests
     }
 
     [Fact]
+    public void PlainHttpWarning_NamesTheRemotePrefixesThatSendTheKeyInClearText()
+    {
+        var warning = RestApiServer.PlainHttpWarning([
+            "http://127.0.0.1:47719/", "http://localhost:47719/", "http://[::1]:47719/",
+            "https://+:47720/", "http://+:47719/", "http://192.168.1.5:47719/"]);
+
+        Assert.NotNull(warning);
+        Assert.Contains("http://+:47719/", warning);
+        Assert.Contains("http://192.168.1.5:47719/", warning);
+        Assert.DoesNotContain("127.0.0.1", warning);
+        Assert.DoesNotContain("localhost", warning);
+        Assert.DoesNotContain("[::1]", warning);
+        Assert.DoesNotContain("https://+:47720/", warning);
+        Assert.Contains("automation-api.md", warning);
+    }
+
+    [Fact]
+    public void PlainHttpWarning_IsNothingForLoopbackOrHttps()
+    {
+        Assert.Null(RestApiServer.PlainHttpWarning(["http://127.0.0.1:47719/", "http://[::1]:47719/", "https://+:47720/"]));
+    }
+
+    [Fact]
+    public void AnIPv6LoopbackPrefix_IsKeptWithoutRemoteMode()
+    {
+        // Uri.Host keeps the brackets, so [::1] never matched "::1" and was dropped as a remote bind.
+        var options = RestApiOptions.Create("http://[::1]:47719/", apiKey: null, remoteRequested: false, disabled: false);
+
+        Assert.Equal(["http://[::1]:47719/"], options.Urls);
+    }
+
+    [Fact]
     public void IsLoopback_FailsClosedWhenRemoteAddressIsNull()
     {
         Assert.False(RestApiServer.IsLoopback((IPAddress?)null));

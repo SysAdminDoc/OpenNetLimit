@@ -100,6 +100,42 @@ Invoke-RestMethod http://127.0.0.1:47719/api/v1/rules -Headers $headers
 
 Remote administration fails closed. OpenNetLimit ignores non-loopback listener prefixes unless both the remote flag and an API key are configured.
 
+### Reaching the API from another PC
+
+A remote prefix on plain http (`http://+:47719/`, say) works, but the API key and every reply cross the network unencrypted, where anyone on the same network can read them. The service writes a warning saying so to its log and to the Windows Application event log each time it starts with one. Use one of these two setups instead.
+
+**HTTPS with a certificate.** The service's listener uses whatever certificate Windows has bound to the port, so OpenNetLimit itself needs no certificate settings. In PowerShell run as administrator on the PC running the service:
+
+```powershell
+# A self-signed certificate is fine for trying it out. Use one from your own CA for anything lasting.
+$cert = New-SelfSignedCertificate -DnsName 'my-pc' -CertStoreLocation 'Cert:\LocalMachine\My'
+# The appid is any GUID. It only labels the binding.
+netsh http add sslcert ipport=0.0.0.0:47720 certhash=$($cert.Thumbprint) appid="{$([guid]::NewGuid())}"
+New-NetFirewallRule -DisplayName 'OpenNetLimit API' -Direction Inbound -Protocol TCP -LocalPort 47720 -Action Allow
+# Read when the service starts. This replaces any variables the service already has here, so list those too.
+Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\OpenNetLimit' -Name Environment -Type MultiString `
+    -Value 'OPENNETLIMIT_API_URLS=https://+:47720/', 'OPENNETLIMIT_ENABLE_REMOTE_API=1', 'OPENNETLIMIT_API_KEY=<your key>'
+Restart-Service OpenNetLimit
+Export-Certificate -Cert $cert -FilePath my-pc.cer
+```
+
+On the other PC, trust the certificate (a self-signed one only) and point `onl` at it:
+
+```powershell
+Import-Certificate -FilePath my-pc.cer -CertStoreLocation 'Cert:\CurrentUser\Root'
+$env:OPENNETLIMIT_API_URL = 'https://my-pc:47720'
+$env:OPENNETLIMIT_API_KEY = '<your key>'
+./onl.exe status
+```
+
+**An SSH tunnel.** Leave the API on `127.0.0.1` and remote access off, turn on Windows' OpenSSH Server on the PC running the service, and forward the port from the other PC:
+
+```powershell
+ssh -N -L 47719:127.0.0.1:47719 you@my-pc
+```
+
+While that runs, `onl` on the other PC reaches the service at its default `http://127.0.0.1:47719`, and SSH encrypts the way there. The service sees those requests coming from the PC itself, so reads need no key and changes still do. Anyone who can sign in to that PC over SSH can reach the API this way.
+
 ## Endpoints
 
 | Endpoint | Access | Purpose |
