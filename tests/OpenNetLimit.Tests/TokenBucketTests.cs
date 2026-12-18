@@ -106,6 +106,23 @@ public class TokenBucketTests
         Assert.True(bucket.TryReserve(1000, Plenty, out delay));
         Assert.Equal(TimeSpan.Zero, delay);
     }
+
+    [Fact]
+    public void TheBucketClock_MovesInMilliseconds()
+    {
+        // Environment.TickCount64 moves in 15.6 ms steps, so a packet charged just after a step got
+        // a refill the one before it never saw and its send time came out first.
+        var outer = System.Diagnostics.Stopwatch.StartNew();
+        long before = TokenBucket.MonotonicMilliseconds();
+        var inner = System.Diagnostics.Stopwatch.StartNew();
+        Assert.True(SpinWait.SpinUntil(() => inner.Elapsed >= TimeSpan.FromMilliseconds(3), TimeSpan.FromSeconds(1)));
+        inner.Stop();
+        long after = TokenBucket.MonotonicMilliseconds();
+        outer.Stop();
+
+        // At least the 3 ms spun, at most what passed in all (each reading rounds down).
+        Assert.InRange(after - before, 2, outer.ElapsedMilliseconds + 1);
+    }
 }
 
 public class ProcessRateLimiterTests
@@ -212,16 +229,20 @@ public class ProcessRateLimiterTests
     }
 
     [Fact]
-    public void SettingANewRate_StartsFreshBuckets()
+    public void SettingANewRate_CarriesDebtScaledToNewRateSoQueuedPacketsStayInOrder()
     {
-        var limiter = new ProcessRateLimiter();
+        long now = 0;
+        var limiter = new ProcessRateLimiter(() => now);
         limiter.SetLimit(1, 1000, 0);
         limiter.TryReserve(1, 65536, isUpload: false, Plenty, out _);
+        Assert.True(limiter.TryReserve(1, 1000, isUpload: false, Plenty, out var queuedDelay));
+        Assert.Equal(TimeSpan.FromSeconds(1), queuedDelay);
 
+        // Doubling the rate must not let the next packet leave ahead of the one queued for 1 s.
         limiter.SetLimit(1, 2000, 0);
 
-        limiter.TryReserve(1, 1000, isUpload: false, Plenty, out var delay);
-        Assert.Equal(TimeSpan.Zero, delay);
+        Assert.True(limiter.TryReserve(1, 1000, isUpload: false, Plenty, out var nextDelay));
+        Assert.True(nextDelay >= queuedDelay, $"next delay {nextDelay} should be >= queued {queuedDelay}");
         Assert.True(limiter.TryGetLimit(1, out long download, out _));
         Assert.Equal(2000, download);
     }

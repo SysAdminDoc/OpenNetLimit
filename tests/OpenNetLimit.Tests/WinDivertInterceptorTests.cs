@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.Engine.Interception;
 using OpenNetLimit.Engine.Monitoring;
+using OpenNetLimit.Engine.RateLimiting;
 using SharpDivert;
 using Xunit;
 
@@ -317,5 +318,284 @@ public class WinDivertInterceptorTests
         BinaryPrimitives.WriteUInt16BigEndian(datagram.AsSpan(4), (ushort)datagram.Length);
         payload.CopyTo(datagram, 8);
         return datagram;
+    }
+
+    [Fact]
+    public void BatchConstants_AreWithinWinDivertBatchMax()
+    {
+        Assert.InRange(WinDivertInterceptor.NetworkBatchSize, 16, WinDivert.BatchMax);
+        Assert.InRange(WinDivertInterceptor.FlowBatchSize, 16, WinDivert.BatchMax);
+        Assert.True(WinDivertInterceptor.NetworkBufferBytes >= WinDivertInterceptor.NetworkBatchSize * WinDivert.MTUMax);
+    }
+
+    [Fact]
+    public void SlicePacketLength_SplitsConcatenatedIpv4AndIpv6Packets()
+    {
+        var p1 = Ipv4Tcp(IPAddress.Parse("10.0.0.1"), 1234, IPAddress.Parse("10.0.0.2"), 443, 100);
+        var p2 = Ipv6Tcp(IPAddress.Parse("2001:db8::1"), 5678, IPAddress.Parse("2001:db8::2"), 80, 50);
+        var p3 = Ipv4Udp(IPAddress.Parse("10.0.0.1"), 5000, IPAddress.Parse("8.8.8.8"), 53, new byte[24]);
+
+        var combined = new byte[p1.Length + p2.Length + p3.Length];
+        p1.CopyTo(combined, 0);
+        p2.CopyTo(combined, p1.Length);
+        p3.CopyTo(combined, p1.Length + p2.Length);
+
+        Assert.Equal(p1.Length, WinDivertInterceptor.SlicePacketLength(combined));
+        Assert.Equal(p2.Length, WinDivertInterceptor.SlicePacketLength(combined.AsSpan(p1.Length)));
+        Assert.Equal(p3.Length, WinDivertInterceptor.SlicePacketLength(combined.AsSpan(p1.Length + p2.Length)));
+    }
+
+    private static byte[] Concat(params byte[][] packets)
+    {
+        var buffer = new byte[packets.Sum(p => p.Length)];
+        int pos = 0;
+        foreach (var p in packets)
+        {
+            p.CopyTo(buffer, pos);
+            pos += p.Length;
+        }
+        return buffer;
+    }
+
+    private static WinDivertAddress[] Numbered(int count)
+    {
+        var addrs = new WinDivertAddress[count];
+        for (int i = 0; i < count; i++)
+            addrs[i].Timestamp = i + 1;
+        return addrs;
+    }
+
+    private static byte[] Packet(ushort srcPort, int payload) =>
+        Ipv4Tcp(IPAddress.Parse("10.0.0.1"), srcPort, IPAddress.Parse("10.0.0.2"), 443, payload);
+
+    [Fact]
+    public void FilterBatch_APacketWhoseHandlingThrows_IsDroppedAlone()
+    {
+        // A throw used to end the whole batch: the packets already kept and the ones not yet
+        // looked at were all lost.
+        var p1 = Packet(1001, 10);
+        var p2 = Packet(1002, 25);
+        var p3 = Packet(1003, 40);
+        var p4 = Packet(1004, 15);
+        var buf = Concat(p1, p2, p3, p4);
+        var addrs = Numbered(4);
+        var errors = new List<Exception>();
+
+        var kept = WinDivertInterceptor.FilterBatch(buf, buf.Length, addrs, 4,
+            (_, addr) => addr.Timestamp == 2 ? throw new InvalidOperationException("boom") : true, errors.Add);
+
+        Assert.Single(errors);
+        Assert.Equal(new WinDivertInterceptor.KeptPackets(p1.Length + p3.Length + p4.Length, 3, 0, 0), kept);
+        Assert.Equal(new long[] { 1, 3, 4 }, addrs.Take(3).Select(a => a.Timestamp).ToArray());
+        Assert.True(buf.AsSpan(0, kept.Bytes).SequenceEqual(Concat(p1, p3, p4)));
+    }
+
+    [Fact]
+    public void FilterBatch_ARemainderItCantSplit_IsSentApartFromTheCleanPackets()
+    {
+        // Sent in one call with the clean packets, the driver would inject those and then fail on it.
+        var p1 = Packet(1001, 10);
+        var p2 = Packet(1002, 20);
+        byte[] junk = [0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77];
+        var buf = Concat(p1, p2, junk);
+        var addrs = Numbered(4);
+
+        var kept = WinDivertInterceptor.FilterBatch(buf, buf.Length, addrs, 4, (_, addr) => addr.Timestamp != 1, _ => { });
+
+        Assert.Equal(new WinDivertInterceptor.KeptPackets(p2.Length, 1, junk.Length, 2), kept);
+        Assert.True(buf.AsSpan(0, p2.Length + junk.Length).SequenceEqual(Concat(p2, junk)));
+        Assert.Equal(new long[] { 2, 3, 4 }, addrs.Take(3).Select(a => a.Timestamp).ToArray());
+
+        var calls = new List<int>();
+        int lost = WinDivertInterceptor.SendKept((_, sent) => calls.Add(sent.Length), buf, addrs, kept, out var error);
+
+        Assert.Equal(new[] { 1, 2 }, calls);
+        Assert.Equal(0, lost);
+        Assert.Null(error);
+    }
+
+    [Fact]
+    public void FilterBatch_ALastPacketShorterThanTheBatch_IsNotTakenForAWholePacket()
+    {
+        var p1 = Packet(1001, 10);
+        byte[] trailing = [0xEE, 0xEE];
+        var buf = Concat(p1, trailing);
+        int handled = 0;
+
+        var kept = WinDivertInterceptor.FilterBatch(buf, buf.Length, Numbered(1), 1, (_, _) => ++handled > 0, _ => { });
+
+        Assert.Equal(0, handled);
+        Assert.Equal(new WinDivertInterceptor.KeptPackets(0, 0, buf.Length, 1), kept);
+    }
+
+    [Fact]
+    public void SendKept_AFailedBatchIsNotRetried_SoNoPacketGoesOutTwice()
+    {
+        // The driver injects every packet of a batch it can, then fails the call for the one it
+        // couldn't. Sending them again one by one put all the others out twice.
+        var buf = Concat(Packet(1001, 10), Packet(1002, 20), Packet(1003, 30));
+        var addrs = Numbered(3);
+        var delivered = new List<long>();
+        int calls = 0;
+
+        int lost = WinDivertInterceptor.SendKept((_, sent) =>
+        {
+            calls++;
+            bool rejected = false;
+            foreach (var address in sent)
+            {
+                if (address.Timestamp == 2)
+                    rejected = true;
+                else
+                    delivered.Add(address.Timestamp);
+            }
+            if (rejected)
+                throw new InvalidOperationException("Simulated injection failure");
+        }, buf, addrs, new WinDivertInterceptor.KeptPackets(buf.Length, 3, 0, 0), out var error);
+
+        Assert.Equal(1, calls);
+        Assert.Equal(new long[] { 1, 3 }, delivered);
+        Assert.Equal(1, lost);
+        Assert.IsType<InvalidOperationException>(error);
+    }
+
+    [Fact]
+    public void HandleBatch_SendsItsOwnPacketsBeforeTheOnesItDelayed()
+    {
+        // A packet delayed by microseconds went to the pacer while the batch was still being
+        // worked through, and the pacer sent it before the batch sent the packet ahead of it.
+        var buf = Concat(Packet(1001, 10), Packet(1001, 20));
+        var addrs = Numbered(2);
+        var order = new System.Collections.Concurrent.ConcurrentQueue<long>();
+        using var scheduler = new PacketScheduler();
+        using var delayedSent = new ManualResetEventSlim(false);
+        scheduler.SetSender((_, sent) =>
+        {
+            foreach (var address in sent)
+                order.Enqueue(address.Timestamp);
+            delayedSent.Set();
+        });
+
+        int lost = WinDivertInterceptor.HandleBatch(buf, buf.Length, addrs, 2,
+            (packet, addr) =>
+            {
+                if (addr.Timestamp == 1)
+                    return true;
+                scheduler.Stage(7, packet.Span, addr, TimeSpan.Zero);
+                return false;
+            },
+            _ => { },
+            (_, sent) =>
+            {
+                // A busy driver takes a while, long enough for the pacer to have sent packet 2.
+                Thread.Sleep(100);
+                foreach (var address in sent)
+                    order.Enqueue(address.Timestamp);
+            },
+            scheduler, out _);
+
+        Assert.Equal(0, lost);
+        Assert.True(delayedSent.Wait(TimeSpan.FromSeconds(2)));
+        Assert.Equal(new long[] { 1, 2 }, order.ToArray());
+    }
+
+    [Fact]
+    public void HandleBatch_CommitsWhatItDelayed_EvenWhenItThrows()
+    {
+        var buf = Concat(Packet(1001, 10), Packet(1001, 20));
+        var addrs = Numbered(2);
+        using var scheduler = new PacketScheduler();
+        using var delayedSent = new ManualResetEventSlim(false);
+        scheduler.SetSender((_, _) => delayedSent.Set());
+
+        Assert.Throws<InvalidOperationException>(() => WinDivertInterceptor.HandleBatch(buf, buf.Length, addrs, 2,
+            (packet, addr) =>
+            {
+                if (addr.Timestamp == 2)
+                    throw new ArgumentException("bad packet");
+                scheduler.Stage(7, packet.Span, addr, TimeSpan.Zero);
+                return false;
+            },
+            _ => throw new InvalidOperationException("reporting it failed too"),
+            (_, _) => { },
+            scheduler, out _));
+
+        Assert.True(delayedSent.Wait(TimeSpan.FromSeconds(2)), "A packet staged before the throw was never sent.");
+    }
+
+    [Fact]
+    public void FilterBatch_MixedDecisions_CompactsKeptPacketsAndAddressesInPlace()
+    {
+        var p1 = Ipv4Tcp(IPAddress.Parse("10.0.0.1"), 1001, IPAddress.Parse("10.0.0.2"), 443, 10);
+        var p2 = Ipv4Tcp(IPAddress.Parse("10.0.0.1"), 1002, IPAddress.Parse("10.0.0.2"), 443, 25);
+        var p3 = Ipv4Tcp(IPAddress.Parse("10.0.0.1"), 1003, IPAddress.Parse("10.0.0.2"), 443, 40);
+        var p4 = Ipv4Tcp(IPAddress.Parse("10.0.0.1"), 1004, IPAddress.Parse("10.0.0.2"), 443, 15);
+
+        var buf = new byte[p1.Length + p2.Length + p3.Length + p4.Length];
+        int pos = 0;
+        foreach (var p in new[] { p1, p2, p3, p4 })
+        {
+            p.CopyTo(buf, pos);
+            pos += p.Length;
+        }
+
+        var addrs = new WinDivertAddress[4];
+        for (int i = 0; i < 4; i++)
+            addrs[i].Timestamp = i + 1;
+
+        // Keep packets 1 and 3, drop/delay packets 2 and 4.
+        var kept = WinDivertInterceptor.FilterBatch(buf, buf.Length, addrs, 4,
+            (_, addr) => addr.Timestamp is 1 or 3, _ => { });
+
+        Assert.Equal(2, kept.Count);
+        Assert.Equal(p1.Length + p3.Length, kept.Bytes);
+        Assert.Equal(0, kept.RemainderCount);
+        Assert.Equal(1, addrs[0].Timestamp);
+        Assert.Equal(3, addrs[1].Timestamp);
+        Assert.True(buf.AsSpan(0, p1.Length).SequenceEqual(p1));
+        Assert.True(buf.AsSpan(p1.Length, p3.Length).SequenceEqual(p3));
+    }
+
+    [Fact]
+    public void ParsePacket_Ipv4NonFirstFragment_ReturnsNull()
+    {
+        var packet = Ipv4Tcp(IPAddress.Parse("10.0.0.1"), 1001, IPAddress.Parse("10.0.0.2"), 443, 20);
+        // Set fragment offset to non-zero (offset = 8 bytes -> field = 1)
+        BinaryPrimitives.WriteUInt16BigEndian(packet.AsSpan(6), 0x0001);
+
+        Assert.Null(WinDivertInterceptor.ParsePacket(packet));
+    }
+
+    [Fact]
+    public void ParsePacket_Ipv6WithHopByHopExtensionHeader_ParsesTcp()
+    {
+        var tcp = Tcp(54321, 443, 30);
+        var ext = new byte[8];
+        ext[0] = 6; // Next header = TCP
+        ext[1] = 0; // Length = (0 + 1) * 8 = 8 bytes
+        var packet = new byte[40 + ext.Length + tcp.Length];
+        packet[0] = 0x60;
+        BinaryPrimitives.WriteUInt16BigEndian(packet.AsSpan(4), (ushort)(ext.Length + tcp.Length));
+        packet[6] = 0; // Hop-by-Hop
+        packet[7] = 64;
+        IPAddress.Parse("2001:db8::1").GetAddressBytes().CopyTo(packet, 8);
+        IPAddress.Parse("2001:db8::2").GetAddressBytes().CopyTo(packet, 24);
+        ext.CopyTo(packet, 40);
+        tcp.CopyTo(packet, 48);
+
+        var parsed = WinDivertInterceptor.ParsePacket(packet);
+
+        Assert.NotNull(parsed);
+        Assert.Equal(TransportProtocol.Tcp, parsed.Value.flowKey.Protocol);
+        Assert.Equal(54321, parsed.Value.flowKey.LocalPort);
+        Assert.Equal(443, parsed.Value.flowKey.RemotePort);
+        Assert.Equal(30, parsed.Value.payloadLength);
+    }
+
+    [Fact]
+    public void ParsePacket_EspPacket_ReturnsNull()
+    {
+        var esp = Ipv4(IPAddress.Parse("10.0.0.1"), IPAddress.Parse("10.0.0.2"), 50, new byte[32]);
+        Assert.Null(WinDivertInterceptor.ParsePacket(esp));
     }
 }

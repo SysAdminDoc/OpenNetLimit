@@ -1,7 +1,21 @@
+using System.Diagnostics;
+
 namespace OpenNetLimit.Engine.RateLimiting;
 
 public class TokenBucket
 {
+    /// <summary>
+    /// Milliseconds on the high-resolution monotonic clock the pacer sends by. Environment.TickCount64
+    /// moves in 15.6 ms steps, so a packet charged just after a step saw a refill that one charged
+    /// just before it never did, and its send time came out ahead of the earlier packet's.
+    /// </summary>
+    internal static long MonotonicMilliseconds()
+    {
+        long ticks = Stopwatch.GetTimestamp();
+        long frequency = Stopwatch.Frequency;
+        return ticks / frequency * 1000 + ticks % frequency * 1000 / frequency;
+    }
+
     private readonly object _lock = new();
     private readonly Func<long> _clockMs;
     private double _tokens;
@@ -10,7 +24,7 @@ public class TokenBucket
     public long CapacityBytes { get; }
     public long RefillBytesPerSecond { get; }
 
-    public TokenBucket(long bytesPerSecond) : this(bytesPerSecond, () => Environment.TickCount64)
+    public TokenBucket(long bytesPerSecond) : this(bytesPerSecond, MonotonicMilliseconds)
     {
     }
 
@@ -42,6 +56,25 @@ public class TokenBucket
                 return false;
             _tokens = balance;
             return true;
+        }
+    }
+
+    /// <summary>
+    /// The same bucket at another rate. Any debt carries over scaled to the new rate so the next
+    /// packet waits at least as long as packets already queued behind the old bucket, preventing
+    /// TCP reordering right after a limit change. Positive balance carries over capped at capacity.
+    /// </summary>
+    internal TokenBucket WithRate(long bytesPerSecond)
+    {
+        lock (_lock)
+        {
+            Refill();
+            var bucket = new TokenBucket(bytesPerSecond, _clockMs);
+            if (_tokens < 0 && RefillBytesPerSecond > 0)
+                bucket._tokens = _tokens * ((double)bytesPerSecond / RefillBytesPerSecond);
+            else
+                bucket._tokens = Math.Min(_tokens, bucket.CapacityBytes);
+            return bucket;
         }
     }
 

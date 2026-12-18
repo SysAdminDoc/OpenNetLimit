@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Net;
 using OpenNetLimit.Core.Interfaces;
@@ -5,6 +6,7 @@ using OpenNetLimit.Core.Models;
 using RuleAction = OpenNetLimit.Core.Models.RuleAction;
 using OpenNetLimit.Engine.Monitoring;
 using OpenNetLimit.Engine.RateLimiting;
+using OpenNetLimit.Engine.Rules;
 using SharpDivert;
 
 namespace OpenNetLimit.Engine.Interception;
@@ -21,8 +23,15 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     private readonly TunnelAdapters _tunnelAdapters = new();
     private readonly SocketOwners _socketOwners;
     private readonly IServiceHosts _serviceHosts;
+    private readonly AskGate? _askGate;
+    private readonly Func<IPAddress, string?>? _countryLookup;
     private Timer? _socketRefreshTimer;
     private long _totalBlocked;
+
+    // Each of these can come up for every packet or event, so each writes at most once a minute.
+    private readonly ThrottledTrace _packetErrors = new(TimeSpan.FromMinutes(1));
+    private readonly ThrottledTrace _flowErrors = new(TimeSpan.FromMinutes(1));
+    private readonly ThrottledTrace _sendFailures = new(TimeSpan.FromMinutes(1));
 
     /// <summary>How often adopted flows are checked against the OS socket tables.</summary>
     private static readonly TimeSpan SocketRefreshInterval = TimeSpan.FromSeconds(30);
@@ -48,6 +57,14 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     /// </summary>
     internal const ulong NetworkQueueLength = WinDivert.QueueLengthMax;
     internal const ulong NetworkQueueBytes = WinDivert.QueueSizeMax;
+
+    /// <summary>
+    /// Number of packets/events received or injected in one WinDivert RecvEx/SendEx batch.
+    /// Amortizes kernel transitions on high-throughput flows (up to WinDivert.BatchMax = 255).
+    /// </summary>
+    internal const int NetworkBatchSize = 64;
+    internal const int FlowBatchSize = 64;
+    internal const int NetworkBufferBytes = NetworkBatchSize * WinDivert.MTUMax;
 
     private WinDivert? _networkHandle;
     private WinDivert? _flowHandle;
@@ -76,15 +93,48 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     public IReadOnlyList<object> GetRecentConnectionLog(int maxCount) =>
         _connectionLog.GetRecent(maxCount).Cast<object>().ToList();
 
+    public IReadOnlyList<OpenConnection> GetOpenConnections(uint? processId)
+    {
+        var connections = processId is { } id
+            ? _flowTracker.GetConnectionsByProcess(id)
+            : _flowTracker.GetActiveConnections();
+        return OpenConnections(connections, _dnsCache);
+    }
+
+    /// <summary>The open ones, newest first, with the name each remote end was looked up by.</summary>
+    internal static IReadOnlyList<OpenConnection> OpenConnections(IEnumerable<ConnectionInfo> connections,
+        DnsDomainCache dnsCache) =>
+        connections
+            .Where(c => c.IsActive)
+            .OrderByDescending(c => c.EstablishedAt)
+            .Select(c => new OpenConnection
+            {
+                ProcessId = c.ProcessId,
+                Protocol = c.FlowKey.Protocol.ToString(),
+                LocalAddress = c.FlowKey.LocalAddress.ToString(),
+                LocalPort = c.FlowKey.LocalPort,
+                RemoteAddress = c.FlowKey.RemoteAddress.ToString(),
+                RemotePort = c.FlowKey.RemotePort,
+                RemoteHost = dnsCache.LookupDomain(c.FlowKey.RemoteAddress),
+                BytesReceived = c.BytesReceived,
+                BytesSent = c.BytesSent,
+                EstablishedAt = c.EstablishedAt
+            })
+            .ToList();
+
     public WinDivertInterceptor(
         IFlowTracker flowTracker,
         IRateLimiter rateLimiter,
         IRuleEngine ruleEngine,
         ITrafficMonitor trafficMonitor,
         IDriverService driverService,
-        IServiceHosts serviceHosts)
+        IServiceHosts serviceHosts,
+        AskGate? askGate = null,
+        Func<IPAddress, string?>? countryLookup = null)
     {
         _flowTracker = flowTracker;
+        _askGate = askGate;
+        _countryLookup = countryLookup;
         _rateLimiter = rateLimiter;
         _ruleEngine = ruleEngine;
         _trafficMonitor = trafficMonitor;
@@ -189,7 +239,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             .FirstOrDefault(folder => !string.IsNullOrEmpty(folder))
         ?? AppContext.BaseDirectory;
 
-    private static string DriverFolder()
+    public static string DriverFolder()
     {
         var paths = new List<string>();
         try
@@ -262,42 +312,28 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
 
     private void FlowLoop(CancellationToken ct)
     {
-        var buffer = new Memory<byte>(new byte[65535]);
-        var addrBuffer = new Memory<WinDivertAddress>(new WinDivertAddress[1]);
+        var addrBuffer = new WinDivertAddress[FlowBatchSize];
         int consecutiveErrors = 0;
 
         while (!ct.IsCancellationRequested)
         {
             try
             {
-                var (recvLen, _) = _flowHandle!.RecvEx(buffer.Span, addrBuffer.Span);
+                var (_, addrCount) = _flowHandle!.RecvEx(Span<byte>.Empty, addrBuffer);
                 consecutiveErrors = 0;
-                ref var addr = ref addrBuffer.Span[0];
 
-                var flowData = addr.Flow;
-                var flowKey = FlowAddress.ToFlowKey(flowData);
-                var protocol = flowKey.Protocol;
-                var localAddr = flowKey.LocalAddress;
-                var remoteAddr = flowKey.RemoteAddress;
-
-                if (addr.Event == WinDivert.Event.FlowEstablished)
+                int count = Math.Min((int)addrCount, addrBuffer.Length);
+                for (int i = 0; i < count; i++)
                 {
-                    if (!_socketOwners.RegisterEstablished(flowKey, flowData.ProcessId, addr.Timestamp,
-                            out var processId, out var identity))
-                        continue;
-                    _connectionLog.Log(new ConnectionLogEntry
+                    // One event that can't be handled costs only itself, not the rest of the batch.
+                    try
                     {
-                        ProcessId = processId,
-                        ProcessName = identity.Name,
-                        Action = "Established",
-                        Protocol = protocol.ToString(),
-                        LocalEndpoint = $"{localAddr}:{flowData.LocalPort}",
-                        RemoteEndpoint = $"{remoteAddr}:{flowData.RemotePort}"
-                    });
-                }
-                else if (addr.Event == WinDivert.Event.FlowDeleted)
-                {
-                    _flowTracker.UnregisterFlow(flowKey);
+                        HandleFlowEvent(in addrBuffer[i]);
+                    }
+                    catch (Exception ex)
+                    {
+                        _flowErrors.Error($"Handling a flow event failed: {ex.Message}");
+                    }
                 }
             }
             catch (Exception) when (ct.IsCancellationRequested)
@@ -319,104 +355,61 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         }
     }
 
+    private void HandleFlowEvent(in WinDivertAddress addr)
+    {
+        var flowData = addr.Flow;
+        var flowKey = FlowAddress.ToFlowKey(flowData);
+
+        if (addr.Event == WinDivert.Event.FlowEstablished)
+        {
+            if (!_socketOwners.RegisterEstablished(flowKey, flowData.ProcessId, addr.Timestamp,
+                    out var processId, out var identity))
+                return;
+            _connectionLog.Log(new ConnectionLogEntry
+            {
+                ProcessId = processId,
+                ProcessName = identity.Name,
+                Action = "Established",
+                Protocol = flowKey.Protocol.ToString(),
+                LocalEndpoint = $"{flowKey.LocalAddress}:{flowData.LocalPort}",
+                RemoteEndpoint = $"{flowKey.RemoteAddress}:{flowData.RemotePort}"
+            });
+        }
+        else if (addr.Event == WinDivert.Event.FlowDeleted)
+        {
+            _flowTracker.UnregisterFlow(flowKey);
+        }
+    }
+
     private void NetworkLoop(CancellationToken ct)
     {
-        var buffer = new Memory<byte>(new byte[65535]);
-        var addrBuffer = new Memory<WinDivertAddress>(new WinDivertAddress[1]);
+        var buffer = new byte[NetworkBufferBytes];
+        var addrBuffer = new WinDivertAddress[NetworkBatchSize];
+        var handle = _networkHandle!;
+        PacketBatchSender send = (packets, addrs) => handle.SendEx(packets, addrs);
+        Func<Memory<byte>, WinDivertAddress, bool> processPacket = ProcessNetworkPacket;
+        Action<Exception> onPacketError = OnPacketError;
         int consecutiveErrors = 0;
 
         while (!ct.IsCancellationRequested)
         {
             try
             {
-                var (recvLen, _) = _networkHandle!.RecvEx(buffer.Span, addrBuffer.Span);
+                var (recvLen, addrCount) = handle.RecvEx(buffer, addrBuffer);
                 consecutiveErrors = 0;
-                ref var addr = ref addrBuffer.Span[0];
-                var packet = buffer[..(int)recvLen];
 
-                var parsed = ParsePacket(packet);
-                if (parsed is null)
-                {
-                    // ESP, GRE or IP in IP sent on a real adapter is a VPN's encrypted side, which
-                    // nothing here counts. What crosses its tunnel has to count there instead.
-                    _tunnelAdapters.SawUnparsed(packet.Span, addr.Network.IfIdx, addr.Outbound);
-                    _networkHandle.SendEx(packet.Span, addrBuffer.Span);
+                int totalBytes = (int)recvLen;
+                int totalPackets = Math.Min((int)addrCount, addrBuffer.Length);
+                if (totalBytes <= 0 || totalPackets <= 0)
                     continue;
-                }
 
-                var (flowKey, payloadLength, payloadData, closesFlow) = parsed.Value;
-                bool isOutbound = addr.Outbound;
-
-                // Responses are cached before attribution: lookups usually come back to the
-                // DNS Client service, not the app, and domain rules need them either way.
-                TryCacheDnsResponse(_dnsCache, flowKey, isOutbound, payloadData.Span);
-
-                var processId = _flowTracker.LookupProcessId(flowKey);
-                if (processId is null && _socketOwners.TryAdopt(flowKey, isOutbound))
-                    processId = _flowTracker.LookupProcessId(flowKey);
-                if (processId is null)
+                int lost = HandleBatch(buffer, totalBytes, addrBuffer, totalPackets, processPacket, onPacketError,
+                    send, _scheduler, out var sendError);
+                if (lost > 0)
                 {
-                    _networkHandle.SendEx(packet.Span, addrBuffer.Span);
-                    continue;
+                    _scheduler.RecordDrops(lost);
+                    _sendFailures.Warn($"Reinjecting packets failed, {lost} or more lost: {sendError?.Message}");
                 }
-
-                var connection = _flowTracker.LookupConnection(flowKey);
-                string processName = connection?.ProcessName ?? "unknown";
-
-                var endpoints = PacketEndpoints.From(flowKey, isOutbound);
-                var remoteAddr = endpoints.RemoteAddress;
-                var remotePort = endpoints.RemotePort;
-                var protocolStr = flowKey.Protocol.ToString();
-                var resolvedDomain = _dnsCache.LookupDomain(remoteAddr);
-                var (matchingRule, protection) = Attribute(_ruleEngine, _serviceHosts, processId.Value, processName,
-                    connection?.ProcessPath, remoteAddr, remotePort, protocolStr, resolvedDomain);
-                bool blockedByRule = matchingRule?.Action == RuleAction.Block;
-                if (Drops(protection, matchingRule, _rateLimiter.IsBlocked(processId.Value)))
-                {
-                    Interlocked.Increment(ref _totalBlocked);
-                    // Dropped bytes never reached the app, so they don't count as its traffic or
-                    // fill its quota. Recording zero still lists the app.
-                    _trafficMonitor.RecordBytes(processId.Value, processName, 0, isOutbound, connection?.ProcessPath,
-                        connection?.IdentifiedAt);
-                    _connectionLog.Log(new ConnectionLogEntry
-                    {
-                        ProcessId = processId.Value,
-                        ProcessName = processName,
-                        Action = "Blocked",
-                        Protocol = flowKey.Protocol.ToString(),
-                        LocalEndpoint = $"{endpoints.LocalAddress}:{endpoints.LocalPort}",
-                        RemoteEndpoint = $"{endpoints.RemoteAddress}:{endpoints.RemotePort}",
-                        RuleName = blockedByRule ? matchingRule!.Name : "Quota used up"
-                    });
-                    continue;
-                }
-
-                if (connection is not null)
-                {
-                    if (isOutbound)
-                        connection.AddBytesSent(payloadLength);
-                    else
-                        connection.AddBytesReceived(payloadLength);
-                }
-
-                _trafficMonitor.RecordBytes(processId.Value, processName, payloadLength, isOutbound, connection?.ProcessPath,
-                    connection?.IdentifiedAt);
-
-                var fate = Charge(_rateLimiter, _scheduler, processId.Value, protection, flowKey.Protocol, remotePort,
-                    payloadLength, closesFlow, isOutbound, remoteAddr, addr.Loopback,
-                    _tunnelAdapters.SideOf(addr.Network.IfIdx), out var delay);
-                if (fate == PacketFate.Drop)
-                {
-                    _scheduler.RecordDrop();
-                    continue;
-                }
-                if (fate == PacketFate.Delay)
-                {
-                    _scheduler.Enqueue(processId.Value, packet.Span, addrBuffer.Span, delay);
-                    continue;
-                }
-
-                _networkHandle.SendEx(packet.Span, addrBuffer.Span);
             }
             catch (Exception) when (ct.IsCancellationRequested)
             {
@@ -435,6 +428,288 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
                 Thread.Sleep(Math.Min(consecutiveErrors * 100, 1000));
             }
         }
+    }
+
+    /// <summary>
+    /// One received batch: each packet is handled, the ones that go now are reinjected together,
+    /// and only then does the pacer get the ones it delayed, so none of those can leave ahead of a
+    /// packet this batch sends. Returns how many packets are counted lost to a failed send.
+    /// </summary>
+    internal static int HandleBatch(byte[] buffer, int totalBytes, WinDivertAddress[] addrBuffer, int totalPackets,
+        Func<Memory<byte>, WinDivertAddress, bool> shouldSendNow, Action<Exception> onPacketError,
+        PacketBatchSender send, PacketScheduler scheduler, out Exception? sendError)
+    {
+        try
+        {
+            var kept = FilterBatch(buffer, totalBytes, addrBuffer, totalPackets, shouldSendNow, onPacketError);
+            return SendKept(send, buffer, addrBuffer, kept, out sendError);
+        }
+        finally
+        {
+            // Even when the batch failed partway, what it delayed was charged for and still goes.
+            scheduler.CommitStaged();
+        }
+    }
+
+    /// <summary>
+    /// What a batch reinjects: <c>Count</c> cleanly split packets in its first <c>Bytes</c>
+    /// bytes, then a remainder the slicer couldn't split, which goes through
+    /// untouched in a send of its own.
+    /// </summary>
+    internal readonly record struct KeptPackets(int Bytes, int Count, int RemainderBytes, int RemainderCount);
+
+    /// <summary>
+    /// Walks a concatenated WinDivert batch, invokes <paramref name="shouldSendNow"/> on each packet,
+    /// and compacts packets that should be reinjected immediately in-place (zero-copy when all pass).
+    /// A packet whose handling throws is dropped on its own and reported to <paramref name="onError"/>.
+    /// </summary>
+    internal static KeptPackets FilterBatch(
+        byte[] buffer,
+        int totalBytes,
+        WinDivertAddress[] addrBuffer,
+        int totalPackets,
+        Func<Memory<byte>, WinDivertAddress, bool> shouldSendNow,
+        Action<Exception> onError)
+    {
+        var bufferMem = new Memory<byte>(buffer, 0, totalBytes);
+        int offset = 0;
+        int sendBytes = 0;
+        int sendCount = 0;
+        bool compacting = false;
+
+        for (int i = 0; i < totalPackets && offset < totalBytes; i++)
+        {
+            var remaining = buffer.AsSpan(offset, totalBytes - offset);
+            int pktLen = SlicePacketLength(remaining);
+            // The last packet has to end where the batch does, or it isn't one whole packet either.
+            if (pktLen <= 0 || (i == totalPackets - 1 && pktLen != remaining.Length))
+            {
+                // Cannot split remaining bytes cleanly; pass the entire remainder through unchanged.
+                int remBytes = totalBytes - offset;
+                int remPackets = totalPackets - i;
+                if (compacting)
+                {
+                    buffer.AsSpan(offset, remBytes).CopyTo(buffer.AsSpan(sendBytes, remBytes));
+                    addrBuffer.AsSpan(i, remPackets).CopyTo(addrBuffer.AsSpan(sendCount, remPackets));
+                }
+                return new KeptPackets(sendBytes, sendCount, remBytes, remPackets);
+            }
+
+            var packetMem = bufferMem.Slice(offset, pktLen);
+            var addr = addrBuffer[i];
+            bool sendNow;
+            try
+            {
+                sendNow = shouldSendNow(packetMem, addr);
+            }
+            catch (Exception ex)
+            {
+                // One packet that can't be handled is dropped alone, not with the rest of the batch.
+                onError(ex);
+                sendNow = false;
+            }
+
+            if (sendNow)
+            {
+                if (compacting)
+                {
+                    buffer.AsSpan(offset, pktLen).CopyTo(buffer.AsSpan(sendBytes, pktLen));
+                    addrBuffer[sendCount] = addr;
+                }
+                sendBytes += pktLen;
+                sendCount++;
+            }
+            else
+            {
+                compacting = true;
+            }
+
+            offset += pktLen;
+        }
+
+        return new KeptPackets(sendBytes, sendCount, 0, 0);
+    }
+
+    /// <summary>
+    /// Reinjects what <see cref="FilterBatch"/> kept: the cleanly split packets in one SendEx, then
+    /// any remainder that couldn't be split in a call of its own, so it can't fail the others. A
+    /// failed call is never retried. The driver injects every packet of a batch it can and fails
+    /// the call for the ones it couldn't, so a retry put the rest on the wire twice. Returns how
+    /// many packets are counted lost: one for a failed batch, since the driver doesn't say how
+    /// many, and the whole remainder for a failed remainder, which the driver rejects at its first.
+    /// </summary>
+    internal static int SendKept(PacketBatchSender send, ReadOnlySpan<byte> buffer, ReadOnlySpan<WinDivertAddress> addrs,
+        KeptPackets kept, out Exception? error)
+    {
+        error = null;
+        int lost = 0;
+        if (kept.Count > 0 && !TrySend(send, buffer[..kept.Bytes], addrs[..kept.Count], ref error))
+            lost++;
+        if (kept.RemainderCount > 0 && !TrySend(send, buffer.Slice(kept.Bytes, kept.RemainderBytes),
+                addrs.Slice(kept.Count, kept.RemainderCount), ref error))
+            lost += kept.RemainderCount;
+        return lost;
+    }
+
+    private static bool TrySend(PacketBatchSender send, ReadOnlySpan<byte> packets, ReadOnlySpan<WinDivertAddress> addrs,
+        ref Exception? error)
+    {
+        try
+        {
+            send(packets, addrs);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            // Counted and reported by the caller; a throw would cost the packet loop a batch more.
+            error = ex;
+            return false;
+        }
+    }
+
+    private void OnPacketError(Exception ex)
+    {
+        _scheduler.RecordDrop();
+        _packetErrors.Error($"Handling a packet failed, so it was dropped: {ex.Message}");
+    }
+
+    /// <summary>
+    /// Processes one captured network packet. Returns true if the packet should be reinjected
+    /// immediately in the current SendEx batch, or false if it was dropped or queued for delay.
+    /// </summary>
+    private bool ProcessNetworkPacket(Memory<byte> packet, WinDivertAddress addr)
+    {
+        var parsed = ParsePacket(packet);
+        if (parsed is null)
+        {
+            // ESP, GRE or IP in IP sent on a real adapter is a VPN's encrypted side, which
+            // nothing here counts. What crosses its tunnel has to count there instead.
+            _tunnelAdapters.SawUnparsed(packet.Span, addr.Network.IfIdx, addr.Outbound);
+            return true;
+        }
+
+        var (flowKey, payloadLength, payloadData, closesFlow) = parsed.Value;
+        bool isOutbound = addr.Outbound;
+
+        // Responses are cached before attribution: lookups usually come back to the
+        // DNS Client service, not the app, and domain rules need them either way.
+        TryCacheDnsResponse(_dnsCache, flowKey, isOutbound, payloadData.Span);
+
+        var connection = _flowTracker.LookupConnection(flowKey);
+        if (connection is null && _socketOwners.TryAdopt(flowKey, isOutbound))
+            connection = _flowTracker.LookupConnection(flowKey);
+        if (connection is null)
+            return true;
+
+        uint processId = connection.ProcessId;
+        string processName = connection.ProcessName;
+
+        var endpoints = PacketEndpoints.From(flowKey, isOutbound);
+        var remoteAddr = endpoints.RemoteAddress;
+        var remotePort = endpoints.RemotePort;
+        var protocolStr = ProtocolName(flowKey.Protocol);
+        var resolvedDomain = _dnsCache.LookupDomain(remoteAddr);
+        var resolvedDomains = _dnsCache.LookupDomains(remoteAddr);
+        var countryCode = _countryLookup?.Invoke(remoteAddr);
+        var tokenCheck = ProtectedProcesses.MayBeProtected(processName)
+            ? ProcessToken.CheckCached(processId)
+            : TokenCheck.NotChecked;
+        var (matchingRule, protection) = Attribute(_ruleEngine, _serviceHosts, processId, processName,
+            connection.ProcessPath, remoteAddr, remotePort, protocolStr, resolvedDomain, countryCode, tokenCheck,
+            resolvedDomains);
+        bool blockedByRule = matchingRule?.Action == RuleAction.Block;
+        if (matchingRule is null && _askGate is { Enabled: true } askGate)
+        {
+            var verdict = askGate.Check(processId, processName, connection.ProcessPath, protection,
+                addr.Loopback, remoteAddr, remotePort, protocolStr, resolvedDomain,
+                () => _ruleEngine.HasRuleFor(processName, connection.ProcessPath,
+                    _serviceHosts.ServicesIn(processId)));
+            if (verdict != AskGate.Verdict.Pass)
+            {
+                // Held, not blocked: nothing counts, and the app still shows in the list.
+                _trafficMonitor.RecordBytes(processId, processName, 0, isOutbound, connection.ProcessPath,
+                    connection.IdentifiedAt);
+                if (verdict == AskGate.Verdict.HoldAndAsk)
+                    _connectionLog.Log(new ConnectionLogEntry
+                    {
+                        ProcessId = processId,
+                        ProcessName = processName,
+                        Action = "Waiting",
+                        Protocol = protocolStr,
+                        LocalEndpoint = $"{endpoints.LocalAddress}:{endpoints.LocalPort}",
+                        RemoteEndpoint = $"{endpoints.RemoteAddress}:{endpoints.RemotePort}",
+                        RuleName = "Ask mode"
+                    });
+                return false;
+            }
+        }
+        if (Drops(protection, matchingRule, _rateLimiter.IsBlocked(processId)))
+        {
+            Interlocked.Increment(ref _totalBlocked);
+            // Dropped bytes never reached the app, so they don't count as its traffic or
+            // fill its quota. Recording zero still lists the app.
+            _trafficMonitor.RecordBytes(processId, processName, 0, isOutbound, connection.ProcessPath,
+                connection.IdentifiedAt);
+            _connectionLog.Log(new ConnectionLogEntry
+            {
+                ProcessId = processId,
+                ProcessName = processName,
+                Action = "Blocked",
+                Protocol = protocolStr,
+                LocalEndpoint = $"{endpoints.LocalAddress}:{endpoints.LocalPort}",
+                RemoteEndpoint = $"{endpoints.RemoteAddress}:{endpoints.RemotePort}",
+                RuleName = blockedByRule ? matchingRule!.Name : "Quota used up"
+            });
+            return false;
+        }
+
+        if (isOutbound)
+            connection.AddBytesSent(payloadLength);
+        else
+            connection.AddBytesReceived(payloadLength);
+
+        _trafficMonitor.RecordBytes(processId, processName, payloadLength, isOutbound, connection.ProcessPath,
+            connection.IdentifiedAt);
+
+        var fate = Charge(_rateLimiter, _scheduler, processId, protection, flowKey.Protocol, remotePort,
+            payloadLength, closesFlow, isOutbound, remoteAddr, addr.Loopback,
+            _tunnelAdapters.SideOf(addr.Network.IfIdx), out var delay);
+        if (fate == PacketFate.Drop)
+        {
+            _scheduler.RecordDrop();
+            return false;
+        }
+        if (fate == PacketFate.Delay)
+        {
+            // Held until this batch's own packets are out; see HandleBatch.
+            _scheduler.Stage(processId, packet.Span, addr, delay);
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// The byte length of the next IPv4/IPv6 packet inside a concatenated WinDivert batch buffer,
+    /// read from its IP header the way the driver splits a batch, or -1 if it can't be split there.
+    /// </summary>
+    internal static int SlicePacketLength(ReadOnlySpan<byte> remaining)
+    {
+        if (remaining.IsEmpty)
+            return 0;
+
+        int version = remaining[0] >> 4;
+        if (version == 4 && remaining.Length >= 20)
+        {
+            int totalLen = BinaryPrimitives.ReadUInt16BigEndian(remaining.Slice(2, 2));
+            return totalLen >= 20 && totalLen <= remaining.Length ? totalLen : -1;
+        }
+        if (version == 6 && remaining.Length >= 40)
+        {
+            int totalLen = 40 + BinaryPrimitives.ReadUInt16BigEndian(remaining.Slice(4, 2));
+            return totalLen >= 40 && totalLen <= remaining.Length ? totalLen : -1;
+        }
+        return -1;
     }
 
     /// <summary>Which limits a packet waits for: the whole-PC limit, its app's own, both or neither.</summary>
@@ -489,6 +764,13 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     /// </summary>
     private const int LookupPayloadMax = 1232;
 
+    private static string ProtocolName(TransportProtocol protocol) => protocol switch
+    {
+        TransportProtocol.Tcp => "Tcp",
+        TransportProtocol.Udp => "Udp",
+        _ => "Other"
+    };
+
     /// <summary>
     /// The rule a packet falls under and how far rules may touch its process. Both go by the
     /// services the last read found in it, so a rule on DoSvc reaches a svchost running only
@@ -496,13 +778,18 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     /// </summary>
     internal static (BandwidthRule? Rule, ProcessProtection Protection) Attribute(IRuleEngine ruleEngine,
         IServiceHosts serviceHosts, uint processId, string processName, string? processPath,
-        IPAddress remoteAddress, int remotePort, string protocol, string? resolvedDomain)
+        IPAddress remoteAddress, int remotePort, string protocol, string? resolvedDomain, string? countryCode = null,
+        TokenCheck tokenCheck = TokenCheck.NotChecked, IReadOnlyList<string>? resolvedDomains = null)
     {
         // From the last read of the service list. Reading it here would stall every packet.
         var services = serviceHosts.ServicesIn(processId);
-        var rule = ruleEngine.FindMatchingRule(processName, processPath, remoteAddress, remotePort, protocol,
-            resolvedDomain: resolvedDomain, services: services);
-        return (rule, ProtectedProcesses.Of(processName, services, processPath));
+        var rule = ruleEngine is RuleEngine concrete
+            ? concrete.FindMatchingRuleReadOnly(processName, processPath, remoteAddress, remotePort, protocol,
+                countryCode: countryCode, resolvedDomain: resolvedDomain, services: services,
+                resolvedDomains: resolvedDomains)
+            : ruleEngine.FindMatchingRule(processName, processPath, remoteAddress, remotePort, protocol,
+                countryCode: countryCode, resolvedDomain: resolvedDomain, services: services);
+        return (rule, ProtectedProcesses.Of(processName, services, processPath, tokenCheck));
     }
 
     /// <summary>
@@ -518,7 +805,9 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     /// <summary>
     /// Charges a packet to the limits it waits for: it goes now, waits <paramref name="delay"/>,
     /// or is dropped. Every packet is charged, the delayed ones too, so a burst queues behind its
-    /// own debt and leaves at the limit. A packet with nowhere to wait is dropped.
+    /// own debt and leaves at the limit. A packet with nowhere to wait is dropped. One that may go
+    /// now still waits its turn when its app has packets queued the same way, so it can't overtake
+    /// them: a bucket can have room again before the packets charged ahead of it have left.
     /// <paramref name="loopback"/> is WinDivert saying the packet never leaves the PC.
     /// <paramref name="side"/> says what crossing its interface means for the whole-PC limit: a
     /// VPN tunnel whose encrypted side the limit counts on the real adapter isn't counted here
@@ -533,17 +822,17 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             && PcLimitScope.Applies(limiter.PcLimit, isOutbound, remote, loopback,
                 pastALink: side == TunnelAdapters.Side.PastALink);
         var limits = LimitsFor(protection, protocol, remotePort, payloadLength, closesFlow, pcLimitCounts,
-            limiter.HasLimit(processId), kernel: processId == SocketOwners.SystemProcessId);
+            limiter.HasRateLimit(processId), kernel: processId == SocketOwners.SystemProcessId);
         if (!limits.Any)
             return PacketFate.Send;
         if (!scheduler.HasRoom(processId))
             return PacketFate.Drop;
         var reserved = limits.App
             ? limiter.TryReserve(processId, payloadLength, isOutbound, limits.WholePc, PacketScheduler.MaxDelay, out delay)
-            : limiter.TryReserveWholePc(payloadLength, isOutbound, PacketScheduler.MaxDelay, out delay);
+            : limiter.TryReserveWholePc(processId, payloadLength, isOutbound, PacketScheduler.MaxDelay, out delay);
         if (!reserved)
             return PacketFate.Drop;
-        return delay > TimeSpan.Zero ? PacketFate.Delay : PacketFate.Send;
+        return delay > TimeSpan.Zero || scheduler.HasQueued(processId, isOutbound) ? PacketFate.Delay : PacketFate.Send;
     }
 
     /// <summary>
@@ -571,8 +860,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         try
         {
             var records = DnsResponseParser.ParseResponse(payload);
-            foreach (var record in records)
-                cache.RecordMapping(record.Address, record.Domain, record.Ttl);
+            cache.RecordResponse(records);
             return records.Count > 0;
         }
         catch (Exception ex)
@@ -586,64 +874,117 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     /// <summary>
     /// The packet's flow, its payload, and whether it's a TCP FIN or RST, which has to keep its
     /// place behind the data sent before it. Null for anything but TCP or UDP over IP.
+    /// Parsed in managed code to avoid per-packet native P/Invoke and buffer pinning overhead.
     /// </summary>
-    internal static unsafe (FlowKey flowKey, int payloadLength, Memory<byte> payloadData, bool closesFlow)? ParsePacket(Memory<byte> packet)
+    internal static (FlowKey flowKey, int payloadLength, Memory<byte> payloadData, bool closesFlow)? ParsePacket(Memory<byte> packet)
     {
-        var parser = new WinDivertPacketParser(packet);
-        foreach (var result in parser)
+        var span = packet.Span;
+        if (span.IsEmpty)
+            return null;
+
+        IPAddress srcAddr, dstAddr;
+        byte proto;
+        int transportOffset;
+        int ipEnd;
+
+        int version = span[0] >> 4;
+        if (version == 4)
         {
-            IPAddress srcAddr, dstAddr;
-            if (result.IPv4Hdr != null)
-            {
-                Span<byte> srcBytes = stackalloc byte[4];
-                Span<byte> dstBytes = stackalloc byte[4];
-                new ReadOnlySpan<byte>(&result.IPv4Hdr->SrcAddr, 4).CopyTo(srcBytes);
-                new ReadOnlySpan<byte>(&result.IPv4Hdr->DstAddr, 4).CopyTo(dstBytes);
-                srcAddr = new IPAddress(srcBytes);
-                dstAddr = new IPAddress(dstBytes);
-            }
-            else if (result.IPv6Hdr != null)
-            {
-                Span<byte> srcBytes = stackalloc byte[16];
-                Span<byte> dstBytes = stackalloc byte[16];
-                new ReadOnlySpan<byte>(&result.IPv6Hdr->SrcAddr, 16).CopyTo(srcBytes);
-                new ReadOnlySpan<byte>(&result.IPv6Hdr->DstAddr, 16).CopyTo(dstBytes);
-                srcAddr = new IPAddress(srcBytes);
-                dstAddr = new IPAddress(dstBytes);
-            }
-            else
-            {
+            if (span.Length < 20)
                 return null;
-            }
-
-            TransportProtocol protocol;
-            ushort srcPort, dstPort;
-            var closesFlow = false;
-
-            if (result.TCPHdr != null)
-            {
-                protocol = TransportProtocol.Tcp;
-                srcPort = result.TCPHdr->SrcPort;
-                dstPort = result.TCPHdr->DstPort;
-                // The flags are the header's 14th byte: FIN is 0x01, RST 0x04.
-                closesFlow = (((byte*)result.TCPHdr)[13] & 0x05) != 0;
-            }
-            else if (result.UDPHdr != null)
-            {
-                protocol = TransportProtocol.Udp;
-                srcPort = result.UDPHdr->SrcPort;
-                dstPort = result.UDPHdr->DstPort;
-            }
-            else
-            {
+            int ihl = (span[0] & 0x0F) * 4;
+            if (ihl < 20 || ihl > span.Length)
                 return null;
+            // Non-first IPv4 fragments carry no transport header.
+            if ((BinaryPrimitives.ReadUInt16BigEndian(span.Slice(6, 2)) & 0x1FFF) != 0)
+                return null;
+            int totalLen = BinaryPrimitives.ReadUInt16BigEndian(span.Slice(2, 2));
+            ipEnd = totalLen >= ihl && totalLen <= span.Length ? totalLen : span.Length;
+            proto = span[9];
+            srcAddr = new IPAddress(span.Slice(12, 4));
+            dstAddr = new IPAddress(span.Slice(16, 4));
+            transportOffset = ihl;
+        }
+        else if (version == 6)
+        {
+            if (span.Length < 40)
+                return null;
+            int payloadLen = BinaryPrimitives.ReadUInt16BigEndian(span.Slice(4, 2));
+            ipEnd = 40 + payloadLen <= span.Length ? 40 + payloadLen : span.Length;
+            srcAddr = new IPAddress(span.Slice(8, 16));
+            dstAddr = new IPAddress(span.Slice(24, 16));
+
+            proto = span[6];
+            transportOffset = 40;
+            for (int ext = 0; ext < 8; ext++)
+            {
+                if (proto is 0 or 43 or 60) // Hop-by-Hop, Routing, Destination Options
+                {
+                    if (transportOffset + 2 > ipEnd)
+                        return null;
+                    int extLen = (span[transportOffset + 1] + 1) * 8;
+                    if (transportOffset + extLen > ipEnd)
+                        return null;
+                    proto = span[transportOffset];
+                    transportOffset += extLen;
+                }
+                else if (proto == 44) // Fragment
+                {
+                    if (transportOffset + 8 > ipEnd)
+                        return null;
+                    if ((BinaryPrimitives.ReadUInt16BigEndian(span.Slice(transportOffset + 2, 2)) >> 3) != 0)
+                        return null;
+                    proto = span[transportOffset];
+                    transportOffset += 8;
+                }
+                else if (proto == 51) // AH
+                {
+                    if (transportOffset + 2 > ipEnd)
+                        return null;
+                    int extLen = (span[transportOffset + 1] + 2) * 4;
+                    if (transportOffset + extLen > ipEnd)
+                        return null;
+                    proto = span[transportOffset];
+                    transportOffset += extLen;
+                }
+                else
+                {
+                    break;
+                }
             }
+        }
+        else
+        {
+            return null;
+        }
 
-            int payloadLength = result.Data.Length;
-            var payloadData = result.Data;
+        int transportLen = ipEnd - transportOffset;
+        if (proto == 6) // TCP
+        {
+            if (transportLen < 20)
+                return null;
+            ushort srcPort = BinaryPrimitives.ReadUInt16BigEndian(span.Slice(transportOffset, 2));
+            ushort dstPort = BinaryPrimitives.ReadUInt16BigEndian(span.Slice(transportOffset + 2, 2));
+            int dataOffset = (span[transportOffset + 12] >> 4) * 4;
+            if (dataOffset < 20 || dataOffset > transportLen)
+                return null;
+            // The flags are the TCP header's 14th byte: FIN is 0x01, RST 0x04.
+            bool closesFlow = (span[transportOffset + 13] & 0x05) != 0;
+            int payloadLength = transportLen - dataOffset;
+            var payloadData = packet.Slice(transportOffset + dataOffset, payloadLength);
+            return (new FlowKey(TransportProtocol.Tcp, srcAddr, srcPort, dstAddr, dstPort), payloadLength, payloadData, closesFlow);
+        }
 
-            var flowKey = new FlowKey(protocol, srcAddr, srcPort, dstAddr, dstPort);
-            return (flowKey, payloadLength, payloadData, closesFlow);
+        if (proto == 17) // UDP
+        {
+            if (transportLen < 8)
+                return null;
+            ushort srcPort = BinaryPrimitives.ReadUInt16BigEndian(span.Slice(transportOffset, 2));
+            ushort dstPort = BinaryPrimitives.ReadUInt16BigEndian(span.Slice(transportOffset + 2, 2));
+            int udpLen = BinaryPrimitives.ReadUInt16BigEndian(span.Slice(transportOffset + 4, 2));
+            int payloadLength = udpLen >= 8 && udpLen <= transportLen ? udpLen - 8 : transportLen - 8;
+            var payloadData = packet.Slice(transportOffset + 8, payloadLength);
+            return (new FlowKey(TransportProtocol.Udp, srcAddr, srcPort, dstAddr, dstPort), payloadLength, payloadData, false);
         }
 
         return null;
