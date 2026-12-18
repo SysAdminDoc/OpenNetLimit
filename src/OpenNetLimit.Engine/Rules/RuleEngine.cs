@@ -42,6 +42,18 @@ public class RuleEngine : IRuleEngine
 
     public event Action? OnRulesChanged;
 
+    private volatile NetworkState? _network;
+
+    /// <summary>
+    /// Read once per lookup, so the packet loop sees one network for the whole of it. Setting it
+    /// changes no rule, so it saves nothing and raises nothing: the service reconciles after.
+    /// </summary>
+    public NetworkState? Network
+    {
+        get => _network;
+        set => _network = value;
+    }
+
     // The converter lets an imported or hand-edited file name its enums ("action": "Block")
     // like the pipe and REST requests can. It still writes numbers, so the file format is unchanged.
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -232,10 +244,11 @@ public class RuleEngine : IRuleEngine
     public BandwidthRule? FindMatchingRule(string processName, string? processPath, IReadOnlyList<string>? services = null)
     {
         var rules = _snapshot;
+        var network = _network;
         for (int i = 0; i < rules.Length; i++)
         {
             var r = rules[i];
-            if (r.IsActiveNow() && r.MatchesProcess(processName, processPath, services))
+            if (r.IsActiveNow(network) && r.MatchesProcess(processName, processPath, services))
                 return r.Clone();
         }
         return null;
@@ -248,10 +261,11 @@ public class RuleEngine : IRuleEngine
     public BandwidthRule? FindProcessWideRule(string processName, string? processPath, IReadOnlyList<string>? services = null)
     {
         var rules = _snapshot;
+        var network = _network;
         for (int i = 0; i < rules.Length; i++)
         {
             var r = rules[i];
-            if (!r.HasConnectionFilters && r.IsActiveNow() && r.MatchesProcess(processName, processPath, services))
+            if (!r.HasConnectionFilters && r.IsActiveNow(network) && r.MatchesProcess(processName, processPath, services))
                 return r.Clone();
         }
         return null;
@@ -289,10 +303,11 @@ public class RuleEngine : IRuleEngine
         IReadOnlyList<string>? services = null, IReadOnlyList<string>? resolvedDomains = null)
     {
         var rules = _snapshot;
+        var network = _network;
         for (int i = 0; i < rules.Length; i++)
         {
             var r = rules[i];
-            if (r.IsActiveNow() &&
+            if (r.IsActiveNow(network) &&
                 r.MatchesProcess(processName, processPath, services) &&
                 r.MatchesConnection(remoteAddress, remotePort, protocol) &&
                 r.MatchesCountry(countryCode) &&
@@ -488,7 +503,8 @@ public class RuleEngine : IRuleEngine
     /// The rule this one replaces or brings back, or null for a new rule. A port, address or
     /// service it already had isn't checked again: rules.json is loaded without these checks,
     /// so a rule saved before one existed couldn't otherwise be turned off, edited, undone or
-    /// imported back from its own export. A new value is still checked.
+    /// imported back from its own export. A new value is still checked. The same goes for its
+    /// network names.
     /// </param>
     private static void ValidateRule(BandwidthRule? rule, BandwidthRule? existing)
     {
@@ -506,6 +522,11 @@ public class RuleEngine : IRuleEngine
             throw new ArgumentException($"\"{rule.RemoteAddressFilter}\" is not a valid IP address or CIDR.");
         if (rule.Quota is { LimitBytes: < 0 })
             throw new ArgumentException("Quota limit cannot be negative.");
+        // A blank name matches no network, so the rule would never apply and nothing would say why.
+        if (rule.NetworkNames is { } networks && networks.Any(string.IsNullOrWhiteSpace)
+            && existing?.NetworkNames?.SequenceEqual(networks, StringComparer.Ordinal) != true)
+            throw new ArgumentException(
+                "A network name can't be empty. Use the network's name as Windows shows it in Settings, or leave it out.");
         if (rule.ServiceName is { } service)
         {
             // A service rule covers whatever process the service runs in, so a name or path

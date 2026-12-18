@@ -1,0 +1,259 @@
+using System.Net;
+using OpenNetLimit.Core.Models;
+using OpenNetLimit.Engine.Interception;
+using OpenNetLimit.Engine.Monitoring;
+using OpenNetLimit.Engine.RateLimiting;
+using OpenNetLimit.Engine.Rules;
+using OpenNetLimit.UI.ViewModels;
+using Xunit;
+
+namespace OpenNetLimit.Tests;
+
+public sealed class NetworkConditionTests
+{
+    private static readonly NetworkState Hotspot = new() { Metered = true, NetworkNames = ["Phone hotspot"] };
+    private static readonly NetworkState HomeWifi = new() { NetworkNames = ["Home WiFi"] };
+
+    private static FlowKey Flow() =>
+        new(TransportProtocol.Tcp, IPAddress.Parse("192.168.1.100"), 50_000, IPAddress.Parse("93.184.216.34"), 443);
+
+    [Fact]
+    public void AMeteredOnlyRule_AppliesOnlyWhileTheConnectionIsMetered()
+    {
+        var engine = new RuleEngine { Network = HomeWifi };
+        engine.AddRule(new BandwidthRule { ProcessName = "steam", MeteredOnly = true, DownloadBytesPerSecond = 65_536 });
+
+        Assert.Null(engine.FindMatchingRule("steam", null));
+        engine.Network = Hotspot;
+        Assert.NotNull(engine.FindMatchingRule("steam", null));
+        engine.Network = HomeWifi;
+        Assert.Null(engine.FindMatchingRule("steam", null));
+    }
+
+    [Theory]
+    [InlineData("Home WiFi")]
+    [InlineData("home wifi")]
+    [InlineData(" HOME WIFI ")]
+    public void ANetworkNameRule_MatchesTheNameWhateverItsCase(string typed)
+    {
+        var engine = new RuleEngine { Network = HomeWifi };
+        engine.AddRule(new BandwidthRule { ProcessName = "steam", NetworkNames = [typed], DownloadBytesPerSecond = 65_536 });
+
+        Assert.NotNull(engine.FindMatchingRule("steam", null));
+        engine.Network = Hotspot;
+        Assert.Null(engine.FindMatchingRule("steam", null));
+    }
+
+    [Fact]
+    public void MeteredOnlyAndNetworkNames_BothHaveToHold()
+    {
+        var rule = new BandwidthRule { ProcessName = "steam", MeteredOnly = true, NetworkNames = ["Office", "Phone hotspot"] };
+
+        Assert.True(rule.AppliesOn(new NetworkState { Metered = true, NetworkNames = ["Phone hotspot"] }));
+        Assert.True(rule.AppliesOn(new NetworkState { Metered = true, NetworkNames = ["Network 2", "office"] }));
+        Assert.False(rule.AppliesOn(new NetworkState { Metered = false, NetworkNames = ["Phone hotspot"] }));
+        Assert.False(rule.AppliesOn(new NetworkState { Metered = true, NetworkNames = ["Cafe"] }));
+        Assert.False(rule.AppliesOn(new NetworkState { Metered = true }));
+    }
+
+    [Fact]
+    public void ARuleThatFollowsTheNetwork_WaitsWhileTheNetworkIsUnknown()
+    {
+        Assert.False(new BandwidthRule { ProcessName = "steam", MeteredOnly = true }.IsActiveNow(null));
+        Assert.False(new BandwidthRule { ProcessName = "steam", NetworkNames = ["Home WiFi"] }.IsActiveNow(null));
+        Assert.True(new BandwidthRule { ProcessName = "steam" }.IsActiveNow(null));
+        Assert.True(new BandwidthRule { ProcessName = "steam", NetworkNames = [] }.IsActiveNow(HomeWifi));
+        Assert.False(new BandwidthRule { ProcessName = "steam", MeteredOnly = true, Enabled = false }.IsActiveNow(Hotspot));
+    }
+
+    [Fact]
+    public void RulesSavedBeforeNetworkConditions_LoadAndApplyOnAnyNetwork()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"onl-rules-{Guid.NewGuid():N}.json");
+        File.WriteAllText(path, """{"version":1,"rules":[{"id":"6f1d2c3b-0000-4000-8000-000000000001","processName":"steam","downloadBytesPerSecond":65536}]}""");
+        try
+        {
+            var engine = new RuleEngine();
+            engine.LoadRules(path);
+
+            var rule = Assert.Single(engine.GetAllRules());
+            Assert.False(rule.MeteredOnly);
+            Assert.Null(rule.NetworkNames);
+            Assert.NotNull(engine.FindMatchingRule("steam", null));
+            engine.Network = Hotspot;
+            Assert.NotNull(engine.FindMatchingRule("steam", null));
+            engine.Network = HomeWifi;
+            Assert.NotNull(engine.FindMatchingRule("steam", null));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void ARuleOffItsNetwork_StaysTurnedOn()
+    {
+        var engine = new RuleEngine { Network = HomeWifi };
+        var rule = new BandwidthRule { ProcessName = "steam", MeteredOnly = true, DownloadBytesPerSecond = 65_536 };
+        engine.AddRule(rule);
+
+        Assert.Null(engine.FindMatchingRule("steam", null));
+        Assert.True(engine.GetRule(rule.Id)!.Enabled);
+        Assert.Contains("\"enabled\": true", engine.ExportRules());
+    }
+
+    [Fact]
+    public void TheCondition_SurvivesACopyAnExportAndAnImport()
+    {
+        var engine = new RuleEngine();
+        engine.AddRule(new BandwidthRule { ProcessName = "steam", MeteredOnly = true, NetworkNames = ["Phone hotspot", "Office"] });
+
+        var copy = Assert.Single(engine.GetAllRules());
+        Assert.True(copy.MeteredOnly);
+        Assert.Equal(new[] { "Phone hotspot", "Office" }, copy.NetworkNames);
+
+        var exported = engine.ExportRules();
+        Assert.Contains("\"meteredOnly\": true", exported);
+        Assert.Contains("\"networkNames\"", exported);
+        Assert.DoesNotContain("hasNetworkCondition", exported);
+
+        var other = new RuleEngine();
+        other.ImportRules(exported);
+        var imported = Assert.Single(other.GetAllRules());
+        Assert.True(imported.MeteredOnly);
+        Assert.Equal(new[] { "Phone hotspot", "Office" }, imported.NetworkNames);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(null)]
+    public void AnEmptyNetworkName_IsRefused(string? name)
+    {
+        var engine = new RuleEngine();
+
+        var ex = Assert.Throws<ArgumentException>(() =>
+            engine.AddRule(new BandwidthRule { ProcessName = "steam", NetworkNames = ["Office", name!] }));
+
+        Assert.Contains("network name", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(engine.GetAllRules());
+    }
+
+    [Fact]
+    public void AnImportWithAnEmptyNetworkName_IsRefusedAndSaysWhichRule()
+    {
+        var engine = new RuleEngine();
+
+        var ex = Assert.Throws<ArgumentException>(() => engine.ImportRules(
+            """[{"processName":"steam","networkNames":["Office"]},{"processName":"chrome","networkNames":[""]}]"""));
+
+        Assert.Contains("Rule 2", ex.Message);
+        Assert.Contains("network name", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(engine.GetAllRules());
+    }
+
+    [Fact]
+    public void TheReconciler_LimitsAMeteredOnlyRuleOnlyWhileMetered()
+    {
+        var engine = new RuleEngine { Network = HomeWifi };
+        var limiter = new ProcessRateLimiter();
+        var flows = new FlowTracker();
+        flows.RegisterFlow(Flow(), 100, "steam", @"C:\Steam\steam.exe");
+        engine.AddRule(new BandwidthRule { ProcessName = "steam", MeteredOnly = true, DownloadBytesPerSecond = 65_536 });
+        var reconciler = new RuleReconciler(engine, limiter, flows);
+
+        reconciler.Reconcile();
+        Assert.False(limiter.HasLimit(100));
+
+        engine.Network = Hotspot;
+        Assert.True(reconciler.ReconcileIfChanged());
+        Assert.True(limiter.HasLimit(100));
+
+        engine.Network = HomeWifi;
+        Assert.True(reconciler.ReconcileIfChanged());
+        Assert.False(limiter.HasLimit(100));
+    }
+
+    [Fact]
+    public void AnAppStartedOffTheRulesNetwork_GetsNoLimit()
+    {
+        var engine = new RuleEngine { Network = HomeWifi };
+        var limiter = new ProcessRateLimiter();
+        engine.AddRule(new BandwidthRule { ProcessName = "steam", NetworkNames = ["Phone hotspot"], DownloadBytesPerSecond = 65_536 });
+        var reconciler = new RuleReconciler(engine, limiter, new FlowTracker());
+
+        reconciler.EnsureLimit(100, "steam", @"C:\Steam\steam.exe");
+        Assert.False(limiter.HasLimit(100));
+
+        engine.Network = Hotspot;
+        reconciler.EnsureLimit(101, "steam", @"C:\Steam\steam.exe");
+        Assert.True(limiter.HasLimit(101));
+    }
+
+    [Fact]
+    public void ABlockRuleOffItsNetwork_DoesNotShowTheAppAsBlocked()
+    {
+        var rules = new[] { new BandwidthRule { ProcessName = "steam", Action = RuleAction.Block, NetworkNames = ["Phone hotspot"] } };
+        var app = new ProcessTrafficInfo { ProcessName = "steam" };
+
+        Assert.False(TrafficMonitor.BlockedByRule(rules, app, HomeWifi));
+        Assert.True(TrafficMonitor.BlockedByRule(rules, app, Hotspot));
+    }
+
+    [Fact]
+    public void APortRuleOffItsNetwork_LetsThePacketsBy()
+    {
+        var engine = new RuleEngine { Network = HomeWifi };
+        engine.AddRule(new BandwidthRule { ProcessName = "steam", Action = RuleAction.Block, RemotePortFilter = 27015, MeteredOnly = true });
+        var server = IPAddress.Parse("93.184.216.34");
+
+        Assert.Null(engine.FindMatchingRuleReadOnly("steam", null, server, 27015, "Tcp"));
+        engine.Network = Hotspot;
+        Assert.NotNull(engine.FindMatchingRuleReadOnly("steam", null, server, 27015, "Tcp"));
+    }
+
+    [Fact]
+    public void EditingTheRuleInTheApp_KeepsItsNetworkCondition()
+    {
+        var original = new BandwidthRule
+        {
+            ProcessName = "steam",
+            DownloadBytesPerSecond = 65_536,
+            MeteredOnly = true,
+            NetworkNames = ["Phone hotspot"]
+        };
+
+        var draft = RuleDraft.From(original);
+        draft.DownloadKbps = "32";
+        var rule = draft.Build(original).Rule!;
+
+        Assert.True(rule.MeteredOnly);
+        Assert.Equal(new[] { "Phone hotspot" }, rule.NetworkNames);
+    }
+
+    [Theory]
+    [InlineData(0x0u, false)]
+    [InlineData(0x1u, false)]
+    [InlineData(0x1u | 0x20000u, false)]
+    [InlineData(0x2u, true)]
+    [InlineData(0x4u, true)]
+    [InlineData(0x1u | 0x40000u, true)]
+    [InlineData(0x1u | 0x10000u, true)]
+    public void MeteredMeansAPlanWithACost_AsSettingsShowsIt(uint cost, bool metered)
+    {
+        // Unrestricted 0x1, fixed 0x2, variable 0x4, over the data limit 0x10000, congested
+        // 0x20000, roaming 0x40000.
+        Assert.Equal(metered, NlmNetworks.IsMetered(cost));
+    }
+
+    [Fact]
+    public void TheWindowsNetworkList_IsReadWithoutAnError()
+    {
+        // Read only, and quick: the network names and the connection's cost on this PC.
+        var network = NlmNetworks.Read();
+
+        Assert.NotNull(network);
+        Assert.All(network.NetworkNames, name => Assert.False(string.IsNullOrWhiteSpace(name)));
+    }
+}

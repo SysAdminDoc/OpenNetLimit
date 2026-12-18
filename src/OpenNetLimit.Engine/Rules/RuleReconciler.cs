@@ -61,9 +61,10 @@ public class RuleReconciler
         lock (_lock)
         {
             var rules = _ruleEngine.GetAllRules();
-            _usedUpQuotas = UsedUpQuotas(rules);
-            _inputs = Inputs(rules, _usedUpQuotas);
-            _serviceBlocked = rules.Any(r => r.ServiceName is not null && r.Action == RuleAction.Block && r.IsActiveNow());
+            var network = _ruleEngine.Network;
+            _usedUpQuotas = UsedUpQuotas(rules, network);
+            _inputs = Inputs(rules, _usedUpQuotas, network);
+            _serviceBlocked = rules.Any(r => r.ServiceName is not null && r.Action == RuleAction.Block && r.IsActiveNow(network));
 
             var connections = _flowTracker.GetActiveConnections();
             var connected = new HashSet<uint>();
@@ -125,9 +126,9 @@ public class RuleReconciler
     }
 
     /// <summary>
-    /// Reconciles when a rule's schedule or active dates switched it on or off, or a quota ran
-    /// out or was reset, since the last pass. Editing a rule reconciles on its own; these change
-    /// with the clock and the traffic, so the engine calls this on a timer.
+    /// Reconciles when a rule's schedule, active dates or network switched it on or off, or a
+    /// quota ran out or was reset, since the last pass. Editing a rule reconciles on its own; these
+    /// change with the clock, the traffic and the network, so the engine calls this on a timer.
     /// </summary>
     /// <returns>True when it reconciled.</returns>
     public bool ReconcileIfChanged()
@@ -135,7 +136,8 @@ public class RuleReconciler
         lock (_lock)
         {
             var rules = _ruleEngine.GetAllRules();
-            if (Inputs(rules, UsedUpQuotas(rules)).SetEquals(_inputs))
+            var network = _ruleEngine.Network;
+            if (Inputs(rules, UsedUpQuotas(rules, network), network).SetEquals(_inputs))
                 return false;
             Reconcile();
             return true;
@@ -232,11 +234,12 @@ public class RuleReconciler
 
     private Policy? RuleLimitFor(string processName, string? processPath, IReadOnlyList<string>? services)
     {
+        var network = _ruleEngine.Network;
         var rule = _ruleEngine is RuleEngine concrete
             ? concrete.FindProcessWideRule(processName, processPath, services)
             : _ruleEngine.GetAllRules().FirstOrDefault(r =>
-                !r.HasConnectionFilters && r.IsActiveNow() && r.MatchesProcess(processName, processPath, services));
-        if (rule is null || rule.Action == RuleAction.Block || !rule.IsActiveNow())
+                !r.HasConnectionFilters && r.IsActiveNow(network) && r.MatchesProcess(processName, processPath, services));
+        if (rule is null || rule.Action == RuleAction.Block || !rule.IsActiveNow(network))
             return null;
 
         // An Allow rule sets no rates, only how the app shares the whole-PC limit.
@@ -262,7 +265,7 @@ public class RuleReconciler
 
     private static long Tighter(long limit, long throttle) => limit > 0 ? Math.Min(limit, throttle) : throttle;
 
-    private IReadOnlyList<BandwidthRule> UsedUpQuotas(IReadOnlyList<BandwidthRule> rules)
+    private IReadOnlyList<BandwidthRule> UsedUpQuotas(IReadOnlyList<BandwidthRule> rules, NetworkState? network)
     {
         if (_quotaTracker is null)
             return [];
@@ -273,14 +276,15 @@ public class RuleReconciler
         return rules
             .Where(r => usedUp.TryGetValue(r.Id, out var state) && state.IsFor(r)
                 && r.Quota is { OnExceeded: QuotaAction.Block or QuotaAction.Throttle }
-                && r.IsActiveNow())
+                && r.IsActiveNow(network))
             .ToList();
     }
 
-    private static HashSet<(Guid, bool)> Inputs(IReadOnlyList<BandwidthRule> rules, IReadOnlyList<BandwidthRule> usedUpQuotas)
+    private static HashSet<(Guid, bool)> Inputs(IReadOnlyList<BandwidthRule> rules, IReadOnlyList<BandwidthRule> usedUpQuotas,
+        NetworkState? network)
     {
         var usedUp = usedUpQuotas.Select(r => r.Id).ToHashSet();
-        return rules.Where(r => r.IsActiveNow()).Select(r => (r.Id, usedUp.Contains(r.Id))).ToHashSet();
+        return rules.Where(r => r.IsActiveNow(network)).Select(r => (r.Id, usedUp.Contains(r.Id))).ToHashSet();
     }
 
     private readonly record struct Policy(long Download, long Upload, bool Drop,

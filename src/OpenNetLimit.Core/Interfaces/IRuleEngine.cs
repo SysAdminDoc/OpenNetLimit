@@ -35,6 +35,12 @@ public interface IRuleEngine
     bool HasRuleFor(string processName, string? processPath, IReadOnlyList<string>? services = null) =>
         GetAllRules().Any(r => r.Enabled && r.MatchesProcess(processName, processPath, services));
 
+    /// <summary>
+    /// The network the PC is on as the service last read it, which rules that follow the network
+    /// apply by. Null while it isn't known, when only rules without such a condition apply.
+    /// </summary>
+    NetworkState? Network { get; set; }
+
     IReadOnlyList<BandwidthRule> GetRulesByGroup(string groupName);
     IReadOnlyList<string> GetGroupNames();
     void LoadRules(string filePath);

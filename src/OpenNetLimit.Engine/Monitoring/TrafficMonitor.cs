@@ -254,6 +254,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
                 return;
             // Once per sample, not per process: a copy of the rules is a list's worth of allocations.
             var rules = _ruleEngine?.GetAllRules();
+            var network = _ruleEngine?.Network;
             foreach (var (pid, info) in _processes)
             {
                 long down = 0, up = 0;
@@ -279,7 +280,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
                     info.TrafficPriority = _rateLimiter.PriorityOf(pid);
                 }
                 info.IsBlocked = !info.IsProtected
-                    && (_rateLimiter?.IsBlocked(pid) == true || BlockedByRule(rules, info));
+                    && (_rateLimiter?.IsBlocked(pid) == true || BlockedByRule(rules, info, network));
             }
             FoldExited();
         }
@@ -293,15 +294,15 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     /// <summary>
     /// The rule the packets of every connection of the app fall under is a Block rule. Rules match
     /// in order, and one that only covers some connections (a port, an address, a domain) isn't the
-    /// one for all of them, so it's passed over.
+    /// one for all of them, so it's passed over, as is one for another network than <paramref name="network"/>.
     /// </summary>
-    internal static bool BlockedByRule(IReadOnlyList<BandwidthRule>? rules, ProcessTrafficInfo info)
+    internal static bool BlockedByRule(IReadOnlyList<BandwidthRule>? rules, ProcessTrafficInfo info, NetworkState? network)
     {
         if (rules is null)
             return false;
         foreach (var rule in rules)
         {
-            if (rule.HasConnectionFilters || !rule.IsActiveNow()
+            if (rule.HasConnectionFilters || !rule.IsActiveNow(network)
                 || !rule.MatchesProcess(info.ProcessName, info.ProcessPath, info.Services))
                 continue;
             return rule.Action == RuleAction.Block;

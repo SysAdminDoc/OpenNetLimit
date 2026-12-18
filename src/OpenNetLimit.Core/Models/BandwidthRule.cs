@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json.Serialization;
 using OpenNetLimit.Core;
 
 namespace OpenNetLimit.Core.Models;
@@ -113,6 +114,45 @@ public class BandwidthRule
     public DateTime? ActiveUntil { get; set; }
 
     public RuleSchedule? Schedule { get; set; }
+
+    /// <summary>
+    /// The rule applies only while Windows counts the PC's connection as metered. Off unless set,
+    /// so a rule saved before this existed applies on any network, as it did.
+    /// </summary>
+    public bool MeteredOnly { get; set; }
+
+    /// <summary>
+    /// The rule applies only while the PC is on one of these networks, by the profile name Windows
+    /// shows in Settings (a Wi-Fi network's name, or "Network 2" and the like for Ethernet). Names
+    /// match whatever their case. Null or empty: any network.
+    /// </summary>
+    public string[]? NetworkNames { get; set; }
+
+    /// <summary>The rule follows the network: metered only, or only on some networks, or both.</summary>
+    [JsonIgnore]
+    public bool HasNetworkCondition => MeteredOnly || NetworkNames is { Length: > 0 };
+
+    /// <summary>
+    /// Whether the rule's network condition holds on <paramref name="network"/>. A rule without
+    /// one applies on any network. One with a condition doesn't while the network isn't known
+    /// (null), since the PC may not be on the network it's for.
+    /// </summary>
+    public bool AppliesOn(NetworkState? network)
+    {
+        if (!HasNetworkCondition)
+            return true;
+        if (network is null || (MeteredOnly && !network.Metered))
+            return false;
+        if (NetworkNames is not { Length: > 0 } names)
+            return true;
+        // A loop, not LINQ: the packet loop asks this for every packet a rule could match.
+        foreach (var name in names)
+        {
+            if (network.IsOn(name))
+                return true;
+        }
+        return false;
+    }
 
     public QuotaConfig? Quota { get; set; }
 
@@ -323,6 +363,8 @@ public class BandwidthRule
             EndTime = Schedule.EndTime,
             ActiveDays = Schedule.ActiveDays?.ToArray()
         },
+        MeteredOnly = MeteredOnly,
+        NetworkNames = NetworkNames?.ToArray(),
         Quota = Quota is null ? null : new QuotaConfig
         {
             LimitBytes = Quota.LimitBytes,
@@ -336,6 +378,10 @@ public class BandwidthRule
         Priority = Priority
     };
 
+    /// <summary>
+    /// Whether the rule is on and in its hours and dates. The network condition isn't looked at
+    /// here: the service decides by <see cref="IsActiveNow(NetworkState?)"/>.
+    /// </summary>
     public bool IsActiveNow()
     {
         if (!Enabled) return false;
@@ -345,6 +391,13 @@ public class BandwidthRule
         if (Schedule is not null && !Schedule.IsActiveAt(now)) return false;
         return true;
     }
+
+    /// <summary>
+    /// <see cref="IsActiveNow()"/>, and its network condition holds on <paramref name="network"/>.
+    /// A rule whose condition doesn't hold is passed over like one that's off, with
+    /// <see cref="Enabled"/> left as it is.
+    /// </summary>
+    public bool IsActiveNow(NetworkState? network) => IsActiveNow() && AppliesOn(network);
 }
 
 public enum QuotaPeriod
