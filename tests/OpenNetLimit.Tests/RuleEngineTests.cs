@@ -248,6 +248,49 @@ public class RuleEngineTests
         Assert.Contains("ProcessName", ex.Message);
     }
 
+    [Theory]
+    [InlineData("10.0.0.0/-1")]
+    [InlineData("10.0.0.0/33")]
+    [InlineData("2001:db8::/129")]
+    [InlineData("not-an-ip")]
+    public void MatchesConnection_AndValidateRule_RejectInvalidCidrOrIp(string filter)
+    {
+        var rule = new BandwidthRule { ProcessName = "chrome", RemoteAddressFilter = filter };
+        Assert.False(rule.MatchesConnection(IPAddress.Parse("10.0.0.5"), 443, "Tcp"));
+        Assert.False(BandwidthRule.IsValidRemoteAddressFilter(filter));
+
+        var engine = new RuleEngine();
+        Assert.Throws<ArgumentException>(() => engine.AddRule(rule));
+    }
+
+    [Theory]
+    [InlineData(-1, 0)]
+    [InlineData(0, -100)]
+    public void AddRule_RejectsNegativeRates(long down, long up)
+    {
+        var engine = new RuleEngine();
+        Assert.Throws<ArgumentException>(() => engine.AddRule(new BandwidthRule
+        {
+            ProcessName = "chrome",
+            DownloadBytesPerSecond = down,
+            UploadBytesPerSecond = up
+        }));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    [InlineData(65536)]
+    public void AddRule_RejectsOutOfRangePortFilter(int port)
+    {
+        var engine = new RuleEngine();
+        Assert.Throws<ArgumentException>(() => engine.AddRule(new BandwidthRule
+        {
+            ProcessName = "chrome",
+            RemotePortFilter = port
+        }));
+    }
+
     [Fact]
     public void AddRule_WithAnIdAlreadyInUse_GetsItsOwnId()
     {
@@ -678,5 +721,78 @@ public class RuleEngineTests
 
         var noMatch = engine.FindMatchingRule("app", null, IPAddress.Parse("::2"), null, null);
         Assert.Null(noMatch);
+    }
+
+    [Fact]
+    public void ARuleSavedBeforeTheChecks_CanStillBeTurnedOff_ImportedBack_AndUndone()
+    {
+        var id = Guid.NewGuid();
+        var path = Path.Combine(Path.GetTempPath(), $"onl-rules-{Guid.NewGuid():N}.json");
+        // Port 0 and a host name where an address goes: both refused today, but rules.json loads unchecked.
+        File.WriteAllText(path, $$"""{"version":1,"rules":[{"id":"{{id}}","processName":"chrome","remotePortFilter":0,"remoteAddressFilter":"example.com"}]}""");
+        try
+        {
+            var engine = new RuleEngine();
+            engine.LoadRules(path);
+
+            var off = engine.GetRule(id)!;
+            off.Enabled = false;
+            engine.UpdateRule(off);
+            Assert.False(engine.GetRule(id)!.Enabled);
+
+            engine.ImportRules(engine.ExportRules());
+            Assert.Equal(id, Assert.Single(engine.GetAllRules()).Id);
+
+            // The Rules tab's undo adds the removed rule back with its id.
+            var removed = engine.GetRule(id)!;
+            engine.RemoveRule(id);
+            engine.AddRule(removed);
+            Assert.Equal(id, Assert.Single(engine.GetAllRules()).Id);
+
+            // A value it didn't already have is still checked.
+            var newPort = engine.GetRule(id)!;
+            newPort.RemotePortFilter = 70_000;
+            Assert.Throws<ArgumentException>(() => engine.UpdateRule(newPort));
+            var newAddress = engine.GetRule(id)!;
+            newAddress.RemoteAddressFilter = "example.org";
+            Assert.Throws<ArgumentException>(() => engine.UpdateRule(newAddress));
+
+            // So is a copy of it as a new rule.
+            var copy = engine.GetRule(id)!;
+            copy.Id = Guid.NewGuid();
+            Assert.Throws<ArgumentException>(() => engine.AddRule(copy));
+            Assert.Single(engine.GetAllRules());
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void AnAddressFilterWithSpaceAroundIt_MatchesThatAddress()
+    {
+        // The check trims it, so it was accepted, and a Block on it then blocked nothing.
+        var rule = new BandwidthRule { ProcessName = "chrome", RemoteAddressFilter = " 93.184.216.34 " };
+
+        Assert.True(BandwidthRule.IsValidRemoteAddressFilter(rule.RemoteAddressFilter));
+        Assert.True(rule.MatchesConnection(IPAddress.Parse("93.184.216.34"), 443, "Tcp"));
+        Assert.False(rule.MatchesConnection(IPAddress.Parse("93.184.216.35"), 443, "Tcp"));
+    }
+
+    [Fact]
+    public void ADomainRule_MatchesAnAddressLookedUpByAnAliasOfItsName()
+    {
+        var engine = new RuleEngine();
+        engine.AddRule(new BandwidthRule { ProcessName = "chrome", DnsDomainFilter = "www.youtube.com", Action = RuleAction.Block });
+        var address = IPAddress.Parse("142.250.72.206");
+
+        var byAlias = engine.FindMatchingRuleReadOnly("chrome", null, address, 443, "Tcp",
+            resolvedDomain: "youtube-ui.l.google.com", resolvedDomains: ["youtube-ui.l.google.com", "www.youtube.com"]);
+        var byNameAlone = engine.FindMatchingRuleReadOnly("chrome", null, address, 443, "Tcp",
+            resolvedDomain: "youtube-ui.l.google.com");
+
+        Assert.NotNull(byAlias);
+        Assert.Null(byNameAlone);
     }
 }

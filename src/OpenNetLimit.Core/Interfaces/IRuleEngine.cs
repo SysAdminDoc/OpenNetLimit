@@ -20,6 +20,14 @@ public interface IRuleEngine
     /// <param name="services">The services running in the process, which service rules match on.</param>
     BandwidthRule? FindMatchingRule(string processName, string? processPath, IReadOnlyList<string>? services = null);
     BandwidthRule? FindMatchingRule(string processName, string? processPath, IPAddress? remoteAddress, int? remotePort, string? protocol, string? countryCode = null, string? resolvedDomain = null, IReadOnlyList<string>? services = null);
+
+    /// <summary>
+    /// Whether a rule that's turned on names the program, whatever its hours and connections.
+    /// Ask mode leaves such a program alone: someone already decided about it.
+    /// </summary>
+    bool HasRuleFor(string processName, string? processPath, IReadOnlyList<string>? services = null) =>
+        GetAllRules().Any(r => r.Enabled && r.MatchesProcess(processName, processPath, services));
+
     IReadOnlyList<BandwidthRule> GetRulesByGroup(string groupName);
     IReadOnlyList<string> GetGroupNames();
     void LoadRules(string filePath);

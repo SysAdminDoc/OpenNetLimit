@@ -243,10 +243,7 @@ public class RestApiRouterTests
         var dbPath = Path.Combine(Path.GetTempPath(), $"onl_test_{Guid.NewGuid()}.db");
         using (var stats = new TrafficStatsDb(dbPath))
         {
-            stats.RecordSnapshot(new TrafficSnapshot
-            {
-                Processes = [new ProcessTrafficInfo { ProcessId = 1, ProcessName = "steam", CurrentDownloadBytesPerSecond = 4096 }]
-            });
+            stats.RecordUsage(TrafficStatsDbTests.Usage(("steam", 4096, 0)));
             var (_, _, router) = CreateRouter(stats: stats);
 
             var response = await router.HandleAsync(new RestApiRequest(
@@ -275,14 +272,7 @@ public class RestApiRouterTests
         var dbPath = Path.Combine(Path.GetTempPath(), $"onl_test_{Guid.NewGuid()}.db");
         using (var stats = new TrafficStatsDb(dbPath))
         {
-            stats.RecordSnapshot(new TrafficSnapshot
-            {
-                Processes =
-                [
-                    new ProcessTrafficInfo { ProcessId = 1, ProcessName = recorded, CurrentDownloadBytesPerSecond = 4096 },
-                    new ProcessTrafficInfo { ProcessId = 2, ProcessName = "other", CurrentDownloadBytesPerSecond = 9999 }
-                ]
-            });
+            stats.RecordUsage(TrafficStatsDbTests.Usage((recorded, 4096, 0), ("other", 9999, 0)));
             var (_, _, router) = CreateRouter(stats: stats);
             var path = OpenNetLimit.CLI.Program.StatsPath([period, "--process", typed])!;
             var question = path.IndexOf('?');
@@ -476,6 +466,38 @@ public class RestApiRouterTests
         Assert.Equal(200, response.StatusCode);
         Assert.Equal("8.8.8.8", geo.LastIp);
         Assert.Contains("\"countryCode\":\"US\"", response.Body);
+    }
+
+    [Fact]
+    public void FormatStatsCsv_QuotesFieldsWithCommasAndQuotes()
+    {
+        var csv = RestApiRouter.FormatStatsCsv(
+        [
+            new OpenNetLimit.Service.Storage.TrafficStatEntry
+            {
+                ProcessName = "app, \"beta\"",
+                Period = "2026-12-18T10",
+                BytesReceived = 1024,
+                BytesSent = 512
+            }
+        ]);
+
+        Assert.Contains("process_name,period,bytes_received,bytes_sent", csv);
+        Assert.Contains("\"app, \"\"beta\"\"\",2026-12-18T10,1024,512", csv);
+    }
+
+    [Theory]
+    [InlineData("=HYPERLINK(\"http://x\")", "\"'=HYPERLINK(\"\"http://x\"\")\"")]
+    [InlineData("+cmd", "'+cmd")]
+    [InlineData("-2+3", "'-2+3")]
+    [InlineData("@SUM(A1)", "'@SUM(A1)")]
+    [InlineData("\tapp", "'\tapp")]
+    [InlineData("chrome", "chrome")]
+    [InlineData("my-app", "my-app")]
+    public void EscapeCsv_MakesAFieldThatStartsLikeAFormulaPlainText(string value, string expected)
+    {
+        // A process name is whatever its file is called, and the export opens in a spreadsheet.
+        Assert.Equal(expected, RestApiRouter.EscapeCsv(value));
     }
 
     [Fact]
@@ -677,7 +699,8 @@ public class RestApiRouterTests
         Func<WholePcLimit>? pcLimit = null,
         Func<WholePcLimit, WholePcLimit>? setPcLimit = null,
         BandwidthAlertTracker? alerts = null,
-        Func<WholePcLimitChange, WholePcLimit>? changePcLimit = null)
+        Func<WholePcLimitChange, WholePcLimit>? changePcLimit = null,
+        Action<ControlPlaneState>? configure = null)
     {
         // Like the service: a change applies to the limit in effect, then is set like a whole one.
         if (changePcLimit is null && setPcLimit is not null)
@@ -701,6 +724,7 @@ public class RestApiRouterTests
             PcLimitHandler = setPcLimit,
             PcLimitChangeHandler = changePcLimit
         };
+        configure?.Invoke(controlPlane);
         var options = new RestApiOptions { ApiKey = apiKey };
         return (monitor, rules, new RestApiRouter(
             monitor,

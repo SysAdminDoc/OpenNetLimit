@@ -13,6 +13,7 @@ public class RuleEngine : IRuleEngine
 {
     private readonly object _lock = new();
     private readonly List<BandwidthRule> _rules = [];
+    private volatile BandwidthRule[] _snapshot = [];
 
     /// <summary>
     /// Each rule's place among rules of equal priority, lowest first: the order they were added
@@ -24,9 +25,10 @@ public class RuleEngine : IRuleEngine
     /// The places of rules removed lately, and when each went. Adding one back with its id (the
     /// Rules tab's undo, or importing an export) puts it where it was among the rules of equal
     /// priority, however those moved or changed priority since. Once it's full only the oldest
-    /// removal is forgotten. Clearing it all lost the deletes made just before.
+    /// removal is forgotten. Clearing it all lost the deletes made just before. The rule as it
+    /// was is kept too, so an undo of a rule saved before a check existed passes that check.
     /// </summary>
-    private readonly Dictionary<Guid, (long Place, long RemovedAt)> _removedOrder = [];
+    private readonly Dictionary<Guid, (long Place, long RemovedAt, BandwidthRule Rule)> _removedOrder = [];
     private const int MaxRemembered = 64;
     private long _nextOrder;
     private long _removals;
@@ -51,13 +53,19 @@ public class RuleEngine : IRuleEngine
 
     public void AddRule(BandwidthRule rule)
     {
-        ValidateRule(rule);
-        RefuseNewServiceHostRule(rule, existing: null);
+        if (rule is null)
+            throw new ArgumentException("A rule in the list is empty.");
         lock (_lock)
         {
             // Edits, removal and quotas find a rule by id. A rule copied from an export keeps
             // its id, so a new rule whose id is taken gets its own.
-            if (rule.Id == Guid.Empty || _rules.Any(r => r.Id == rule.Id))
+            bool taken = rule.Id == Guid.Empty || _rules.Any(r => r.Id == rule.Id);
+            // The Rules tab's undo adds a removed rule back with its id: checked against what it
+            // was, so a rule saved before a check existed comes back as it went.
+            var existing = taken ? null : RemovedLately(rule.Id);
+            ValidateRule(rule, existing);
+            RefuseNewServiceHostRule(rule, existing);
+            if (taken)
                 rule.Id = Guid.NewGuid();
             Insert(rule);
             SortByPriority();
@@ -70,13 +78,15 @@ public class RuleEngine : IRuleEngine
         bool removed;
         lock (_lock)
         {
-            if (_order.Remove(ruleId, out var place))
+            if (_order.Remove(ruleId, out var place) && _rules.Find(r => r.Id == ruleId) is { } gone)
             {
                 if (_removedOrder.Count >= MaxRemembered)
                     _removedOrder.Remove(_removedOrder.MinBy(p => p.Value.RemovedAt).Key);
-                _removedOrder[ruleId] = (place, _removals++);
+                _removedOrder[ruleId] = (place, _removals++, gone.Clone());
             }
             removed = _rules.RemoveAll(r => r.Id == ruleId) > 0;
+            if (removed)
+                RebuildSnapshotLocked();
         }
         // A rule that wasn't there (a second window deleting it again) changed nothing to save.
         if (removed)
@@ -123,15 +133,27 @@ public class RuleEngine : IRuleEngine
             .ThenBy(r => _order.GetValueOrDefault(r.Id, long.MaxValue)).ToList();
         _rules.Clear();
         _rules.AddRange(sorted);
+        RebuildSnapshotLocked();
+    }
+
+    /// <summary>Publishes a copy-on-write snapshot array for lock-free packet-path lookups. Caller holds the lock.</summary>
+    private void RebuildSnapshotLocked()
+    {
+        _snapshot = [.. _rules];
     }
 
     public void UpdateRule(BandwidthRule rule)
     {
-        ValidateRule(rule);
+        if (rule is null)
+            throw new ArgumentException("A rule in the list is empty.");
         lock (_lock)
         {
             var index = _rules.FindIndex(r => r.Id == rule.Id);
-            RefuseNewServiceHostRule(rule, index >= 0 ? _rules[index] : null);
+            // Checked against the rule it replaces, so one saved before a check existed can
+            // still be turned off or renamed without first fixing what that check would refuse.
+            var existing = index >= 0 ? _rules[index] : RemovedLately(rule.Id);
+            ValidateRule(rule, existing);
+            RefuseNewServiceHostRule(rule, existing);
             if (index >= 0)
             {
                 _rules[index] = rule;
@@ -145,6 +167,10 @@ public class RuleEngine : IRuleEngine
         }
         OnRulesChanged?.Invoke();
     }
+
+    /// <summary>The rule as it was when removed lately, or null. Caller holds the lock.</summary>
+    private BandwidthRule? RemovedLately(Guid ruleId) =>
+        _removedOrder.TryGetValue(ruleId, out var removed) ? removed.Rule : null;
 
     /// <summary>
     /// Turns away a rule on svchost itself, which would never match, unless it replaces one
@@ -185,28 +211,75 @@ public class RuleEngine : IRuleEngine
 
     public BandwidthRule? FindMatchingRule(string processName, string? processPath, IReadOnlyList<string>? services = null)
     {
-        lock (_lock)
+        var rules = _snapshot;
+        for (int i = 0; i < rules.Length; i++)
         {
-            return _rules
-                .Where(r => r.IsActiveNow() && r.MatchesProcess(processName, processPath, services))
-                .FirstOrDefault()?.Clone();
+            var r = rules[i];
+            if (r.IsActiveNow() && r.MatchesProcess(processName, processPath, services))
+                return r.Clone();
         }
+        return null;
+    }
+
+    /// <summary>
+    /// First active rule covering all of the process's connections (skipping rules scoped to a
+    /// port, address, protocol, domain or country), for process-wide rate-limit reconciliation.
+    /// </summary>
+    public BandwidthRule? FindProcessWideRule(string processName, string? processPath, IReadOnlyList<string>? services = null)
+    {
+        var rules = _snapshot;
+        for (int i = 0; i < rules.Length; i++)
+        {
+            var r = rules[i];
+            if (!r.HasConnectionFilters && r.IsActiveNow() && r.MatchesProcess(processName, processPath, services))
+                return r.Clone();
+        }
+        return null;
+    }
+
+    public bool HasRuleFor(string processName, string? processPath, IReadOnlyList<string>? services = null)
+    {
+        var rules = _snapshot;
+        for (int i = 0; i < rules.Length; i++)
+        {
+            var rule = rules[i];
+            if (rule.Enabled && rule.MatchesProcess(processName, processPath, services))
+                return true;
+        }
+        return false;
     }
 
     public BandwidthRule? FindMatchingRule(string processName, string? processPath,
         IPAddress? remoteAddress, int? remotePort, string? protocol, string? countryCode = null, string? resolvedDomain = null,
         IReadOnlyList<string>? services = null)
     {
-        lock (_lock)
+        return FindMatchingRuleReadOnly(processName, processPath, remoteAddress, remotePort, protocol, countryCode, resolvedDomain, services)?.Clone();
+    }
+
+    /// <summary>
+    /// Lock-free, clone-free lookup over the immutable rule snapshot for the hot packet loop.
+    /// Callers must treat the returned rule as read-only.
+    /// </summary>
+    /// <param name="resolvedDomains">
+    /// Every name the address was looked up by (its aliases as well as
+    /// <paramref name="resolvedDomain"/>), so a domain rule matches whichever one it names.
+    /// </param>
+    internal BandwidthRule? FindMatchingRuleReadOnly(string processName, string? processPath,
+        IPAddress? remoteAddress, int? remotePort, string? protocol, string? countryCode = null, string? resolvedDomain = null,
+        IReadOnlyList<string>? services = null, IReadOnlyList<string>? resolvedDomains = null)
+    {
+        var rules = _snapshot;
+        for (int i = 0; i < rules.Length; i++)
         {
-            return _rules
-                .Where(r => r.IsActiveNow() &&
-                            r.MatchesProcess(processName, processPath, services) &&
-                            r.MatchesConnection(remoteAddress, remotePort, protocol) &&
-                            r.MatchesCountry(countryCode) &&
-                            r.MatchesDomain(resolvedDomain))
-                .FirstOrDefault()?.Clone();
+            var r = rules[i];
+            if (r.IsActiveNow() &&
+                r.MatchesProcess(processName, processPath, services) &&
+                r.MatchesConnection(remoteAddress, remotePort, protocol) &&
+                r.MatchesCountry(countryCode) &&
+                r.MatchesDomain(resolvedDomain, resolvedDomains))
+                return r;
         }
+        return null;
     }
 
     public IReadOnlyList<BandwidthRule> GetRulesByGroup(string groupName)
@@ -314,18 +387,26 @@ public class RuleEngine : IRuleEngine
         var rules = JsonSerializer.Deserialize<List<BandwidthRule>>(json, JsonOptions);
         if (rules is null) return;
 
-        // Validate each imported rule to prevent invalid entries from polluting the rule list
+        // A null entry is refused before ids are given out, which reads every rule.
         foreach (var rule in rules)
-            ValidateRule(rule);
+        {
+            if (rule is null)
+                throw new ArgumentException("A rule in the list is empty.");
+        }
         GiveEachItsOwnId(rules);
 
         bool changed;
         lock (_lock)
         {
             // Checked against the rules before any of them change, so a file can carry an old
-            // svchost rule back over itself but can't bring in a new one.
+            // rule back over itself (an export imported again, values a newer check refuses
+            // included) but can't bring in a new one like it.
             foreach (var rule in rules)
-                RefuseNewServiceHostRule(rule, _rules.Find(r => r.Id == rule.Id));
+            {
+                var existing = _rules.Find(r => r.Id == rule.Id) ?? RemovedLately(rule.Id);
+                ValidateRule(rule, existing);
+                RefuseNewServiceHostRule(rule, existing);
+            }
             changed = rules.Count > 0 || (replace && _rules.Count > 0);
             // A replacing import sets the whole order, so nothing removed earlier takes its old
             // place among the new rules.
@@ -357,12 +438,28 @@ public class RuleEngine : IRuleEngine
             OnRulesChanged?.Invoke();
     }
 
-    private static void ValidateRule(BandwidthRule? rule)
+    /// <param name="existing">
+    /// The rule this one replaces or brings back, or null for a new rule. A port, address or
+    /// service it already had isn't checked again: rules.json is loaded without these checks,
+    /// so a rule saved before one existed couldn't otherwise be turned off, edited, undone or
+    /// imported back from its own export. A new value is still checked.
+    /// </param>
+    private static void ValidateRule(BandwidthRule? rule, BandwidthRule? existing)
     {
         // An import list with a null in it threw a NullReferenceException, which dropped the
         // client's connection instead of telling it what was wrong.
         if (rule is null)
             throw new ArgumentException("A rule in the list is empty.");
+        if (rule.DownloadBytesPerSecond < 0 || rule.UploadBytesPerSecond < 0)
+            throw new ArgumentException("Download and upload rates cannot be negative.");
+        if (rule.RemotePortFilter is < 1 or > 65535 && rule.RemotePortFilter != existing?.RemotePortFilter)
+            throw new ArgumentException($"Port filter {rule.RemotePortFilter} must be between 1 and 65535.");
+        if (!string.IsNullOrWhiteSpace(rule.RemoteAddressFilter)
+            && !BandwidthRule.IsValidRemoteAddressFilter(rule.RemoteAddressFilter)
+            && !string.Equals(rule.RemoteAddressFilter, existing?.RemoteAddressFilter, StringComparison.Ordinal))
+            throw new ArgumentException($"\"{rule.RemoteAddressFilter}\" is not a valid IP address or CIDR.");
+        if (rule.Quota is { LimitBytes: < 0 })
+            throw new ArgumentException("Quota limit cannot be negative.");
         if (rule.ServiceName is { } service)
         {
             // A service rule covers whatever process the service runs in, so a name or path
@@ -371,7 +468,8 @@ public class RuleEngine : IRuleEngine
                 throw new ArgumentException("A rule on a service can't also name a process or a path.");
             if (service.Length > 256 || service.IndexOfAny(['/', '\\']) >= 0)
                 throw new ArgumentException($"\"{service}\" isn't a Windows service name.");
-            if (ProtectedProcesses.NetworkingServices.Contains(service))
+            if (ProtectedProcesses.NetworkingServices.Contains(service)
+                && !string.Equals(service, existing?.ServiceName, StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException($"{service} is part of Windows networking, so no rule can block or slow it.");
             return;
         }

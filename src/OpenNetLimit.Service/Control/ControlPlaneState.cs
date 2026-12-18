@@ -37,7 +37,27 @@ public sealed class ControlPlaneState
     /// </summary>
     public Func<WholePcLimitChange, WholePcLimit>? PcLimitChangeHandler { get; set; }
 
+    /// <summary>The open connections of one process, or every process's when it's null.</summary>
+    public Func<uint?, IReadOnlyList<OpenConnection>>? OpenConnectionsProvider { get; set; }
+
+    /// <summary>Whether Ask mode is on, and what's waiting for an answer.</summary>
+    public Func<AskStatus>? AskStatusProvider { get; set; }
+
+    /// <summary>Turns Ask mode on or off, keeps that for the next start and returns the new status.</summary>
+    public Func<bool, AskStatus>? AskModeHandler { get; set; }
+
+    /// <summary>
+    /// Puts an answer in place (a rule, or Allow once) and returns the new status. Throws
+    /// <see cref="KeyNotFoundException"/> for a prompt that's no longer waiting.
+    /// </summary>
+    public Func<AskAnswer, AskStatus>? AskAnswerHandler { get; set; }
+
     public WholePcLimit GetPcLimit() => PcLimitProvider?.Invoke() ?? WholePcLimit.Off;
+
+    public IReadOnlyList<OpenConnection> GetOpenConnections(uint? processId) =>
+        OpenConnectionsProvider?.Invoke(processId) ?? [];
+
+    public AskStatus GetAskStatus() => AskStatusProvider?.Invoke() ?? new AskStatus();
 
     public DiagnosticInfo GetDiagnostics() =>
         DiagnosticProvider?.Invoke() ?? new DiagnosticInfo { Running = false };

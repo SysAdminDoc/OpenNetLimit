@@ -1,0 +1,228 @@
+using System.Net;
+using OpenNetLimit.Core.Interfaces;
+using OpenNetLimit.Core.Models;
+using OpenNetLimit.Engine.Interception;
+using OpenNetLimit.Engine.Monitoring;
+
+namespace OpenNetLimit.Engine.Rules;
+
+/// <summary>
+/// Ask mode: a program no rule names is held off the network until someone says what to do
+/// about it. Its packets are dropped meanwhile, so a connection it opens retries (TCP tries again
+/// for about 20 seconds) and goes through once it's allowed.
+/// </summary>
+public sealed class AskGate
+{
+    /// <summary>Prompts kept at most. Past this the one waiting longest without a try goes.</summary>
+    internal const int MaxPending = 100;
+
+    /// <summary>A prompt with no try for this long is dropped. The program asks again if it tries again.</summary>
+    internal static readonly TimeSpan Expiry = TimeSpan.FromMinutes(30);
+
+    private readonly object _lock = new();
+    private readonly Dictionary<string, AskPrompt> _pending = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<uint> _allowedOnce = new();
+    private readonly Func<DateTime> _utcNow;
+    private readonly string? _ownFolder;
+    private volatile bool _enabled;
+
+    /// <summary>Counts answers that added a rule, so a check whose rule lookup one overlapped can tell. Under <see cref="_lock"/>.</summary>
+    private int _rulesAnswered;
+
+    /// <param name="flows">A process that exits loses what Allow once gave it, before its ID goes to another.</param>
+    /// <param name="ownFolder">Programs from this folder (the app's own) are never held.</param>
+    public AskGate(IFlowTracker? flows = null, Func<DateTime>? utcNow = null, string? ownFolder = null)
+    {
+        _utcNow = utcNow ?? (() => DateTime.UtcNow);
+        _ownFolder = ownFolder is null ? null : Path.TrimEndingDirectorySeparator(Path.GetFullPath(ownFolder));
+        if (flows is not null)
+            flows.ForgettingProcess += (processId, _) => ForgetProcess(processId);
+    }
+
+    /// <summary>For the service: its own programs (the window and onl) are never held.</summary>
+    public static AskGate ForService(IFlowTracker flows) => new(flows, ownFolder: AppContext.BaseDirectory);
+
+    public bool Enabled => _enabled;
+
+    /// <summary>Turning it off lets every held program through and forgets what was waiting.</summary>
+    public void SetEnabled(bool enabled)
+    {
+        lock (_lock)
+        {
+            _enabled = enabled;
+            if (!enabled)
+            {
+                _pending.Clear();
+                _allowedOnce.Clear();
+            }
+        }
+    }
+
+    /// <summary>What happens to a packet.</summary>
+    public enum Verdict
+    {
+        /// <summary>It goes on to the limits as usual.</summary>
+        Pass,
+
+        /// <summary>Dropped: its program is already waiting for an answer.</summary>
+        Hold,
+
+        /// <summary>Dropped, and its program is waiting for an answer from now on.</summary>
+        HoldAndAsk
+    }
+
+    /// <summary>
+    /// Whether a packet waits for an answer. Only packets no rule matched get here, and
+    /// <paramref name="hasRule"/> says whether a rule names the program at all (one that covers
+    /// only some of its connections still means someone decided about it). It's only called when
+    /// everything else would hold the packet.
+    /// </summary>
+    public Verdict Check(uint processId, string processName, string? processPath, ProcessProtection protection,
+        bool loopback, IPAddress remoteAddress, int remotePort, string protocol, string? remoteHost, Func<bool> hasRule)
+    {
+        if (!_enabled || !Askable(processId, processName, processPath, protection, loopback, remoteAddress))
+            return Verdict.Pass;
+        int answered;
+        lock (_lock)
+        {
+            if (!_enabled || _allowedOnce.Contains(processId))
+                return Verdict.Pass;
+            answered = _rulesAnswered;
+        }
+        if (hasRule())
+            return Verdict.Pass;
+
+        lock (_lock)
+        {
+            if (!_enabled || _allowedOnce.Contains(processId))
+                return Verdict.Pass;
+            var now = _utcNow();
+            string key = KeyOf(processName, processPath);
+            if (_pending.TryGetValue(key, out var prompt) && now - prompt.LastAttemptAt < Expiry)
+            {
+                prompt.LastAttemptAt = now;
+                prompt.HeldPackets++;
+                if (!prompt.ProcessIds.Contains(processId))
+                    prompt.ProcessIds = [.. prompt.ProcessIds, processId];
+                return Verdict.Hold;
+            }
+
+            // An answer put a rule in while hasRule looked, and it may name this program. Asking
+            // again would show a prompt for an app that has its rule; the next packet finds it.
+            if (answered != _rulesAnswered)
+                return Verdict.Hold;
+
+            DropExpired(now);
+            if (_pending.Count >= MaxPending)
+                _pending.Remove(_pending.MinBy(p => p.Value.LastAttemptAt).Key);
+            _pending[key] = new AskPrompt
+            {
+                ProcessName = processName,
+                ProcessPath = processPath,
+                ProcessIds = [processId],
+                Protocol = protocol,
+                RemoteAddress = remoteAddress.ToString(),
+                RemotePort = remotePort,
+                RemoteHost = remoteHost,
+                FirstAttemptAt = now,
+                LastAttemptAt = now,
+                HeldPackets = 1
+            };
+            return Verdict.HoldAndAsk;
+        }
+    }
+
+    /// <summary>
+    /// Programs Ask mode never holds: Windows' own (holding them could take the PC offline, and
+    /// nobody knows what to answer for svchost), System, this app, and traffic that stays on the PC.
+    /// </summary>
+    private bool Askable(uint processId, string processName, string? processPath, ProcessProtection protection,
+        bool loopback, IPAddress remoteAddress)
+    {
+        if (protection != ProcessProtection.None || loopback || IPAddress.IsLoopback(remoteAddress))
+            return false;
+        if (processId is 0 or SocketOwners.SystemProcessId || BandwidthRule.IsServiceHost(processName, processPath))
+            return false;
+        return !IsOwn(processPath);
+    }
+
+    private bool IsOwn(string? processPath)
+    {
+        if (_ownFolder is null || string.IsNullOrEmpty(processPath))
+            return false;
+        try
+        {
+            var folder = Path.GetDirectoryName(Path.GetFullPath(processPath));
+            return folder is not null
+                && string.Equals(Path.TrimEndingDirectorySeparator(folder), _ownFolder, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>What's waiting for an answer, oldest first.</summary>
+    public IReadOnlyList<AskPrompt> Pending()
+    {
+        lock (_lock)
+        {
+            DropExpired(_utcNow());
+            return _pending.Values.OrderBy(p => p.FirstAttemptAt).Select(p => p.Copy()).ToList();
+        }
+    }
+
+    public AskStatus Status() => new() { Enabled = _enabled, Pending = Pending() };
+
+    /// <summary>The prompt with this ID, if it's still waiting.</summary>
+    public AskPrompt? Find(Guid id)
+    {
+        lock (_lock)
+            return _pending.Values.FirstOrDefault(p => p.Id == id)?.Copy();
+    }
+
+    /// <summary>
+    /// Takes the prompt off the list once its answer is in place: a rule that names the program,
+    /// or (<paramref name="allowOnce"/>) its running copies let through until they exit.
+    /// </summary>
+    public bool Resolve(Guid id, bool allowOnce)
+    {
+        lock (_lock)
+        {
+            var entry = _pending.FirstOrDefault(p => p.Value.Id == id);
+            if (entry.Value is null)
+                return false;
+            _pending.Remove(entry.Key);
+            if (allowOnce)
+                _allowedOnce.UnionWith(entry.Value.ProcessIds);
+            else
+                _rulesAnswered++;
+            return true;
+        }
+    }
+
+    private void ForgetProcess(uint processId)
+    {
+        lock (_lock)
+        {
+            _allowedOnce.Remove(processId);
+            foreach (var prompt in _pending.Values)
+            {
+                if (prompt.ProcessIds.Contains(processId))
+                    prompt.ProcessIds = prompt.ProcessIds.Where(id => id != processId).ToArray();
+            }
+        }
+    }
+
+    private void DropExpired(DateTime now)
+    {
+        foreach (var (key, prompt) in _pending.ToList())
+        {
+            if (now - prompt.LastAttemptAt >= Expiry)
+                _pending.Remove(key);
+        }
+    }
+
+    private static string KeyOf(string processName, string? processPath) =>
+        string.IsNullOrEmpty(processPath) ? processName : processPath;
+}

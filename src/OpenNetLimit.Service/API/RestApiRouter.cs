@@ -98,6 +98,14 @@ public sealed class RestApiRouter
                 RestApiResponse.Json(200, _controlPlane.GetQuotaStates(), JsonOptions),
             "/api/v1/connections" when method == "GET" =>
                 RestApiResponse.Json(200, _controlPlane.GetConnectionLog(), JsonOptions),
+            "/api/v1/connections/open" when method == "GET" =>
+                GetOpenConnections(query),
+            "/api/v1/ask" when method == "GET" =>
+                RestApiResponse.Json(200, _controlPlane.GetAskStatus(), JsonOptions),
+            "/api/v1/ask" when method == "PUT" =>
+                SetAskMode(request.Body),
+            "/api/v1/ask/answer" when method == "POST" =>
+                AnswerAsk(request.Body),
             "/api/v1/verification" when method == "GET" =>
                 await VerifyProcessAsync(query, ct),
             "/api/v1/verification/cache" when method == "GET" =>
@@ -210,6 +218,73 @@ public sealed class RestApiRouter
         {
             // A rule with no program is the caller's mistake, not a server error.
             return RestApiResponse.Error(400, ex.Message, JsonOptions);
+        }
+    }
+
+    private RestApiResponse GetOpenConnections(IReadOnlyDictionary<string, string> query)
+    {
+        uint? processId = null;
+        if (query.TryGetValue("pid", out var raw))
+        {
+            if (!uint.TryParse(raw, out var id))
+                return RestApiResponse.Error(400, "pid must be a process ID", JsonOptions);
+            processId = id;
+        }
+        return RestApiResponse.Json(200, _controlPlane.GetOpenConnections(processId), JsonOptions);
+    }
+
+    private sealed record AskModeRequest(bool? Enabled);
+
+    /// <summary>Field names in any case, like the whole-PC limit takes them.</summary>
+    private static readonly JsonSerializerOptions AnyCase = new(JsonOptions) { PropertyNameCaseInsensitive = true };
+
+    private RestApiResponse SetAskMode(string body)
+    {
+        if (_controlPlane.AskModeHandler is not { } set)
+            return RestApiResponse.Error(503, "engine control unavailable", JsonOptions);
+        try
+        {
+            var request = JsonSerializer.Deserialize<AskModeRequest>(body, AnyCase);
+            if (request?.Enabled is not { } enabled)
+                return RestApiResponse.Error(400, "say whether Ask mode is on: {\"enabled\": true} or {\"enabled\": false}", JsonOptions);
+            return RestApiResponse.Json(200, set(enabled), JsonOptions);
+        }
+        catch (JsonException ex)
+        {
+            return RestApiResponse.Error(400, $"invalid JSON: {ex.Message}", JsonOptions);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return RestApiResponse.Error(503, ex.Message, JsonOptions);
+        }
+    }
+
+    private RestApiResponse AnswerAsk(string body)
+    {
+        if (_controlPlane.AskAnswerHandler is not { } answer)
+            return RestApiResponse.Error(503, "engine control unavailable", JsonOptions);
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<AskAnswer>(body, AnyCase);
+            if (parsed is null || parsed.Id == Guid.Empty)
+                return RestApiResponse.Error(400, "say which prompt this answers (id)", JsonOptions);
+            return RestApiResponse.Json(200, answer(parsed), JsonOptions);
+        }
+        catch (JsonException ex)
+        {
+            return RestApiResponse.Error(400, $"invalid JSON: {ex.Message}", JsonOptions);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return RestApiResponse.Error(404, ex.Message, JsonOptions);
+        }
+        catch (ArgumentException ex)
+        {
+            return RestApiResponse.Error(400, ex.Message, JsonOptions);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return RestApiResponse.Error(503, ex.Message, JsonOptions);
         }
     }
 
@@ -377,32 +452,68 @@ public sealed class RestApiRouter
 
     private RestApiResponse GetHourlyStats(IReadOnlyDictionary<string, string> query)
     {
-        if (_controlPlane.StatsProvider is null)
+        // Read once: a service stop takes it away between two reads.
+        if (_controlPlane.StatsProvider is not { } stats)
             return RestApiResponse.Error(503, "stats unavailable", JsonOptions);
 
         var hours = GetInt(query, "hours", 24, 1, 24 * 365);
         query.TryGetValue("processName", out var processName);
-        return RestApiResponse.Json(200, _controlPlane.StatsProvider.GetHourlyStats(BlankToNull(ProcessNames.Normalize(processName)), hours), JsonOptions);
+        var entries = stats.GetHourlyStats(BlankToNull(ProcessNames.Normalize(processName)), hours);
+        return WantsCsv(query)
+            ? new RestApiResponse(200, FormatStatsCsv(entries), "text/csv; charset=utf-8")
+            : RestApiResponse.Json(200, entries, JsonOptions);
     }
 
     private RestApiResponse GetDailyStats(IReadOnlyDictionary<string, string> query)
     {
-        if (_controlPlane.StatsProvider is null)
+        if (_controlPlane.StatsProvider is not { } stats)
             return RestApiResponse.Error(503, "stats unavailable", JsonOptions);
 
         var days = GetInt(query, "days", 30, 1, 3650);
         query.TryGetValue("processName", out var processName);
-        return RestApiResponse.Json(200, _controlPlane.StatsProvider.GetDailyStats(BlankToNull(ProcessNames.Normalize(processName)), days), JsonOptions);
+        var entries = stats.GetDailyStats(BlankToNull(ProcessNames.Normalize(processName)), days);
+        return WantsCsv(query)
+            ? new RestApiResponse(200, FormatStatsCsv(entries), "text/csv; charset=utf-8")
+            : RestApiResponse.Json(200, entries, JsonOptions);
+    }
+
+    private static bool WantsCsv(IReadOnlyDictionary<string, string> query) =>
+        query.TryGetValue("format", out var format) && format.Equals("csv", StringComparison.OrdinalIgnoreCase);
+
+    internal static string FormatStatsCsv(IReadOnlyList<Storage.TrafficStatEntry> entries)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("process_name,period,bytes_received,bytes_sent");
+        foreach (var entry in entries)
+        {
+            sb.Append(EscapeCsv(entry.ProcessName)).Append(',')
+              .Append(EscapeCsv(entry.Period)).Append(',')
+              .Append(entry.BytesReceived).Append(',')
+              .Append(entry.BytesSent).AppendLine();
+        }
+        return sb.ToString();
+    }
+
+    internal static string EscapeCsv(string value)
+    {
+        // A process name is whatever its program file is called, so "=HYPERLINK(...)" or
+        // "+cmd|..." would run as a formula when the export opens in Excel or Sheets. A leading
+        // quote makes the cell text.
+        if (value.Length > 0 && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
+            value = "'" + value;
+        if (value.IndexOfAny([',', '"', '\r', '\n']) < 0)
+            return value;
+        return "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
     }
 
     private RestApiResponse GetTopProcesses(IReadOnlyDictionary<string, string> query)
     {
-        if (_controlPlane.StatsProvider is null)
+        if (_controlPlane.StatsProvider is not { } stats)
             return RestApiResponse.Error(503, "stats unavailable", JsonOptions);
 
         var days = GetInt(query, "days", 7, 1, 3650);
         var limit = GetInt(query, "limit", 20, 1, 200);
-        return RestApiResponse.Json(200, _controlPlane.StatsProvider.GetTopProcesses(days, limit), JsonOptions);
+        return RestApiResponse.Json(200, stats.GetTopProcesses(days, limit), JsonOptions);
     }
 
     private async Task<RestApiResponse> VerifyProcessAsync(IReadOnlyDictionary<string, string> query, CancellationToken ct)
