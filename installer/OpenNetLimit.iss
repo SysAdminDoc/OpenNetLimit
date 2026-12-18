@@ -20,7 +20,7 @@
 #if Runtime == "win-arm64"
 #define Arch "arm64"
 #else
-#define Arch "x64compatible"
+#define Arch "x64os"
 #endif
 
 [Setup]
@@ -114,6 +114,7 @@ begin
   else
     RunHidden('sc.exe', 'create ' + ServiceName + ' binPath= ' + BinPath + ' start= auto DisplayName= ' + ServiceName);
   RunHidden('sc.exe', 'description ' + ServiceName + ' "Per-application bandwidth control and traffic monitoring."');
+  RunHidden('sc.exe', 'failure ' + ServiceName + ' reset= 86400 actions= restart/5000/restart/15000/restart/60000');
   if RunHidden('sc.exe', 'start ' + ServiceName) <> 0 then
     Log('The service did not start. The app shows the reason once it connects.');
 end;

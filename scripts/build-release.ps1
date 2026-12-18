@@ -78,7 +78,6 @@ Copy-Item -LiteralPath (Join-Path $repoRoot 'scripts\Uninstall-Service.ps1') -De
 Copy-Item -LiteralPath (Join-Path $repoRoot 'README.md') -Destination $packageRoot
 Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination $packageRoot
 Copy-Item -LiteralPath (Join-Path $repoRoot 'THIRD-PARTY-NOTICES.txt') -Destination $packageRoot
-Copy-Item -LiteralPath (Join-Path $repoRoot 'assets') -Destination (Join-Path $packageRoot 'assets') -Recurse
 Copy-Item -LiteralPath (Join-Path $repoRoot 'docs') -Destination (Join-Path $packageRoot 'docs') -Recurse
 
 function Write-Checksum([string]$path) {

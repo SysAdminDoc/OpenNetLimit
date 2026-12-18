@@ -40,6 +40,8 @@ else {
     }
 }
 
+& sc.exe failure $serviceName reset= 86400 actions= restart/5000/restart/15000/restart/60000 | Out-Null
+
 Start-Service -Name $serviceName
 (Get-Service -Name $serviceName).WaitForStatus('Running', [TimeSpan]::FromSeconds(20))
 Write-Host 'OpenNetLimit is installed and running.'

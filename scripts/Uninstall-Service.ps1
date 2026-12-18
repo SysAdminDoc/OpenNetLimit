@@ -24,9 +24,16 @@ if ($existing.Status -ne 'Stopped') {
     $existing.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(15))
 }
 
+& sc.exe stop WinDivert | Out-Null
+
 & sc.exe delete $serviceName | Out-Null
 if ($LASTEXITCODE -ne 0) {
     throw "Could not remove the $serviceName service. sc.exe returned $LASTEXITCODE."
+}
+
+$eventLogKey = "HKLM:\SYSTEM\CurrentControlSet\Services\EventLog\Application\$serviceName"
+if (Test-Path -LiteralPath $eventLogKey) {
+    Remove-Item -LiteralPath $eventLogKey -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 Write-Host 'OpenNetLimit was removed. Rules and traffic history were kept.'
