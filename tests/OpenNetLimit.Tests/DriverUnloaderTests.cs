@@ -143,4 +143,49 @@ public sealed class DriverUnloaderTests
         Assert.True(DriverUnloader.LoadsWinDivert([@"C:\Windows\System32\ntdll.dll", @"C:\Tools\WINDIVERT.DLL"]));
         Assert.False(DriverUnloader.LoadsWinDivert([@"C:\WinDivert.dll.bak", @"C:\WinDivert\other.dll"]));
     }
+
+    [Fact]
+    public void WhyLoaded_SaysWhichProgramsItNames()
+    {
+        var service = new FakeDriverService(DriverServiceState.StopPending);
+        var started = new DateTime(2026, 12, 18, 14, 0, 0, DateTimeKind.Utc);
+        DriverHolder[] holding = [new(4242, started, "wireguard.exe"), new(5150, started, "wireguard.exe")];
+        var unloader = new DriverUnloader(service, holders: () => holding);
+
+        var reason = unloader.WhyLoaded(out bool stopPending, out var named);
+
+        Assert.True(stopPending);
+        Assert.Equal(holding, named);
+        Assert.Contains(" wireguard.exe has WinDivert loaded.", reason);
+    }
+
+    [Fact]
+    public void AProgramStillRunning_IsTheOneListed()
+    {
+        using var self = System.Diagnostics.Process.GetCurrentProcess();
+
+        Assert.True(DriverUnloader.IsStillRunning(new DriverHolder(self.Id, self.StartTime.ToUniversalTime(), "testhost.exe")));
+    }
+
+    [Fact]
+    public void AProcessIdALaterProgramGot_IsntTheOneListed()
+    {
+        using var self = System.Diagnostics.Process.GetCurrentProcess();
+        var earlier = self.StartTime.ToUniversalTime().AddMinutes(-5);
+
+        Assert.False(DriverUnloader.IsStillRunning(new DriverHolder(self.Id, earlier, "wireguard.exe")));
+    }
+
+    [Fact]
+    public void AProgramThatClosed_IsntRunning()
+    {
+        // Windows gives processes IDs that are multiples of 4, so this one is never in use.
+        Assert.False(DriverUnloader.IsStillRunning(new DriverHolder(int.MaxValue, DateTime.UtcNow, "wireguard.exe")));
+    }
+
+    [Fact]
+    public void AProgramKnownByNameAlone_CountsAsRunning()
+    {
+        Assert.True(DriverUnloader.IsStillRunning(new DriverHolder(0, default, "wireguard.exe")));
+    }
 }

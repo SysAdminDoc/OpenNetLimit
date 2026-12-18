@@ -29,6 +29,15 @@ public sealed class EngineWorkerTests : IDisposable
     private readonly DriverPreflightTests.FakeDriverService _driver = new();
     private string[] _programsUsingWinDivert = [];
 
+    /// <summary>
+    /// The programs holding WinDivert by process ID and start time, for a test that tells one from
+    /// a later one by the same name. Null lists them by <see cref="_programsUsingWinDivert"/> alone.
+    /// </summary>
+    private DriverHolder[]? _holders;
+
+    /// <summary>The process IDs of listed programs that have closed since.</summary>
+    private readonly HashSet<int> _closedHolders = [];
+
     /// <summary>Runs each time the driver unloader lists the programs that have WinDivert open.</summary>
     private Action? _whenListingPrograms;
 
@@ -1101,6 +1110,32 @@ public sealed class EngineWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task RefusedResume_GoesOnceTheProgramItNamedCloses_EvenIfItOpensTheDriverAgain()
+    {
+        var started = new DateTime(2026, 12, 18, 14, 0, 0, DateTimeKind.Utc);
+        _driver.Then(DriverServiceState.Running, DriverServiceState.StopPending);
+        _holders = [new DriverHolder(4242, started, "wireguard.exe")];
+        using var worker = CreateWorker(new FakeInterceptor(), isAdmin: true);
+        await StartAndWaitForBootAsync(worker);
+        await _controlPlane.PauseHandler!(false, CancellationToken.None);
+
+        var refused = await _controlPlane.ResumeHandler!(CancellationToken.None);
+        var whileItRuns = _controlPlane.GetDiagnostics();
+        // WireGuard closes and starts again between two status reads, so the driver never
+        // unloads. The program holding it now is a new process by the same name.
+        _closedHolders.Add(4242);
+        _holders = [new DriverHolder(5150, started.AddMinutes(1), "wireguard.exe")];
+        var afterItCloses = _controlPlane.GetDiagnostics();
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.Contains("wireguard.exe", refused.EngineError);
+        Assert.Equal(refused.EngineError, whileItRuns.EngineError);
+        Assert.True(afterItCloses.Paused);
+        Assert.Null(afterItCloses.EngineError);
+        Assert.Contains("wireguard.exe", afterItCloses.DriverLoadedReason);
+    }
+
+    [Fact]
     public async Task StatusRead_WhileAPauseClosesOurOwnHandles_SaysUnloadingWithoutBlamingAnotherProgram()
     {
         _driver.Then(DriverServiceState.Running, DriverServiceState.Running, DriverServiceState.Stopped);
@@ -1861,7 +1896,13 @@ public sealed class EngineWorkerTests : IDisposable
             {
                 _whenListingPrograms?.Invoke();
                 return _programsUsingWinDivert;
+            },
+            holders: _holders is null ? null : (Func<IReadOnlyList<DriverHolder>>)(() =>
+            {
+                _whenListingPrograms?.Invoke();
+                return _holders ?? [];
             }),
+            isRunning: holder => !_closedHolders.Contains(holder.ProcessId)),
             serviceHosts,
             askGate);
     }

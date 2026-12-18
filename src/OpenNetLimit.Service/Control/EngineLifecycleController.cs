@@ -35,6 +35,9 @@ internal sealed class EngineLifecycleController
     private volatile string? _driverLoadedReason;
     private volatile bool _changingDriver;
     private volatile string? _resumeRefusal;
+
+    /// <summary>The programs a refused resume named, by process ID and start time. Under <see cref="_driverReasonLock"/>.</summary>
+    private IReadOnlyList<DriverHolder> _refusalHolders = [];
     private int _engineChangeVersion;
     private volatile string? _engineError;
     private volatile bool _engineStarted;
@@ -153,12 +156,13 @@ internal sealed class EngineLifecycleController
 
             bool wasPaused = _paused;
             if (wasPaused && _driverUnloader.IsStopPending() &&
-                _driverUnloader.WhyLoaded(out bool stopPending) is { } held && stopPending)
+                _driverUnloader.WhyLoaded(out bool stopPending, out var holders) is { } held && stopPending)
             {
                 var refusal = $"It can't resume until the driver finishes unloading. {held}";
                 lock (_driverReasonLock)
                 {
                     _resumeRefusal = refusal;
+                    _refusalHolders = holders;
                     _engineError = refusal;
                     _driverLoadedReason = held;
                     _driverReasonVersion++;
@@ -175,6 +179,7 @@ internal sealed class EngineLifecycleController
                 else if (_engineError is null && _engineStarted)
                     _engineError = StoppedAfterErrors;
                 _resumeRefusal = null;
+                _refusalHolders = [];
             }
             Interlocked.Increment(ref _engineChangeVersion);
             MarkDriverChanging(LoadingReason, nothingHoldsIt: driverWasUnloaded);
@@ -425,20 +430,35 @@ internal sealed class EngineLifecycleController
 
         string? known;
         int version;
+        IReadOnlyList<DriverHolder> refusalHolders;
         lock (_driverReasonLock)
         {
             if (_changingDriver || !_paused)
                 return _driverLoadedReason;
             known = _driverLoadedReason;
             version = _driverReasonVersion;
+            refusalHolders = _resumeRefusal is null ? [] : _refusalHolders;
         }
 
         string? now;
+        bool holdersClosed = false;
         if (known is not null)
         {
             if (!_driverUnloader.IsUnloaded())
-                return known;
-            now = null;
+            {
+                // A refusal names the programs that held the driver when Resume was clicked. Once
+                // every one of them has closed (told by process ID and start time, so one that
+                // closed and started again counts as closed), what it says is out of date even
+                // though the driver is still loaded: something else may hold it now. It's read again.
+                if (refusalHolders.Count == 0 || refusalHolders.Any(_driverUnloader.IsRunning))
+                    return known;
+                now = _driverUnloader.WhyLoaded(out _);
+                holdersClosed = true;
+            }
+            else
+            {
+                now = null;
+            }
         }
         else
         {
@@ -455,11 +475,12 @@ internal sealed class EngineLifecycleController
                 return _driverLoadedReason;
             _driverLoadedReason = now;
             _driverReasonVersion++;
-            if (now is null && _resumeRefusal is { } refusal)
+            if ((now is null || holdersClosed) && _resumeRefusal is { } refusal)
             {
                 if (ReferenceEquals(_engineError, refusal))
                     _engineError = null;
                 _resumeRefusal = null;
+                _refusalHolders = [];
             }
         }
         return now;

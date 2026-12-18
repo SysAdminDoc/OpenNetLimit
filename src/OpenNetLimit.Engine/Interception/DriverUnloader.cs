@@ -4,6 +4,13 @@ using System.Diagnostics;
 namespace OpenNetLimit.Engine.Interception;
 
 /// <summary>
+/// A program with WinDivert loaded, told apart from a later one by the same name (or a later one
+/// given the same process ID) by when it started. <see cref="ProcessId"/> 0 means it's known by
+/// name alone.
+/// </summary>
+public sealed record DriverHolder(int ProcessId, DateTime StartedAtUtc, string Name);
+
+/// <summary>
 /// Unloads the shared <c>WinDivert</c> driver for a pause. Kernel anti-cheats refuse to start a
 /// game while a packet-interception driver is loaded, even one no program is using, and
 /// WinDivert stays loaded after its last handle closes until something stops it.
@@ -19,14 +26,24 @@ public sealed class DriverUnloader
 
     private readonly IDriverService _service;
     private readonly Action<TimeSpan, CancellationToken> _sleep;
-    private readonly Func<IReadOnlyList<string>> _programsUsingWinDivert;
+    private readonly Func<IReadOnlyList<DriverHolder>> _holders;
+    private readonly Func<DriverHolder, bool> _isRunning;
 
+    /// <param name="programsUsingWinDivert">Lists the programs holding the driver by name alone, for tests.</param>
+    /// <param name="holders">Lists them with their process IDs and start times, for tests.</param>
+    /// <param name="isRunning">Whether a program listed before is still the one running, for tests.</param>
     public DriverUnloader(IDriverService service, Action<TimeSpan, CancellationToken>? sleep = null,
-        Func<IReadOnlyList<string>>? programsUsingWinDivert = null)
+        Func<IReadOnlyList<string>>? programsUsingWinDivert = null,
+        Func<IReadOnlyList<DriverHolder>>? holders = null,
+        Func<DriverHolder, bool>? isRunning = null)
     {
         _service = service;
         _sleep = sleep ?? DriverPreflight.Sleep;
-        _programsUsingWinDivert = programsUsingWinDivert ?? ProgramsUsingWinDivert;
+        _holders = holders
+            ?? (programsUsingWinDivert is { } names
+                ? () => names().Select(name => new DriverHolder(0, default, name)).ToList()
+                : HoldersOfWinDivert);
+        _isRunning = isRunning ?? IsStillRunning;
     }
 
     /// <summary>
@@ -62,7 +79,7 @@ public sealed class DriverUnloader
         string? problem = stopError is not null ? $"Windows didn't stop it: {stopError}"
             : queryError is not null ? $"Its state couldn't be read: {queryError}"
             : null;
-        return StillLoaded(state, problem, SafeProgramsUsingWinDivert());
+        return StillLoaded(state, problem, NamesOf(SafeHolders()));
     }
 
     /// <summary>Whether the driver is unloaded now. A stop left pending finishes on its own.</summary>
@@ -73,15 +90,29 @@ public sealed class DriverUnloader
 
     /// <summary>Null when the driver is unloaded, or why it's loaded and what to do. Doesn't stop it.</summary>
     /// <param name="stopPending">Whether a stop is waiting for another program to close the driver.</param>
-    public string? WhyLoaded(out bool stopPending)
+    public string? WhyLoaded(out bool stopPending) => WhyLoaded(out stopPending, out _);
+
+    /// <summary>
+    /// Null when the driver is unloaded, or why it's loaded and what to do, with the programs that
+    /// reason names, so a later check can tell when they've all closed. Doesn't stop it.
+    /// </summary>
+    public string? WhyLoaded(out bool stopPending, out IReadOnlyList<DriverHolder> holders)
     {
+        holders = [];
         var state = TryQueryState(out string? queryError);
         stopPending = state == DriverServiceState.StopPending;
         if (IsUnloaded(state))
             return null;
+        holders = SafeHolders();
         return StillLoaded(state, queryError is null ? null : $"Its state couldn't be read: {queryError}",
-            SafeProgramsUsingWinDivert());
+            NamesOf(holders));
     }
+
+    /// <summary>
+    /// Whether <paramref name="holder"/> is still running: the same process ID, started at the same
+    /// time. One known by name alone can't be told from a later one, so it counts as running.
+    /// </summary>
+    public bool IsRunning(DriverHolder holder) => _isRunning(holder);
 
     /// <summary>What to tell the user when the driver is still loaded after a stop.</summary>
     internal static string StillLoaded(DriverServiceState? state, string? problem, IReadOnlyList<string> programs)
@@ -127,11 +158,11 @@ public sealed class DriverUnloader
         }
     }
 
-    private IReadOnlyList<string> SafeProgramsUsingWinDivert()
+    private IReadOnlyList<DriverHolder> SafeHolders()
     {
         try
         {
-            return _programsUsingWinDivert();
+            return _holders();
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or UnauthorizedAccessException)
         {
@@ -140,11 +171,15 @@ public sealed class DriverUnloader
         }
     }
 
-    /// <summary>Other running programs with WinDivert.dll loaded, by file name.</summary>
-    private static IReadOnlyList<string> ProgramsUsingWinDivert()
+    /// <summary>The programs' file names for the message, each once.</summary>
+    private static IReadOnlyList<string> NamesOf(IEnumerable<DriverHolder> holders) =>
+        holders.Select(holder => holder.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>Other running programs with WinDivert.dll loaded, by file name, then process ID.</summary>
+    private static IReadOnlyList<DriverHolder> HoldersOfWinDivert()
     {
         int ownId = Environment.ProcessId;
-        var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        var holders = new List<DriverHolder>();
         foreach (var process in Process.GetProcesses())
         {
             using (process)
@@ -160,7 +195,7 @@ public sealed class DriverUnloader
                             paths.Add(module.FileName);
                     }
                     if (LoadsWinDivert(paths))
-                        names.Add(process.ProcessName + ".exe");
+                        holders.Add(new DriverHolder(process.Id, process.StartTime.ToUniversalTime(), process.ProcessName + ".exe"));
                 }
                 catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException)
                 {
@@ -168,6 +203,35 @@ public sealed class DriverUnloader
                 }
             }
         }
-        return names.ToList();
+        return holders
+            .OrderBy(holder => holder.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(holder => holder.ProcessId)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Whether the process <paramref name="holder"/> names is still the one that was listed: there's
+    /// a process with that ID, and it started when that one did. Windows reuses process IDs, so the
+    /// ID alone could name a program started since.
+    /// </summary>
+    internal static bool IsStillRunning(DriverHolder holder)
+    {
+        if (holder.ProcessId == 0)
+            return true;
+        try
+        {
+            using var process = Process.GetProcessById(holder.ProcessId);
+            return process.StartTime.ToUniversalTime() == holder.StartedAtUtc;
+        }
+        catch (ArgumentException)
+        {
+            return false; // No process has that ID now.
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException)
+        {
+            // It exited as it was read, or Windows won't say when it started. Taken as still
+            // running, so a refusal isn't cleared on a guess. The next check reads it again.
+            return true;
+        }
     }
 }
