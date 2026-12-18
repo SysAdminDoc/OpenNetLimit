@@ -6,7 +6,7 @@
         xmlns:vm="clr-namespace:OpenNetLimit.UI.ViewModels"
         Title="{loc:Loc Main_WindowTitle}"
         Icon="Assets/OpenNetLimit.ico"
-        Height="760" Width="1120" MinHeight="680" MinWidth="980"
+        Height="860" Width="1120" MinHeight="680" MinWidth="980"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource WindowBackgroundBrush}"
         KeyboardNavigation.TabNavigation="Cycle">
@@ -77,11 +77,13 @@
         <TabControl Grid.Row="1" x:Name="MainTabs" Margin="24,14,24,12"
                     SelectionChanged="OnTabChanged">
             <TabItem Header="{loc:Loc Tab_Realtime}">
-                <Grid Margin="0,12,0,0">
+                <Grid Margin="0,12,0,0" SizeChanged="OnRealtimeSizeChanged">
+                    <!-- On a tab too short for the chart and five apps, the chart steps aside (OnRealtimeSizeChanged).
+                         The first row's height is WindowFit.StatCardsHeight. -->
                     <Grid.RowDefinitions>
                         <RowDefinition Height="104"/>
-                        <RowDefinition Height="216"/>
-                        <RowDefinition Height="*"/>
+                        <RowDefinition x:Name="ChartRow" Height="*" MaxHeight="216"/>
+                        <RowDefinition x:Name="AppListRow" Height="2*"/>
                     </Grid.RowDefinitions>
 
                     <Grid Grid.Row="0" Margin="0,0,0,12"
@@ -176,7 +178,7 @@
                         </Border>
                     </Grid>
 
-                    <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="16,12" Margin="0,0,0,12">
+                    <Border Grid.Row="1" x:Name="ChartCard" Style="{StaticResource CardBorder}" Padding="16,12" Margin="0,0,0,12">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>

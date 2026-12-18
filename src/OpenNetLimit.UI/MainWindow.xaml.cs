@@ -24,6 +24,9 @@ public partial class MainWindow : Window
     {
         ApplyFlowDirection();
         InitializeComponent();
+        // Captures keep the designed size so screenshots match from PC to PC.
+        if (!MarketingCapture.IsEnabled)
+            WindowFit.Apply(this, WindowFit.WorkAreaUnderCursor(this));
         DataContext = _viewModel;
         if (MarketingCapture.IsEnabled && MarketingCapture.View == "history")
             HistoryTab.IsSelected = true;
@@ -38,6 +41,19 @@ public partial class MainWindow : Window
             InitializeTrayIcon();
         StateChanged += OnStateChanged;
         Closed += OnClosed;
+    }
+
+    // Issue #8: on a short window the chart steps aside so the app list keeps room for its rows.
+    private void OnRealtimeSizeChanged(object sender, System.Windows.SizeChangedEventArgs e)
+    {
+        if (!e.HeightChanged)
+            return;
+        bool showChart = WindowFit.ShowsChart(e.NewSize.Height);
+        ChartCard.Visibility = showChart ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+        ChartRow.Height = showChart
+            ? new System.Windows.GridLength(1, System.Windows.GridUnitType.Star)
+            : new System.Windows.GridLength(0);
+        AppListRow.MinHeight = showChart ? WindowFit.AppListMinHeight : 0;
     }
 
     private void InitializeTrayIcon()

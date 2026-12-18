@@ -26,7 +26,9 @@ public sealed class TrafficChartViewModel
         new Axis
         {
             MinLimit = 0,
-            Labeler = FormatRateAxis
+            Labeler = FormatRateAxis,
+            // The default floor of 3 splits the step finer on a short chart until the labels pile up.
+            MinSeparators = 2
         }
     ];
 
