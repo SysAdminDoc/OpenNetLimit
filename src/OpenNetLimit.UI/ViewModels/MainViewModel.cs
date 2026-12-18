@@ -35,6 +35,26 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     public ObservableCollection<ProcessViewModel> Processes { get; } = [];
     public ICollectionView ProcessesView { get; }
 
+    private readonly ProcessListOrder _order = new();
+
+    /// <summary>The column the app list goes by, as its SortMemberPath names it, for the heading's arrow.</summary>
+    public string AppOrderColumn => _order.Column;
+    public ListSortDirection AppOrderDirection => _order.Direction;
+
+    /// <summary>Whether the pointer is on the app list, where rows hold still so a click lands on the app meant.</summary>
+    public bool IsPointerOnAppList { get; set; }
+
+    /// <summary>
+    /// Orders the app list by a column heading's click. It's put in order now, unless a row is being
+    /// edited, and stays that way across polls until another heading is clicked.
+    /// </summary>
+    public void SortAppsBy(string column, ListSortDirection direction)
+    {
+        _order.SortBy(column, direction);
+        if (!ProcessListOrder.Holds(Processes, pointerOnList: false))
+            _order.Apply(Processes);
+    }
+
     public TrafficChartViewModel Chart { get; } = new();
     public ISeries[] ChartSeries => Chart.ChartSeries;
     public Axis[] ChartYAxes => Chart.ChartYAxes;
@@ -500,6 +520,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         _statusTracker.StatusReceived(null);
 
         MarketingFixtures.PopulateMainView(Chart, Processes);
+        _order.Apply(Processes);
         HistoryViewModel.ApplyMarketingFixture();
         RulesViewModel.ApplyMarketingFixture();
     }
@@ -639,6 +660,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     private void UpdateProcessList(IReadOnlyList<ProcessTrafficInfo> processes, long poll)
     {
         _lastProcesses = processes;
+        // Rows hold still while one is edited or the pointer is on the list, and catch up after.
+        var held = ProcessListOrder.Holds(Processes, IsPointerOnAppList);
         var existingByPid = new Dictionary<uint, ProcessViewModel>();
         foreach (var p in Processes)
             existingByPid[p.ProcessId] = p;
@@ -702,7 +725,10 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
                     PriorityPicked = OnPriorityPicked
                 };
                 ShowRowControls(row, proc, poll);
-                Processes.Add(row);
+                if (held)
+                    Processes.Add(row);
+                else
+                    Processes.Insert(_order.PlaceFor(Processes, row), row);
             }
         }
 
@@ -711,6 +737,9 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             if (!activePids.Contains(Processes[i].ProcessId))
                 Processes.RemoveAt(i);
         }
+
+        if (!held)
+            _order.Apply(Processes);
 
         ActiveConnectionCount = processes.Count;
         if (FilterChanged(Processes, ProcessSearchText, ShowActiveOnly, DateTime.UtcNow))

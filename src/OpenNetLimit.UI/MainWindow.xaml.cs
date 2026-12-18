@@ -187,6 +187,37 @@ public partial class MainWindow : Window
             Forms.ToolTipIcon.Warning);
     }
 
+    /// <summary>
+    /// The app list keeps an order of its own, fastest first until a heading is clicked. A click
+    /// changes that order rather than sorting the view, which would rebuild every row.
+    /// </summary>
+    private void OnAppListSorting(object sender, DataGridSortingEventArgs e)
+    {
+        e.Handled = true;
+        if (string.IsNullOrEmpty(e.Column.SortMemberPath))
+            return;
+        var direction = e.Column.SortDirection == ListSortDirection.Ascending
+            ? ListSortDirection.Descending
+            : ListSortDirection.Ascending;
+        foreach (var column in ProcessGrid.Columns)
+            column.SortDirection = null;
+        e.Column.SortDirection = direction;
+        _viewModel.SortAppsBy(e.Column.SortMemberPath, direction);
+    }
+
+    /// <summary>The grid drops a heading's arrow when it's loaded again, so the order's column gets it back.</summary>
+    private void OnAppListLoaded(object sender, RoutedEventArgs e)
+    {
+        foreach (var column in ProcessGrid.Columns)
+            column.SortDirection = column.SortMemberPath == _viewModel.AppOrderColumn ? _viewModel.AppOrderDirection : null;
+    }
+
+    private void OnAppListPointerEntered(object sender, System.Windows.Input.MouseEventArgs e) =>
+        _viewModel.IsPointerOnAppList = true;
+
+    private void OnAppListPointerLeft(object sender, System.Windows.Input.MouseEventArgs e) =>
+        _viewModel.IsPointerOnAppList = false;
+
     private async void OnSetLimit(object sender, RoutedEventArgs e)
     {
         if (ProcessGrid.SelectedItem is not ProcessViewModel process) return;
