@@ -93,12 +93,25 @@ public sealed class TrayStatusTests
     }
 
     [Fact]
-    public void AnEngineFailureWithNoReason_SaysWhereTheDetailsAre()
+    public void AnEngineStillStarting_IsntAStop()
     {
-        var notice = new TrayStatus().EngineReported(new DiagnosticInfo { Running = false });
+        var tray = new TrayStatus();
+        var starting = new DiagnosticInfo { Running = false };
 
-        Assert.NotNull(notice);
-        Assert.Equal(LocalizationManager.Text("Status_EngineFailed_Detail"), notice.ResolveBody());
+        // The service answers before its engine is up, with no reason, since nothing went wrong.
+        Assert.Null(tray.EngineReported(starting));
+        Assert.Null(tray.EngineReported(starting));
+        Assert.Null(tray.EngineReported(Running));
+        Assert.NotNull(tray.EngineReported(Failed));
+    }
+
+    [Fact]
+    public void AnEngineThatFailedToStart_RaisesOneNotice()
+    {
+        var tray = new TrayStatus();
+
+        Assert.Equal(Failed.EngineError, tray.EngineReported(Failed)?.ResolveBody());
+        Assert.Null(tray.EngineReported(Failed));
     }
 
     [Fact]

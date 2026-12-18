@@ -52,8 +52,8 @@ public sealed class TrayStatus
     private bool _stopShown;
 
     /// <summary>
-    /// The notice for an engine that isn't running and wasn't paused, once until it's seen running
-    /// or paused again. A pause or resume says how it went itself, so a status from one passes
+    /// The notice for an engine that stopped or failed to start, once until it's seen running or
+    /// paused again. A pause or resume says how it went itself, so a status from one passes
     /// <paramref name="announce"/> false: it counts as said.
     /// </summary>
     public TrayNotice? EngineReported(DiagnosticInfo status, bool announce = true)
@@ -63,13 +63,13 @@ public sealed class TrayStatus
             _stopShown = false;
             return null;
         }
-        if (_stopShown)
+        // The service gives a reason whenever its engine fails or stops, so one with none is still
+        // starting: the pipe answers before the engine is up, at sign-in say. That's no failure.
+        if (_stopShown || string.IsNullOrWhiteSpace(status.EngineError))
             return null;
         _stopShown = true;
         return announce
-            ? new TrayNotice("Tray_EngineStopped_Title",
-                Body: string.IsNullOrWhiteSpace(status.EngineError) ? null : status.EngineError,
-                BodyKey: "Status_EngineFailed_Detail", IsWarning: true)
+            ? new TrayNotice("Tray_EngineStopped_Title", Body: status.EngineError, IsWarning: true)
             : null;
     }
 
