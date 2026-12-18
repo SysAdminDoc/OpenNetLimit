@@ -190,16 +190,26 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         _receivedPoints.Clear();
         _sentPoints.Clear();
 
-        string[] labels = ["08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00"];
         double[] received = [420, 680, 930, 760, 1180, 1440, 1320, 1710, 1580, 1860];
         double[] sent = [110, 160, 240, 180, 310, 380, 340, 460, 410, 520];
 
-        foreach (var label in labels)
-            _labels.Add(label);
-        foreach (var value in received)
-            _receivedPoints.Add(new ObservableValue(value));
-        foreach (var value in sent)
-            _sentPoints.Add(new ObservableValue(value));
+        // 8 AM to 5 PM today, as the service would send them, so Export saves what the chart shows.
+        var entries = new List<HistoryEntry>();
+        for (int i = 0; i < received.Length; i++)
+        {
+            var start = TimeZoneInfo.ConvertTimeToUtc(DateTime.Today.AddHours(8 + i), TimeZoneInfo.Local);
+            entries.Add(new HistoryEntry
+            {
+                ProcessName = "ALL",
+                Period = start.ToString("yyyy-MM-dd'T'HH", CultureInfo.InvariantCulture),
+                BytesReceived = (long)(received[i] * 1024 * 1024),
+                BytesSent = (long)(sent[i] * 1024 * 1024)
+            });
+            _labels.Add(FormatLabel(entries[i].Period, isHourly: true, TimeZoneInfo.Local));
+            _receivedPoints.Add(new ObservableValue(received[i]));
+            _sentPoints.Add(new ObservableValue(sent[i]));
+        }
+        Show(entries, hourly: true);
 
         ProcessNames = new ObservableCollection<string>
         {

@@ -16,6 +16,16 @@ internal static class WpfApp
     /// <summary>Runs <paramref name="test"/> on the app's thread and throws what it threw.</summary>
     public static void Run(Action test) => AppThread.Value.Invoke(test);
 
+    /// <summary>
+    /// Runs an async <paramref name="test"/> on the app's thread and waits for it from the caller's,
+    /// so its awaits can come back to the dispatcher. Blocking the app's thread on one instead
+    /// deadlocks it, and every window test after it with it. Fails after <paramref name="timeout"/>
+    /// (30 s unless given) rather than hanging the run.
+    /// </summary>
+    public static void RunAndWait(Func<Task> test, TimeSpan? timeout = null) =>
+        AppThread.Value.InvokeAsync(test).Task.Unwrap()
+            .WaitAsync(timeout ?? TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
+
     private static Dispatcher Start()
     {
         var started = new TaskCompletionSource<Dispatcher>(TaskCreationOptions.RunContinuationsAsynchronously);

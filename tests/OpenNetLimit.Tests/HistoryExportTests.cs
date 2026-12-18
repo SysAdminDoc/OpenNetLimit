@@ -19,6 +19,32 @@ public sealed class HistoryExportTests
         new() { ProcessName = name, Period = period, BytesReceived = received, BytesSent = sent };
 
     [Fact]
+    public void TheScreenshotChart_ExportsTheHoursItShows()
+    {
+        WpfApp.RunAndWait(async () =>
+        {
+            using var client = new OpenNetLimit.UI.Services.PipeClient("onl-test-history-" + Guid.NewGuid().ToString("N"));
+            var history = new HistoryViewModel(client);
+            history.ApplyMarketingFixture();
+            var path = Path.Combine(Path.GetTempPath(), "onl-history-" + Guid.NewGuid().ToString("N") + ".csv");
+            try
+            {
+                await history.ExportToAsync(path);
+
+                var rows = File.ReadAllText(path).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+                Assert.True(history.CanExport);
+                Assert.Equal(11, rows.Length);
+                Assert.Contains($"{DateTime.Today:yyyy-MM-dd} 08:00,{DateTime.Today:yyyy-MM-dd} 09:00,{420L * 1024 * 1024},{110L * 1024 * 1024}", rows[1]);
+                Assert.Equal("08:00", history.HistoryXAxes[0].Labels![0]);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        });
+    }
+
+    [Fact]
     public void HourlyPeriods_ExportInLocalTime()
     {
         var csv = HistoryViewModel.FormatCsv([Entry("steam", "2026-12-18T14")], hourly: true, FiveBehind);
