@@ -73,6 +73,34 @@ public class FlowTrackerTests
     }
 
     [Fact]
+    public void AFlowOpenedAgainOnTheSamePorts_IsOpen_AndOutlivesThePurgeOfClosedOnes()
+    {
+        var now = new DateTime(2026, 11, 15, 12, 0, 0, DateTimeKind.Utc);
+        var tracker = new FlowTracker(() => now, () => 0);
+        var quic = new FlowKey(TransportProtocol.Udp, IPAddress.Parse("192.168.1.100"), 50500,
+            IPAddress.Parse("93.184.216.34"), 443);
+        tracker.RegisterFlow(quic, 1234, "chrome", null);
+        tracker.LookupConnection(quic)!.AddBytesReceived(700);
+
+        // Windows deletes a UDP flow that's been idle, and the app sends on the same ports again.
+        tracker.UnregisterFlow(quic);
+        now += TimeSpan.FromSeconds(1);
+        tracker.RegisterFlow(quic, 1234, "chrome", null);
+        now += TimeSpan.FromMinutes(5);
+        tracker.PurgeStale(TimeSpan.FromMinutes(2));
+
+        var flow = tracker.LookupConnection(quic);
+        Assert.NotNull(flow);
+        Assert.True(flow.IsActive);
+        Assert.Equal(700, flow.BytesReceived);
+        Assert.Equal(quic, Assert.Single(tracker.GetActiveConnections()).FlowKey);
+        // Its own deleted event closes it again, and the connection list still shows what it moved.
+        tracker.UnregisterFlow(quic);
+        Assert.False(tracker.LookupConnection(quic)!.IsActive);
+        Assert.Equal(700, tracker.LookupConnection(quic)!.BytesReceived);
+    }
+
+    [Fact]
     public void ForgetProcess_DropsItsOpenAndClosedFlows_AndKeepsEveryoneElses()
     {
         var tracker = new FlowTracker();

@@ -78,6 +78,10 @@ public class FlowTracker : IFlowTracker
             // Create a new ConnectionInfo to avoid mutating the shared object
             // that NetworkLoop may be concurrently reading.
             // Preserve accumulated byte counters from the existing instance.
+            // Not closed, even when the one it replaces was: the flow layer reports a flow
+            // established again on the same ports (a UDP flow Windows deleted for being idle, and
+            // the app sent on again), and every report it makes, System's included, is followed by
+            // a deleted event of its own.
             var updated = new ConnectionInfo
             {
                 FlowKey = flowKey,
@@ -86,8 +90,7 @@ public class FlowTracker : IFlowTracker
                 ProcessPath = processPath,
                 // Named again, it's still the connection it was.
                 EstablishedAt = existing.ProcessId == processId ? existing.EstablishedAt : registeredAt,
-                IdentifiedAt = identifiedAt ?? registeredAt,
-                ClosedAt = existing.ClosedAt
+                IdentifiedAt = identifiedAt ?? registeredAt
             };
             updated.AddBytesSent(existing.BytesSent);
             updated.AddBytesReceived(existing.BytesReceived);
@@ -152,6 +155,10 @@ public class FlowTracker : IFlowTracker
                 IdentifiedAt = existing.IdentifiedAt,
                 ClosedAt = _utcNow()
             };
+            // What it moved stays with it: the connection list shows a closed flow's totals, and
+            // a flow established again on the same ports carries on from them.
+            closed.AddBytesSent(existing.BytesSent);
+            closed.AddBytesReceived(existing.BytesReceived);
             if (_flows.TryUpdate(flowKey, closed, existing))
                 return;
         }
