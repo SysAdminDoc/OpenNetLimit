@@ -138,6 +138,59 @@ public static class DnsResponseParser
         return records;
     }
 
+    /// <summary>The longest name DNS allows, in the dotted form <see cref="ReadName"/> gives.</summary>
+    private const int MaxNameLength = 255;
+
+    /// <summary>
+    /// The id of a DNS message, query or answer, whether it's an answer, and the name it asks
+    /// about. False when it doesn't ask about exactly one name, which every lookup Windows sends
+    /// does.
+    /// </summary>
+    internal static bool TryReadQuestion(ReadOnlySpan<byte> message, out ushort id, out bool isResponse, out string name)
+    {
+        id = 0;
+        isResponse = false;
+        name = string.Empty;
+        if (message.Length < 12)
+            return false;
+        id = BinaryPrimitives.ReadUInt16BigEndian(message);
+        isResponse = (message[2] & 0x80) != 0;
+        if (BinaryPrimitives.ReadUInt16BigEndian(message[4..]) != 1)
+            return false;
+        if (ReadName(message, 12) is not { } question || question.name.Length is 0 or > MaxNameLength)
+            return false;
+        name = question.name;
+        return true;
+    }
+
+    /// <summary>
+    /// The records of <see cref="ParseResponse"/> that answer <paramref name="question"/>: an
+    /// address record for that name, or one its aliases lead to from it. Any other record in the
+    /// answer is about a name nobody asked for, and is left out with its aliases.
+    /// </summary>
+    internal static List<DnsRecord> Answering(List<DnsRecord> records, string question)
+    {
+        // ParseResponse gives each address record after the aliases that lead to it, so each
+        // run of aliases and the record that ends it stands or falls together.
+        var kept = new List<DnsRecord>(records.Count);
+        int start = 0;
+        for (int i = 0; i < records.Count; i++)
+        {
+            if (records[i].IsAlias)
+                continue;
+            bool asked = false;
+            for (int j = start; j <= i && !asked; j++)
+                asked = records[j].Domain.Equals(question, StringComparison.OrdinalIgnoreCase);
+            if (asked)
+            {
+                for (int j = start; j <= i; j++)
+                    kept.Add(records[j]);
+            }
+            start = i + 1;
+        }
+        return kept;
+    }
+
     private static int SkipName(ReadOnlySpan<byte> data, int offset)
     {
         while (offset < data.Length)

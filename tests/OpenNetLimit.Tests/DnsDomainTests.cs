@@ -282,6 +282,138 @@ public class DnsDomainTests
         Assert.True(cache.LookupDomains(first)!.Count <= DnsDomainCache.MaxNamesPerAddress);
     }
 
+    private static readonly IPAddress Pc = IPAddress.Parse("192.168.1.27");
+    private static readonly IPAddress Resolver = IPAddress.Parse("1.1.1.1");
+
+    [Fact]
+    public void AnAnswer_CountsOnlyFromTheServerAndToThePortTheLookupUsed_WithItsIdAndName()
+    {
+        var cache = new DnsDomainCache();
+        cache.RecordQuery(Pc, 51000, Resolver, Query(0x0101, "example.com"));
+
+        // Another port, another server, another id or another name: each is someone's guess.
+        Assert.False(cache.RecordAnswer(Pc, 51001, Resolver, Answer(0x0101, "example.com", IPAddress.Parse("10.0.0.1"))));
+        Assert.False(cache.RecordAnswer(Pc, 51000, IPAddress.Parse("8.8.8.8"),
+            Answer(0x0101, "example.com", IPAddress.Parse("10.0.0.2"))));
+        Assert.False(cache.RecordAnswer(Pc, 51000, Resolver, Answer(0x0102, "example.com", IPAddress.Parse("10.0.0.3"))));
+        Assert.False(cache.RecordAnswer(Pc, 51000, Resolver, Answer(0x0101, "bank.example", IPAddress.Parse("10.0.0.4"))));
+        Assert.Equal(0, cache.Count);
+
+        // The real one still gets through after them, in any case, as resolvers that mix the
+        // case of a name send it back.
+        Assert.True(cache.RecordAnswer(Pc, 51000, Resolver, Answer(0x0101, "Example.COM", IPAddress.Parse("93.184.216.34"))));
+        Assert.Equal("Example.COM", cache.LookupDomain(IPAddress.Parse("93.184.216.34")));
+    }
+
+    [Fact]
+    public void AnAnswer_IsTakenOncePerLookup()
+    {
+        var cache = new DnsDomainCache();
+        cache.RecordQuery(Pc, 51000, Resolver, Query(0x0101, "example.com"));
+
+        Assert.True(cache.RecordAnswer(Pc, 51000, Resolver, Answer(0x0101, "example.com", IPAddress.Parse("93.184.216.34"))));
+        Assert.False(cache.RecordAnswer(Pc, 51000, Resolver, Answer(0x0101, "example.com", IPAddress.Parse("10.6.6.6"))));
+
+        Assert.Null(cache.LookupDomain(IPAddress.Parse("10.6.6.6")));
+        Assert.Equal(0, cache.PendingQueries);
+    }
+
+    [Fact]
+    public void ALookupUnansweredForFifteenSeconds_IsForgotten()
+    {
+        long now = 1_000;
+        var cache = new DnsDomainCache(() => now);
+        cache.RecordQuery(Pc, 51000, Resolver, Query(0x0101, "late.example"));
+        cache.RecordQuery(Pc, 51002, Resolver, Query(0x0202, "slow.example"));
+
+        now += DnsDomainCache.QueryWaitMs - 1;
+        Assert.True(cache.RecordAnswer(Pc, 51002, Resolver, Answer(0x0202, "slow.example", IPAddress.Parse("10.0.0.2"))));
+        now += 1;
+        Assert.False(cache.RecordAnswer(Pc, 51000, Resolver, Answer(0x0101, "late.example", IPAddress.Parse("10.0.0.1"))));
+    }
+
+    [Fact]
+    public void RecordsTheQuestionDoesntLeadTo_AreLeftOut()
+    {
+        var cache = new DnsDomainCache();
+        cache.RecordQuery(Pc, 51000, Resolver, Query(0x0101, "www.example.com"));
+        var answer = Message(0x0101, response: true, "www.example.com",
+            ("www.example.com", 5, Name("edge.example.net")),
+            ("edge.example.net", 1, new byte[] { 93, 184, 216, 34 }),
+            ("bank.example", 1, new byte[] { 10, 6, 6, 6 }),
+            ("bank.example", 1, new byte[] { 93, 184, 216, 35 }));
+
+        Assert.True(cache.RecordAnswer(Pc, 51000, Resolver, answer));
+
+        Assert.Equal(new[] { "edge.example.net", "www.example.com" }, cache.LookupDomains(IPAddress.Parse("93.184.216.34"))!);
+        Assert.Null(cache.LookupDomain(IPAddress.Parse("10.6.6.6")));
+        Assert.Null(cache.LookupDomain(IPAddress.Parse("93.184.216.35")));
+    }
+
+    [Fact]
+    public void LookupsWaitingForAnAnswer_StayBounded()
+    {
+        var cache = new DnsDomainCache();
+        for (int i = 0; i < DnsDomainCache.MaxPendingQueries * 4; i++)
+            cache.RecordQuery(Pc, 1024 + i, Resolver, Query((ushort)i, $"n{i}.example"));
+
+        Assert.InRange(cache.PendingQueries, 1, DnsDomainCache.MaxPendingQueries);
+        // The newest lookup is never the one pushed out.
+        int last = DnsDomainCache.MaxPendingQueries * 4 - 1;
+        Assert.True(cache.RecordAnswer(Pc, 1024 + last, Resolver, Answer((ushort)last, $"n{last}.example",
+            IPAddress.Parse("10.0.0.1"))));
+    }
+
+    [Fact]
+    public void AnswersAndMessagesWithoutOneQuestion_AreNoLookups()
+    {
+        var cache = new DnsDomainCache();
+        cache.RecordQuery(Pc, 51000, Resolver, Answer(0x0101, "example.com", IPAddress.Parse("10.0.0.1")));
+        cache.RecordQuery(Pc, 51001, Resolver, new byte[12]);
+
+        Assert.Equal(0, cache.PendingQueries);
+        Assert.False(cache.RecordAnswer(Pc, 51000, Resolver, Answer(0x0101, "example.com", IPAddress.Parse("10.0.0.1"))));
+    }
+
+    internal static byte[] Query(ushort id, string name) => Message(id, response: false, name);
+
+    internal static byte[] Answer(ushort id, string name, IPAddress address) =>
+        Message(id, response: true, name, (name, (ushort)(address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 1 : 28),
+            address.GetAddressBytes()));
+
+    /// <summary>A DNS message asking about <paramref name="question"/>, with these answers, without name compression.</summary>
+    internal static byte[] Message(ushort id, bool response, string question, params (string Name, ushort Type, byte[] Data)[] answers)
+    {
+        var ms = new System.IO.MemoryStream();
+        var writer = new System.IO.BinaryWriter(ms);
+        writer.Write(SwapBytes(id));
+        writer.Write(SwapBytes((ushort)(response ? 0x8180 : 0x0100)));
+        writer.Write(SwapBytes((ushort)1));
+        writer.Write(SwapBytes((ushort)answers.Length));
+        writer.Write(SwapBytes((ushort)0));
+        writer.Write(SwapBytes((ushort)0));
+        WriteDnsName(writer, question);
+        writer.Write(SwapBytes((ushort)1));
+        writer.Write(SwapBytes((ushort)1));
+        foreach (var (name, type, data) in answers)
+        {
+            WriteDnsName(writer, name);
+            writer.Write(SwapBytes(type));
+            writer.Write(SwapBytes((ushort)1));
+            writer.Write(SwapBytes((uint)300));
+            writer.Write(SwapBytes((ushort)data.Length));
+            writer.Write(data);
+        }
+        return ms.ToArray();
+    }
+
+    private static byte[] Name(string name)
+    {
+        var ms = new System.IO.MemoryStream();
+        WriteDnsName(new System.IO.BinaryWriter(ms), name);
+        return ms.ToArray();
+    }
+
     private static byte[] BuildDnsResponseAAAA(string domain, IPAddress ipv6)
     {
         var ms = new System.IO.MemoryStream();

@@ -591,8 +591,8 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         var (flowKey, payloadLength, payloadData, closesFlow) = parsed.Value;
         bool isOutbound = addr.Outbound;
 
-        // Responses are cached before attribution: lookups usually come back to the
-        // DNS Client service, not the app, and domain rules need them either way.
+        // Lookups and their answers are read before attribution: lookups usually go out from
+        // the DNS Client service, not the app, and domain rules need them either way.
         TryCacheDnsResponse(_dnsCache, flowKey, isOutbound, payloadData.Span);
 
         var connection = _flowTracker.LookupConnection(flowKey);
@@ -847,21 +847,27 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     }
 
     /// <summary>
-    /// Caches the domain to address answers of an inbound DNS response (UDP from port 53).
-    /// Returns true when the packet was a DNS response that yielded at least one record.
+    /// Learns names from DNS over UDP. A lookup this PC sends to port 53 is remembered, and an
+    /// answer from port 53 is cached only when it answers one of them, so a forged answer can't
+    /// tie an address to any name it likes. Returns true when the packet was an answer that
+    /// yielded at least one record.
     /// </summary>
     internal static bool TryCacheDnsResponse(DnsDomainCache cache, in FlowKey packetKey, bool isOutbound, ReadOnlySpan<byte> payload)
     {
-        if (isOutbound || packetKey.Protocol != TransportProtocol.Udp || payload.Length <= 12)
+        if (packetKey.Protocol != TransportProtocol.Udp || payload.Length <= 12)
             return false;
-        if (PacketEndpoints.From(packetKey, isOutbound).RemotePort != 53)
+        var ends = PacketEndpoints.From(packetKey, isOutbound);
+        if (ends.RemotePort != 53)
             return false;
 
         try
         {
-            var records = DnsResponseParser.ParseResponse(payload);
-            cache.RecordResponse(records);
-            return records.Count > 0;
+            if (isOutbound)
+            {
+                cache.RecordQuery(ends.LocalAddress, ends.LocalPort, ends.RemoteAddress, payload);
+                return false;
+            }
+            return cache.RecordAnswer(ends.LocalAddress, ends.LocalPort, ends.RemoteAddress, payload);
         }
         catch (Exception ex)
         {

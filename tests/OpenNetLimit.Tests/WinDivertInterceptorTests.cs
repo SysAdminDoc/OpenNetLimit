@@ -213,16 +213,32 @@ public class WinDivertInterceptorTests
     }
 
     [Fact]
-    public void InboundDnsResponse_IsCached()
+    public void AnAnswerToALookupThisPcSent_IsCached()
     {
         var cache = new DnsDomainCache();
         var answer = IPAddress.Parse("93.184.216.34");
-        var packet = Ipv4Udp(IPAddress.Parse("1.1.1.1"), 53, IPAddress.Parse("192.168.1.27"), 51000,
-            DnsDomainTests.BuildDnsResponse("example.com", answer));
-        var parsed = WinDivertInterceptor.ParsePacket(packet)!.Value;
+        var query = WinDivertInterceptor.ParsePacket(Ipv4Udp(IPAddress.Parse("192.168.1.27"), 51000,
+            IPAddress.Parse("1.1.1.1"), 53, DnsDomainTests.Query(0x3412, "example.com")))!.Value;
+        var reply = WinDivertInterceptor.ParsePacket(Ipv4Udp(IPAddress.Parse("1.1.1.1"), 53,
+            IPAddress.Parse("192.168.1.27"), 51000, DnsDomainTests.BuildDnsResponse("example.com", answer)))!.Value;
 
-        Assert.True(WinDivertInterceptor.TryCacheDnsResponse(cache, parsed.flowKey, isOutbound: false, parsed.payloadData.Span));
+        Assert.False(WinDivertInterceptor.TryCacheDnsResponse(cache, query.flowKey, isOutbound: true, query.payloadData.Span));
+        Assert.True(WinDivertInterceptor.TryCacheDnsResponse(cache, reply.flowKey, isOutbound: false, reply.payloadData.Span));
         Assert.Equal("example.com", cache.LookupDomain(answer));
+    }
+
+    [Fact]
+    public void AnAnswerNobodyAskedFor_IsNotCached()
+    {
+        // Anyone who can get a UDP packet from port 53 to this PC could tie any address to any
+        // name, and with it steer a domain rule.
+        var cache = new DnsDomainCache();
+        var reply = WinDivertInterceptor.ParsePacket(Ipv4Udp(IPAddress.Parse("1.1.1.1"), 53,
+            IPAddress.Parse("192.168.1.27"), 51000,
+            DnsDomainTests.BuildDnsResponse("example.com", IPAddress.Parse("93.184.216.34"))))!.Value;
+
+        Assert.False(WinDivertInterceptor.TryCacheDnsResponse(cache, reply.flowKey, isOutbound: false, reply.payloadData.Span));
+        Assert.Equal(0, cache.Count);
     }
 
     [Fact]
