@@ -349,13 +349,6 @@ internal sealed class TunnelAdapters
     }
 
     /// <summary>
-    /// Whether an IP packet carries another one the way only a tunnel does, and so is nothing
-    /// the whole-PC limit counts: ESP, AH, GRE, or IPv4 or IPv6 inside IP.
-    /// </summary>
-    internal static bool IsUncountedCarrier(ReadOnlySpan<byte> packet) =>
-        TryReadCarried(packet, out int protocol, out _) && IsCarrier(protocol);
-
-    /// <summary>
     /// The protocol an IP packet carries, past IPv6's option, routing and fragment headers, and
     /// where what it carries starts: -1 past the first fragment, where that's the middle of the
     /// packet, or when the headers run past its end. False for anything but IPv4 or IPv6, or an

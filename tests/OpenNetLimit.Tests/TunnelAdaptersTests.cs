@@ -250,6 +250,11 @@ public class TunnelAdaptersTests
         Assert.Equal(TunnelAdapters.Side.CountedOnItsCarrier, adapters.SideOf(40));
     }
 
+    // Whether a packet carries another the way only a tunnel does (ESP, AH, GRE, IP in IP),
+    // read through the same header walk the interceptor uses.
+    private static bool IsUncountedCarrier(ReadOnlySpan<byte> packet) =>
+        TunnelAdapters.TryReadCarried(packet, out int protocol, out _) && TunnelAdapters.IsCarrier(protocol);
+
     [Theory]
     [InlineData(4, 50, true)]
     [InlineData(4, 51, true)]
@@ -267,9 +272,9 @@ public class TunnelAdaptersTests
     {
         var packet = Packet(version, protocol);
 
-        Assert.Equal(carrier, TunnelAdapters.IsUncountedCarrier(packet));
+        Assert.Equal(carrier, IsUncountedCarrier(packet));
         // Cut short, it's no packet at all.
-        Assert.False(TunnelAdapters.IsUncountedCarrier(packet.AsSpan(0, version == 4 ? 19 : 39)));
+        Assert.False(IsUncountedCarrier(packet.AsSpan(0, version == 4 ? 19 : 39)));
     }
 
     [Fact]
@@ -280,21 +285,21 @@ public class TunnelAdaptersTests
         options[40] = 60;
         options[48] = 50;
         options[49] = 1;
-        Assert.True(TunnelAdapters.IsUncountedCarrier(options));
+        Assert.True(IsUncountedCarrier(options));
 
         // A routing header, then UDP.
         var routed = Packet(6, 43, 64);
         routed[40] = 17;
-        Assert.False(TunnelAdapters.IsUncountedCarrier(routed));
+        Assert.False(IsUncountedCarrier(routed));
 
         // A VPN's packet too big for the path goes in fragments: the first and a later one.
         var first = Packet(6, 44, 56);
         first[40] = 47;
-        Assert.True(TunnelAdapters.IsUncountedCarrier(first));
+        Assert.True(IsUncountedCarrier(first));
         var later = Packet(6, 44, 56);
         later[40] = 50;
         later[43] = 0xA8;
-        Assert.True(TunnelAdapters.IsUncountedCarrier(later));
+        Assert.True(IsUncountedCarrier(later));
 
         // Past the first fragment, what follows the fragment header is the middle of the
         // packet, and isn't read as a header even when it looks like one.
@@ -302,11 +307,11 @@ public class TunnelAdaptersTests
         middle[40] = 60;
         middle[43] = 0xA8;
         middle[48] = 50;
-        Assert.False(TunnelAdapters.IsUncountedCarrier(middle));
+        Assert.False(IsUncountedCarrier(middle));
 
         // A header the packet ends inside isn't read past the end.
-        Assert.False(TunnelAdapters.IsUncountedCarrier(Packet(6, 0, 41)));
-        Assert.False(TunnelAdapters.IsUncountedCarrier(Packet(6, 44, 47)));
+        Assert.False(IsUncountedCarrier(Packet(6, 0, 41)));
+        Assert.False(IsUncountedCarrier(Packet(6, 44, 47)));
     }
 
     [Fact]

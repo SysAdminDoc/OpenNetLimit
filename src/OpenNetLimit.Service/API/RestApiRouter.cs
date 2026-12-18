@@ -448,7 +448,7 @@ public sealed class RestApiRouter
     {
         var rule = _ruleEngine.GetRule(id);
         return rule is null
-            ? RestApiResponse.Error(404, "rule not found", JsonOptions)
+            ? RestApiResponse.Error(404, IpcProtocol.RuleNotFound, JsonOptions)
             : RestApiResponse.Json(200, rule, JsonOptions);
     }
 
