@@ -1,5 +1,9 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using DataBinding = System.Windows.Data.Binding;
+using DataBindingMode = System.Windows.Data.BindingMode;
 using OpenNetLimit.UI.Services;
 
 namespace OpenNetLimit.UI;
@@ -23,7 +27,7 @@ public partial class SetupWizard : Window
             Pages.SelectedIndex++;
             BtnBack.IsEnabled = true;
             if (Pages.SelectedIndex == Pages.Items.Count - 1)
-                BtnNext.Content = LocalizationManager.Text("Action_Finish");
+                ShowNextAs("Action_Finish");
             UpdateStepVisuals();
         }
         else
@@ -38,11 +42,24 @@ public partial class SetupWizard : Window
         if (Pages.SelectedIndex > 0)
         {
             Pages.SelectedIndex--;
-            BtnNext.Content = LocalizationManager.Text("Action_Next");
+            ShowNextAs("Action_Next");
             BtnBack.IsEnabled = Pages.SelectedIndex > 0;
             UpdateStepVisuals();
         }
     }
+
+    /// <summary>
+    /// Labels the Next button Next or Finish, and names it the same for screen readers. Both follow
+    /// the language picked, the way the button's label from the XAML does.
+    /// </summary>
+    private void ShowNextAs(string key)
+    {
+        BtnNext.SetBinding(ContentControl.ContentProperty, Localized(key));
+        BtnNext.SetBinding(AutomationProperties.NameProperty, Localized(key));
+    }
+
+    private static DataBinding Localized(string key) =>
+        new($"[{key}]") { Source = LocalizationManager.Instance, Mode = DataBindingMode.OneWay };
 
     private void UpdateStepVisuals()
     {

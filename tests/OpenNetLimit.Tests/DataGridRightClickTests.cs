@@ -15,8 +15,11 @@ namespace OpenNetLimit.Tests;
 
 /// <summary>
 /// Hosts a real DataGrid in a window that is never displayed and raises the same right-click
-/// event WPF raises when the user right-clicks part of it.
+/// event WPF raises when the user right-clicks part of it. These share a collection with the
+/// tests that load the app's own styles (<see cref="SetupWizardTests"/>), so the grid never
+/// looks a style up while that's going on.
 /// </summary>
+[Collection(CultureSwitchingCollection.Name)]
 public class DataGridRightClickTests
 {
     [Fact]

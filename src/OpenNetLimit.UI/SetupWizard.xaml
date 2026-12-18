@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="clr-namespace:OpenNetLimit.UI.Services"
         Title="{loc:Loc Setup_Title}"
+        AutomationProperties.Name="{loc:Loc Setup_Title}"
         Icon="Assets/OpenNetLimit.ico"
         Height="500" Width="720"
         WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
@@ -22,7 +23,8 @@
                 </Grid.RowDefinitions>
 
                 <StackPanel>
-                    <Image Source="Assets/OpenNetLimit.png" Width="56" Height="56" HorizontalAlignment="Left"/>
+                    <Image Source="Assets/OpenNetLimit.png" AutomationProperties.Name="{loc:Loc Setup_LogoAutomation}"
+                           Width="56" Height="56" HorizontalAlignment="Left"/>
                     <TextBlock Text="OpenNetLimit" FontSize="20" FontWeight="Bold" Margin="0,12,0,0"/>
                     <TextBlock Text="{loc:Loc Main_Subtitle}" Style="{StaticResource SectionSubtitle}"
                                TextWrapping="Wrap" Margin="0,4,0,0"/>
@@ -61,14 +63,15 @@
             </Grid.RowDefinitions>
 
             <TabControl x:Name="Pages" Grid.Row="0" Margin="34,28,34,12"
-                        BorderThickness="0" TabStripPlacement="Left" Background="Transparent">
+                        BorderThickness="0" TabStripPlacement="Left" Background="Transparent" SelectedIndex="0"
+                        AutomationProperties.Name="{loc:Loc Setup_PagesAutomation}">
                 <TabControl.ItemContainerStyle>
                     <Style TargetType="TabItem">
                         <Setter Property="Visibility" Value="Collapsed"/>
                     </Style>
                 </TabControl.ItemContainerStyle>
 
-                <TabItem>
+                <TabItem AutomationProperties.Name="{loc:Loc Setup_StepWelcome}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -89,7 +92,7 @@
                     </Grid>
                 </TabItem>
 
-                <TabItem>
+                <TabItem AutomationProperties.Name="{loc:Loc Setup_StepRequirements}">
                     <StackPanel>
                         <TextBlock Text="{loc:Loc Setup_StepTwoOfThree}" Style="{StaticResource EyebrowText}"/>
                         <TextBlock Text="{loc:Loc Setup_RequirementsTitle}" FontSize="26" FontWeight="Bold" Margin="0,10,0,18"/>
@@ -109,7 +112,7 @@
                     </StackPanel>
                 </TabItem>
 
-                <TabItem>
+                <TabItem AutomationProperties.Name="{loc:Loc Setup_StepReady}">
                     <StackPanel>
                         <TextBlock Text="{loc:Loc Setup_StepThreeOfThree}" Style="{StaticResource EyebrowText}"/>
                         <TextBlock Text="{loc:Loc Setup_ReadyTitle}" FontSize="26" FontWeight="Bold" Margin="0,10,0,18"/>
@@ -131,11 +134,14 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <Button Content="{loc:Loc Action_Skip}" Style="{StaticResource QuietButton}" Width="82" Click="OnSkip"/>
+                    <Button Content="{loc:Loc Action_Skip}" AutomationProperties.Name="{loc:Loc Action_Skip}"
+                            Style="{StaticResource QuietButton}" Width="82" Click="OnSkip"/>
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
-                        <Button x:Name="BtnBack" Content="{loc:Loc Action_Back}" Width="88" Margin="0,0,8,0"
+                        <Button x:Name="BtnBack" Content="{loc:Loc Action_Back}" AutomationProperties.Name="{loc:Loc Action_Back}"
+                                Width="88" Margin="0,0,8,0"
                                 Click="OnBack" IsEnabled="False"/>
-                        <Button x:Name="BtnNext" Content="{loc:Loc Action_Next}" Style="{StaticResource PrimaryButton}"
+                        <Button x:Name="BtnNext" Content="{loc:Loc Action_Next}" AutomationProperties.Name="{loc:Loc Action_Next}"
+                                Style="{StaticResource PrimaryButton}"
                                 Width="96" Click="OnNext" IsDefault="True"/>
                     </StackPanel>
                 </Grid>

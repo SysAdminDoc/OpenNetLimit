@@ -169,6 +169,8 @@
   <data name="Setup_StepWelcome" xml:space="preserve"><value>Bienvenida</value></data>
   <data name="Setup_StepRequirements" xml:space="preserve"><value>Requisitos</value></data>
   <data name="Setup_StepReady" xml:space="preserve"><value>Listo</value></data>
+  <data name="Setup_LogoAutomation" xml:space="preserve"><value>Logotipo de OpenNetLimit</value></data>
+  <data name="Setup_PagesAutomation" xml:space="preserve"><value>Pasos de la configuración</value></data>
   <data name="Setup_StepOneOfThree" xml:space="preserve"><value>PASO 1 DE 3</value></data>
   <data name="Setup_StepTwoOfThree" xml:space="preserve"><value>PASO 2 DE 3</value></data>
   <data name="Setup_StepThreeOfThree" xml:space="preserve"><value>PASO 3 DE 3</value></data>

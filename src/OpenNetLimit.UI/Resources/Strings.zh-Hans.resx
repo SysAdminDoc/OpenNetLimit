@@ -160,6 +160,8 @@
   <data name="Setup_StepWelcome" xml:space="preserve"><value>欢迎</value></data>
   <data name="Setup_StepRequirements" xml:space="preserve"><value>环境要求</value></data>
   <data name="Setup_StepReady" xml:space="preserve"><value>就绪</value></data>
+  <data name="Setup_LogoAutomation" xml:space="preserve"><value>OpenNetLimit 标志</value></data>
+  <data name="Setup_PagesAutomation" xml:space="preserve"><value>设置步骤</value></data>
   <data name="Setup_StepOneOfThree" xml:space="preserve"><value>第 1 步，共 3 步</value></data>
   <data name="Setup_StepTwoOfThree" xml:space="preserve"><value>第 2 步，共 3 步</value></data>
   <data name="Setup_StepThreeOfThree" xml:space="preserve"><value>第 3 步，共 3 步</value></data>
