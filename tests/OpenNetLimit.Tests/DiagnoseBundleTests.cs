@@ -1,6 +1,7 @@
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text.Json;
-using OpenNetLimit.CLI;
+using OpenNetLimit.Core.Diagnostics;
 using Xunit;
 
 namespace OpenNetLimit.Tests;
@@ -101,7 +102,7 @@ public sealed class DiagnoseBundleTests : IDisposable
             includeApps: false,
             Path.Combine(_tempDir, "no-data"),
             (_, _) => Task.FromResult<string?>(null),
-            (svc, _) => Task.FromResult($"SERVICE_NAME: {svc} STATE: RUNNING"));
+            Quiet());
 
         using var zip = ZipFile.OpenRead(zipPath);
         Assert.NotNull(zip.GetEntry("manifest.json"));
@@ -141,7 +142,7 @@ public sealed class DiagnoseBundleTests : IDisposable
             includeApps: false,
             dataDir,
             (ep, _) => Task.FromResult(endpoints.TryGetValue(ep, out var v) ? v : null),
-            (svc, _) => Task.FromResult($"SERVICE_NAME: {svc} STATE: RUNNING"));
+            Quiet());
 
         Assert.True(File.Exists(result.OutputPath));
         using var zip = ZipFile.OpenRead(result.OutputPath);
@@ -205,7 +206,7 @@ public sealed class DiagnoseBundleTests : IDisposable
             includeApps: true,
             dataDir,
             (ep, _) => Task.FromResult(endpoints.TryGetValue(ep, out var v) ? v : null),
-            (svc, _) => Task.FromResult($"SERVICE_NAME: {svc} STATE: RUNNING"));
+            Quiet());
 
         using var zip = ZipFile.OpenRead(zipPath);
         Assert.NotNull(zip.GetEntry("rules.json"));
@@ -220,4 +221,166 @@ public sealed class DiagnoseBundleTests : IDisposable
         Assert.DoesNotContain("8.8.8.8", rulesText);
         Assert.Contains("[REDACTED-IP]", rulesText);
     }
+
+    [Fact]
+    public async Task CreateAsync_AddsWindowsSecurityDriverEventsAndTheLastSelfTest_Redacted()
+    {
+        var serviceFolder = Path.Combine(_tempDir, "Program Files", "OpenNetLimit", "service");
+        Directory.CreateDirectory(serviceFolder);
+        var driver = Path.Combine(serviceFolder, "WinDivert64.sys");
+        File.WriteAllBytes(driver, [1, 2, 3, 4]);
+        var library = Path.Combine(serviceFolder, "WinDivert.dll");
+        File.WriteAllBytes(library, [5, 6, 7]);
+        var selfTest = Path.Combine(_tempDir, "last-selftest.txt");
+        File.WriteAllText(selfTest, "OpenNetLimit self test: 256.0 KB/s upload limit on onl\n  limited 262.1 KB/s  ok\nPASS\nlog in C:\\Users\\Bob\\AppData");
+        var sources = Quiet() with
+        {
+            QueryServiceConfig = (name, _) => Task.FromResult(name == "WinDivert"
+                ? $"SERVICE_NAME: WinDivert\n        TYPE               : 1  KERNEL_DRIVER\n        BINARY_PATH_NAME   : \\??\\{driver}\n"
+                : $"SERVICE_NAME: OpenNetLimit\n        BINARY_PATH_NAME   : \"{Path.Combine(serviceFolder, "OpenNetLimit.Service.exe")}\"\n        SERVICE_START_NAME : LocalSystem\n"),
+            ServiceEvents = _ => Task.FromResult(
+                "Event[0]:\n  Source: OpenNetLimit\n  Computer: DESKTOP-SECRET1\n  User: S-1-5-21-1111111111-2222222222-3333333333-1001\n"
+                + "  Description:\nREST call from 203.0.113.9 refused, apiKey=abc123\n"),
+            WindowsBuild = _ => Task.FromResult("26100.2605 (24H2, Professional)"),
+            MemoryIntegrity = _ => Task.FromResult("on"),
+            Antivirus = _ => Task.FromResult("Windows Defender, Contoso Antivirus"),
+            LastSelfTestFile = selfTest
+        };
+        var zipPath = Path.Combine(_tempDir, "diag-windows.zip");
+
+        var result = await DiagnoseBundle.CreateAsync(zipPath, includeApps: false, Path.Combine(_tempDir, "no-data"),
+            (_, _) => Task.FromResult<string?>(null), sources);
+
+        using var zip = ZipFile.OpenRead(zipPath);
+        var environment = Read(zip, "environment.txt");
+        Assert.Contains("Windows build: 26100.2605 (24H2, Professional)", environment);
+        Assert.Contains("Memory Integrity: on", environment);
+        Assert.Contains("Antivirus: Windows Defender, Contoso Antivirus", environment);
+        Assert.Contains("KERNEL_DRIVER", environment);
+        Assert.Contains("SERVICE_START_NAME : LocalSystem", environment);
+        Assert.Contains(Convert.ToHexString(SHA256.HashData([1, 2, 3, 4])), environment);
+        Assert.Contains(Convert.ToHexString(SHA256.HashData([5, 6, 7])), environment);
+        Assert.Contains("WinDivert.dll", environment);
+        var events = Read(zip, "service-events.txt");
+        Assert.Contains("REST call from", events);
+        var lastSelfTest = Read(zip, "last-selftest.txt");
+        Assert.Contains("PASS", lastSelfTest);
+        Assert.Empty(result.Warnings);
+
+        foreach (var entry in zip.Entries)
+        {
+            var text = Read(zip, entry.FullName);
+            Assert.DoesNotContain("203.0.113.9", text);
+            Assert.DoesNotContain("abc123", text);
+            Assert.DoesNotContain("DESKTOP-SECRET1", text);
+            Assert.DoesNotContain("S-1-5-21-1111111111", text);
+            Assert.DoesNotContain("Bob", text);
+            if (_tempDir.StartsWith(@"C:\Users\", StringComparison.OrdinalIgnoreCase))
+                Assert.DoesNotContain(_tempDir, text, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public async Task CreateAsync_APartThatCantBeRead_IsAWarning_AndTheRestIsStillWritten()
+    {
+        var selfTest = Path.Combine(_tempDir, "last-selftest.txt");
+        File.WriteAllText(selfTest, "PASS");
+        Task<string> Fails(CancellationToken _) => throw new InvalidOperationException("Access is denied");
+        var sources = Quiet() with
+        {
+            QueryServiceConfig = (_, _) => throw new InvalidOperationException("sc.exe is missing"),
+            ServiceEvents = Fails,
+            WindowsBuild = Fails,
+            MemoryIntegrity = Fails,
+            Antivirus = Fails,
+            LastSelfTestFile = selfTest
+        };
+        var zipPath = Path.Combine(_tempDir, "diag-warnings.zip");
+
+        DiagnoseResult result;
+        // Held open without sharing, so it can't be read.
+        using (new FileStream(selfTest, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            result = await DiagnoseBundle.CreateAsync(zipPath, includeApps: false, Path.Combine(_tempDir, "no-data"),
+                (_, _) => Task.FromResult<string?>(null), sources);
+        }
+
+        using var zip = ZipFile.OpenRead(zipPath);
+        Assert.NotNull(zip.GetEntry("environment.txt"));
+        Assert.NotNull(zip.GetEntry("manifest.json"));
+        foreach (var part in new[] { "event log", "sc qc WinDivert", "sc qc OpenNetLimit", "driver files", "Windows build", "Memory Integrity", "antivirus", "last self test" })
+            Assert.Contains(result.Warnings, w => w.Contains(part, StringComparison.OrdinalIgnoreCase));
+        using var manifest = JsonDocument.Parse(Read(zip, "manifest.json"));
+        Assert.Equal(result.Warnings.Count, manifest.RootElement.GetProperty("warnings").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task CreateAsync_WithNoSelfTestRunYet_SaysSoWithoutAWarning()
+    {
+        var zipPath = Path.Combine(_tempDir, "diag-noselftest.zip");
+
+        var result = await DiagnoseBundle.CreateAsync(zipPath, includeApps: false, Path.Combine(_tempDir, "no-data"),
+            (_, _) => Task.FromResult<string?>(null), Quiet() with { LastSelfTestFile = Path.Combine(_tempDir, "none.txt") });
+
+        using var zip = ZipFile.OpenRead(zipPath);
+        Assert.Null(zip.GetEntry("last-selftest.txt"));
+        Assert.Contains("onl selftest", Read(zip, "environment.txt"));
+        Assert.DoesNotContain(result.Warnings, w => w.Contains("self test", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData(@"        BINARY_PATH_NAME   : \??\C:\Program Files\OpenNetLimit\service\WinDivert64.sys", @"C:\Program Files\OpenNetLimit\service\WinDivert64.sys")]
+    [InlineData(@"        BINARY_PATH_NAME   : ""C:\Program Files\OpenNetLimit\service\OpenNetLimit.Service.exe"" --run", @"C:\Program Files\OpenNetLimit\service\OpenNetLimit.Service.exe")]
+    [InlineData(@"        BINARY_PATH_NAME   : C:\Tools\OpenNetLimit\OpenNetLimit.Service.exe --run", @"C:\Tools\OpenNetLimit\OpenNetLimit.Service.exe")]
+    [InlineData("[SC] OpenService FAILED 1060:\n\nThe specified service does not exist as an installed service.", null)]
+    public void BinaryPath_IsReadFromScQc(string scQc, string? path)
+    {
+        Assert.Equal(path, DiagnoseBundle.BinaryPath("SERVICE_NAME: x\n" + scQc + "\n        LOAD_ORDER_GROUP   :\n"));
+    }
+
+    [Fact]
+    public async Task CreateInFolderAsync_AsksTheServiceOverThePipe_AndReturnsTheFolder()
+    {
+        var folder = Path.Combine(_tempDir, "Diagnostics");
+        var asked = new List<string>();
+
+        var result = await DiagnoseBundle.CreateInFolderAsync(command =>
+            {
+                asked.Add(command);
+                return Task.FromResult<string?>(command switch
+                {
+                    "STATUS" => """{"running":true,"activeRules":2}""",
+                    "PC_LIMIT" => """{"downloadBytesPerSecond":0,"uploadBytesPerSecond":0}""",
+                    "RULES" => """{"error":"stats unavailable"}""",
+                    _ => null
+                });
+            },
+            folder: folder, dataDir: Path.Combine(_tempDir, "no-data"), sources: Quiet());
+
+        Assert.Equal(folder, result.Folder);
+        Assert.Equal(folder, Path.GetDirectoryName(result.OutputPath));
+        Assert.StartsWith("opennetlimit-diagnose-", Path.GetFileName(result.OutputPath));
+        Assert.Equal(["STATUS", "PC_LIMIT", "RULES"], asked);
+        using var zip = ZipFile.OpenRead(result.OutputPath);
+        Assert.Contains("\"activeRules\": 2", Read(zip, "service-status.json"));
+        Assert.Contains(result.Warnings, w => w.Contains("stats unavailable"));
+    }
+
+    private static string Read(ZipArchive zip, string entry)
+    {
+        using var reader = new StreamReader(zip.GetEntry(entry)!.Open());
+        return reader.ReadToEnd();
+    }
+
+    /// <summary>A PC where every part reads, with nothing in it worth redacting.</summary>
+    private static DiagnoseSources Quiet() => new()
+    {
+        QueryService = (name, _) => Task.FromResult($"SERVICE_NAME: {name} STATE: RUNNING"),
+        QueryServiceConfig = (name, _) => Task.FromResult($"SERVICE_NAME: {name}"),
+        ServiceEvents = _ => Task.FromResult(string.Empty),
+        WindowsBuild = _ => Task.FromResult("26100.1"),
+        MemoryIntegrity = _ => Task.FromResult("off"),
+        Antivirus = _ => Task.FromResult("Windows Defender"),
+        LastSelfTestFile = Path.Combine(Path.GetTempPath(), $"onl-no-selftest-{Guid.NewGuid():N}.txt")
+    };
 }

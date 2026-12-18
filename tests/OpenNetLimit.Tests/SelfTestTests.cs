@@ -205,8 +205,52 @@ public class SelfTestTests
         Assert.Contains("Is it running?", error.Message);
     }
 
-    private static Task<int> Run(FakeService service, IThroughputProbe probe, TextWriter output) =>
-        new SelfTest(service, probe, output, "onl") { SettleTime = TimeSpan.Zero }
+    [Fact]
+    public async Task AFinishedSelfTest_LeavesItsResultForTheDiagnosticsBundle()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"onl-selftest-{Guid.NewGuid():N}");
+        var resultFile = Path.Combine(folder, "last-selftest.txt");
+        try
+        {
+            var service = new FakeService();
+
+            var exit = await Run(service, new EngineProbe(service, limitedRate: 270 * 1024), new StringWriter(), resultFile);
+
+            var saved = File.ReadAllText(resultFile);
+            Assert.Equal(0, exit);
+            Assert.Contains("limited", saved);
+            Assert.Contains("PASS", saved);
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+                Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ASelfTestThatStopsPartway_LeavesWhyForTheDiagnosticsBundle()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"onl-selftest-{Guid.NewGuid():N}");
+        var resultFile = Path.Combine(folder, "last-selftest.txt");
+        try
+        {
+            var service = new FakeService();
+            var probe = new EngineProbe(service, limitedRate: 0) { ThrowWhileLimited = true };
+
+            await Assert.ThrowsAsync<SelfTestException>(() => Run(service, probe, new StringWriter(), resultFile));
+
+            Assert.Contains("closed partway", File.ReadAllText(resultFile));
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+                Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    private static Task<int> Run(FakeService service, IThroughputProbe probe, TextWriter output, string? resultFile = null) =>
+        new SelfTest(service, probe, output, "onl") { SettleTime = TimeSpan.Zero, ResultFile = resultFile }
             .RunAsync(Limit, CancellationToken.None);
 
     private sealed class FakeService : ISelfTestService

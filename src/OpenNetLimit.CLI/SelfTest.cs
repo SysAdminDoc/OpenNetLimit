@@ -45,15 +45,77 @@ internal sealed class SelfTest(ISelfTestService service, IThroughputProbe probe,
     /// <summary>Time for the service to apply or lift the rule before measuring.</summary>
     public TimeSpan SettleTime { get; init; } = TimeSpan.FromSeconds(1);
 
+    /// <summary>
+    /// Where to save what the test printed, for the diagnostics bundle, or null to save nothing.
+    /// A test that stops partway saves why. One that's cancelled leaves the last result as it was.
+    /// </summary>
+    public string? ResultFile { get; init; }
+
+    private readonly StringWriter _transcript = new(CultureInfo.InvariantCulture);
+
     public async Task<int> RunAsync(long limitBytesPerSecond, CancellationToken ct)
     {
-        output.WriteLine($"OpenNetLimit self test: {Rate(limitBytesPerSecond)} upload limit on {processName}");
+        _transcript.GetStringBuilder().Clear();
+        string? stopped = null;
+        bool cancelled = false;
+        try
+        {
+            return await TestAsync(limitBytesPerSecond, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            cancelled = true;
+            throw;
+        }
+        catch (Exception ex)
+        {
+            stopped = ex.Message;
+            throw;
+        }
+        finally
+        {
+            if (!cancelled)
+                SaveResult(stopped);
+        }
+    }
+
+    private void SaveResult(string? stopped)
+    {
+        if (ResultFile is null)
+            return;
+        var result = new StringBuilder()
+            .AppendLine(CultureInfo.InvariantCulture, $"Run {DateTime.UtcNow:O} UTC")
+            .Append(_transcript.ToString());
+        if (stopped is not null)
+            result.AppendLine($"Stopped partway: {stopped}");
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(ResultFile))!);
+            File.WriteAllText(ResultFile, result.ToString());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The result printed all the same. Only the diagnostics bundle goes without it.
+            output.WriteLine($"Couldn't save the result for onl diagnose: {ex.Message}");
+        }
+    }
+
+    /// <summary>Prints a line and keeps it for <see cref="ResultFile"/>.</summary>
+    private void Say(string line)
+    {
+        output.WriteLine(line);
+        _transcript.WriteLine(line);
+    }
+
+    private async Task<int> TestAsync(long limitBytesPerSecond, CancellationToken ct)
+    {
+        Say($"OpenNetLimit self test: {Rate(limitBytesPerSecond)} upload limit on {processName}");
 
         if (await service.GetEngineProblemAsync(ct) is { } problem)
             return Fail($"The packet engine isn't running. {problem}");
 
         var unlimited = await probe.MeasureBytesPerSecondAsync(ct);
-        output.WriteLine($"  unlimited      {Rate(unlimited),12}");
+        Say($"  unlimited      {Rate(unlimited),12}");
         if (unlimited < limitBytesPerSecond * Headroom)
             return Fail($"Loopback only reached {Rate(unlimited)} with no limit, too close to {Rate(limitBytesPerSecond)} to tell. Run it again with a lower --limit.");
 
@@ -71,12 +133,12 @@ internal sealed class SelfTest(ISelfTestService service, IThroughputProbe probe,
 
         var held = limited <= limitBytesPerSecond * Tolerance;
         var starved = limited < limitBytesPerSecond * StarvedShare;
-        output.WriteLine($"  limited        {Rate(limited),12}  {(held && !starved ? "ok" : "FAIL")}");
+        Say($"  limited        {Rate(limited),12}  {(held && !starved ? "ok" : "FAIL")}");
 
         await Task.Delay(SettleTime, ct);
         var lifted = await probe.MeasureBytesPerSecondAsync(ct);
         var restored = lifted >= limitBytesPerSecond * Headroom;
-        output.WriteLine($"  rule removed   {Rate(lifted),12}  {(restored ? "ok" : "FAIL")}");
+        Say($"  rule removed   {Rate(lifted),12}  {(restored ? "ok" : "FAIL")}");
 
         if (!held)
             return Fail($"The limit didn't hold. Traffic ran at {Rate(limited)} against a {Rate(limitBytesPerSecond)} limit.");
@@ -85,13 +147,13 @@ internal sealed class SelfTest(ISelfTestService service, IThroughputProbe probe,
         if (!restored)
             return Fail($"Removing the rule didn't lift the limit. Traffic stayed at {Rate(lifted)}.");
 
-        output.WriteLine("PASS");
+        Say("PASS");
         return 0;
     }
 
     private int Fail(string reason)
     {
-        output.WriteLine($"FAIL: {reason}");
+        Say($"FAIL: {reason}");
         return 1;
     }
 

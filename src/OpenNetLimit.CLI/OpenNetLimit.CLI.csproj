@@ -13,4 +13,8 @@
     <InternalsVisibleTo Include="OpenNetLimit.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\OpenNetLimit.Core\OpenNetLimit.Core.csproj" />
+  </ItemGroup>
+
 </Project>

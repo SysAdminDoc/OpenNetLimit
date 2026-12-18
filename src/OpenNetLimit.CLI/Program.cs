@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using OpenNetLimit.Core.Diagnostics;
 
 namespace OpenNetLimit.CLI;
 
@@ -69,11 +70,8 @@ public static class Program
     private static async Task<int> RunDiagnose(string[] args)
     {
         bool includeApps = args.Contains("--include-apps", StringComparer.OrdinalIgnoreCase);
-        var defaultName = $"opennetlimit-diagnose-{DateTime.UtcNow:yyyyMMdd-HHmmss}.zip";
-        var outputPath = GetArg(args, "--output", null) ?? GetArg(args, "-o", defaultName)!;
-        var dataDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-            "OpenNetLimit");
+        var outputPath = GetArg(args, "--output", null) ?? GetArg(args, "-o", DiagnoseBundle.NewFileName())!;
+        var dataDir = DiagnoseBundle.ServiceDataFolder;
 
         using var client = CreateClient();
         client.Timeout = TimeSpan.FromSeconds(5);
@@ -84,11 +82,12 @@ public static class Program
             dataDir,
             async (endpoint, ct) =>
             {
-                // A service that's down leaves that part out of the bundle; the bundle notes why.
+                // A service that's down or turns the read down leaves that part out of the
+                // bundle, and the bundle's warnings say why.
                 var reply = await LocalPipeTransport.SendAsync(
                     client, BaseUrl, LocalPipeTransport.CanFallbackToLocalPipe(BaseUrl, ApiKey),
                     HttpMethod.Get, endpoint, null, SendPipeAsync, ct);
-                return reply.Succeeded ? reply.Body : null;
+                return reply.Succeeded ? reply.Body : throw new InvalidOperationException(reply.Body);
             });
 
         Console.WriteLine($"Diagnostics bundle written to: {result.OutputPath}");
@@ -126,7 +125,11 @@ public static class Program
                 new RestSelfTestService(client, BaseUrl, allowPipeFallback: LocalPipeTransport.CanFallbackToLocalPipe(BaseUrl, ApiKey)),
                 new LoopbackProbe(warmup: TimeSpan.FromSeconds(2), window: TimeSpan.FromSeconds(3)),
                 Console.Out,
-                self.ProcessName);
+                self.ProcessName)
+            {
+                // onl diagnose and the app's bundle pick it up from there.
+                ResultFile = DiagnoseBundle.LastSelfTestPath
+            };
             return await test.RunAsync(limitKb * 1024, cancel.Token);
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)

@@ -1,21 +1,32 @@
-using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
+using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace OpenNetLimit.CLI;
+namespace OpenNetLimit.Core.Diagnostics;
 
 /// <summary>
-/// Builds a privacy-safe diagnostic .zip bundle for bug reports. Automatically redacts API keys,
-/// tokens, webhook secrets, user-profile names, and remote IP addresses. Process names, paths,
-/// and rules are excluded by default unless <c>--include-apps</c> is passed.
+/// Builds a privacy-safe diagnostic .zip bundle for bug reports, for <c>onl diagnose</c> and the
+/// desktop app alike. Automatically redacts API keys, tokens, webhook secrets, user-profile names,
+/// remote IP addresses, and the PC's name and account SIDs in its event log entries. Process names,
+/// paths, and rules are excluded by default unless <c>--include-apps</c> is passed.
 /// </summary>
-internal static partial class DiagnoseBundle
+public static partial class DiagnoseBundle
 {
+    private const string ServiceName = "OpenNetLimit";
+    private const string DriverName = "WinDivert";
+
+    /// <summary>What environment.txt says for a part that couldn't be read. The warning says why.</summary>
+    private const string Unreadable = "(couldn't read, see the warnings)";
+
+    private const int MaxEventsText = 256 * 1024;
+    private const int MaxSelfTestText = 64 * 1024;
+
     private static readonly JsonSerializerOptions IndentedJson = new()
     {
         WriteIndented = true,
@@ -65,14 +76,21 @@ internal static partial class DiagnoseBundle
     /// </summary>
     internal static readonly string[] DataFiles = ["alerts.json", "quotas.json", "pc-limit.json", "ask-mode.json"];
 
+    /// <summary>
+    /// Writes a bundle to <paramref name="outputPath"/>. <paramref name="fetchEndpoint"/> reads one
+    /// of the REST API's endpoints from the service. <paramref name="sources"/> reads what Windows
+    /// knows, and defaults to the real thing. Every part is optional: one that can't be read is
+    /// left out with a warning, and the rest is still written.
+    /// </summary>
     public static async Task<DiagnoseResult> CreateAsync(
         string outputPath,
         bool includeApps,
         string dataDir,
         Func<string, CancellationToken, Task<string?>> fetchEndpoint,
-        Func<string, CancellationToken, Task<string>>? queryServiceState = null,
+        DiagnoseSources? sources = null,
         CancellationToken ct = default)
     {
+        sources ??= new DiagnoseSources();
         var fullOutput = Path.GetFullPath(outputPath);
         var outDir = Path.GetDirectoryName(fullOutput);
         if (!string.IsNullOrEmpty(outDir))
@@ -80,29 +98,61 @@ internal static partial class DiagnoseBundle
 
         var entries = new List<string>();
         var warnings = new List<string>();
-        queryServiceState ??= QueryWindowsServiceAsync;
 
         // A file already at the path is replaced, as with any other output file.
         using var archive = new ZipArchive(
             new FileStream(fullOutput, FileMode.Create, FileAccess.Write, FileShare.None),
             ZipArchiveMode.Create);
 
-        // 1. Environment & Windows service/driver status
+        // Read side by side, since most of these wait on a program of Windows' own.
+        var build = ReadPartAsync(() => sources.WindowsBuild(ct), ct);
+        var memoryIntegrity = ReadPartAsync(() => sources.MemoryIntegrity(ct), ct);
+        var antivirus = ReadPartAsync(() => sources.Antivirus(ct), ct);
+        var events = ReadPartAsync(() => sources.ServiceEvents(ct), ct);
+        var serviceState = ReadPartAsync(() => sources.QueryService(ServiceName, ct), ct);
+        var serviceConfig = ReadPartAsync(() => sources.QueryServiceConfig(ServiceName, ct), ct);
+        var driverState = ReadPartAsync(() => sources.QueryService(DriverName, ct), ct);
+        var driverConfig = ReadPartAsync(() => sources.QueryServiceConfig(DriverName, ct), ct);
+
+        // 1. Environment, Windows, the service and its driver
         var envBuilder = new StringBuilder();
-        envBuilder.AppendLine($"OpenNetLimit CLI version: {typeof(Program).Assembly.GetName().Version}");
+        envBuilder.AppendLine($"OpenNetLimit version: {typeof(DiagnoseBundle).Assembly.GetName().Version}");
+        envBuilder.AppendLine($"Made by: {Assembly.GetEntryAssembly()?.GetName().Name ?? "unknown"}");
         envBuilder.AppendLine($"Generated UTC: {DateTime.UtcNow:O}");
         envBuilder.AppendLine($"OS: {RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})");
+        envBuilder.AppendLine($"Windows build: {Show(await build, "Could not read the Windows build", warnings)}");
+        envBuilder.AppendLine($"Memory Integrity: {Show(await memoryIntegrity, "Could not read the Memory Integrity setting", warnings)}");
+        envBuilder.AppendLine($"Antivirus: {Show(await antivirus, "Could not read the antivirus products", warnings)}");
         envBuilder.AppendLine($"Framework: {RuntimeInformation.FrameworkDescription}");
         envBuilder.AppendLine($"OPENNETLIMIT_API_URL set: {!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENNETLIMIT_API_URL"))}");
         envBuilder.AppendLine($"OPENNETLIMIT_API_KEY set: {!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENNETLIMIT_API_KEY"))}");
         envBuilder.AppendLine($"OPENNETLIMIT_NO_UPDATE_CHECK: {Environment.GetEnvironmentVariable("OPENNETLIMIT_NO_UPDATE_CHECK") ?? "(unset)"}");
         envBuilder.AppendLine($"IncludeApps: {includeApps}");
         envBuilder.AppendLine();
-        envBuilder.AppendLine("--- Service: OpenNetLimit ---");
-        envBuilder.AppendLine(RedactText(await queryServiceState("OpenNetLimit", ct)));
-        envBuilder.AppendLine("--- Driver: WinDivert ---");
-        envBuilder.AppendLine(RedactText(await queryServiceState("WinDivert", ct)));
+        var serviceConfigText = (await serviceConfig).Text;
+        var driverConfigText = (await driverConfig).Text;
+        envBuilder.AppendLine($"--- Service: {ServiceName} ---");
+        envBuilder.AppendLine(RedactText(Show(await serviceState, $"Could not run sc query {ServiceName}", warnings)));
+        envBuilder.AppendLine(RedactText(Show(await serviceConfig, $"Could not run sc qc {ServiceName}", warnings)));
+        envBuilder.AppendLine($"--- Driver: {DriverName} ---");
+        envBuilder.AppendLine(RedactText(Show(await driverState, $"Could not run sc query {DriverName}", warnings)));
+        envBuilder.AppendLine(RedactText(Show(await driverConfig, $"Could not run sc qc {DriverName}", warnings)));
+        envBuilder.AppendLine("--- Driver files ---");
+        AppendDriverFiles(envBuilder, DriverFiles(driverConfigText, serviceConfigText), warnings);
+        envBuilder.AppendLine("--- Last self test ---");
+        var selfTest = await ReadSelfTestAsync(sources.LastSelfTestFile, envBuilder, warnings, ct);
         WriteEntry(archive, "environment.txt", envBuilder.ToString(), entries);
+
+        // The service's warnings and errors, newest first, and what onl selftest said last.
+        var eventsPart = await events;
+        if (eventsPart.Error is not null)
+            warnings.Add($"Could not read the service's entries in the event log: {RedactText(eventsPart.Error)}");
+        else
+            WriteEntry(archive, "service-events.txt", string.IsNullOrWhiteSpace(eventsPart.Text)
+                ? "The Application event log has no entries from OpenNetLimit."
+                : RedactText(Capped(eventsPart.Text, MaxEventsText)), entries);
+        if (selfTest is not null)
+            WriteEntry(archive, "last-selftest.txt", RedactText(Capped(selfTest, MaxSelfTestText)), entries);
 
         // 2. Live service status & whole-PC limit
         await TryCollectEndpointAsync(archive, "service-status.json", "/api/v1/status",
@@ -149,13 +199,14 @@ internal static partial class DiagnoseBundle
         // 5. Manifest (written last so it lists all collected entries)
         var manifest = new
         {
-            version = typeof(Program).Assembly.GetName().Version?.ToString() ?? "unknown",
+            version = typeof(DiagnoseBundle).Assembly.GetName().Version?.ToString() ?? "unknown",
             generatedAtUtc = DateTime.UtcNow.ToString("O"),
             includeApps,
             redacted = new[]
             {
                 "API keys & tokens", "Webhook addresses", "Remote IP addresses and domains",
-                "Windows user profile names", "Email addresses", "Tokens in web addresses"
+                "Windows user profile names", "Email addresses", "Tokens in web addresses",
+                "The PC's name, and account names and SIDs, in event log entries"
             },
             entries,
             warnings
@@ -183,6 +234,10 @@ internal static partial class DiagnoseBundle
         result = EmailRegex().Replace(result, "[REDACTED-EMAIL]");
         // Redact Windows user profile folder names, with either slash
         result = UserProfilePathRegex().Replace(result, "$1<user>");
+        // An event log entry names the PC, and an account by name or by SID
+        result = ComputerLineRegex().Replace(result, "$1[REDACTED-PC]");
+        result = AccountSidRegex().Replace(result, "S-1-5-21-[REDACTED]");
+        result = RedactThisPc(result);
         // Redact IPv4 addresses (validating 0..255 octets so Windows build numbers like 10.0.26100.2605 stay intact)
         result = Ipv4Regex().Replace(result, match =>
         {
@@ -458,35 +513,6 @@ internal static partial class DiagnoseBundle
         entries.Add(entryName);
     }
 
-    private static async Task<string> QueryWindowsServiceAsync(string serviceName, CancellationToken ct)
-    {
-        if (!OperatingSystem.IsWindows())
-            return "(not Windows)";
-        try
-        {
-            using var proc = new Process
-            {
-                StartInfo = new ProcessStartInfo("sc.exe", $"query {serviceName}")
-                {
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                }
-            };
-            proc.Start();
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeoutCts.CancelAfter(TimeSpan.FromSeconds(3));
-            var stdout = await proc.StandardOutput.ReadToEndAsync(timeoutCts.Token);
-            await proc.WaitForExitAsync(timeoutCts.Token);
-            return stdout.Trim();
-        }
-        catch (Exception ex)
-        {
-            return $"(sc.exe query failed: {ex.Message})";
-        }
-    }
-
     [GeneratedRegex(@"(?i)(Bearer\s+)[A-Za-z0-9\-._~+/]+=*")]
     private static partial Regex BearerTokenRegex();
 
@@ -513,9 +539,270 @@ internal static partial class DiagnoseBundle
     // Matches standard IPv6 addresses containing at least two colons (e.g. 2001:db8::1, fe80::1234:5678, ::ffff:10.0.0.1).
     [GeneratedRegex(@"(?<![A-Za-z0-9:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?:\.\d{1,3}){0,3}(?![A-Za-z0-9:])")]
     private static partial Regex Ipv6Regex();
+
+    /// <summary>One part of the bundle, read. A part that throws comes back as its error instead.</summary>
+    private static async Task<(string? Text, string? Error)> ReadPartAsync(Func<Task<string>> read, CancellationToken ct)
+    {
+        try
+        {
+            return (await read(), null);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            // Every part is optional. What went wrong goes in the warnings, and the rest is still written.
+            return (null, ex.Message);
+        }
+    }
+
+    /// <summary>A part as environment.txt shows it, or <see cref="Unreadable"/> with a warning that says why.</summary>
+    private static string Show((string? Text, string? Error) part, string failure, List<string> warnings)
+    {
+        if (part.Error is not null)
+        {
+            warnings.Add($"{failure}: {RedactText(part.Error)}");
+            return Unreadable;
+        }
+        return string.IsNullOrWhiteSpace(part.Text) ? "(nothing reported)" : part.Text.Trim();
+    }
+
+    private static string Capped(string text, int maxLength) =>
+        text.Length <= maxLength ? text : text[..maxLength] + Environment.NewLine + "(cut off here)";
+
+    /// <summary>
+    /// The WinDivert files that exist: the driver Windows has registered and the WinDivert.dll beside
+    /// it, and the pair OpenNetLimit's service ships with. The driver is registered only while it's
+    /// loaded, so the service's own folder is checked too.
+    /// </summary>
+    internal static List<string> DriverFiles(string? driverConfig, string? serviceConfig)
+    {
+        var candidates = new List<string>();
+        if (driverConfig is not null && BinaryPath(driverConfig) is { } driver)
+        {
+            candidates.Add(driver);
+            if (Path.GetDirectoryName(driver) is { Length: > 0 } driverFolder)
+                candidates.Add(Path.Combine(driverFolder, "WinDivert.dll"));
+        }
+        if (serviceConfig is not null && BinaryPath(serviceConfig) is { } service
+            && Path.GetDirectoryName(service) is { Length: > 0 } serviceFolder)
+        {
+            // A framework-dependent build keeps them under runtimes\.
+            foreach (var folder in new[] { serviceFolder, Path.Combine(serviceFolder, "runtimes", "win-x64", "native") })
+            {
+                candidates.Add(Path.Combine(folder, "WinDivert64.sys"));
+                candidates.Add(Path.Combine(folder, "WinDivert.dll"));
+            }
+        }
+        return candidates.Distinct(StringComparer.OrdinalIgnoreCase).Where(File.Exists).ToList();
+    }
+
+    /// <summary>Each driver file's size and SHA-256, so a quarantined, swapped or mismatched one shows.</summary>
+    private static void AppendDriverFiles(StringBuilder envBuilder, List<string> files, List<string> warnings)
+    {
+        if (files.Count == 0)
+        {
+            envBuilder.AppendLine(Unreadable);
+            warnings.Add("Could not find the WinDivert driver files. Neither sc qc WinDivert nor sc qc OpenNetLimit led to them.");
+            return;
+        }
+        foreach (var file in files)
+        {
+            try
+            {
+                using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                var hash = Convert.ToHexString(SHA256.HashData(stream));
+                envBuilder.AppendLine($"{Path.GetFileName(file)}  {stream.Length} bytes  SHA-256 {hash}  {RedactText(file)}");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                envBuilder.AppendLine($"{Path.GetFileName(file)}  {Unreadable}");
+                warnings.Add($"Could not read the driver file {Path.GetFileName(file)}: {RedactText(ex.Message)}");
+            }
+        }
+    }
+
+    /// <summary>The last self test's result, or null when there's none or it couldn't be read.</summary>
+    private static async Task<string?> ReadSelfTestAsync(string path, StringBuilder envBuilder, List<string> warnings, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(path) || !File.Exists(path))
+        {
+            envBuilder.AppendLine("None yet. Run onl selftest to check that limits work on this PC.");
+            return null;
+        }
+        try
+        {
+            var text = await File.ReadAllTextAsync(path, ct);
+            envBuilder.AppendLine($"Saved {File.GetLastWriteTimeUtc(path):O} UTC, in last-selftest.txt");
+            return text;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            envBuilder.AppendLine(Unreadable);
+            warnings.Add($"Could not read the last self test: {RedactText(ex.Message)}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The file a service runs, from what <c>sc qc</c> printed: quoted or not, its arguments left
+    /// off, and a driver's <c>\??\</c> or <c>\SystemRoot\</c> spelled as a plain path. Null when
+    /// there's no BINARY_PATH_NAME line, as for a service that isn't installed.
+    /// </summary>
+    internal static string? BinaryPath(string scQcOutput)
+    {
+        foreach (var rawLine in scQcOutput.Split('\n'))
+        {
+            var line = rawLine.Trim();
+            if (!line.StartsWith("BINARY_PATH_NAME", StringComparison.OrdinalIgnoreCase))
+                continue;
+            var colon = line.IndexOf(':');
+            if (colon < 0)
+                return null;
+            var value = line[(colon + 1)..].Trim();
+            if (value.StartsWith(@"\??\", StringComparison.Ordinal))
+                value = value[4..];
+
+            string path;
+            if (value.StartsWith('"'))
+            {
+                var end = value.IndexOf('"', 1);
+                if (end < 0)
+                    return null;
+                path = value[1..end];
+            }
+            else
+            {
+                var program = ProgramPathRegex().Match(value);
+                path = program.Success ? program.Groups[1].Value : value;
+            }
+            return path.Length == 0 ? null : UnderWindowsFolder(path);
+        }
+        return null;
+    }
+
+    /// <summary>A driver path Windows writes relative to its own folder, as a full path.</summary>
+    private static string UnderWindowsFolder(string path)
+    {
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        const string systemRoot = @"\SystemRoot\";
+        if (path.StartsWith(systemRoot, StringComparison.OrdinalIgnoreCase))
+            return Path.Combine(windows, path[systemRoot.Length..]);
+        if (!Path.IsPathRooted(path) && windows.Length > 0)
+            return Path.Combine(windows, path);
+        return path;
+    }
+
+    /// <summary>This PC's name, and the DOMAIN\name of whoever made the bundle, wherever they show up.</summary>
+    private static string RedactThisPc(string text)
+    {
+        if (Environment.UserName.Length > 0)
+            text = text.Replace($"{Environment.UserDomainName}\\{Environment.UserName}", "[REDACTED-ACCOUNT]",
+                StringComparison.OrdinalIgnoreCase);
+        var machine = Environment.MachineName;
+        if (machine.Length >= 3)
+            text = Regex.Replace(text, $"(?<![A-Za-z0-9-]){Regex.Escape(machine)}(?![A-Za-z0-9-])", "[REDACTED-PC]",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return text;
+    }
+
+    /// <summary>The folder the service keeps its state in.</summary>
+    public static string ServiceDataFolder =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "OpenNetLimit");
+
+    /// <summary>Where the app saves bundles unless told otherwise: %LOCALAPPDATA%\OpenNetLimit\Diagnostics.</summary>
+    public static string DefaultFolder => Path.Combine(UserFolder, "Diagnostics");
+
+    /// <summary>Where <c>onl selftest</c> leaves its last result for the bundle, one per Windows user.</summary>
+    public static string LastSelfTestPath => Path.Combine(UserFolder, "last-selftest.txt");
+
+    private static string UserFolder
+    {
+        get
+        {
+            var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            return Path.Combine(string.IsNullOrEmpty(local) ? Path.GetTempPath() : local, "OpenNetLimit");
+        }
+    }
+
+    /// <summary>A new bundle's file name, with the time it was made.</summary>
+    public static string NewFileName() => $"opennetlimit-diagnose-{DateTime.UtcNow:yyyyMMdd-HHmmss}.zip";
+
+    /// <summary>
+    /// Writes a bundle for the desktop app into <paramref name="folder"/> (<see cref="DefaultFolder"/>
+    /// unless given), asking the service over its pipe. <paramref name="sendPipeCommand"/> sends one
+    /// command, like <c>STATUS</c>, and returns the reply, or null when the service is gone. What the
+    /// service can't give is a warning in the result. Open <see cref="DiagnoseResult.Folder"/> to show it.
+    /// </summary>
+    public static Task<DiagnoseResult> CreateInFolderAsync(
+        Func<string, Task<string?>> sendPipeCommand,
+        bool includeApps = false,
+        string? folder = null,
+        string? dataDir = null,
+        DiagnoseSources? sources = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(sendPipeCommand);
+        var outputPath = Path.Combine(folder ?? DefaultFolder, NewFileName());
+        return CreateAsync(outputPath, includeApps, dataDir ?? ServiceDataFolder,
+            (endpoint, _) => AskPipeAsync(sendPipeCommand, endpoint), sources, ct);
+    }
+
+    /// <summary>The pipe command that reads what each endpoint the bundle collects does.</summary>
+    private static readonly Dictionary<string, string> PipeCommands = new(StringComparer.Ordinal)
+    {
+        ["/api/v1/status"] = "STATUS",
+        ["/api/v1/pc-limit"] = "PC_LIMIT",
+        ["/api/v1/rules"] = "RULES",
+        ["/api/v1/snapshot"] = "SNAPSHOT",
+        ["/api/v1/quotas"] = "QUOTAS"
+    };
+
+    private static async Task<string?> AskPipeAsync(Func<string, Task<string?>> sendPipeCommand, string endpoint)
+    {
+        var command = PipeCommands[endpoint];
+        var reply = await sendPipeCommand(command)
+            ?? throw new InvalidOperationException($"The service didn't answer {command}.");
+        if (PipeError(reply) is { } error)
+            throw new InvalidOperationException($"The service answered {command} with an error: {error}");
+        return reply;
+    }
+
+    /// <summary>The text of a pipe reply that's only <c>{"error":"..."}</c>, or null for any other reply.</summary>
+    private static string? PipeError(string reply)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(reply);
+            var root = doc.RootElement;
+            return root.ValueKind == JsonValueKind.Object
+                && root.TryGetProperty("error", out var error)
+                && error.ValueKind == JsonValueKind.String
+                && root.EnumerateObject().Count() == 1
+                ? error.GetString()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    [GeneratedRegex(@"(?im)^([ \t]*Computer:[ \t]*)[^\r\n]+")]
+    private static partial Regex ComputerLineRegex();
+
+    // A user or group SID from a PC or domain, which carries that PC's or domain's own number.
+    [GeneratedRegex(@"(?i)\bS-1-5-21(?:-\d+)+")]
+    private static partial Regex AccountSidRegex();
+
+    [GeneratedRegex(@"(?i)^(.+?\.(?:exe|sys|dll))(?:\s|$)")]
+    private static partial Regex ProgramPathRegex();
 }
 
-internal sealed record DiagnoseResult(
+/// <summary>Where a bundle went, what's in it, and what couldn't be read.</summary>
+public sealed record DiagnoseResult(
     string OutputPath,
     IReadOnlyList<string> Entries,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings)
+{
+    /// <summary>The folder the bundle is in, for the app to open.</summary>
+    public string Folder => Path.GetDirectoryName(OutputPath)!;
+}
