@@ -469,6 +469,77 @@ public class TrafficMonitorTests
     }
 
     [Fact]
+    public void AProcessThatCouldntBeHeld_IsTriedAgainAboutEveryMinute()
+    {
+        var asked = 0;
+        using var monitor = new TrafficMonitor(TimeSpan.FromSeconds(1), null, sampleOnTimer: false, null,
+            (processId, firstSeen) =>
+            {
+                asked++;
+                return Hold(processId, firstSeen);
+            }, () => _now);
+        // Opening it failed for a moment (a security product had it, say).
+        _running[300] = HeldProcess.Unheld;
+        monitor.RecordBytes(300, "curl", 100, isUpload: false);
+        monitor.SampleRates();
+        int askedAtFirst = asked;
+
+        // Still failing a minute on, so it stays listed and is tried again the minute after.
+        _now += TimeSpan.FromSeconds(30);
+        monitor.SampleRates();
+        Assert.Equal(askedAtFirst, asked);
+        _now += TimeSpan.FromSeconds(30);
+        monitor.SampleRates();
+        Assert.Equal(askedAtFirst + 1, asked);
+        Assert.Single(monitor.GetAllProcesses());
+
+        // It exited meanwhile, which the next try finds.
+        _running.Remove(300);
+        _now += TimeSpan.FromMinutes(1);
+        monitor.SampleRates();
+
+        Assert.Empty(monitor.GetAllProcesses());
+        Assert.Equal(100, Assert.Single(monitor.GetUsageTotals()).TotalBytesReceived);
+    }
+
+    [Fact]
+    public void AProcessThatCouldntBeHeld_IsTriedAgain_WhenTheClockIsSetBack()
+    {
+        using var monitor = Held();
+        _running[300] = HeldProcess.Unheld;
+        monitor.RecordBytes(300, "curl", 100, isUpload: false);
+        monitor.SampleRates();
+
+        // Its next try would otherwise wait an hour for the clock to catch up.
+        _running.Remove(300);
+        _now -= TimeSpan.FromHours(1);
+        monitor.SampleRates();
+
+        Assert.Empty(monitor.GetAllProcesses());
+    }
+
+    [Fact]
+    public void TheIdleProcessAndTheKernel_AreNeverTriedAgain()
+    {
+        var asked = new List<uint>();
+        using var monitor = new TrafficMonitor(TimeSpan.FromSeconds(1), null, sampleOnTimer: false, null,
+            (processId, _) =>
+            {
+                asked.Add(processId);
+                return HeldProcess.Unheld;
+            }, () => _now);
+        monitor.RecordBytes(0, "Idle", 100, isUpload: false);
+        monitor.RecordBytes(4, "System", 100, isUpload: false);
+        monitor.SampleRates();
+
+        _now += TimeSpan.FromMinutes(5);
+        monitor.SampleRates();
+
+        Assert.Equal([0u, 4u], asked.Order().ToList());
+        Assert.Equal(2, monitor.GetAllProcesses().Count);
+    }
+
+    [Fact]
     public void ExitedProcesses_GiveTheHistoryTheirLastBytes_ThenJoinTheirProgramsTotal()
     {
         var first = new FakeProcess();

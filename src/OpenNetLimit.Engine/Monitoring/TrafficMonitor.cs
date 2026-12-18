@@ -272,7 +272,9 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     {
         if (_holdProcess is null)
             return false;
-        if (!_held.TryGetValue(processId, out var held) || !ReferenceEquals(held.Info, info))
+        var now = _utcNow();
+        if (!_held.TryGetValue(processId, out var held) || !ReferenceEquals(held.Info, info)
+            || DueAnotherTry(processId, held, now))
         {
             held?.Process.Dispose();
             _held.Remove(processId);
@@ -282,10 +284,22 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
             var process = _holdProcess(processId, since);
             if (process is null)
                 return true;
-            _held[processId] = held = new Held(info, process);
+            _held[processId] = held = new Held(info, process, now);
         }
         return held.Process.HasExited;
     }
+
+    /// <summary>
+    /// A process that couldn't be held (opening it failed for a moment, say) is taken to be
+    /// running, and is tried again about every minute, so one that exited meanwhile still leaves
+    /// the list. Sooner when the clock was set back since. The idle process and the kernel never exit.
+    /// </summary>
+    private static bool DueAnotherTry(uint processId, Held held, DateTime now) =>
+        ReferenceEquals(held.Process, HeldProcess.Unheld) && processId is not (0 or 4)
+        && (now - held.HeldAt >= UnheldTriedAgainAfter || now < held.HeldAt);
+
+    /// <summary>How long a process that couldn't be held goes before it's tried again.</summary>
+    internal static readonly TimeSpan UnheldTriedAgainAfter = TimeSpan.FromMinutes(1);
 
     /// <summary>
     /// Takes an exited process off the list, and hands back what holds it, for <see cref="LetGo"/>.
@@ -362,7 +376,8 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         }
     }
 
-    private sealed record Held(ProcessTrafficInfo Info, IHeldProcess Process);
+    /// <param name="HeldAt">When it was held, or last tried when it couldn't be.</param>
+    private sealed record Held(ProcessTrafficInfo Info, IHeldProcess Process, DateTime HeldAt);
 
     /// <summary>The speeds from the last closed window. Reading it changes nothing.</summary>
     public TrafficSnapshot TakeSnapshot()
