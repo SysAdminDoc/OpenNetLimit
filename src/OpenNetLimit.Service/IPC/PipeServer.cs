@@ -583,6 +583,8 @@ public class PipeServer
             "GEOIP" => ResolveGeoIp(payload, ct),
             "PAUSE" => Pause(payload, ct),
             "RESUME" => Resume(ct),
+            "SET_API_KEY" => Task.FromResult(SetApiKey(payload)),
+            "CLEAR_API_KEY" => Task.FromResult(ClearApiKey()),
             "PC_LIMIT" => Task.FromResult(JsonSerializer.Serialize(_controlPlane.GetPcLimit(), JsonOptions)),
             "SET_PC_LIMIT" => Task.FromResult(SetPcLimit(payload)),
             "CHANGE_PC_LIMIT" => Task.FromResult(ChangePcLimit(payload)),
@@ -621,6 +623,57 @@ public class PipeServer
     }
 
     private sealed record PauseRequest(bool StayPaused);
+
+    /// <summary>Saves the REST API key, <c>{"key": "..."}</c>, and uses it from now on. The key itself is never logged.</summary>
+    private string SetApiKey(string payload)
+    {
+        if (_controlPlane.ApiKeys is not { } apiKeys)
+            return ErrorResponse("API key settings unavailable");
+        string? key;
+        try
+        {
+            key = JsonSerializer.Deserialize<ApiKeyRequest>(payload, JsonOptions)?.Key;
+        }
+        catch (JsonException)
+        {
+            // Its message can quote the payload, which holds the key.
+            return ErrorResponse("invalid JSON: send {\"key\": \"...\"}");
+        }
+        try
+        {
+            var message = apiKeys.Set(key);
+            _logger.LogInformation("The REST API key was set over the pipe");
+            return JsonSerializer.Serialize(new { ok = true, message }, JsonOptions);
+        }
+        catch (ArgumentException ex)
+        {
+            return ErrorResponse(ex.Message);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _logger.LogWarning(ex, "Couldn't save the REST API key");
+            return ErrorResponse($"couldn't save the key: {ex.Message}");
+        }
+    }
+
+    private string ClearApiKey()
+    {
+        if (_controlPlane.ApiKeys is not { } apiKeys)
+            return ErrorResponse("API key settings unavailable");
+        try
+        {
+            var message = apiKeys.Clear();
+            _logger.LogInformation("The saved REST API key was removed over the pipe");
+            return JsonSerializer.Serialize(new { ok = true, message }, JsonOptions);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Couldn't remove the saved REST API key");
+            return ErrorResponse($"couldn't remove the key: {ex.Message}");
+        }
+    }
+
+    private sealed record ApiKeyRequest(string? Key);
 
     /// <summary>One process's connections when the payload is its ID, every process's when it's empty.</summary>
     private string GetOpenConnections(string payload)

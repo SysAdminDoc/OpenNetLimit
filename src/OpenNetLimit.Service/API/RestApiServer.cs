@@ -67,6 +67,9 @@ public sealed class RestApiServer : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        if (EnvironmentKeyWarning(_options) is { } environmentKey)
+            _logger.LogWarning("{Warning}", environmentKey);
+
         if (!_options.Enabled)
         {
             _logger.LogInformation("REST API disabled by OPENNETLIMIT_API_DISABLED");
@@ -243,6 +246,25 @@ public sealed class RestApiServer : BackgroundService
         return $"The REST API listens on plain http beyond this PC ({string.Join(", ", plain)}), so the API key and every reply "
             + "cross the network unencrypted. Use an https:// prefix with a certificate bound through netsh, or keep the API on "
             + "this PC alone and reach it through an SSH tunnel. docs/automation-api.md shows both.";
+    }
+
+    /// <summary>
+    /// What to warn about when OPENNETLIMIT_API_KEY sits in the service's environment, which every
+    /// local user can read from its registry Environment value. That key makes changes over
+    /// loopback that the named pipe takes only from administrators. Null when it isn't there.
+    /// </summary>
+    internal static string? EnvironmentKeyWarning(RestApiOptions options)
+    {
+        if (options.EnvironmentApiKey is null)
+            return null;
+        if (options.KeyFromEnvironment)
+            return "The REST API key comes from OPENNETLIMIT_API_KEY in the service's Environment value "
+                + @"(HKLM\SYSTEM\CurrentControlSet\Services\OpenNetLimit), which every local user can read, and the key makes "
+                + "changes that otherwise need an administrator. Run `onl api-key set` in an Administrator terminal to keep it "
+                + "where only the service can read it, then remove the variable and restart the service.";
+        return "OPENNETLIMIT_API_KEY is still in the service's Environment value "
+            + @"(HKLM\SYSTEM\CurrentControlSet\Services\OpenNetLimit), where every local user can read it. The service "
+            + "uses the key saved with `onl api-key set` and ignores this one, so remove the variable.";
     }
 
     /// <summary>

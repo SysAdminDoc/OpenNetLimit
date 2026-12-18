@@ -1,6 +1,7 @@
 using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.Engine.Rules;
+using OpenNetLimit.Service.API;
 using OpenNetLimit.Service.Storage;
 
 namespace OpenNetLimit.Service.Control;
@@ -51,6 +52,9 @@ public sealed class ControlPlaneState
     /// <see cref="KeyNotFoundException"/> for a prompt that's no longer waiting.
     /// </summary>
     public Func<AskAnswer, AskStatus>? AskAnswerHandler { get; set; }
+
+    /// <summary>Saves or removes the REST API key for <c>onl api-key</c>.</summary>
+    public ApiKeySettings? ApiKeys { get; set; }
 
     public WholePcLimit GetPcLimit() => PcLimitProvider?.Invoke() ?? WholePcLimit.Off;
 

@@ -29,6 +29,8 @@ The release ZIP includes `onl.exe`.
 ./onl.exe ask answer <prompt-id> limit --download 512
 ./onl.exe selftest
 ./onl.exe diagnose
+./onl.exe api-key set --generate
+./onl.exe api-key clear
 ```
 
 Limits passed to `--download` and `--upload` use KB/s. Rule actions accept `Limit`, `Block`, or `Allow`. A process name works with or without `.exe`, so `steam` and `steam.exe` are the same rule.
@@ -50,6 +52,23 @@ Limits passed to `--download` and `--upload` use KB/s. Rule actions accept `Limi
 `stats hourly` and `stats daily` print CSV instead of JSON with `--csv`, one row per process and hour or day: `process_name,period,bytes_received,bytes_sent`. It's UTF-8 without a byte order mark, and a name that starts with `=`, `+`, `-` or `@` gets a leading `'` so a spreadsheet shows it as text instead of running it as a formula. Over REST it's `?format=csv` on `/api/v1/stats/hourly` and `/api/v1/stats/daily`.
 
 `./onl.exe diagnose` saves a zip to attach to a bug report. It holds the version, the Windows build with its update number, whether Memory Integrity is on, the antivirus products Windows knows about, the .NET version, how the service and the WinDivert driver are set up and whether they're running (`sc query` and `sc qc`), the size and SHA-256 of each WinDivert file, the service's last 50 warnings and errors from the Application event log, what the last `onl selftest` printed, the service status, the whole-PC limit, a count of rules by kind, `last-error.txt`, and the service's `alerts.json`, `quotas.json`, `pc-limit.json` and `ask-mode.json`. A part it can't read is left out and listed under `warnings` in `manifest.json`, and `onl` prints those as notes. API keys, tokens, passwords, webhook addresses, email addresses, remote addresses, network names (whether the connection is metered stays), the Windows user name in paths, and the PC's name and account SIDs in event log entries are taken out first. App names, paths and `rules.json` stay out unless you add `--include-apps`. The zip goes in the current folder as `opennetlimit-diagnose-<time>.zip`, or wherever `--output <file.zip>` says, replacing a file already there.
+
+### The API key
+
+The service's API key is what a script or another PC sends to make changes over the API. Set it from an Administrator terminal with `onl api-key set`, which sends it to the service over the named pipe. The service keeps it in its own Windows Credential Manager store, which only the service's account (LocalSystem) can read.
+
+```powershell
+# Make a random key, save it, and print it this once.
+./onl.exe api-key set --generate
+# Or save one you already have, piped in. Typed at the prompt, it isn't shown.
+'<your key>' | ./onl.exe api-key set
+# Remove it.
+./onl.exe api-key clear
+```
+
+The key is never taken on the command line, where any program on the PC can read it. It needs at least 16 characters, with no spaces. The API takes a new key, or stops taking a removed one, right away. Remote access is the exception: the service decides whether to listen beyond this PC when it starts, so after the first key it turns on at the next `Restart-Service OpenNetLimit`. After `api-key clear` it turns off at the next restart, and remote requests are refused until then.
+
+Don't put the key in `OPENNETLIMIT_API_KEY` in the service's registry `Environment` value. Every local user can read that value, and the key makes changes over the API that the named pipe takes only from administrators. A service that still finds a key there uses it only when none is saved with `onl api-key set`, and writes a warning to its log and to the Windows Application event log each time it starts, until the variable is gone.
 
 ### Without an API key
 
@@ -91,7 +110,7 @@ Invoke-RestMethod http://127.0.0.1:47719/api/v1/rules -Headers $headers
 | Variable | Purpose |
 |---|---|
 | `OPENNETLIMIT_API_URLS` | Semicolon or comma separated listener prefixes. |
-| `OPENNETLIMIT_API_KEY` | Required for mutations and remote requests. |
+| `OPENNETLIMIT_API_KEY` | Don't set it here. Every local user can read this value, so save the key with `onl api-key set` instead (see [The API key](#the-api-key)). A key saved that way wins over one here. |
 | `OPENNETLIMIT_ENABLE_REMOTE_API=1` | Permits a non-loopback listener when a key is also set. |
 | `OPENNETLIMIT_API_DISABLED=1` | Turns off the HTTP listener. |
 | `OPENNETLIMIT_VIRUSTOTAL_API_KEY` | Enables hash-only VirusTotal lookups. Files are not uploaded. |
@@ -102,7 +121,7 @@ Invoke-RestMethod http://127.0.0.1:47719/api/v1/rules -Headers $headers
 | `OPENNETLIMIT_PLUGINS_ENABLED=1` | Enables declarative webhook plugins. |
 | `OPENNETLIMIT_PLUGIN_DIR` | Plugin manifest directory. |
 
-Remote administration fails closed. OpenNetLimit ignores non-loopback listener prefixes unless both the remote flag and an API key are configured.
+Remote administration fails closed. OpenNetLimit ignores non-loopback listener prefixes unless both the remote flag and an API key are configured when the service starts.
 
 ### Reaching the API from another PC
 
@@ -117,8 +136,11 @@ $cert = New-SelfSignedCertificate -DnsName 'my-pc' -CertStoreLocation 'Cert:\Loc
 netsh http add sslcert ipport=0.0.0.0:47720 certhash=$($cert.Thumbprint) appid="{$([guid]::NewGuid())}"
 New-NetFirewallRule -DisplayName 'OpenNetLimit API' -Direction Inbound -Protocol TCP -LocalPort 47720 -Action Allow
 # Read when the service starts. This replaces any variables the service already has here, so list those too.
+# The key doesn't go here, where every local user could read it.
 Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\OpenNetLimit' -Name Environment -Type MultiString `
-    -Value 'OPENNETLIMIT_API_URLS=https://+:47720/', 'OPENNETLIMIT_ENABLE_REMOTE_API=1', 'OPENNETLIMIT_API_KEY=<your key>'
+    -Value 'OPENNETLIMIT_API_URLS=https://+:47720/', 'OPENNETLIMIT_ENABLE_REMOTE_API=1'
+# Prints the new key once. Keep it for the other PC.
+./onl.exe api-key set --generate
 Restart-Service OpenNetLimit
 Export-Certificate -Cert $cert -FilePath my-pc.cer
 ```
@@ -128,7 +150,7 @@ On the other PC, trust the certificate (a self-signed one only) and point `onl` 
 ```powershell
 Import-Certificate -FilePath my-pc.cer -CertStoreLocation 'Cert:\CurrentUser\Root'
 $env:OPENNETLIMIT_API_URL = 'https://my-pc:47720'
-$env:OPENNETLIMIT_API_KEY = '<your key>'
+$env:OPENNETLIMIT_API_KEY = '<the key api-key set printed>'
 ./onl.exe status
 ```
 

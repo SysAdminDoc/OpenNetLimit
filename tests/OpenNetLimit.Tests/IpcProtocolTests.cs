@@ -31,6 +31,8 @@ public class IpcProtocolTests
     [InlineData("RELOAD_PLUGINS")]
     [InlineData("PAUSE")]
     [InlineData("RESUME")]
+    [InlineData("SET_API_KEY")]
+    [InlineData("CLEAR_API_KEY")]
     public void WriteCommands_AreValid_AndRequireAdmin(string command)
     {
         Assert.True(IpcProtocol.IsValidCommand(command));

@@ -180,10 +180,12 @@ public sealed class RestApiRouter
 
     private bool HasValidApiKey(string? supplied)
     {
-        if (string.IsNullOrEmpty(supplied) || string.IsNullOrWhiteSpace(_options.ApiKey))
+        // Read once: onl api-key can change or clear it between two reads.
+        var key = _options.ApiKey;
+        if (string.IsNullOrEmpty(supplied) || string.IsNullOrWhiteSpace(key))
             return false;
 
-        var expected = Encoding.UTF8.GetBytes(_options.ApiKey);
+        var expected = Encoding.UTF8.GetBytes(key);
         var actual = Encoding.UTF8.GetBytes(supplied.Trim());
         return expected.Length == actual.Length
             && CryptographicOperations.FixedTimeEquals(expected, actual);

@@ -50,7 +50,10 @@ builder.Services.AddSingleton(RestApiOptions.FromEnvironment());
 builder.Services.AddSingleton(VirusTotalOptions.FromEnvironment());
 builder.Services.AddSingleton(GeoIpOptions.FromEnvironment());
 builder.Services.AddSingleton(PluginOptions.FromEnvironment());
-builder.Services.AddSingleton<ControlPlaneState>();
+builder.Services.AddSingleton(services => new ControlPlaneState
+{
+    ApiKeys = new ApiKeySettings(services.GetRequiredService<RestApiOptions>())
+});
 builder.Services.AddSingleton<PipeServer>();
 builder.Services.AddSingleton<RestApiRouter>();
 builder.Services.AddSingleton<IProcessVerifier, VirusTotalVerifier>();

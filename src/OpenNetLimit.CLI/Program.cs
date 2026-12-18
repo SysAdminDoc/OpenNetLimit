@@ -44,6 +44,7 @@ public static class Program
                 "pause" => await PauseEngine(args[1..]),
                 "resume" => await ResumeEngine(),
                 "pc-limit" => await HandlePcLimit(args[1..]),
+                "api-key" => await ApiKeyCommand.RunAsync(args[1..], ApiKeyCommand.Terminal.FromConsole(), SendPipeAsync),
                 "help" or "--help" or "-h" => PrintUsage(),
                 _ => PrintUsage()
             };
@@ -732,6 +733,12 @@ public static class Program
                                               Answer one: allow, block or limit adds a rule;
                                               once lets it through until it exits
               alerts                          Recent alert events
+
+              api-key set                     Save the REST API key where only the service can
+                                              read it. Pipe the key in, or type it at the
+                                              prompt. Needs an Administrator terminal
+              api-key set --generate          Make a random key, save it and print it once
+              api-key clear                   Remove the saved key
 
             Environment:
               OPENNETLIMIT_API_URL            REST API base URL (default: http://127.0.0.1:47719)

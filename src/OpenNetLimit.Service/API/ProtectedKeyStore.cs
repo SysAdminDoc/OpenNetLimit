@@ -9,6 +9,7 @@ public static class ProtectedKeyStore
     private const string CredentialTarget = "OpenNetLimit/ApiKey";
     private const int CRED_TYPE_GENERIC = 1;
     private const int CRED_PERSIST_LOCAL_MACHINE = 2;
+    private const int ERROR_NOT_FOUND = 1168;
 
     private static readonly string LegacyKeyFilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
@@ -34,14 +35,32 @@ public static class ProtectedKeyStore
         return key;
     }
 
+    /// <summary>
+    /// Saves the key in the Credential Manager of the account the service runs as (LocalSystem),
+    /// where only that account can read it.
+    /// </summary>
     public static void SaveKey(string apiKey)
     {
-        SaveToCredentialManager(apiKey);
+        SaveToCredentialManager(CredentialTarget, apiKey);
     }
 
-    private static string? LoadFromCredentialManager()
+    /// <summary>
+    /// Removes the saved key, and the older DPAPI file too, which <see cref="LoadKey"/> would
+    /// otherwise bring back at the next start. A key that isn't there is already removed.
+    /// </summary>
+    public static void DeleteKey()
     {
-        if (!CredRead(CredentialTarget, CRED_TYPE_GENERIC, 0, out var credPtr))
+        DeleteFromCredentialManager(CredentialTarget);
+        if (File.Exists(LegacyKeyFilePath))
+            File.Delete(LegacyKeyFilePath);
+    }
+
+    private static string? LoadFromCredentialManager() => LoadFromCredentialManager(CredentialTarget);
+
+    /// <summary>Tests read, save and delete a target of their own, never the service's.</summary>
+    internal static string? LoadFromCredentialManager(string target)
+    {
+        if (!CredRead(target, CRED_TYPE_GENERIC, 0, out var credPtr))
             return null;
 
         try
@@ -59,13 +78,15 @@ public static class ProtectedKeyStore
         }
     }
 
-    private static void SaveToCredentialManager(string apiKey)
+    private static void SaveToCredentialManager(string apiKey) => SaveToCredentialManager(CredentialTarget, apiKey);
+
+    internal static void SaveToCredentialManager(string target, string apiKey)
     {
         var bytes = Encoding.UTF8.GetBytes(apiKey);
         var cred = new CREDENTIAL
         {
             Type = CRED_TYPE_GENERIC,
-            TargetName = CredentialTarget,
+            TargetName = target,
             CredentialBlobSize = bytes.Length,
             CredentialBlob = Marshal.AllocHGlobal(bytes.Length),
             Persist = CRED_PERSIST_LOCAL_MACHINE,
@@ -82,6 +103,15 @@ public static class ProtectedKeyStore
         {
             Marshal.FreeHGlobal(cred.CredentialBlob);
         }
+    }
+
+    internal static void DeleteFromCredentialManager(string target)
+    {
+        if (CredDelete(target, CRED_TYPE_GENERIC, 0))
+            return;
+        var error = Marshal.GetLastPInvokeError();
+        if (error != ERROR_NOT_FOUND)
+            throw new InvalidOperationException($"CredDelete failed: {error}");
     }
 
     private static string? LoadFromDpapiLegacy()
@@ -106,6 +136,9 @@ public static class ProtectedKeyStore
 
     [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     private static extern bool CredWrite(ref CREDENTIAL credential, int flags);
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool CredDelete(string target, int type, int flags);
 
     [DllImport("advapi32.dll")]
     private static extern void CredFree(IntPtr buffer);

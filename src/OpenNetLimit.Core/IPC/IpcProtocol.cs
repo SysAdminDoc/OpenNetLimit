@@ -18,7 +18,9 @@ public static class IpcProtocol
     {
         "ADD_RULE", "REMOVE_RULE", "UPDATE_RULE", "IMPORT_RULES", "VERIFY_PROCESS", "GEOIP",
         "ADD_ALERT_RULE", "UPDATE_ALERT_RULE", "REMOVE_ALERT_RULE", "RELOAD_PLUGINS",
-        "PAUSE", "RESUME", "SET_PC_LIMIT", "CHANGE_PC_LIMIT", "SET_ASK_MODE", "ASK_ANSWER"
+        "PAUSE", "RESUME", "SET_PC_LIMIT", "CHANGE_PC_LIMIT", "SET_ASK_MODE", "ASK_ANSWER",
+        // The REST API key lets a caller make every change above, so only administrators set it.
+        "SET_API_KEY", "CLEAR_API_KEY"
     };
 
     public static bool IsValidCommand(string command) =>
