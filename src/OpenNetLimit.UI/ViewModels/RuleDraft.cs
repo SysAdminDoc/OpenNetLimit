@@ -42,6 +42,12 @@ public sealed class RuleDraft
     /// <summary>Checked days, indexed by <see cref="DayOfWeek"/>. None checked means every day.</summary>
     public bool[] Days { get; } = new bool[7];
 
+    /// <summary>Apply only while Windows counts the PC's connection as metered.</summary>
+    public bool MeteredOnly { get; set; }
+
+    /// <summary>The networks the rule applies on, one name per line. Empty means any network.</summary>
+    public string NetworkNames { get; set; } = string.Empty;
+
     public string GroupName { get; set; } = string.Empty;
     public bool Enabled { get; set; } = true;
     public bool HasQuota { get; set; }
@@ -65,6 +71,8 @@ public sealed class RuleDraft
             UploadKbps = Units(rule.Direction is RuleDirection.Download ? 0 : rule.UploadBytesPerSecond, BytesPerKilobyte),
             ScheduleStart = rule.Schedule?.StartTime is { } start ? FormatTime(start) : string.Empty,
             ScheduleEnd = rule.Schedule?.EndTime is { } end ? FormatTime(end) : string.Empty,
+            MeteredOnly = rule.MeteredOnly,
+            NetworkNames = string.Join(Environment.NewLine, rule.NetworkNames ?? []),
             GroupName = rule.GroupName ?? string.Empty,
             Enabled = rule.Enabled,
             HasQuota = rule.Quota is not null
@@ -108,6 +116,9 @@ public sealed class RuleDraft
         rule.TrafficPriority = Action == RuleAction.Block ? TrafficPriority.Normal : TrafficPriority;
         rule.Enabled = Enabled;
         rule.GroupName = GroupName.Trim() is { Length: > 0 } group ? group : null;
+        rule.MeteredOnly = MeteredOnly;
+        var networks = NetworkLines(NetworkNames);
+        rule.NetworkNames = networks.Length == 0 ? null : networks;
 
         if (Action == RuleAction.Limit)
         {
@@ -165,6 +176,23 @@ public sealed class RuleDraft
     }
 
     private static RuleDraftResult Fail(string key, DraftField field) => new(null, key, field);
+
+    /// <summary>The names in the networks box: one a line, trimmed, with blank lines and repeats left out.</summary>
+    internal static string[] NetworkLines(string text) =>
+        [.. text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>The networks box with <paramref name="names"/> added under what's there, less the names it has.</summary>
+    internal static string AddNetworks(string text, IEnumerable<string> names)
+    {
+        var lines = NetworkLines(text).ToList();
+        foreach (var name in names.Select(n => n.Trim()))
+        {
+            if (name.Length > 0 && !lines.Contains(name, StringComparer.OrdinalIgnoreCase))
+                lines.Add(name);
+        }
+        return string.Join(Environment.NewLine, lines);
+    }
 
     /// <summary>Hours and minutes, plus the seconds when the time has any, so an edit doesn't drop them.</summary>
     internal static string FormatTime(TimeOnly time) =>

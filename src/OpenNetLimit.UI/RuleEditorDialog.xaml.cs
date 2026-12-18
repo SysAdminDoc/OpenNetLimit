@@ -21,12 +21,20 @@ public partial class RuleEditorDialog : Window
     private readonly BandwidthRule? _original;
     private readonly Func<BandwidthRule, Task<string?>> _save;
     private readonly WpfCheckBox[] _dayChecks = new WpfCheckBox[7];
+    private readonly NetworkState? _currentNetwork;
 
-    public RuleEditorDialog(BandwidthRule? original, Func<BandwidthRule, Task<string?>> save)
+    /// <param name="currentNetwork">The network the service last said the PC is on, for "Add current network".</param>
+    public RuleEditorDialog(BandwidthRule? original, Func<BandwidthRule, Task<string?>> save,
+        NetworkState? currentNetwork = null)
     {
         InitializeComponent();
         _original = original;
         _save = save;
+        _currentNetwork = currentNetwork;
+        // Nothing to add until the service has said which networks the PC is on.
+        AddNetworkButton.IsEnabled = currentNetwork is { NetworkNames.Length: > 0 };
+        if (currentNetwork is { NetworkNames.Length: > 0 })
+            AddNetworkButton.ToolTip = string.Join(", ", currentNetwork.NetworkNames);
         Title = HeaderTitle.Text = LocalizationManager.Text(original is null ? "RuleEditor_AddTitle" : "RuleEditor_EditTitle");
 
         EditorChoices.Fill(ActionCombo,
@@ -43,7 +51,8 @@ public partial class RuleEditorDialog : Window
 
         ShowDraft(original is null ? new RuleDraft() : RuleDraft.From(original));
         UpdateFieldStates();
-        // The whole form fits a 1080p screen at 125%. A shorter one scrolls instead of cutting off the buttons.
+        // The form is about 1,010 pixels tall at 100%, so on a 1080p screen at 125% it scrolls
+        // instead of cutting off the buttons.
         MaxHeight = SystemParameters.WorkArea.Height;
         // A service rule names no program, so start where its target is.
         Loaded += (_, _) => (original?.ServiceName is null ? ProgramBox : ServiceBox).Focus();
@@ -79,6 +88,8 @@ public partial class RuleEditorDialog : Window
         EndBox.Text = draft.ScheduleEnd;
         for (var i = 0; i < 7; i++)
             _dayChecks[i].IsChecked = draft.Days[i];
+        MeteredOnlyCheck.IsChecked = draft.MeteredOnly;
+        NetworksBox.Text = draft.NetworkNames;
         GroupBox.Text = draft.GroupName;
         EnabledCheck.IsChecked = draft.Enabled;
         QuotaCheck.IsChecked = draft.HasQuota;
@@ -102,6 +113,8 @@ public partial class RuleEditorDialog : Window
             UploadKbps = UploadBox.Text,
             ScheduleStart = StartBox.Text,
             ScheduleEnd = EndBox.Text,
+            MeteredOnly = MeteredOnlyCheck.IsChecked == true,
+            NetworkNames = NetworksBox.Text,
             GroupName = GroupBox.Text,
             Enabled = EnabledCheck.IsChecked == true,
             HasQuota = QuotaCheck.IsChecked == true,
@@ -132,6 +145,13 @@ public partial class RuleEditorDialog : Window
         ThrottlePanel.Visibility = EditorChoices.Selected(QuotaActionCombo, QuotaAction.Throttle) == QuotaAction.Throttle
             ? Visibility.Visible
             : Visibility.Collapsed;
+    }
+
+    /// <summary>Adds the networks the PC is on, as the service last read them, to the list.</summary>
+    private void OnAddNetwork(object sender, RoutedEventArgs e)
+    {
+        if (_currentNetwork is not null)
+            NetworksBox.Text = RuleDraft.AddNetworks(NetworksBox.Text, _currentNetwork.NetworkNames);
     }
 
     private void OnBrowse(object sender, RoutedEventArgs e)

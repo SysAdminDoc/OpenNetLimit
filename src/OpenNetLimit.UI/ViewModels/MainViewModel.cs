@@ -290,6 +290,9 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public bool IsPaused => _engineStatus?.Paused == true;
     public bool StayPaused => _engineStatus?.StayPaused == true;
+
+    /// <summary>The network the service last said the PC is on. Null until it has said.</summary>
+    public NetworkState? CurrentNetwork => _engineStatus?.Network;
     public bool CanControlEngine => IsAdmin && _client.State == ConnectionState.Connected && !_engineCommandRunning;
 
     public event Action? EngineStateChanged;
@@ -459,7 +462,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
         HistoryViewModel = new HistoryViewModel(_client);
         RulesViewModel = new RulesViewModel(command => _client.SendCommandAsync(command));
-        _appLimits = new AppLimitActions(command => _client.SendCommandAsync(command));
+        _appLimits = new AppLimitActions(command => _client.SendCommandAsync(command), () => _engineStatus);
 
         _statusTracker.Changed += ApplyStatus;
         ThemeManager.ThemeChanged += OnThemeChanged;

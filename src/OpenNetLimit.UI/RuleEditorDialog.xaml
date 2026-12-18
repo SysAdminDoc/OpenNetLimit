@@ -64,6 +64,9 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="130"/>
@@ -132,20 +135,33 @@
                     <TextBlock Grid.Row="11" Grid.Column="1" Grid.ColumnSpan="2" Text="{loc:Loc RuleEditor_ScheduleHint}"
                                Style="{StaticResource FieldHint}"/>
 
-                    <TextBlock Grid.Row="12" Text="{loc:Loc RuleEditor_GroupLabel}" Style="{StaticResource FieldLabel}"/>
-                    <TextBox Grid.Row="12" Grid.Column="1" x:Name="GroupBox" Margin="0,0,16,8"
+                    <TextBlock Grid.Row="12" Text="{loc:Loc RuleEditor_NetworkLabel}" Style="{StaticResource FieldLabel}"/>
+                    <CheckBox Grid.Row="12" Grid.Column="1" Grid.ColumnSpan="2" x:Name="MeteredOnlyCheck" Margin="0,0,0,8"
+                              VerticalAlignment="Center" Content="{loc:Loc RuleEditor_MeteredOnly}"
+                              ToolTip="{loc:Loc RuleEditor_MeteredHint}"/>
+                    <!-- One name per line: a Wi-Fi name can hold a comma, so commas don't split names. -->
+                    <TextBox Grid.Row="13" Grid.Column="1" x:Name="NetworksBox" Margin="0,0,8,8" MinHeight="52"
+                             AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto"
+                             AutomationProperties.Name="{loc:Loc RuleEditor_NetworksLabel}"/>
+                    <Button Grid.Row="13" Grid.Column="2" x:Name="AddNetworkButton" Content="{loc:Loc RuleEditor_AddNetwork}"
+                            Margin="0,0,0,8" MinWidth="86" VerticalAlignment="Top" Click="OnAddNetwork"/>
+                    <TextBlock Grid.Row="14" Grid.Column="1" Grid.ColumnSpan="2" Text="{loc:Loc RuleEditor_NetworkHint}"
+                               Style="{StaticResource FieldHint}"/>
+
+                    <TextBlock Grid.Row="15" Text="{loc:Loc RuleEditor_GroupLabel}" Style="{StaticResource FieldLabel}"/>
+                    <TextBox Grid.Row="15" Grid.Column="1" x:Name="GroupBox" Margin="0,0,16,8"
                              AutomationProperties.Name="{loc:Loc RuleEditor_GroupLabel}"/>
-                    <CheckBox Grid.Row="12" Grid.Column="2" x:Name="EnabledCheck" Margin="0,0,0,8"
+                    <CheckBox Grid.Row="15" Grid.Column="2" x:Name="EnabledCheck" Margin="0,0,0,8"
                               VerticalAlignment="Center" Content="{loc:Loc RuleEditor_Enabled}"/>
 
-                    <Border Grid.Row="13" Grid.ColumnSpan="3" BorderBrush="{DynamicResource BorderBrush}"
+                    <Border Grid.Row="16" Grid.ColumnSpan="3" BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="0,1,0,0" Margin="0,4,0,0"/>
-                    <CheckBox Grid.Row="13" Grid.Column="0" Grid.ColumnSpan="3" x:Name="QuotaCheck" Margin="0,16,0,10"
+                    <CheckBox Grid.Row="16" Grid.Column="0" Grid.ColumnSpan="3" x:Name="QuotaCheck" Margin="0,16,0,10"
                               Content="{loc:Loc RuleEditor_QuotaCheck}" FontWeight="SemiBold"
                               Checked="OnChoiceChanged" Unchecked="OnChoiceChanged"/>
 
-                    <TextBlock Grid.Row="14" Text="{loc:Loc RuleEditor_QuotaLabel}" Style="{StaticResource FieldLabel}"/>
-                    <StackPanel Grid.Row="14" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,8">
+                    <TextBlock Grid.Row="17" Text="{loc:Loc RuleEditor_QuotaLabel}" Style="{StaticResource FieldLabel}"/>
+                    <StackPanel Grid.Row="17" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,8">
                         <TextBox x:Name="QuotaBox" Width="110"
                                  AutomationProperties.Name="{loc:Loc RuleEditor_QuotaLabel}"/>
                         <TextBlock Text="{loc:Loc RateUnit_MB}" Style="{StaticResource InlineText}" Margin="8,0,12,0"/>
@@ -153,9 +169,9 @@
                                   AutomationProperties.Name="{loc:Loc RuleEditor_QuotaLabel}"/>
                     </StackPanel>
 
-                    <TextBlock Grid.Row="15" Text="{loc:Loc RuleEditor_WhenUsedUp}" Style="{StaticResource FieldLabel}"
+                    <TextBlock Grid.Row="18" Text="{loc:Loc RuleEditor_WhenUsedUp}" Style="{StaticResource FieldLabel}"
                                TextWrapping="Wrap"/>
-                    <StackPanel Grid.Row="15" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,8">
+                    <StackPanel Grid.Row="18" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,8">
                         <ComboBox x:Name="QuotaActionCombo" MinWidth="180" SelectionChanged="OnChoiceChanged"
                                   AutomationProperties.Name="{loc:Loc RuleEditor_WhenUsedUp}"/>
                         <!-- Only a slowdown needs a speed: "Slow it down to 10 KB/s". -->

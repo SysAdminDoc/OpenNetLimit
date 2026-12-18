@@ -295,6 +295,16 @@
   <data name="RuleEditor_SpeedLabel" xml:space="preserve"><value>Speed</value></data>
   <data name="RuleEditor_ScheduleHint" xml:space="preserve"><value>24-hour times like 09:00. With no hours it applies all day, and with no days checked it applies every day.</value></data>
   <data name="RuleEditor_DaysLabel" xml:space="preserve"><value>Days</value></data>
+  <data name="RuleEditor_NetworkLabel" xml:space="preserve"><value>Network</value></data>
+  <data name="RuleEditor_MeteredOnly" xml:space="preserve"><value>Only on a metered connection</value></data>
+  <data name="RuleEditor_MeteredHint" xml:space="preserve"><value>Metered means "Metered connection" is turned on for the network in Windows Settings, or it's a data plan with a cost, or roaming.</value></data>
+  <data name="RuleEditor_NetworksLabel" xml:space="preserve"><value>Only on these networks</value></data>
+  <data name="RuleEditor_AddNetwork" xml:space="preserve"><value>Add current network</value></data>
+  <data name="RuleEditor_NetworkHint" xml:space="preserve"><value>The networks it applies on, one name per line as Windows shows it. Leave this empty for any network. Away from them the rule waits, and it's back within seconds of joining one.</value></data>
+  <data name="Column_Network" xml:space="preserve"><value>Network</value></data>
+  <data name="Rules_MeteredOnly" xml:space="preserve"><value>Metered only</value></data>
+  <data name="Rules_OnNetworks" xml:space="preserve"><value>On {0}</value></data>
+  <data name="Rules_MeteredOnNetworks" xml:space="preserve"><value>Metered, on {0}</value></data>
   <data name="RuleEditor_GroupLabel" xml:space="preserve"><value>Group</value></data>
   <data name="RuleEditor_Enabled" xml:space="preserve"><value>Turned on</value></data>
   <data name="RuleEditor_QuotaCheck" xml:space="preserve"><value>Data cap</value></data>

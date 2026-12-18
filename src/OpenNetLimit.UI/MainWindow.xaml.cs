@@ -427,7 +427,10 @@ public partial class MainWindow : Window
     {
         if (!Rules.CanEdit)
             return;
-        new RuleEditorDialog(rule, edited => Rules.SaveRuleAsync(edited, isNew: rule is null)) { Owner = this }.ShowDialog();
+        new RuleEditorDialog(rule, edited => Rules.SaveRuleAsync(edited, isNew: rule is null), _viewModel.CurrentNetwork)
+        {
+            Owner = this
+        }.ShowDialog();
     }
 
     private async void OnToggleRule(object sender, RoutedEventArgs e)

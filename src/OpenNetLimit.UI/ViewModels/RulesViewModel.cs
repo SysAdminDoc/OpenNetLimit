@@ -616,6 +616,7 @@ public sealed class RuleRow
         GroupDisplay = rule.GroupName ?? string.Empty;
         QuotaDisplay = QuotaOf(rule.Quota, quota);
         StateDisplay = LocalizationManager.Text(rule.Enabled ? "Rules_On" : "Rules_Off");
+        NetworkDisplay = NetworkOf(rule);
     }
 
     public BandwidthRule Rule { get; }
@@ -624,6 +625,7 @@ public sealed class RuleRow
     public string ActionDisplay { get; }
     public string LimitDisplay { get; }
     public string ScheduleDisplay { get; }
+    public string NetworkDisplay { get; }
     public string GroupDisplay { get; }
     public string QuotaDisplay { get; }
     public string StateDisplay { get; }
@@ -672,6 +674,18 @@ public sealed class RuleRow
         if (schedule.ActiveDays is { Length: > 0 } days)
             parts.Add(DaysOf(days, culture));
         return string.Join(", ", parts);
+    }
+
+    /// <summary>
+    /// The Network column: empty for a rule that applies on any network, else whether it needs a
+    /// metered connection and the networks it applies on, as they were typed.
+    /// </summary>
+    internal static string NetworkOf(BandwidthRule rule)
+    {
+        if (rule.NetworkNames is not { Length: > 0 } names)
+            return rule.MeteredOnly ? LocalizationManager.Text("Rules_MeteredOnly") : string.Empty;
+        return LocalizationManager.Format(rule.MeteredOnly ? "Rules_MeteredOnNetworks" : "Rules_OnNetworks",
+            string.Join(", ", names));
     }
 
     /// <summary>

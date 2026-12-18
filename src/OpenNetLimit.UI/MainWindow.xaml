@@ -599,6 +599,7 @@
                                     <DataGridTextColumn Header="{loc:Loc Column_Action}" Binding="{Binding ActionDisplay}" Width="0.7*"/>
                                     <DataGridTextColumn Header="{loc:Loc Column_Limit}" Binding="{Binding LimitDisplay}" Width="1.3*" ElementStyle="{StaticResource TrimmedCell}"/>
                                     <DataGridTextColumn Header="{loc:Loc Column_Schedule}" Binding="{Binding ScheduleDisplay}" Width="1.3*" ElementStyle="{StaticResource TrimmedCell}"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_Network}" Binding="{Binding NetworkDisplay}" Width="1*" ElementStyle="{StaticResource TrimmedCell}"/>
                                     <DataGridTextColumn Header="{loc:Loc Column_Group}" Binding="{Binding GroupDisplay}" Width="0.8*" ElementStyle="{StaticResource TrimmedCell}"/>
                                     <DataGridTextColumn Header="{loc:Loc Column_Quota}" Binding="{Binding QuotaDisplay}" Width="1.3*" ElementStyle="{StaticResource TrimmedCell}"/>
                                     <DataGridTextColumn Header="{loc:Loc Column_State}" Binding="{Binding StateDisplay}" Width="Auto" MinWidth="70"/>

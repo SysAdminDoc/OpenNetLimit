@@ -285,6 +285,16 @@
   <data name="RuleEditor_SpeedLabel" xml:space="preserve"><value>速度</value></data>
   <data name="RuleEditor_ScheduleHint" xml:space="preserve"><value>24 小时制时间，如 09:00。不填时段则全天生效，不勾选星期则每天都生效。</value></data>
   <data name="RuleEditor_DaysLabel" xml:space="preserve"><value>星期</value></data>
+  <data name="RuleEditor_NetworkLabel" xml:space="preserve"><value>网络</value></data>
+  <data name="RuleEditor_MeteredOnly" xml:space="preserve"><value>仅在按流量计费的连接上生效</value></data>
+  <data name="RuleEditor_MeteredHint" xml:space="preserve"><value>按流量计费指在 Windows 设置中为该网络打开了「按流量计费的连接」，或是有费用的数据套餐，或处于漫游。</value></data>
+  <data name="RuleEditor_NetworksLabel" xml:space="preserve"><value>仅在这些网络上生效</value></data>
+  <data name="RuleEditor_AddNetwork" xml:space="preserve"><value>添加当前网络</value></data>
+  <data name="RuleEditor_NetworkHint" xml:space="preserve"><value>规则生效的网络，每行一个名称，与 Windows 中显示的一致。留空表示任意网络。离开这些网络时规则暂停，连上其中一个后几秒内恢复。</value></data>
+  <data name="Column_Network" xml:space="preserve"><value>网络</value></data>
+  <data name="Rules_MeteredOnly" xml:space="preserve"><value>仅按流量计费时</value></data>
+  <data name="Rules_OnNetworks" xml:space="preserve"><value>仅在 {0}</value></data>
+  <data name="Rules_MeteredOnNetworks" xml:space="preserve"><value>按流量计费且在 {0}</value></data>
   <data name="RuleEditor_GroupLabel" xml:space="preserve"><value>分组</value></data>
   <data name="RuleEditor_Enabled" xml:space="preserve"><value>已启用</value></data>
   <data name="RuleEditor_QuotaCheck" xml:space="preserve"><value>流量上限</value></data>

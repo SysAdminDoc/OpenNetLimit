@@ -1,4 +1,5 @@
 using OpenNetLimit.Core;
+using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.UI.Services;
 
@@ -37,15 +38,15 @@ public static class LimitMenu
     /// The Limit rule Set limit changes: the first one on <paramref name="serviceName"/> when it
     /// names a service, otherwise the first of the program's own that reaches it. The service lists
     /// rules in the order it tries them, so that's the one in force, and a new rule after it would
-    /// change nothing. A rule that's turned off or outside its hours isn't in force, so Set limit
-    /// adds one rather than change numbers that wouldn't apply. Nor is one on a port or an address
-    /// the program's limit: it covers only those connections.
+    /// change nothing. A rule that's turned off, outside its hours or off its network isn't in
+    /// force, so Set limit adds one rather than change numbers that wouldn't apply. Nor is one on a
+    /// port or an address the program's limit: it covers only those connections.
     /// </summary>
     public static BandwidthRule? ExistingLimit(IEnumerable<BandwidthRule> rules, string processName, string? serviceName,
-        string? processPath = null)
+        string? processPath = null, DiagnosticInfo? status = null)
     {
         var program = ProcessNames.Normalize(processName) ?? processName;
-        return rules.FirstOrDefault(r => r.Action == RuleAction.Limit && !r.HasConnectionFilters && r.IsActiveNow()
+        return rules.FirstOrDefault(r => r.Action == RuleAction.Limit && !r.HasConnectionFilters && InForce(r, status)
             && (serviceName is not null
                 ? string.Equals(r.ServiceName, serviceName, StringComparison.OrdinalIgnoreCase)
                 : IsProgramsOwn(r, program, processPath)));
@@ -98,12 +99,19 @@ public static class LimitMenu
     /// domain). The service lists rules in the order it tries them. Null when no rule does.
     /// </summary>
     public static BandwidthRule? Deciding(IEnumerable<BandwidthRule> rules, string processName, string? processPath,
-        IReadOnlyList<string>? services = null)
+        IReadOnlyList<string>? services = null, DiagnosticInfo? status = null)
     {
         var program = ProcessNames.Normalize(processName) ?? processName;
-        return rules.FirstOrDefault(r => !r.HasConnectionFilters && r.IsActiveNow()
+        return rules.FirstOrDefault(r => !r.HasConnectionFilters && InForce(r, status)
             && r.MatchesProcess(program, processPath, services));
     }
+
+    /// <summary>
+    /// Whether the rule is in force now: turned on, inside its hours, and on its network by the
+    /// service's last status. Before the app has a status, the network isn't looked at.
+    /// </summary>
+    internal static bool InForce(BandwidthRule rule, DiagnosticInfo? status) =>
+        status is null ? rule.IsActiveNow() : rule.IsActiveNow(status.Network);
 
     /// <summary>
     /// A match order that puts a new rule ahead of every rule reaching the program. Rules with the

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using OpenNetLimit.Core;
+using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.UI.Services;
 
@@ -17,14 +18,18 @@ internal sealed record AppChange(string Name, string? LeftAlone, Func<Task<Limit
 /// <summary>
 /// The changes the app list makes: limits, blocks and priority. Each reads the rules, sends its
 /// change and words what the service answered: what changed, or why it didn't.
+/// <c>status</c> is the service's last status, which says the network the PC is on,
+/// so a rule for another network isn't taken for the one in force.
 /// </summary>
-internal sealed class AppLimitActions(Func<string, Task<string?>> send)
+internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<DiagnosticInfo?>? status = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         Converters = { new EnumNameOrNumberConverter() }
     };
+
+    private DiagnosticInfo? Status => status?.Invoke();
 
     /// <summary>
     /// Limits the program, or the service when <paramref name="serviceName"/> names one in a
@@ -45,12 +50,12 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send)
             return Failed(readError);
 
         var services = serviceName is null ? null : new[] { serviceName };
-        var rule = LimitMenu.ExistingLimit(rules, processName, serviceName, processPath);
+        var rule = LimitMenu.ExistingLimit(rules, processName, serviceName, processPath, Status);
         var hadLimit = rule is not null;
         // An Allow rule of the program's own (one that only set its priority, say) turns into the limit.
         rule ??= serviceName is null ? OwnInForce(rules, processName, processPath, RuleAction.Allow) : null;
         var isNew = rule is null;
-        var deciding = LimitMenu.Deciding(rules, processName, processPath, services);
+        var deciding = LimitMenu.Deciding(rules, processName, processPath, services, Status);
         if (rule is null)
         {
             rule = LimitMenu.NewLimit(processName, serviceName, downloadBytesPerSec, uploadBytesPerSec, processPath);
@@ -109,10 +114,10 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send)
         if (rules is null)
             return Failed(readError);
 
-        var own = LimitMenu.ExistingLimit(rules, processName, serviceName: null, processPath);
-        var deciding = LimitMenu.Deciding(rules, processName, processPath);
+        var own = LimitMenu.ExistingLimit(rules, processName, serviceName: null, processPath, Status);
+        var deciding = LimitMenu.Deciding(rules, processName, processPath, status: Status);
         var widerLimit = own is not null
-            && LimitMenu.Deciding(rules.Where(r => !ReferenceEquals(r, own)).ToList(), processName, processPath) is { Action: RuleAction.Limit };
+            && LimitMenu.Deciding(rules.Where(r => !ReferenceEquals(r, own)).ToList(), processName, processPath, status: Status) is { Action: RuleAction.Limit };
         string command;
         if (own is not null && (own.TrafficPriority != TrafficPriority.Normal || widerLimit))
         {
@@ -155,7 +160,7 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send)
         var (rules, readError) = await ReadRulesAsync();
         if (rules is null)
             return Failed(readError);
-        if (LimitMenu.Deciding(rules, processName, processPath) is { Action: RuleAction.Block })
+        if (LimitMenu.Deciding(rules, processName, processPath, status: Status) is { Action: RuleAction.Block })
             return Done("AppLimit_AlreadyBlocked", processName);
 
         var block = LimitMenu.NewOwn(processName, processPath, RuleAction.Block);
@@ -183,10 +188,10 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send)
         var program = ProcessNames.Normalize(processName) ?? processName;
         // The blocks cutting off all of the program's traffic now. One on a port or an address, or
         // one outside its hours, isn't what the row shows, so it stays as the user set it.
-        var ownBlocks = rules.Where(r => r.Action == RuleAction.Block && !r.HasConnectionFilters && r.IsActiveNow()
+        var ownBlocks = rules.Where(r => r.Action == RuleAction.Block && !r.HasConnectionFilters && LimitMenu.InForce(r, Status)
             && LimitMenu.IsOwn(r, processName, processPath)).ToList();
         var rest = rules.Except(ownBlocks).ToList();
-        var deciding = LimitMenu.Deciding(rest, processName, processPath);
+        var deciding = LimitMenu.Deciding(rest, processName, processPath, status: Status);
         bool stillHeld = deciding is { Action: RuleAction.Block }
             || askMode && !rest.Any(r => r.Enabled && r.MatchesProcess(program, processPath));
         if (ownBlocks.Count == 0 && !stillHeld)
@@ -256,7 +261,7 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send)
         if (rules is null)
             return Failed(readError);
 
-        var deciding = LimitMenu.Deciding(rules, processName, processPath);
+        var deciding = LimitMenu.Deciding(rules, processName, processPath, status: Status);
         if (deciding is { Action: RuleAction.Block })
             return Failed(LocalizationManager.Format("AppLimit_PriorityWhileBlocked", processName));
         if ((deciding?.TrafficPriority ?? TrafficPriority.Normal) == priority)
@@ -315,9 +320,9 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send)
     /// The program's own rule with this action that's in force for all of its traffic, first in
     /// match order. One on a port or an address covers only those connections.
     /// </summary>
-    private static BandwidthRule? OwnInForce(IEnumerable<BandwidthRule> rules, string processName, string? processPath,
+    private BandwidthRule? OwnInForce(IEnumerable<BandwidthRule> rules, string processName, string? processPath,
         RuleAction action) =>
-        rules.FirstOrDefault(r => r.Action == action && !r.HasConnectionFilters && r.IsActiveNow()
+        rules.FirstOrDefault(r => r.Action == action && !r.HasConnectionFilters && LimitMenu.InForce(r, Status)
             && LimitMenu.IsOwn(r, processName, processPath));
 
     /// <summary>Removes the rules on the program and on any service running in it.</summary>

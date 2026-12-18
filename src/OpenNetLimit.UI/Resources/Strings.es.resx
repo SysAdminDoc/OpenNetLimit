@@ -295,6 +295,16 @@
   <data name="RuleEditor_SpeedLabel" xml:space="preserve"><value>Velocidad</value></data>
   <data name="RuleEditor_ScheduleHint" xml:space="preserve"><value>Horas en formato de 24 horas, como 09:00. Sin horas se aplica todo el día, y sin días marcados se aplica todos los días.</value></data>
   <data name="RuleEditor_DaysLabel" xml:space="preserve"><value>Días</value></data>
+  <data name="RuleEditor_NetworkLabel" xml:space="preserve"><value>Red</value></data>
+  <data name="RuleEditor_MeteredOnly" xml:space="preserve"><value>Solo con una conexión de uso medido</value></data>
+  <data name="RuleEditor_MeteredHint" xml:space="preserve"><value>De uso medido quiere decir que la red tiene activada "Conexión de uso medido" en la Configuración de Windows, o que es un plan de datos con costo, o itinerancia.</value></data>
+  <data name="RuleEditor_NetworksLabel" xml:space="preserve"><value>Solo en estas redes</value></data>
+  <data name="RuleEditor_AddNetwork" xml:space="preserve"><value>Añadir la red actual</value></data>
+  <data name="RuleEditor_NetworkHint" xml:space="preserve"><value>Las redes en las que se aplica, un nombre por línea, tal como lo muestra Windows. Vacío significa cualquier red. Fuera de ellas la regla espera, y vuelve a aplicarse a los pocos segundos de conectarse a una.</value></data>
+  <data name="Column_Network" xml:space="preserve"><value>Red</value></data>
+  <data name="Rules_MeteredOnly" xml:space="preserve"><value>Solo de uso medido</value></data>
+  <data name="Rules_OnNetworks" xml:space="preserve"><value>En {0}</value></data>
+  <data name="Rules_MeteredOnNetworks" xml:space="preserve"><value>De uso medido, en {0}</value></data>
   <data name="RuleEditor_GroupLabel" xml:space="preserve"><value>Grupo</value></data>
   <data name="RuleEditor_Enabled" xml:space="preserve"><value>Activada</value></data>
   <data name="RuleEditor_QuotaCheck" xml:space="preserve"><value>Límite de datos</value></data>

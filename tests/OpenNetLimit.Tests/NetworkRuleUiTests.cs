@@ -1,0 +1,178 @@
+using System.Windows;
+using System.Windows.Controls.Primitives;
+using OpenNetLimit.Core.IPC;
+using OpenNetLimit.Core.Models;
+using OpenNetLimit.UI;
+using OpenNetLimit.UI.Services;
+using OpenNetLimit.UI.ViewModels;
+using Xunit;
+
+namespace OpenNetLimit.Tests;
+
+/// <summary>
+/// Rules that follow the network in the app: the rule editor, the rules list and the app list's
+/// quick changes. These resolve text, so they can't run while another test switches the language.
+/// </summary>
+[Collection(CultureSwitchingCollection.Name)]
+public sealed class NetworkRuleUiTests
+{
+    private static readonly NetworkState Hotspot = new() { Metered = true, NetworkNames = ["Phone hotspot"] };
+    private static readonly NetworkState HomeWifi = new() { NetworkNames = ["Home WiFi"] };
+
+    [Fact]
+    public void TheEditor_ShowsTheConditionAndSavesWhatWasTyped()
+    {
+        var rule = new BandwidthRule
+        {
+            ProcessName = "steam", DownloadBytesPerSecond = 65_536, MeteredOnly = true, NetworkNames = ["Home WiFi", "Office"]
+        };
+
+        var draft = RuleDraft.From(rule);
+        bool shownMetered = draft.MeteredOnly;
+        var shownNetworks = draft.NetworkNames.Split(Environment.NewLine);
+        draft.MeteredOnly = false;
+        draft.NetworkNames = " office \r\n\r\nPhone hotspot\nOFFICE\n";
+        var saved = draft.Build(rule).Rule!;
+
+        Assert.True(shownMetered);
+        Assert.Equal(new[] { "Home WiFi", "Office" }, shownNetworks);
+        Assert.False(saved.MeteredOnly);
+        Assert.Equal(new[] { "office", "Phone hotspot" }, saved.NetworkNames);
+    }
+
+    [Fact]
+    public void EmptyingTheNetworks_LetsTheRuleApplyOnAnyNetwork()
+    {
+        var rule = new BandwidthRule { ProcessName = "steam", DownloadBytesPerSecond = 65_536, NetworkNames = ["Home WiFi"] };
+        var draft = RuleDraft.From(rule);
+        draft.NetworkNames = "  \r\n";
+
+        var saved = draft.Build(rule).Rule!;
+
+        Assert.Null(saved.NetworkNames);
+        Assert.False(saved.HasNetworkCondition);
+    }
+
+    [Fact]
+    public void AddingTheNetworkThePcIsOn_SkipsNamesAlreadyListed()
+    {
+        var text = RuleDraft.AddNetworks("home wifi", ["Home WiFi", "Network 2"]);
+
+        Assert.Equal(new[] { "home wifi", "Network 2" }, text.Split(Environment.NewLine));
+    }
+
+    [Fact]
+    public void TheRulesList_ShowsWhereTheRuleApplies()
+    {
+        var anywhere = new RuleRow(new BandwidthRule { ProcessName = "steam" }, null).NetworkDisplay;
+        var metered = new RuleRow(new BandwidthRule { ProcessName = "steam", MeteredOnly = true }, null).NetworkDisplay;
+        var named = RuleRow.NetworkOf(new BandwidthRule { NetworkNames = ["Home WiFi", "Office"] });
+        var both = RuleRow.NetworkOf(new BandwidthRule { MeteredOnly = true, NetworkNames = ["Phone hotspot"] });
+
+        Assert.Equal(string.Empty, anywhere);
+        Assert.Equal(LocalizationManager.Text("Rules_MeteredOnly"), metered);
+        Assert.Equal(LocalizationManager.Format("Rules_OnNetworks", "Home WiFi, Office"), named);
+        Assert.Equal(LocalizationManager.Format("Rules_MeteredOnNetworks", "Phone hotspot"), both);
+        Assert.All(new[] { metered, named, both }, text => Assert.DoesNotContain("Rules_", text));
+        Assert.Contains("Home WiFi, Office", named);
+        Assert.Contains("Phone hotspot", both);
+    }
+
+    [Fact]
+    public void TheEditorWindow_ShowsTheConditionAndAddsTheNetworkThePcIsOn() => WpfApp.Run(() =>
+    {
+        BandwidthRule? saved = null;
+        var rule = new BandwidthRule
+        {
+            ProcessName = "steam", DownloadBytesPerSecond = 65_536, MeteredOnly = true, NetworkNames = ["Office"]
+        };
+        var editor = new RuleEditorDialog(rule, edited =>
+        {
+            saved = edited;
+            return Task.FromResult<string?>(null);
+        }, HomeWifi);
+
+        bool? shownMetered = editor.MeteredOnlyCheck.IsChecked;
+        var shownNetworks = editor.NetworksBox.Text;
+        bool canAdd = editor.AddNetworkButton.IsEnabled;
+        Click(editor.AddNetworkButton);
+        editor.MeteredOnlyCheck.IsChecked = false;
+        Click(editor.SaveButton);
+
+        Assert.True(shownMetered);
+        Assert.Equal("Office", shownNetworks);
+        Assert.True(canAdd);
+        Assert.NotNull(saved);
+        Assert.False(saved.MeteredOnly);
+        Assert.Equal(new[] { "Office", "Home WiFi" }, saved.NetworkNames);
+    });
+
+    [Fact]
+    public void TheEditorWindow_BeforeTheNetworkIsKnown_HasNoNetworkToAdd() => WpfApp.Run(() =>
+    {
+        var editor = new RuleEditorDialog(null, _ => Task.FromResult<string?>(null), currentNetwork: null);
+
+        Assert.False(editor.AddNetworkButton.IsEnabled);
+        Assert.False(editor.MeteredOnlyCheck.IsChecked);
+        Assert.Equal(string.Empty, editor.NetworksBox.Text);
+    });
+
+    [Fact]
+    public void TheApp_ReadsTheNetworkFromTheServicesStatus()
+    {
+        var status = ServiceStatusTracker.ParseDiagnostics(
+            """{"running":true,"activeRules":1,"network":{"metered":true,"networkNames":["Phone hotspot"]}}""");
+
+        Assert.Equal(Hotspot, status?.Network);
+    }
+
+    [Fact]
+    public async Task SetLimit_OffTheRulesNetwork_AddsALimitInsteadOfChangingOneThatDoesNotApply()
+    {
+        var sent = new List<string>();
+        var actions = Actions(sent, Guid.NewGuid(), () => new DiagnosticInfo { Running = true, Network = HomeWifi });
+
+        var outcome = await actions.SetAsync("steam", 1024 * 1024, 0);
+
+        Assert.False(outcome.IsError);
+        Assert.Equal(new[] { "RULES", "ADD_RULE" }, Verbs(sent));
+    }
+
+    [Fact]
+    public async Task SetLimit_OnTheRulesNetwork_ChangesThatRule()
+    {
+        var sent = new List<string>();
+        var id = Guid.NewGuid();
+        var actions = Actions(sent, id, () => new DiagnosticInfo { Running = true, Network = Hotspot });
+
+        await actions.SetAsync("steam", 1024 * 1024, 0);
+
+        Assert.Equal(new[] { "RULES", "UPDATE_RULE" }, Verbs(sent));
+        Assert.Contains(id.ToString(), sent[1]);
+        Assert.Contains("\"meteredOnly\":true", sent[1]);
+    }
+
+    [Fact]
+    public async Task SetLimit_BeforeTheAppHasHeardFromTheService_GoesByTheRulesHoursAlone()
+    {
+        var sent = new List<string>();
+        var actions = Actions(sent, Guid.NewGuid(), () => null);
+
+        await actions.SetAsync("steam", 1024 * 1024, 0);
+
+        Assert.Equal(new[] { "RULES", "UPDATE_RULE" }, Verbs(sent));
+    }
+
+    /// <summary>A service with one metered-only limit on steam.</summary>
+    private static AppLimitActions Actions(List<string> sent, Guid id, Func<DiagnosticInfo?> status) => new(command =>
+    {
+        sent.Add(command);
+        return Task.FromResult<string?>(command == "RULES"
+            ? $$"""[{"id":"{{id}}","processName":"steam","action":0,"downloadBytesPerSecond":4096,"meteredOnly":true}]"""
+            : """{"ok":true}""");
+    }, status);
+
+    private static IEnumerable<string> Verbs(List<string> sent) => sent.Select(c => c.Split(' ', 2)[0]);
+
+    private static void Click(ButtonBase button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, button));
+}
