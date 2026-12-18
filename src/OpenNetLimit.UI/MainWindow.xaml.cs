@@ -218,8 +218,32 @@ public partial class MainWindow : Window
     private void OnAppListPointerLeft(object sender, System.Windows.Input.MouseEventArgs e) =>
         _viewModel.IsPointerOnAppList = false;
 
+    private void OnAppSelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        _viewModel.SelectedProcesses = ProcessGrid.SelectedItems.OfType<ProcessViewModel>().ToList();
+
+    private async void OnPresetLimit(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: LimitPreset preset })
+            await _viewModel.LimitSelectedAsync(preset.BytesPerSecond, preset.BytesPerSecond);
+    }
+
+    private async void OnBlockSelected(object sender, RoutedEventArgs e) => await _viewModel.BlockSelectedAsync();
+
     private async void OnSetLimit(object sender, RoutedEventArgs e)
     {
+        var selected = ProcessGrid.SelectedItems.OfType<ProcessViewModel>().ToList();
+        if (selected.Count > 1)
+        {
+            // One limit for all of them, named together in the dialog.
+            var many = new SetLimitDialog
+            {
+                ProcessName = string.Join(", ", selected.Select(row => row.DisplayName).Distinct(StringComparer.CurrentCultureIgnoreCase)),
+                Owner = this
+            };
+            if (many.ShowDialog() == true)
+                await _viewModel.LimitSelectedAsync(many.DownloadKBps * 1024, many.UploadKBps * 1024);
+            return;
+        }
         if (ProcessGrid.SelectedItem is not ProcessViewModel process) return;
 
         // Rules reach a svchost only through a service in it, so its limit goes on one of those.
@@ -249,11 +273,7 @@ public partial class MainWindow : Window
             dialog.IncludeLanChanged ? dialog.IncludeLan : null));
     }
 
-    private async void OnRemoveLimit(object sender, RoutedEventArgs e)
-    {
-        if (ProcessGrid.SelectedItem is not ProcessViewModel process) return;
-        await _viewModel.RemoveLimitAsync(process.ProcessName, process.Services, process.ProcessPath);
-    }
+    private async void OnRemoveLimit(object sender, RoutedEventArgs e) => await _viewModel.RemoveSelectedLimitsAsync();
 
     private async void OnToggleBlock(object sender, RoutedEventArgs e)
     {

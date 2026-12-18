@@ -291,6 +291,7 @@
                                       Style="{StaticResource DataGridStyle}"
                                       Sorting="OnAppListSorting" Loaded="OnAppListLoaded"
                                       MouseEnter="OnAppListPointerEntered" MouseLeave="OnAppListPointerLeft"
+                                      SelectionMode="Extended" SelectionChanged="OnAppSelectionChanged"
                                       RowDetailsVisibilityMode="Collapsed"
                                       AutomationProperties.Name="{loc:Loc ProcessGrid_Automation}">
                                 <DataGrid.Resources>
@@ -367,6 +368,19 @@
                                 <DataGrid.ContextMenu>
                                     <ContextMenu>
                                         <MenuItem Header="{loc:Loc Menu_SetBandwidthLimit}" Click="OnSetLimit" IsEnabled="{Binding CanEditLimits}"
+                                                  ToolTipService.ShowOnDisabled="True"
+                                                  ToolTip="{Binding LimitMenuHint}"/>
+                                        <MenuItem Header="{loc:Loc Menu_LimitTo}" IsEnabled="{Binding CanEditLimits}"
+                                                  ToolTipService.ShowOnDisabled="True"
+                                                  ToolTip="{Binding LimitMenuHint}"
+                                                  ItemsSource="{x:Static vm:LimitMenu.Presets}" DisplayMemberPath="Label">
+                                            <MenuItem.ItemContainerStyle>
+                                                <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                                    <EventSetter Event="Click" Handler="OnPresetLimit"/>
+                                                </Style>
+                                            </MenuItem.ItemContainerStyle>
+                                        </MenuItem>
+                                        <MenuItem Header="{loc:Loc Inline_Block}" Click="OnBlockSelected" IsEnabled="{Binding CanEditLimits}"
                                                   ToolTipService.ShowOnDisabled="True"
                                                   ToolTip="{Binding LimitMenuHint}"/>
                                         <MenuItem Header="{loc:Loc Menu_RemoveLimit}" Click="OnRemoveLimit" IsEnabled="{Binding CanEditLimits}"

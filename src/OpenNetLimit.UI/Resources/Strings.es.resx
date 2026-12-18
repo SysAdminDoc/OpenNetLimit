@@ -56,6 +56,7 @@
   <data name="Menu_RemoveLimit" xml:space="preserve"><value>Quitar limite</value></data>
   <data name="Menu_SelectAppFirst" xml:space="preserve"><value>Haz clic derecho en una aplicacion de la lista para limitarla</value></data>
   <data name="Menu_SetBandwidthLimit" xml:space="preserve"><value>Establecer limite de ancho de banda...</value></data>
+  <data name="Menu_LimitTo" xml:space="preserve"><value>Limitar a</value></data>
   <data name="Mode_Administrator" xml:space="preserve"><value>Administrador</value></data>
   <data name="Mode_ReadOnly" xml:space="preserve"><value>Solo lectura</value></data>
   <data name="Pause_Failed_Title" xml:space="preserve"><value>No se pudo pausar</value></data>
@@ -175,6 +176,7 @@
   <data name="ProcessList_ActiveOnly" xml:space="preserve"><value>Solo activas</value></data>
   <data name="ProcessList_ActiveOnlyHint" xml:space="preserve"><value>Oculta las apps sin tráfico en los últimos 10 segundos</value></data>
   <data name="AppLimit_Set" xml:space="preserve"><value>Se puso el límite a {0}: {1}</value></data>
+  <data name="AppLimit_SetSome" xml:space="preserve"><value>Se puso el límite a {0}, pero no a {1}. {2}</value></data>
   <data name="AppLimit_Changed" xml:space="preserve"><value>Se cambió el límite de {0}: {1}</value></data>
   <data name="AppLimit_Removed" xml:space="preserve"><value>Se quitó el límite de {0}.</value></data>
   <data name="AppLimit_RemovedMany" xml:space="preserve"><value>Se quitaron los límites de {0}.</value></data>
@@ -342,6 +344,8 @@
   <data name="Inline_DownloadAutomation" xml:space="preserve"><value>Límite de descarga en KB/s</value></data>
   <data name="Inline_UploadAutomation" xml:space="preserve"><value>Límite de subida en KB/s</value></data>
   <data name="AppLimit_Blocked" xml:space="preserve"><value>Se bloqueó {0}. Su límite se guarda para cuando la desbloquees.</value></data>
+  <data name="AppLimit_BlockedMany" xml:space="preserve"><value>Se bloquearon {0}. Sus límites se guardan para cuando las desbloquees.</value></data>
+  <data name="AppLimit_BlockedSome" xml:space="preserve"><value>Se bloqueó {0}, pero no {1}. {2}</value></data>
   <data name="AppLimit_AlreadyBlocked" xml:space="preserve"><value>{0} ya está bloqueada.</value></data>
   <data name="AppLimit_Unblocked" xml:space="preserve"><value>{0} puede volver a conectarse.</value></data>
   <data name="AppLimit_NotBlocked" xml:space="preserve"><value>{0} no está bloqueada.</value></data>

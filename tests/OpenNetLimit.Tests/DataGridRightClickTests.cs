@@ -41,6 +41,17 @@ public class DataGridRightClickTests
     });
 
     [Fact]
+    public void RightClickingARowInTheSelection_KeepsTheWholeSelection() => WithGrid((grid, items) =>
+    {
+        grid.SelectedItems.Add(items[0]);
+        grid.SelectedItems.Add(items[2]);
+
+        RightClick(CellIn(grid, 2));
+
+        Assert.Equal([items[0], items[2]], grid.SelectedItems.Cast<ProcessViewModel>().OrderBy(i => i.ProcessId));
+    });
+
+    [Fact]
     public void RightClickingAColumnHeader_KeepsTheSelection() => WithGrid((grid, items) =>
     {
         grid.SelectedItem = items[0];

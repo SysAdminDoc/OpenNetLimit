@@ -9,6 +9,12 @@ namespace OpenNetLimit.UI.ViewModels;
 internal sealed record LimitOutcome(string Message, bool IsError);
 
 /// <summary>
+/// One app a change from the right-click menu goes to: its name for the message, why it's left
+/// alone when it is (a Windows process, say), and the change itself.
+/// </summary>
+internal sealed record AppChange(string Name, string? LeftAlone, Func<Task<LimitOutcome>> Change);
+
+/// <summary>
 /// The changes the app list makes: limits, blocks and priority. Each reads the rules, sends its
 /// change and words what the service answered: what changed, or why it didn't.
 /// </summary>
@@ -312,6 +318,43 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send)
             IsError: true);
     }
 
+    /// <summary>
+    /// Makes the same change on each app selected in the list, one after another, and says it in
+    /// one line. One app says what its own change said. Several say which changed, with
+    /// <paramref name="manyKey"/> ({0} the apps, {1} <paramref name="detail"/>), or which did and
+    /// which didn't, with <paramref name="someKey"/> ({0} changed, {1} not, {2} the first reason).
+    /// An app with a reason to be left alone isn't sent anything, and counts as one that didn't.
+    /// </summary>
+    public static async Task<LimitOutcome> ForEachAsync(IReadOnlyList<AppChange> apps, string manyKey, string someKey,
+        string? detail = null)
+    {
+        if (apps.Count == 1)
+            return apps[0].LeftAlone is { } reason ? Failed(reason) : await apps[0].Change();
+
+        var changed = new List<string>();
+        var unchanged = new List<string>();
+        string? firstError = null;
+        foreach (var app in apps)
+        {
+            var outcome = app.LeftAlone is { } reason ? Failed(reason) : await app.Change();
+            if (outcome.IsError)
+            {
+                firstError ??= outcome.Message;
+                unchanged.Add(app.Name);
+            }
+            else
+            {
+                changed.Add(app.Name);
+            }
+        }
+
+        if (firstError is null)
+            return new LimitOutcome(LocalizationManager.Format(manyKey, Names(changed), detail ?? string.Empty), IsError: false);
+        if (changed.Count == 0)
+            return Failed(firstError);
+        return new LimitOutcome(LocalizationManager.Format(someKey, Names(changed), Names(unchanged), firstError), IsError: true);
+    }
+
     /// <summary>The rules the service has, or why they couldn't be read.</summary>
     private async Task<(List<BandwidthRule>? Rules, string Error)> ReadRulesAsync()
     {
@@ -330,8 +373,10 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send)
         return (null, LocalizationManager.Text("Rules_NoService"));
     }
 
-    private static string Names(IEnumerable<BandwidthRule> rules) =>
-        string.Join(", ", rules.Select(RuleRow.TargetOf).Distinct(StringComparer.CurrentCultureIgnoreCase));
+    private static string Names(IEnumerable<BandwidthRule> rules) => Names(rules.Select(RuleRow.TargetOf));
+
+    private static string Names(IEnumerable<string> names) =>
+        string.Join(", ", names.Distinct(StringComparer.CurrentCultureIgnoreCase));
 
     private static LimitOutcome Done(string key, params object[] args) =>
         new(LocalizationManager.Format(key, args), IsError: false);

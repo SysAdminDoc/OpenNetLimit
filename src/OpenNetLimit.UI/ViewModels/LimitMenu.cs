@@ -4,9 +4,21 @@ using OpenNetLimit.UI.Services;
 
 namespace OpenNetLimit.UI.ViewModels;
 
+/// <summary>A limit the right-click menu sets in one click, the same both ways.</summary>
+public sealed record LimitPreset(string Label, long BytesPerSecond);
+
 /// <summary>Decides whether the Set/Remove limit menu items work, and what to say when they don't.</summary>
 public static class LimitMenu
 {
+    /// <summary>The limits under Limit to in the right-click menu. Units read the same in every language.</summary>
+    public static IReadOnlyList<LimitPreset> Presets { get; } =
+    [
+        new("128 KB/s", 128 * 1024),
+        new("512 KB/s", 512 * 1024),
+        new("1 MB/s", 1024 * 1024),
+        new("5 MB/s", 5 * 1024 * 1024)
+    ];
+
     /// <summary>Returns the resource key explaining why the items are disabled, or null when they're usable.</summary>
     public static string? HintKey(bool isAdmin, bool hasSelection) =>
         !isAdmin ? "Menu_AdminRequired"

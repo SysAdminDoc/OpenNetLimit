@@ -206,12 +206,34 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    private IReadOnlyList<ProcessViewModel> _selectedProcesses = [];
+
+    /// <summary>Every app selected in the list, which the right-click menu acts on together.</summary>
+    public IReadOnlyList<ProcessViewModel> SelectedProcesses
+    {
+        get => _selectedProcesses;
+        set
+        {
+            _selectedProcesses = value;
+            OnLimitMenuChanged();
+        }
+    }
+
+    private IReadOnlyList<ProcessViewModel> Selection =>
+        _selectedProcesses.Count > 0 ? _selectedProcesses
+        : SelectedProcess is { } one ? [one]
+        : [];
+
     public bool CanEditLimits => LimitMenuHint is null;
 
-    /// <summary>Tooltip on the limit menu items saying why they're unavailable, or null when they work.</summary>
+    /// <summary>
+    /// Tooltip on the limit menu items saying why they're unavailable, or null when they work.
+    /// With several apps selected, one Windows protects doesn't turn the menu off: the change
+    /// skips it and says why.
+    /// </summary>
     public string? LimitMenuHint => EditHint
-        ?? (LimitMenu.HintKey(IsAdmin, SelectedProcess is not null) is { } key ? LocalizationManager.Text(key) : null)
-        ?? SelectedProcess?.ProtectedReason;
+        ?? (LimitMenu.HintKey(IsAdmin, Selection.Count > 0) is { } key ? LocalizationManager.Text(key) : null)
+        ?? (Selection.All(row => row.ProtectedReason is not null) ? Selection[0].ProtectedReason : null);
 
     private void OnLimitMenuChanged()
     {
@@ -694,7 +716,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
                 if (existing.ProtectedReason != reason)
                 {
                     existing.ProtectedReason = reason;
-                    if (ReferenceEquals(existing, SelectedProcess))
+                    if (Selection.Contains(existing))
                         OnLimitMenuChanged();
                 }
             }
@@ -835,14 +857,70 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         string? serviceName = null, string? processPath = null) =>
         ShowLimitOutcome(await _appLimits.SetAsync(processName, downloadBytesPerSec, uploadBytesPerSec, serviceName, processPath));
 
-    public async Task RemoveLimitAsync(string processName, IReadOnlyList<string>? services = null,
-        string? processPath = null) =>
-        ShowLimitOutcome(await _appLimits.RemoveAsync(processName, services, processPath));
+    /// <summary>
+    /// Limits every selected app to the same rates, from a preset or the dialog. An app whose limit
+    /// can't be set from the list (a Windows process, a svchost, a blocked app) is left alone and
+    /// the line under the list says why.
+    /// </summary>
+    public async Task LimitSelectedAsync(long downloadBytesPerSec, long uploadBytesPerSec)
+    {
+        var rows = Selection.ToList();
+        if (rows.Count == 0 || !CanEditLimits)
+            return;
+        ShowLimitOutcome(await AppLimitActions.ForEachAsync(
+            rows.Select(row => new AppChange(row.DisplayName, row.CanEditLimitInline ? null : row.LimitHint,
+                () => RunRowActionAsync(row,
+                    () => _appLimits.SetAsync(row.ProcessName, downloadBytesPerSec, uploadBytesPerSec, serviceName: null, row.ProcessPath),
+                    outcome =>
+                    {
+                        if (!outcome.IsError)
+                            row.AcceptLimits(downloadBytesPerSec, uploadBytesPerSec);
+                    },
+                    show: false))).ToList(),
+            "AppLimit_Set", "AppLimit_SetSome",
+            RuleRow.LimitOf(new BandwidthRule { DownloadBytesPerSecond = downloadBytesPerSec, UploadBytesPerSecond = uploadBytesPerSec })));
+    }
+
+    /// <summary>Blocks every selected app. Their limits stay for when they're unblocked.</summary>
+    public async Task BlockSelectedAsync()
+    {
+        var rows = Selection.ToList();
+        if (rows.Count == 0 || !CanEditLimits)
+            return;
+        ShowLimitOutcome(await AppLimitActions.ForEachAsync(
+            rows.Select(row => new AppChange(row.DisplayName, row.InlineHint,
+                () => RunRowActionAsync(row,
+                    () => _appLimits.BlockAsync(row.ProcessName, row.ProcessPath),
+                    outcome =>
+                    {
+                        if (!outcome.IsError)
+                            row.IsBlocked = true;
+                    },
+                    show: false))).ToList(),
+            "AppLimit_BlockedMany", "AppLimit_BlockedSome"));
+    }
+
+    /// <summary>Removes the rules on every selected app, and on the services in a selected svchost.</summary>
+    public async Task RemoveSelectedLimitsAsync()
+    {
+        var rows = Selection.ToList();
+        if (rows.Count == 0 || !CanEditLimits)
+            return;
+        ShowLimitOutcome(await AppLimitActions.ForEachAsync(
+            rows.Select(row => new AppChange(row.DisplayName, row.ProtectedReason,
+                () => _appLimits.RemoveAsync(row.ProcessName, row.Services, row.ProcessPath))).ToList(),
+            "AppLimit_RemovedMany", "AppLimit_RemovedSome"));
+    }
 
     private readonly SemaphoreSlim _rowActions = new(1, 1);
 
-    private async Task RunRowActionAsync(ProcessViewModel row, Func<Task<LimitOutcome>> action,
-        Action<LimitOutcome>? done = null)
+    /// <summary>
+    /// Makes a change from a row, holding what the row shows until the service has caught up.
+    /// <paramref name="show"/> false leaves the line under the list to the caller, which says
+    /// several rows' changes in one.
+    /// </summary>
+    private async Task<LimitOutcome> RunRowActionAsync(ProcessViewModel row, Func<Task<LimitOutcome>> action,
+        Action<LimitOutcome>? done = null, bool show = true)
     {
         row.IsBusy = true;
         await _rowActions.WaitAsync();
@@ -850,7 +928,9 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             var outcome = await action();
             done?.Invoke(outcome);
-            ShowLimitOutcome(outcome);
+            if (show)
+                ShowLimitOutcome(outcome);
+            return outcome;
         }
         finally
         {

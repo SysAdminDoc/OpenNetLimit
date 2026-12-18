@@ -56,6 +56,7 @@
   <data name="Menu_RemoveLimit" xml:space="preserve"><value>Remove Limit</value></data>
   <data name="Menu_SelectAppFirst" xml:space="preserve"><value>Right-click an app in the list to limit it</value></data>
   <data name="Menu_SetBandwidthLimit" xml:space="preserve"><value>Set Bandwidth Limit...</value></data>
+  <data name="Menu_LimitTo" xml:space="preserve"><value>Limit to</value></data>
   <data name="Mode_Administrator" xml:space="preserve"><value>Administrator</value></data>
   <data name="Mode_ReadOnly" xml:space="preserve"><value>Read-only</value></data>
   <data name="Pause_Failed_Title" xml:space="preserve"><value>Couldn't pause</value></data>
@@ -175,6 +176,7 @@
   <data name="ProcessList_ActiveOnly" xml:space="preserve"><value>Active only</value></data>
   <data name="ProcessList_ActiveOnlyHint" xml:space="preserve"><value>Hide apps with no traffic in the last 10 seconds</value></data>
   <data name="AppLimit_Set" xml:space="preserve"><value>Set the limit on {0}: {1}</value></data>
+  <data name="AppLimit_SetSome" xml:space="preserve"><value>Set the limit on {0}, but not on {1}. {2}</value></data>
   <data name="AppLimit_Changed" xml:space="preserve"><value>Changed the limit on {0}: {1}</value></data>
   <data name="AppLimit_Removed" xml:space="preserve"><value>Removed the limit on {0}.</value></data>
   <data name="AppLimit_RemovedMany" xml:space="preserve"><value>Removed the limits on {0}.</value></data>
@@ -342,6 +344,8 @@
   <data name="Inline_DownloadAutomation" xml:space="preserve"><value>Download limit in KB/s</value></data>
   <data name="Inline_UploadAutomation" xml:space="preserve"><value>Upload limit in KB/s</value></data>
   <data name="AppLimit_Blocked" xml:space="preserve"><value>Blocked {0}. Its limit stays for when you unblock it.</value></data>
+  <data name="AppLimit_BlockedMany" xml:space="preserve"><value>Blocked {0}. Their limits stay for when you unblock them.</value></data>
+  <data name="AppLimit_BlockedSome" xml:space="preserve"><value>Blocked {0}, but not {1}. {2}</value></data>
   <data name="AppLimit_AlreadyBlocked" xml:space="preserve"><value>{0} is already blocked.</value></data>
   <data name="AppLimit_Unblocked" xml:space="preserve"><value>{0} can connect again.</value></data>
   <data name="AppLimit_NotBlocked" xml:space="preserve"><value>{0} isn't blocked.</value></data>

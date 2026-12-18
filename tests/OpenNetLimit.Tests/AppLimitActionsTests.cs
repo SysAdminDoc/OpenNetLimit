@@ -229,4 +229,87 @@ public sealed class AppLimitActionsTests
         Assert.True(outcome.IsError);
         Assert.Equal(NoService, outcome.Message);
     }
+
+    [Fact]
+    public async Task FiveSelectedApps_EachGetThePresetLimit_SaidInOneLine()
+    {
+        var limits = Create();
+        var preset = LimitMenu.Presets.Single(p => p.BytesPerSecond == 1024 * 1024);
+        string[] names = ["steam", "chrome", "Discord", "Teams", "OneDrive"];
+
+        var outcome = await AppLimitActions.ForEachAsync(
+            names.Select(name => new AppChange(name, LeftAlone: null,
+                () => limits.SetAsync(name, preset.BytesPerSecond, preset.BytesPerSecond))).ToList(),
+            "AppLimit_Set", "AppLimit_SetSome", LimitText(preset.BytesPerSecond, preset.BytesPerSecond));
+
+        var added = _sent.Where(c => c.StartsWith("ADD_RULE ")).Select(c => JsonNode.Parse(c["ADD_RULE ".Length..])!).ToList();
+        Assert.Equal(names, added.Select(rule => (string?)rule["processName"]));
+        Assert.All(added, rule => Assert.Equal(1024 * 1024, (long)rule["downloadBytesPerSecond"]!));
+        Assert.All(added, rule => Assert.Equal(1024 * 1024, (long)rule["uploadBytesPerSecond"]!));
+        Assert.False(outcome.IsError);
+        Assert.Equal(
+            LocalizationManager.Format("AppLimit_Set", string.Join(", ", names), LimitText(1024 * 1024, 1024 * 1024)),
+            outcome.Message);
+    }
+
+    [Fact]
+    public async Task SelectedApps_OneTheChangeCantReach_IsLeftAloneAndNamedWithWhy()
+    {
+        var limits = Create();
+        var hint = LocalizationManager.Text("Inline_ServiceHost");
+
+        var outcome = await AppLimitActions.ForEachAsync(
+        [
+            new AppChange("steam", null, () => limits.BlockAsync("steam", null)),
+            new AppChange("svchost", hint, () => limits.BlockAsync("svchost", null)),
+            new AppChange("chrome", null, () => limits.BlockAsync("chrome", null))
+        ], "AppLimit_BlockedMany", "AppLimit_BlockedSome");
+
+        Assert.Equal(2, SentVerbs.Count(v => v == "ADD_RULE"));
+        Assert.DoesNotContain(_sent, c => c.Contains("svchost"));
+        Assert.True(outcome.IsError);
+        Assert.Equal(LocalizationManager.Format("AppLimit_BlockedSome", "steam, chrome", "svchost", hint), outcome.Message);
+    }
+
+    [Fact]
+    public async Task SelectedApps_AllBlocked_SayItOnce()
+    {
+        var limits = Create();
+
+        var outcome = await AppLimitActions.ForEachAsync(
+        [
+            new AppChange("steam", null, () => limits.BlockAsync("steam", null)),
+            new AppChange("chrome", null, () => limits.BlockAsync("chrome", null))
+        ], "AppLimit_BlockedMany", "AppLimit_BlockedSome");
+
+        Assert.False(outcome.IsError);
+        Assert.Equal(LocalizationManager.Format("AppLimit_BlockedMany", "steam, chrome"), outcome.Message);
+    }
+
+    [Fact]
+    public async Task OneSelectedApp_SaysWhatItsOwnChangeSaid()
+    {
+        var limits = Create();
+
+        var outcome = await AppLimitActions.ForEachAsync(
+            [new AppChange("steam", null, () => limits.BlockAsync("steam", null))], "AppLimit_BlockedMany", "AppLimit_BlockedSome");
+
+        Assert.Equal(["RULES", "ADD_RULE"], SentVerbs);
+        Assert.Equal(LocalizationManager.Format("AppLimit_Blocked", "steam"), outcome.Message);
+    }
+
+    [Fact]
+    public async Task SelectedApps_AllRefused_ShowJustTheReason()
+    {
+        var limits = Create(_ => null);
+
+        var outcome = await AppLimitActions.ForEachAsync(
+        [
+            new AppChange("steam", null, () => limits.SetAsync("steam", 1024, 1024)),
+            new AppChange("chrome", null, () => limits.SetAsync("chrome", 1024, 1024))
+        ], "AppLimit_Set", "AppLimit_SetSome", LimitText(1024, 1024));
+
+        Assert.True(outcome.IsError);
+        Assert.Equal(NoService, outcome.Message);
+    }
 }

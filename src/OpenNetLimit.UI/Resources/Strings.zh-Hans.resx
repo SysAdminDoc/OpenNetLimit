@@ -57,6 +57,7 @@
   <data name="Menu_RemoveLimit" xml:space="preserve"><value>移除限速</value></data>
   <data name="Menu_SelectAppFirst" xml:space="preserve"><value>在列表中右键点击应用即可限速</value></data>
   <data name="Menu_SetBandwidthLimit" xml:space="preserve"><value>设置带宽限速…</value></data>
+  <data name="Menu_LimitTo" xml:space="preserve"><value>限速为</value></data>
   <data name="Mode_Administrator" xml:space="preserve"><value>管理员</value></data>
   <data name="Mode_ReadOnly" xml:space="preserve"><value>只读</value></data>
   <data name="Pause_Failed_Title" xml:space="preserve"><value>暂停失败</value></data>
@@ -318,6 +319,7 @@
   <data name="ProcessList_ActiveOnly" xml:space="preserve"><value>仅显示活动</value></data>
   <data name="ProcessList_ActiveOnlyHint" xml:space="preserve"><value>隐藏最近 10 秒内没有流量的应用</value></data>
   <data name="AppLimit_Set" xml:space="preserve"><value>已为 {0} 设置限速：{1}</value></data>
+  <data name="AppLimit_SetSome" xml:space="preserve"><value>已为 {0} 设置限速，但 {1} 没有设置。{2}</value></data>
   <data name="AppLimit_Changed" xml:space="preserve"><value>已更改 {0} 的限速：{1}</value></data>
   <data name="AppLimit_Removed" xml:space="preserve"><value>已移除 {0} 的限速。</value></data>
   <data name="AppLimit_RemovedMany" xml:space="preserve"><value>已移除 {0} 的限速。</value></data>
@@ -343,6 +345,8 @@
   <data name="Inline_DownloadAutomation" xml:space="preserve"><value>下载限速（KB/s）</value></data>
   <data name="Inline_UploadAutomation" xml:space="preserve"><value>上传限速（KB/s）</value></data>
   <data name="AppLimit_Blocked" xml:space="preserve"><value>已封禁 {0}。解除封禁后，原来的限速仍然保留。</value></data>
+  <data name="AppLimit_BlockedMany" xml:space="preserve"><value>已封禁 {0}。解除封禁后，原来的限速仍然保留。</value></data>
+  <data name="AppLimit_BlockedSome" xml:space="preserve"><value>已封禁 {0}，但 {1} 没有封禁。{2}</value></data>
   <data name="AppLimit_AlreadyBlocked" xml:space="preserve"><value>{0} 已被封禁。</value></data>
   <data name="AppLimit_Unblocked" xml:space="preserve"><value>{0} 可以重新联网了。</value></data>
   <data name="AppLimit_NotBlocked" xml:space="preserve"><value>{0} 没有被封禁。</value></data>

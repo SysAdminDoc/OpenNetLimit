@@ -10,7 +10,8 @@ namespace OpenNetLimit.UI.Services;
 
 /// <summary>
 /// A WPF DataGrid doesn't select the row you right-click, so its context menu acted on
-/// nothing (or on a stale row). Setting <c>SelectRowOnRightClick</c> selects it first.
+/// nothing (or on a stale row). Setting <c>SelectRowOnRightClick</c> selects it first, the way
+/// Explorer does: a right-click inside a selection of several keeps them all.
 /// </summary>
 public static class DataGridRightClick
 {
@@ -43,7 +44,10 @@ public static class DataGridRightClick
         SelectRowAt(grid, source);
     }
 
-    /// <summary>Selects the row that contains <paramref name="source"/>. Clicks off the rows clear the selection.</summary>
+    /// <summary>
+    /// Selects the row that contains <paramref name="source"/>, on its own unless it's already
+    /// part of the selection, which the menu then acts on whole. Clicks off the rows clear the selection.
+    /// </summary>
     public static void SelectRowAt(DataGrid grid, DependencyObject source)
     {
         for (var current = source; current is not null && current != grid; current = Parent(current))
@@ -51,7 +55,8 @@ public static class DataGridRightClick
             switch (current)
             {
                 case DataGridRow row:
-                    grid.SelectedItem = row.Item;
+                    if (!row.IsSelected)
+                        grid.SelectedItem = row.Item;
                     row.Focus();
                     return;
                 case DataGridColumnHeader:
