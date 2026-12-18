@@ -691,6 +691,20 @@
                             <StackPanel>
                                 <TextBlock Text="{loc:Loc History_Title}" Style="{StaticResource SectionTitle}"/>
                                 <TextBlock Text="{loc:Loc History_Subtitle}" Style="{StaticResource SectionSubtitle}"/>
+                                <TextBlock Text="{Binding ExportMessage}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                           Visibility="{Binding HasExportMessage, Converter={StaticResource BoolToVisibility}}"
+                                           AutomationProperties.LiveSetting="Polite">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ExportMessageIsError}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                 <ComboBox ItemsSource="{Binding ProcessNames}" SelectedItem="{Binding SelectedProcess}"
@@ -700,6 +714,8 @@
                                 <RadioButton Content="{loc:Loc History_Daily}" IsChecked="{Binding IsDaily}"
                                              Margin="0,0,14,0" GroupName="HistoryGranularity"/>
                                 <Button Content="{loc:Loc History_Refresh}" Click="OnHistoryRefresh" MinWidth="86"/>
+                                <Button Content="{loc:Loc History_Export}" Click="OnHistoryExport" MinWidth="86" Margin="8,0,0,0"
+                                        IsEnabled="{Binding CanExport}" ToolTip="{loc:Loc History_ExportHint}"/>
                             </StackPanel>
                         </Grid>
                     </Border>

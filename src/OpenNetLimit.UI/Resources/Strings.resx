@@ -136,6 +136,12 @@
   <data name="History_Sent" xml:space="preserve"><value>Sent</value></data>
   <data name="History_Bytes" xml:space="preserve"><value>MB</value></data>
   <data name="History_Refresh" xml:space="preserve"><value>Refresh</value></data>
+  <data name="History_Export" xml:space="preserve"><value>Export</value></data>
+  <data name="History_ExportHint" xml:space="preserve"><value>Save what the chart shows as a CSV file, with times in this PC's time zone</value></data>
+  <data name="History_ExportTitle" xml:space="preserve"><value>Export history</value></data>
+  <data name="History_CsvFilter" xml:space="preserve"><value>CSV files (*.csv)|*.csv|All files (*.*)|*.*</value></data>
+  <data name="History_Exported" xml:space="preserve"><value>Saved {0} rows to {1}.</value></data>
+  <data name="History_ExportFailed" xml:space="preserve"><value>Couldn't save the file: {0}</value></data>
   <data name="Tray_Exit" xml:space="preserve"><value>Exit</value></data>
   <data name="Tray_Pause" xml:space="preserve"><value>Pause for games</value></data>
   <data name="Tray_Resume" xml:space="preserve"><value>Resume</value></data>

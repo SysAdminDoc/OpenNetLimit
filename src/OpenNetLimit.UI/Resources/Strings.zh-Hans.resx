@@ -137,6 +137,12 @@
   <data name="History_Sent" xml:space="preserve"><value>发送</value></data>
   <data name="History_Bytes" xml:space="preserve"><value>MB</value></data>
   <data name="History_Refresh" xml:space="preserve"><value>刷新</value></data>
+  <data name="History_Export" xml:space="preserve"><value>导出</value></data>
+  <data name="History_ExportHint" xml:space="preserve"><value>将图表显示的数据保存为 CSV 文件，时间按本机时区显示</value></data>
+  <data name="History_ExportTitle" xml:space="preserve"><value>导出历史</value></data>
+  <data name="History_CsvFilter" xml:space="preserve"><value>CSV 文件 (*.csv)|*.csv|所有文件 (*.*)|*.*</value></data>
+  <data name="History_Exported" xml:space="preserve"><value>已将 {0} 行保存到 {1}。</value></data>
+  <data name="History_ExportFailed" xml:space="preserve"><value>无法保存文件：{0}</value></data>
   <data name="Tray_Exit" xml:space="preserve"><value>退出</value></data>
   <data name="Tray_Pause" xml:space="preserve"><value>为游戏暂停</value></data>
   <data name="Tray_Resume" xml:space="preserve"><value>恢复</value></data>

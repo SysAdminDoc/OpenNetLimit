@@ -438,6 +438,21 @@ public partial class MainWindow : Window
         await _viewModel.HistoryViewModel.LoadDataAsync();
     }
 
+    private async void OnHistoryExport(object sender, RoutedEventArgs e)
+    {
+        var history = _viewModel.HistoryViewModel;
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = LocalizationManager.Text("History_ExportTitle"),
+            Filter = LocalizationManager.Text("History_CsvFilter"),
+            FileName = history.ExportFileName,
+            DefaultExt = ".csv",
+            AddExtension = true
+        };
+        if (dialog.ShowDialog(this) == true)
+            await history.ExportToAsync(dialog.FileName);
+    }
+
     private void OnCultureChanged()
     {
         if (_showTrayItem is not null)

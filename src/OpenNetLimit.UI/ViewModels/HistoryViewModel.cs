@@ -1,6 +1,9 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
+using System.IO;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using LiveChartsCore;
 using LiveChartsCore.Defaults;
@@ -80,6 +83,68 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
             {
                 IsHourly = !value;
             }
+        }
+    }
+
+    /// <summary>What the chart shows, kept for Export, and whether it's hours or days.</summary>
+    private IReadOnlyList<HistoryEntry> _shown = [];
+    private bool _shownHourly = true;
+
+    /// <summary>The chart shows a range, so there's something to save.</summary>
+    public bool CanExport => _shown.Count > 0;
+
+    /// <summary>The file name Export suggests, which says whether the rows are hours or days.</summary>
+    public string ExportFileName => _shownHourly ? "opennetlimit-history-hourly.csv" : "opennetlimit-history-daily.csv";
+
+    private string? _exportMessage;
+
+    /// <summary>Where the last export went, or why it couldn't be saved. Shown under the title.</summary>
+    public string? ExportMessage
+    {
+        get => _exportMessage;
+        private set
+        {
+            if (SetField(ref _exportMessage, value))
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasExportMessage)));
+        }
+    }
+
+    public bool HasExportMessage => ExportMessage is not null;
+
+    private bool _exportMessageIsError;
+    public bool ExportMessageIsError
+    {
+        get => _exportMessageIsError;
+        private set => SetField(ref _exportMessageIsError, value);
+    }
+
+    private void Show(IReadOnlyList<HistoryEntry> entries, bool hourly)
+    {
+        _shown = entries;
+        _shownHourly = hourly;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanExport)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ExportFileName)));
+    }
+
+    /// <summary>
+    /// Saves the range the chart shows to <paramref name="path"/> as CSV, with times in this PC's
+    /// time zone, then says under the title where it went or why it didn't. UTF-8 with a byte
+    /// order mark, so Excel reads names outside ASCII right.
+    /// </summary>
+    public async Task ExportToAsync(string path)
+    {
+        var entries = _shown;
+        try
+        {
+            await File.WriteAllTextAsync(path, FormatCsv(entries, _shownHourly, TimeZoneInfo.Local),
+                new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            ExportMessageIsError = false;
+            ExportMessage = LocalizationManager.Format("History_Exported", entries.Count, path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            ExportMessageIsError = true;
+            ExportMessage = LocalizationManager.Format("History_ExportFailed", ex.Message);
         }
     }
 
@@ -174,11 +239,12 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
 
             foreach (var entry in entries)
             {
-                var label = FormatLabel(entry.Period, _isHourly);
+                var label = FormatLabel(entry.Period, _isHourly, TimeZoneInfo.Local);
                 _labels.Add(label);
                 _receivedPoints.Add(new ObservableValue(entry.BytesReceived / (1024.0 * 1024)));
                 _sentPoints.Add(new ObservableValue(entry.BytesSent / (1024.0 * 1024)));
             }
+            Show(entries, _isHourly);
         }
         catch (JsonException)
         {
@@ -211,13 +277,63 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private static string FormatLabel(string period, bool isHourly)
+    private const string CsvHeader = "process_name,period_utc,start_local,end_local,bytes_received,bytes_sent";
+
+    /// <summary>
+    /// The entries as CSV: the service's own columns (its <c>?format=csv</c>) plus when each
+    /// period starts and ends in <paramref name="zone"/>. The service counts in UTC hours and
+    /// days, so a day runs from the hour UTC midnight is here to the same hour the next day.
+    /// Text a spreadsheet would run as a formula is written as text, like the service does.
+    /// </summary>
+    internal static string FormatCsv(IReadOnlyList<HistoryEntry> entries, bool hourly, TimeZoneInfo zone)
     {
-        if (isHourly && period.Length >= 13)
+        var csv = new StringBuilder(CsvHeader).Append("\r\n");
+        foreach (var entry in entries)
         {
-            // "2024-01-15T14" → "14:00"
-            return period[11..] + ":00";
+            var span = LocalSpan(entry.Period, hourly, zone);
+            csv.Append(CsvText(entry.ProcessName)).Append(',')
+                .Append(CsvText(entry.Period)).Append(',')
+                .Append(span is { } start ? LocalText(start.Start) : string.Empty).Append(',')
+                .Append(span is { } end ? LocalText(end.End) : string.Empty).Append(',')
+                .Append(entry.BytesReceived.ToString(CultureInfo.InvariantCulture)).Append(',')
+                .Append(entry.BytesSent.ToString(CultureInfo.InvariantCulture)).Append("\r\n");
         }
+        return csv.ToString();
+    }
+
+    /// <summary>
+    /// When a period the service names ("2026-12-18T14" for an hour, "2026-12-18" for a day,
+    /// both UTC) starts and ends in <paramref name="zone"/>. Null when it isn't one of those.
+    /// </summary>
+    internal static (DateTime Start, DateTime End)? LocalSpan(string period, bool hourly, TimeZoneInfo zone)
+    {
+        if (!DateTime.TryParseExact(period, hourly ? "yyyy-MM-dd'T'HH" : "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var start))
+            return null;
+        var end = hourly ? start.AddHours(1) : start.AddDays(1);
+        return (TimeZoneInfo.ConvertTimeFromUtc(start, zone), TimeZoneInfo.ConvertTimeFromUtc(end, zone));
+    }
+
+    private static string LocalText(DateTime time) => time.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// A CSV cell. A process name is whatever its program file is called, so one starting with
+    /// = + - @ would run as a formula in Excel or Sheets. A leading quote makes it text.
+    /// </summary>
+    private static string CsvText(string value)
+    {
+        if (value.Length > 0 && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
+            value = "'" + value;
+        if (value.IndexOfAny([',', '"', '\r', '\n']) < 0)
+            return value;
+        return "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+    }
+
+    /// <summary>The chart's label for a period: the hour in <paramref name="zone"/>, or the day.</summary>
+    internal static string FormatLabel(string period, bool isHourly, TimeZoneInfo zone)
+    {
+        if (isHourly && LocalSpan(period, hourly: true, zone) is { } hour)
+            return hour.Start.ToString("HH:mm", CultureInfo.InvariantCulture);
         if (!isHourly && period.Length >= 10)
         {
             // "2024-01-15" → "Jan 15"
@@ -277,7 +393,7 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         return true;
     }
 
-    private class HistoryEntry
+    internal sealed class HistoryEntry
     {
         public string ProcessName { get; set; } = string.Empty;
         public string Period { get; set; } = string.Empty;
