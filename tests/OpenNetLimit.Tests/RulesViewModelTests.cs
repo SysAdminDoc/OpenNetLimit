@@ -571,6 +571,43 @@ public sealed class RulesViewModelTests : IDisposable
         Assert.Equal(id, Assert.Single(engine.GetAllRules()).Id);
     }
 
+    // These services are kept out of every rule now, and only dev builds ever saved a rule on one.
+    [Theory]
+    [InlineData("SharedAccess")]
+    [InlineData("icssvc")]
+    [InlineData("hns")]
+    public async Task AnOldRuleOnANetworkingService_CanStillBeTurnedOffEditedAndUndone(string service)
+    {
+        var engine = EngineFromRulesFile($$"""{"serviceName":"{{service}}","downloadBytesPerSecond":1024}""");
+        var vm = new RulesViewModel(PipeServerTests.ServeRules(engine)) { CanEdit = true };
+        await vm.RefreshAsync();
+
+        await vm.SetEnabledAsync(vm.Rules[0], enabled: false);
+        Assert.False(vm.MessageIsError, vm.Message);
+        Assert.False(Assert.Single(engine.GetAllRules()).Enabled);
+
+        // Edited the way the rule editor does it.
+        var row = vm.Rules[0];
+        var draft = RuleDraft.From(row.Rule);
+        draft.Name = "Hotspot";
+        var built = draft.Build(row.Rule);
+        Assert.Null(built.ErrorKey);
+        Assert.Null(await vm.SaveRuleAsync(built.Rule!, isNew: false));
+        Assert.Equal(("Hotspot", 1024L), (engine.GetAllRules()[0].Name, engine.GetAllRules()[0].DownloadBytesPerSecond));
+
+        await vm.DeleteRuleAsync(vm.Rules[0]);
+        await vm.UndoAsync();
+        Assert.False(vm.MessageIsError, vm.Message);
+        Assert.Equal(service, Assert.Single(engine.GetAllRules()).ServiceName);
+
+        // No rule can be moved onto another of them, or made anew on one.
+        var moved = engine.GetAllRules()[0];
+        moved.ServiceName = service == "hns" ? "icssvc" : "hns";
+        Assert.NotNull(await vm.SaveRuleAsync(moved, isNew: false));
+        Assert.NotNull(await vm.SaveRuleAsync(new BandwidthRule { ServiceName = service, DownloadBytesPerSecond = 1024 }, isNew: true));
+        Assert.Equal(service, Assert.Single(engine.GetAllRules()).ServiceName);
+    }
+
     /// <summary>A rule engine that loaded the service's own rules file, which takes rules no check has seen.</summary>
     private RuleEngine EngineFromRulesFile(string rule)
     {
