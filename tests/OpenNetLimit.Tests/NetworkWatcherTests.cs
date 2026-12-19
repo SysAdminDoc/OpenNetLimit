@@ -218,6 +218,94 @@ public sealed class NetworkWatcherTests : IDisposable
         Assert.NotNull(subscription);
     }
 
+    [Fact]
+    public void ANetworkListWithoutCostEvents_StillHasItsNetworkEventsWatched()
+    {
+        // Windows Server's network list raises no cost events. Asking for them threw, and the
+        // network events went unwatched with them (CI's runner, 2026-12-18).
+        var list = new FakeNetworkList(raisesCostEvents: false);
+
+        var subscription = NlmNetworks.Advise(list, () => { });
+
+        Assert.NotNull(subscription);
+        var point = Assert.Single(list.Points);
+        Assert.Equal(NlmNetworks.NetworkEventsId, point.Iid);
+        Assert.Equal(1, point.Advised);
+        subscription.Dispose();
+        Assert.Equal(1, point.Unadvised);
+    }
+
+    [Fact]
+    public void ANetworkListWithBothKindsOfEvents_HasBothWatched()
+    {
+        var list = new FakeNetworkList(raisesCostEvents: true);
+
+        using var subscription = NlmNetworks.Advise(list, () => { });
+
+        Assert.NotNull(subscription);
+        Assert.Equal(new[] { NlmNetworks.CostEventsId, NlmNetworks.NetworkEventsId }, list.Points.Select(p => p.Iid));
+        Assert.All(list.Points, p => Assert.Equal(1, p.Advised));
+    }
+
+    [Fact]
+    public void ANetworkListThatRaisesNoEvents_IsReadOnTheTimerInstead()
+    {
+        var list = new FakeNetworkList(raisesCostEvents: false, raisesNetworkEvents: false);
+
+        Assert.Null(NlmNetworks.Advise(list, () => { }));
+        Assert.Empty(list.Points);
+    }
+
+    [Fact]
+    public void ANetworkListWithoutACostManager_IsNotMetered()
+    {
+        // Windows Server again: the cast to the cost manager threw, so the read failed whole and
+        // no network name was ever known there.
+        Assert.Null(NlmNetworks.CostOrNone(new FakeNetworkList(raisesCostEvents: false)));
+    }
+
+    /// <summary>A network list's connection points, as Windows Server's or a client's.</summary>
+    private sealed class FakeNetworkList(bool raisesCostEvents, bool raisesNetworkEvents = true)
+        : System.Runtime.InteropServices.ComTypes.IConnectionPointContainer
+    {
+        public List<FakeConnectionPoint> Points { get; } = [];
+
+        public void EnumConnectionPoints(out System.Runtime.InteropServices.ComTypes.IEnumConnectionPoints ppEnum) =>
+            throw new NotSupportedException();
+
+        public void FindConnectionPoint(ref Guid riid, out System.Runtime.InteropServices.ComTypes.IConnectionPoint ppCP)
+        {
+            bool raises = riid == NlmNetworks.CostEventsId ? raisesCostEvents : raisesNetworkEvents;
+            if (!raises)
+                throw new System.Runtime.InteropServices.COMException("CONNECT_E_NOCONNECTION", unchecked((int)0x80040200));
+            var point = new FakeConnectionPoint(riid);
+            Points.Add(point);
+            ppCP = point;
+        }
+    }
+
+    private sealed class FakeConnectionPoint(Guid iid) : System.Runtime.InteropServices.ComTypes.IConnectionPoint
+    {
+        public Guid Iid => iid;
+        public int Advised { get; private set; }
+        public int Unadvised { get; private set; }
+
+        public void Advise(object pUnkSink, out int pdwCookie)
+        {
+            Advised++;
+            pdwCookie = 7;
+        }
+
+        public void Unadvise(int dwCookie) => Unadvised++;
+        public void GetConnectionInterface(out Guid pIID) => pIID = iid;
+
+        public void GetConnectionPointContainer(out System.Runtime.InteropServices.ComTypes.IConnectionPointContainer ppCPC) =>
+            throw new NotSupportedException();
+
+        public void EnumConnections(out System.Runtime.InteropServices.ComTypes.IEnumConnections ppEnum) =>
+            throw new NotSupportedException();
+    }
+
     private static FlowKey Flow() =>
         new(TransportProtocol.Tcp, IPAddress.Parse("192.168.1.100"), 50_000, IPAddress.Parse("93.184.216.34"), 443);
 

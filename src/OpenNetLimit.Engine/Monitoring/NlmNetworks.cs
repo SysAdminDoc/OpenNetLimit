@@ -28,7 +28,7 @@ internal static class NlmNetworks
         {
             return new NetworkState
             {
-                Metered = IsMetered(CostOf(manager)),
+                Metered = CostOrNone(manager) is { } cost && IsMetered(cost),
                 NetworkNames = ConnectedNames(manager)
             };
         }
@@ -45,10 +45,15 @@ internal static class NlmNetworks
     internal static bool IsMetered(uint cost) =>
         (cost & (CostFixed | CostVariable | CostOverDataLimit | CostRoaming)) != 0;
 
-    /// <summary>The cost of the connection traffic goes out on, for no address in particular.</summary>
-    private static uint CostOf(INetworkListManager manager)
+    /// <summary>
+    /// The cost of the connection traffic goes out on, for no address in particular, or null when
+    /// this Windows has no cost manager (Windows Server: the cast threw, so no network was ever read
+    /// there and rules naming one never switched on). Nothing is metered there.
+    /// </summary>
+    internal static uint? CostOrNone(object manager)
     {
-        var costs = (INetworkCostManager)manager;
+        if (manager is not INetworkCostManager costs)
+            return null;
         Marshal.ThrowExceptionForHR(costs.GetCost(out var cost, IntPtr.Zero));
         return cost;
     }
@@ -91,22 +96,57 @@ internal static class NlmNetworks
     /// </summary>
     public static IDisposable? Watch(Action changed)
     {
-        INetworkListManager? manager = null;
+        object manager;
+        try
+        {
+            manager = new NetworkListManagerClass();
+        }
+        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException)
+        {
+            Trace.TraceWarning($"Windows won't say when the network changes, so it's read every few seconds instead: {ex.Message}");
+            return null;
+        }
+        return Advise(manager, changed);
+    }
+
+    /// <summary>The IID of the network events, which every Windows with a network list raises.</summary>
+    internal static Guid NetworkEventsId => typeof(INetworkEvents).GUID;
+
+    /// <summary>The IID of the cost events, which Windows Server doesn't raise.</summary>
+    internal static Guid CostEventsId => typeof(INetworkCostManagerEvents).GUID;
+
+    /// <summary>
+    /// Subscribes to each kind of event <paramref name="manager"/> raises, and takes ownership of it.
+    /// One it doesn't raise is passed over: Windows Server has no cost events, and asking for them
+    /// threw, which left the network events unwatched too.
+    /// </summary>
+    internal static IDisposable? Advise(object manager, Action changed)
+    {
         var advised = new List<(IConnectionPoint Point, int Cookie)>();
         try
         {
-            manager = (INetworkListManager)new NetworkListManagerClass();
             var container = (IConnectionPointContainer)manager;
             var sink = new EventSink(changed);
-            foreach (var events in new[] { typeof(INetworkCostManagerEvents).GUID, typeof(INetworkEvents).GUID })
+            foreach (var events in new[] { CostEventsId, NetworkEventsId })
             {
                 var iid = events;
-                container.FindConnectionPoint(ref iid, out var point);
+                IConnectionPoint? point;
+                try
+                {
+                    container.FindConnectionPoint(ref iid, out point);
+                }
+                catch (COMException)
+                {
+                    // CONNECT_E_NOCONNECTION: this Windows doesn't raise these.
+                    point = null;
+                }
                 if (point is null)
-                    throw new COMException("The Network List Manager has no connection point for its events.");
+                    continue;
                 point.Advise(sink, out var cookie);
                 advised.Add((point, cookie));
             }
+            if (advised.Count == 0)
+                throw new COMException("The Network List Manager has no connection point for its events.");
             return new Subscription(manager, advised);
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException or UnauthorizedAccessException)
@@ -117,7 +157,7 @@ internal static class NlmNetworks
         }
     }
 
-    private sealed class Subscription(INetworkListManager? manager, List<(IConnectionPoint Point, int Cookie)> advised) : IDisposable
+    private sealed class Subscription(object? manager, List<(IConnectionPoint Point, int Cookie)> advised) : IDisposable
     {
         private int _disposed;
 
@@ -135,10 +175,11 @@ internal static class NlmNetworks
                 {
                     // Windows' end is gone already, and the subscription with it.
                 }
-                Marshal.ReleaseComObject(point);
+                if (Marshal.IsComObject(point))
+                    Marshal.ReleaseComObject(point);
             }
             advised.Clear();
-            if (manager is not null)
+            if (manager is not null && Marshal.IsComObject(manager))
                 Marshal.ReleaseComObject(manager);
         }
     }
