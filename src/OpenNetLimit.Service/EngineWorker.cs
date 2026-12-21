@@ -170,7 +170,7 @@ public class EngineWorker : BackgroundService
         }
 
         _controlPlane.QuotaTracker = _quotaTracker;
-        _controlPlane.ConnectionLogProvider = () => _interceptor.GetRecentConnectionLog(100);
+        _controlPlane.ConnectionLogProvider = () => _interceptor.GetRecentConnectionLog(200);
         _controlPlane.PauseHandler = PauseAsync;
         _controlPlane.ResumeHandler = ResumeAsync;
         _controlPlane.PcLimitProvider = () => _pcLimit;

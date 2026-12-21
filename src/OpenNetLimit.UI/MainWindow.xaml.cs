@@ -537,10 +537,42 @@ public partial class MainWindow : Window
         // Selection changes in the grids and combo boxes inside the tabs bubble up here too.
         if (e.Source is not System.Windows.Controls.TabControl)
             return;
+        _viewModel.IsConnectionLogActive = ConnectionLogTab.IsSelected;
         if (HistoryTab.IsSelected && !MarketingCapture.IsEnabled)
             await _viewModel.HistoryViewModel.LoadDataAsync();
         else if (RulesTab.IsSelected && !MarketingCapture.IsEnabled)
             await _viewModel.RulesViewModel.RefreshAsync();
+        else if (ConnectionLogTab.IsSelected && !MarketingCapture.IsEnabled)
+            await _viewModel.ConnectionLogViewModel.LoadAsync();
+    }
+
+    private async void OnConnectionLogRefresh(object sender, RoutedEventArgs e)
+    {
+        if (!MarketingCapture.IsEnabled)
+            await _viewModel.ConnectionLogViewModel.LoadAsync();
+    }
+
+    private void OnConnectionLogClear(object sender, RoutedEventArgs e) =>
+        _viewModel.ConnectionLogViewModel.Clear();
+
+    private void OnConnectionLogCopy(object sender, RoutedEventArgs e)
+    {
+        var selected = ConnectionLogGrid.SelectedItems.OfType<ConnectionLogRow>().ToList();
+        var count = selected.Count > 0
+            ? selected.Count
+            : _viewModel.ConnectionLogViewModel.EntriesView.Cast<ConnectionLogRow>().Count();
+        var text = _viewModel.ConnectionLogViewModel.BuildCopyText(selected);
+        if (string.IsNullOrEmpty(text))
+            return;
+        try
+        {
+            System.Windows.Clipboard.SetText(text);
+            _viewModel.ConnectionLogViewModel.ReportCopied(count);
+        }
+        catch (System.Runtime.InteropServices.ExternalException ex)
+        {
+            _viewModel.ConnectionLogViewModel.ReportCopyFailed(ex.Message);
+        }
     }
 
     private RulesViewModel Rules => _viewModel.RulesViewModel;

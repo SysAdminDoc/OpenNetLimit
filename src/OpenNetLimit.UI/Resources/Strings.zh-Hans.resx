@@ -452,4 +452,26 @@
   <data name="ProcessGrid_EmptyDisconnected" xml:space="preserve"><value>未连接到 OpenNetLimit 服务。请启动服务或等待重新连接。</value></data>
   <data name="ProcessGrid_EmptyFiltered" xml:space="preserve"><value>没有应用匹配当前的搜索或筛选条件。</value></data>
   <data name="ProcessGrid_EmptyWaiting" xml:space="preserve"><value>尚未检测到活跃的网络应用。</value></data>
+  <data name="Tab_ConnectionLog" xml:space="preserve"><value>连接日志</value></data>
+  <data name="ConnLog_Title" xml:space="preserve"><value>连接日志</value></data>
+  <data name="ConnLog_Subtitle" xml:space="preserve"><value>服务记录的近期已封禁、等待中与已建立的连接。</value></data>
+  <data name="ConnLog_Automation" xml:space="preserve"><value>连接日志表</value></data>
+  <data name="ConnLog_SearchPlaceholder" xml:space="preserve"><value>按应用、主机或规则筛选...</value></data>
+  <data name="ConnLog_SearchAutomation" xml:space="preserve"><value>筛选连接日志</value></data>
+  <data name="ConnLog_FilterAll" xml:space="preserve"><value>全部</value></data>
+  <data name="ConnLog_FilterBlocked" xml:space="preserve"><value>已封禁</value></data>
+  <data name="ConnLog_FilterWaiting" xml:space="preserve"><value>等待中</value></data>
+  <data name="ConnLog_ActionBlocked" xml:space="preserve"><value>已封禁</value></data>
+  <data name="ConnLog_ActionWaiting" xml:space="preserve"><value>等待中</value></data>
+  <data name="ConnLog_ActionEstablished" xml:space="preserve"><value>已建立</value></data>
+  <data name="ConnLog_ColumnTime" xml:space="preserve"><value>时间</value></data>
+  <data name="ConnLog_ColumnAction" xml:space="preserve"><value>操作</value></data>
+  <data name="ConnLog_ColumnProtocol" xml:space="preserve"><value>协议</value></data>
+  <data name="ConnLog_ColumnRemote" xml:space="preserve"><value>远程地址</value></data>
+  <data name="ConnLog_ColumnRule" xml:space="preserve"><value>规则</value></data>
+  <data name="ConnLog_Copy" xml:space="preserve"><value>复制</value></data>
+  <data name="ConnLog_Clear" xml:space="preserve"><value>清空</value></data>
+  <data name="ConnLog_Copied" xml:space="preserve"><value>已将 {0} 条记录复制到剪贴板。</value></data>
+  <data name="ConnLog_CopyFailed" xml:space="preserve"><value>无法复制到剪贴板：{0}</value></data>
+  <data name="ConnLog_Empty" xml:space="preserve"><value>没有连接事件匹配当前筛选条件。</value></data>
 </root>

@@ -834,6 +834,137 @@
                     </Grid>
                 </Grid>
             </TabItem>
+
+            <TabItem Header="{loc:Loc Tab_ConnectionLog}" x:Name="ConnectionLogTab">
+                <Grid Margin="0,12,0,0" DataContext="{Binding ConnectionLogViewModel}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="16,12" Margin="0,0,0,12">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="{loc:Loc ConnLog_Title}" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Text="{loc:Loc ConnLog_Subtitle}" Style="{StaticResource SectionSubtitle}"/>
+                                <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                           Visibility="{Binding HasStatusMessage, Converter={StaticResource BoolToVisibility}}"
+                                           AutomationProperties.LiveSetting="Polite">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding StatusMessageIsError}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Grid Width="190" Margin="0,0,12,0">
+                                    <TextBox x:Name="ConnectionLogSearchBox"
+                                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                             MinHeight="28" Height="28" Padding="8,2" FontSize="12"
+                                             AutomationProperties.Name="{loc:Loc ConnLog_SearchAutomation}"/>
+                                    <TextBlock Text="{loc:Loc ConnLog_SearchPlaceholder}"
+                                               Margin="10,0,8,0" VerticalAlignment="Center" FontSize="12"
+                                               Foreground="{DynamicResource MutedTextBrush}" IsHitTestVisible="False">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Text, ElementName=ConnectionLogSearchBox}" Value="">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                                <RadioButton Content="{loc:Loc ConnLog_FilterAll}" IsChecked="{Binding IsFilterAll}"
+                                             Margin="0,0,10,0" GroupName="ConnLogFilter" VerticalAlignment="Center"/>
+                                <RadioButton Content="{loc:Loc ConnLog_FilterBlocked}" IsChecked="{Binding IsFilterBlocked}"
+                                             Margin="0,0,10,0" GroupName="ConnLogFilter" VerticalAlignment="Center"/>
+                                <RadioButton Content="{loc:Loc ConnLog_FilterWaiting}" IsChecked="{Binding IsFilterWaiting}"
+                                             Margin="0,0,14,0" GroupName="ConnLogFilter" VerticalAlignment="Center"/>
+                                <Button Content="{loc:Loc History_Refresh}" Click="OnConnectionLogRefresh" MinWidth="78"/>
+                                <Button Content="{loc:Loc ConnLog_Copy}" Click="OnConnectionLogCopy" MinWidth="70" Margin="8,0,0,0"
+                                        IsEnabled="{Binding CanCopy}"/>
+                                <Button Content="{loc:Loc ConnLog_Clear}" Click="OnConnectionLogClear" MinWidth="70" Margin="8,0,0,0"
+                                        IsEnabled="{Binding CanClear}"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="0">
+                        <Grid>
+                            <DataGrid x:Name="ConnectionLogGrid"
+                                      ItemsSource="{Binding EntriesView}"
+                                      Style="{StaticResource DataGridStyle}"
+                                      CanUserSortColumns="True" IsReadOnly="True"
+                                      SelectionMode="Extended"
+                                      AutomationProperties.Name="{loc:Loc ConnLog_Automation}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="{loc:Loc ConnLog_ColumnTime}" Binding="{Binding TimestampDisplay}" SortMemberPath="TimestampUtc" Width="0.75*" MinWidth="82"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_Process}" Binding="{Binding ProcessName}" SortMemberPath="ProcessName" Width="1.2*"/>
+                                    <DataGridTemplateColumn Header="{loc:Loc ConnLog_ColumnAction}" SortMemberPath="Action" Width="0.85*" MinWidth="92">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding ActionDisplay}" VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsBlocked}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsWaiting}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource SelectionTextBrush}"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="{loc:Loc ConnLog_ColumnProtocol}" Binding="{Binding Protocol}" SortMemberPath="Protocol" Width="0.6*" MinWidth="68"/>
+                                    <DataGridTextColumn Header="{loc:Loc ConnLog_ColumnRemote}" Binding="{Binding RemoteDisplay}" SortMemberPath="RemoteDisplay" Width="2.1*"/>
+                                    <DataGridTextColumn Header="{loc:Loc ConnLog_ColumnRule}" Binding="{Binding RuleName}" SortMemberPath="RuleName" Width="1.2*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <TextBlock x:Name="ConnectionLogEmptyText"
+                                       Text="{loc:Loc ConnLog_Empty}"
+                                       Foreground="{DynamicResource MutedTextBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       TextWrapping="Wrap" TextAlignment="Center"
+                                       Margin="24,38,24,0" IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasVisibleEntries}" Value="False">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
         </TabControl>
 
         <Border Grid.Row="2" Background="{DynamicResource StatusBarBackgroundBrush}"

@@ -467,6 +467,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         : string.Empty;
 
     public HistoryViewModel HistoryViewModel { get; }
+    public ConnectionLogViewModel ConnectionLogViewModel { get; }
+    public bool IsConnectionLogActive { get; set; }
 
     // Forwarded AskMode properties/events so existing XAML bindings and code-behind stay unchanged.
     public bool AskModeEnabled => AskMode.AskModeEnabled;
@@ -513,6 +515,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         _reconnectTimer.Tick += async (_, _) => await TryConnectAsync();
 
         HistoryViewModel = new HistoryViewModel(_client);
+        ConnectionLogViewModel = new ConnectionLogViewModel(_client);
         RulesViewModel = new RulesViewModel(command => _client.SendCommandAsync(command));
         _appLimits = new AppLimitActions(command => _client.SendCommandAsync(command), () => _engineStatus);
 
@@ -666,6 +669,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         _order.Apply(Processes);
         NotifyProcessEmptyState();
         HistoryViewModel.ApplyMarketingFixture();
+        ConnectionLogViewModel.ApplyMarketingFixture();
         RulesViewModel.ApplyMarketingFixture();
     }
 
@@ -760,6 +764,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             await PollConnectionsAsync();
             AskMode.ApplyStatusReply(await _client.SendCommandAsync("ASK"));
             await PollAlertEventsAsync();
+            if (IsConnectionLogActive)
+                await ConnectionLogViewModel.LoadAsync();
         }
         finally
         {
@@ -1193,6 +1199,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         Chart.Relocalize();
         AskMode.Relocalize();
         HistoryViewModel.Relocalize();
+        ConnectionLogViewModel.Relocalize();
         NotifyProcessEmptyState();
 
         OnPropertyChanged(nameof(ConnectionsDisplay));
@@ -1225,6 +1232,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         TotalDownload = "0 B/s";
         TotalUpload = "0 B/s";
         HistoryViewModel.Clear();
+        ConnectionLogViewModel.Reset();
         _statusTracker.Disconnected();
         ApplyEngineStatus(null, announceUnload: false);
         // What the service was asking about went with it. After reconnecting it says again.

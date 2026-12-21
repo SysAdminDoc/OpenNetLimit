@@ -451,4 +451,26 @@ Elige Sí para ocultarlo en la bandeja del sistema, No para salir de todos modos
   <data name="ProcessGrid_EmptyDisconnected" xml:space="preserve"><value>Sin conexión con el servicio OpenNetLimit. Inicia el servicio o espera a que se reconecte.</value></data>
   <data name="ProcessGrid_EmptyFiltered" xml:space="preserve"><value>Ninguna aplicación coincide con la búsqueda o el filtro actual.</value></data>
   <data name="ProcessGrid_EmptyWaiting" xml:space="preserve"><value>Aún no se detectan aplicaciones con actividad de red.</value></data>
+  <data name="Tab_ConnectionLog" xml:space="preserve"><value>Registro de conexiones</value></data>
+  <data name="ConnLog_Title" xml:space="preserve"><value>Registro de conexiones</value></data>
+  <data name="ConnLog_Subtitle" xml:space="preserve"><value>Conexiones recientes bloqueadas, en espera y establecidas registradas por el servicio.</value></data>
+  <data name="ConnLog_Automation" xml:space="preserve"><value>Tabla de registro de conexiones</value></data>
+  <data name="ConnLog_SearchPlaceholder" xml:space="preserve"><value>Filtrar por app, host o regla...</value></data>
+  <data name="ConnLog_SearchAutomation" xml:space="preserve"><value>Filtrar registro de conexiones</value></data>
+  <data name="ConnLog_FilterAll" xml:space="preserve"><value>Todas</value></data>
+  <data name="ConnLog_FilterBlocked" xml:space="preserve"><value>Bloqueadas</value></data>
+  <data name="ConnLog_FilterWaiting" xml:space="preserve"><value>En espera</value></data>
+  <data name="ConnLog_ActionBlocked" xml:space="preserve"><value>Bloqueada</value></data>
+  <data name="ConnLog_ActionWaiting" xml:space="preserve"><value>En espera</value></data>
+  <data name="ConnLog_ActionEstablished" xml:space="preserve"><value>Establecida</value></data>
+  <data name="ConnLog_ColumnTime" xml:space="preserve"><value>Hora</value></data>
+  <data name="ConnLog_ColumnAction" xml:space="preserve"><value>Acción</value></data>
+  <data name="ConnLog_ColumnProtocol" xml:space="preserve"><value>Protocolo</value></data>
+  <data name="ConnLog_ColumnRemote" xml:space="preserve"><value>Destino</value></data>
+  <data name="ConnLog_ColumnRule" xml:space="preserve"><value>Regla</value></data>
+  <data name="ConnLog_Copy" xml:space="preserve"><value>Copiar</value></data>
+  <data name="ConnLog_Clear" xml:space="preserve"><value>Limpiar</value></data>
+  <data name="ConnLog_Copied" xml:space="preserve"><value>Se copiaron {0} entradas al portapapeles.</value></data>
+  <data name="ConnLog_CopyFailed" xml:space="preserve"><value>No se pudo copiar al portapapeles: {0}</value></data>
+  <data name="ConnLog_Empty" xml:space="preserve"><value>No hay eventos de conexión que coincidan con el filtro actual.</value></data>
 </root>

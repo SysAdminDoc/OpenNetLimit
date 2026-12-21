@@ -456,7 +456,8 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
                 Action = "Established",
                 Protocol = flowKey.Protocol.ToString(),
                 LocalEndpoint = $"{flowKey.LocalAddress}:{flowData.LocalPort}",
-                RemoteEndpoint = $"{flowKey.RemoteAddress}:{flowData.RemotePort}"
+                RemoteEndpoint = $"{flowKey.RemoteAddress}:{flowData.RemotePort}",
+                RemoteDomain = _dnsCache.LookupDomain(flowKey.RemoteAddress)
             });
         }
         else if (addr.Event == WinDivert.Event.FlowDeleted)
@@ -735,6 +736,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
                         Protocol = protocolStr,
                         LocalEndpoint = $"{endpoints.LocalAddress}:{endpoints.LocalPort}",
                         RemoteEndpoint = $"{endpoints.RemoteAddress}:{endpoints.RemotePort}",
+                        RemoteDomain = resolvedDomain,
                         RuleName = "Ask mode"
                     });
                 return false;
@@ -755,6 +757,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
                 Protocol = protocolStr,
                 LocalEndpoint = $"{endpoints.LocalAddress}:{endpoints.LocalPort}",
                 RemoteEndpoint = $"{endpoints.RemoteAddress}:{endpoints.RemotePort}",
+                RemoteDomain = resolvedDomain,
                 RuleName = blockedByRule ? matchingRule!.Name : "Quota used up"
             });
             return false;

@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Filterable **Connection Log** tab showing recent `Blocked`, `Waiting`, and `Established` events with timestamp, process, remote endpoint/domain, action, and rule name, plus quick action filters (`All` / `Blocked` / `Waiting`), search, Copy, and Clear.
 - Sortable **Top applications** summary table (process, downloaded, uploaded, total, share %) on the History tab synced with 24h / 7d / 30d span controls, localized empty states on the Real-time application list (disconnected, zero-match filter, and waiting), and screen-reader naming for the History application picker.
 - Localized the Inno Setup installer in English, Spanish, and Simplified Chinese, and added optional setup tasks to add the `onl` CLI to system `PATH` and start the UI minimized to tray at Windows sign-in.
 - Temporary expiring limits (`ActiveUntil`) with quick duration presets (15 minutes, 1 hour, 4 hours, 24 hours, or Forever) in Set Limit, Rule Editor, Ask mode prompts, and `onl rules add --duration`.
