@@ -59,6 +59,14 @@ Useful external references:
 
 ## Troubleshooting driver startup
 
-Check `%ProgramData%\OpenNetLimit\last-error.txt` first. Common causes include a service process without administrator rights, an EDR block, or a Windows code-integrity policy that rejects the driver.
+Check `%ProgramData%\OpenNetLimit\last-error.txt` first, or run `onl diagnose` to collect a redacted diagnostics zip containing the Windows build, Memory Integrity state, antivirus products, and `WinDivert64.sys` presence/signature status. Common causes include a service process without administrator rights, an EDR block, or a Windows code-integrity policy that rejects the driver.
+
+### Windows 11 Build 26300+ driver-signing policy (Error 1275 / Error 577)
+
+Windows 11 Build 26300+ enforces an updated Windows Driver Policy (introduced April 2026) that rejects legacy cross-signed kernel drivers without Microsoft WHCP attestation signing, causing `WinDivert64.sys` (2.2.2) to fail with Windows error `1275` ("This driver has been blocked from loading") or `577` even when Memory Integrity (HVCI) is disabled. Track upstream WHCP-signed driver progress in [WinDivert #414](https://github.com/basil00/WinDivert/issues/414).
+
+### Microsoft Defender quarantine (`Misleading:Win32/Malgent!AMTB`)
+
+Microsoft Defender occasionally quarantines `WinDivert64.sys` or the upstream `WinDivert-2.2.2-A.zip` archive as `Misleading:Win32/Malgent!AMTB` ([WinDivert #411](https://github.com/basil00/WinDivert/issues/411)). If `onl diagnose` reports `WinDivert64.sys status: missing`, check Defender Protection History, verify the file SHA-256 against the table above, and allow only the verified hash or OpenNetLimit's service directory.
 
 OpenNetLimit records service events in the Windows Application event log under the `OpenNetLimit` source. The log includes driver load failures and the path that was checked.

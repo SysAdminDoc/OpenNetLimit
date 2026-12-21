@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.Security.Cryptography.X509Certificates;
 using Microsoft.Win32;
 
 namespace OpenNetLimit.Core.Diagnostics;
@@ -37,6 +38,12 @@ public sealed record DiagnoseSources
 
     /// <summary>The antivirus products Windows Security Center knows about.</summary>
     public Func<CancellationToken, Task<string>> Antivirus { get; init; } = ReadAntivirusAsync;
+
+    /// <summary>
+    /// Authenticode signer and expiry summary for a driver binary, without echoing its file path.
+    /// Returns null when the file cannot be read or is unsigned.
+    /// </summary>
+    public Func<string, string?> ReadDriverSignature { get; init; } = ReadDriverSignatureInfo;
 
     /// <summary>Where <c>onl selftest</c> left its last result.</summary>
     public string LastSelfTestFile { get; init; } = DiagnoseBundle.LastSelfTestPath;
@@ -81,6 +88,39 @@ public sealed record DiagnoseSources
             .ToList();
         return Task.FromResult(details.Count == 0 ? build : $"{build} ({string.Join(", ", details)})");
     }
+
+    /// <summary>Reads the Authenticode signer CN and UTC expiry date of a driver binary without leaking its path.</summary>
+    internal static string? ReadDriverSignatureInfo(string filePath)
+    {
+        try
+        {
+#pragma warning disable SYSLIB0057
+            using var baseCert = X509Certificate.CreateFromSignedFile(filePath);
+#pragma warning restore SYSLIB0057
+            using var cert = new X509Certificate2(baseCert);
+            return FormatDriverSignature(
+                cert.GetNameInfo(X509NameType.SimpleName, forIssuer: false),
+                cert.NotAfter.ToUniversalTime(),
+                DateTime.UtcNow);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    internal static string FormatDriverSignature(string? signerName, DateTime notAfterUtc, DateTime nowUtc)
+    {
+        var signer = string.IsNullOrWhiteSpace(signerName) ? "unknown signer" : signerName.Trim();
+        var expiryUtc = AsUtc(notAfterUtc);
+        var currentUtc = AsUtc(nowUtc);
+        var expiry = expiryUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var state = expiryUtc < currentUtc ? " (expired)" : string.Empty;
+        return $"signed by {signer}, expires {expiry} UTC{state}";
+    }
+
+    private static DateTime AsUtc(DateTime dt) =>
+        dt.Kind == DateTimeKind.Local ? dt.ToUniversalTime() : DateTime.SpecifyKind(dt, DateTimeKind.Utc);
 
     private static Task<string> ReadMemoryIntegrityAsync(CancellationToken _)
     {

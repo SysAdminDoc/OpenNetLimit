@@ -366,6 +366,117 @@ public sealed class DiagnoseBundleTests : IDisposable
         Assert.Contains(result.Warnings, w => w.Contains("stats unavailable"));
     }
 
+    [Fact]
+    public void WinDivertOpenException_Error1275And577_ExplainBuild26300DriverPolicyAndDocs()
+    {
+        var err1275 = OpenNetLimit.Engine.Interception.WinDivertOpenException.DescribeError(1275);
+        var err577 = OpenNetLimit.Engine.Interception.WinDivertOpenException.DescribeError(577);
+
+        Assert.Contains("26300", err1275);
+        Assert.Contains("HVCI", err1275);
+        Assert.Contains("enterprise-driver-deployment.md", err1275);
+
+        Assert.Contains("26300", err577);
+        Assert.Contains("HVCI", err577);
+        Assert.Contains("enterprise-driver-deployment.md", err577);
+    }
+
+    [Fact]
+    public void FormatDriverSignature_HandlesExpiredValidBlankAndUnspecifiedDates()
+    {
+        var now = new DateTime(2026, 12, 21, 0, 0, 0, DateTimeKind.Utc);
+
+        Assert.Equal("signed by WinDivert, expires 2023-09-21 UTC (expired)",
+            DiagnoseSources.FormatDriverSignature("WinDivert", new DateTime(2023, 9, 21, 0, 0, 0, DateTimeKind.Utc), now));
+        Assert.Equal("signed by Microsoft, expires 2028-01-15 UTC",
+            DiagnoseSources.FormatDriverSignature("Microsoft", new DateTime(2028, 1, 15, 0, 0, 0, DateTimeKind.Utc), now));
+        Assert.Equal("signed by unknown signer, expires 2028-01-15 UTC",
+            DiagnoseSources.FormatDriverSignature("   ", new DateTime(2028, 1, 15, 0, 0, 0, DateTimeKind.Unspecified), now));
+    }
+
+    [Fact]
+    public async Task CreateAsync_RecordsWinDivertSysSigningStatusMissingLockedAndUnknownWithoutLeakingPaths()
+    {
+        var driverDir = Path.Combine(_tempDir, "secret-corp-folder");
+        Directory.CreateDirectory(driverDir);
+        var sysPath = Path.Combine(driverDir, "WinDivert64.sys");
+        var dllPath = Path.Combine(driverDir, "WinDivert.dll");
+        File.WriteAllBytes(sysPath, [1, 2, 3, 4]);
+        File.WriteAllBytes(dllPath, [5, 6, 7]);
+        var dllHash = Convert.ToHexString(SHA256.HashData([5, 6, 7]));
+
+        var sources = Quiet() with
+        {
+            QueryServiceConfig = (name, _) => Task.FromResult(name == "WinDivert"
+                ? $"SERVICE_NAME: WinDivert\n        BINARY_PATH_NAME   : \\??\\{sysPath}"
+                : $"SERVICE_NAME: {name}"),
+            ReadDriverSignature = _ => DiagnoseSources.FormatDriverSignature(
+                "Test Signer", new DateTime(2023, 9, 21, 0, 0, 0, DateTimeKind.Utc),
+                new DateTime(2026, 12, 21, 0, 0, 0, DateTimeKind.Utc))
+        };
+
+        // 1. Present and signed: Driver files section must not echo directory path.
+        var zipPresent = Path.Combine(_tempDir, "diag-present.zip");
+        var resPresent = await DiagnoseBundle.CreateAsync(zipPresent, includeApps: false, Path.Combine(_tempDir, "no-data"),
+            (_, _) => Task.FromResult<string?>(null), sources);
+        Assert.Empty(resPresent.Warnings);
+        using (var zip = ZipFile.OpenRead(zipPresent))
+        {
+            var env = Read(zip, "environment.txt");
+            var driverSection = env[(env.IndexOf("--- Driver files ---", StringComparison.Ordinal))..];
+            Assert.Contains("WinDivert64.sys status: present  signature: signed by Test Signer, expires 2023-09-21 UTC (expired)", driverSection);
+            Assert.DoesNotContain("secret-corp-folder", driverSection, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // 2. Unsigned / unreadable signature returns null -> "unsigned or unreadable".
+        var zipUnsigned = Path.Combine(_tempDir, "diag-unsigned.zip");
+        await DiagnoseBundle.CreateAsync(zipUnsigned, includeApps: false, Path.Combine(_tempDir, "no-data"),
+            (_, _) => Task.FromResult<string?>(null), sources with { ReadDriverSignature = _ => null });
+        using (var zip = ZipFile.OpenRead(zipUnsigned))
+        {
+            Assert.Contains("WinDivert64.sys status: present  signature: unsigned or unreadable", Read(zip, "environment.txt"));
+        }
+
+        // 3. Locked WinDivert64.sys emits "present (unreadable)" without leaking path in warnings.
+        var zipLocked = Path.Combine(_tempDir, "diag-locked.zip");
+        DiagnoseResult resLocked;
+        using (new FileStream(sysPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            resLocked = await DiagnoseBundle.CreateAsync(zipLocked, includeApps: false, Path.Combine(_tempDir, "no-data"),
+                (_, _) => Task.FromResult<string?>(null), sources);
+        }
+        using (var zip = ZipFile.OpenRead(zipLocked))
+        {
+            var env = Read(zip, "environment.txt");
+            Assert.Contains("WinDivert64.sys status: present (unreadable)  signature: unreadable", env);
+        }
+        Assert.Contains(resLocked.Warnings, w => w.Contains("WinDivert64.sys"));
+        Assert.DoesNotContain(resLocked.Warnings, w => w.Contains("secret-corp-folder", StringComparison.OrdinalIgnoreCase));
+
+        // 4. WinDivert64.sys quarantined while WinDivert.dll remains -> dll hash kept, quarantine status shown, 0 warnings.
+        File.Delete(sysPath);
+        var zipMissing = Path.Combine(_tempDir, "diag-missing.zip");
+        var resMissing = await DiagnoseBundle.CreateAsync(zipMissing, includeApps: false, Path.Combine(_tempDir, "no-data"),
+            (_, _) => Task.FromResult<string?>(null), sources);
+        Assert.Empty(resMissing.Warnings);
+        using (var zip = ZipFile.OpenRead(zipMissing))
+        {
+            var env = Read(zip, "environment.txt");
+            Assert.Contains(dllHash, env);
+            Assert.Contains("WinDivert64.sys status: missing (may have been quarantined by antivirus)", env);
+        }
+
+        // 5. No service/driver paths configured at all -> "unknown", NOT falsely "missing".
+        var zipUnknown = Path.Combine(_tempDir, "diag-unknown.zip");
+        await DiagnoseBundle.CreateAsync(zipUnknown, includeApps: false, Path.Combine(_tempDir, "no-data"),
+            (_, _) => Task.FromResult<string?>(null), Quiet());
+        using (var zip = ZipFile.OpenRead(zipUnknown))
+        {
+            var env = Read(zip, "environment.txt");
+            Assert.Contains("WinDivert64.sys status: unknown (no driver or service path configured)", env);
+        }
+    }
+
     private static string Read(ZipArchive zip, string entry)
     {
         using var reader = new StreamReader(zip.GetEntry(entry)!.Open());

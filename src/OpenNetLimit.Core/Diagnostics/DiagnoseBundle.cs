@@ -147,7 +147,9 @@ public static partial class DiagnoseBundle
         envBuilder.AppendLine(RedactText(Show(await driverState, $"Could not run sc query {DriverName}", warnings)));
         envBuilder.AppendLine(RedactText(Show(await driverConfig, $"Could not run sc qc {DriverName}", warnings)));
         envBuilder.AppendLine("--- Driver files ---");
-        AppendDriverFiles(envBuilder, DriverFiles(driverConfigText, serviceConfigText), warnings);
+        var driverCandidates = DriverCandidatePaths(driverConfigText, serviceConfigText);
+        AppendDriverFiles(envBuilder, driverCandidates.Where(File.Exists).ToList(),
+            anyCandidateChecked: driverCandidates.Count > 0, sources.ReadDriverSignature, warnings);
         envBuilder.AppendLine("--- Last self test ---");
         var selfTest = await ReadSelfTestAsync(sources.LastSelfTestFile, envBuilder, warnings, ct);
         WriteEntry(archive, "environment.txt", envBuilder.ToString(), entries);
@@ -593,7 +595,10 @@ public static partial class DiagnoseBundle
     /// it, and the pair OpenNetLimit's service ships with. The driver is registered only while it's
     /// loaded, so the service's own folder is checked too.
     /// </summary>
-    internal static List<string> DriverFiles(string? driverConfig, string? serviceConfig)
+    internal static List<string> DriverFiles(string? driverConfig, string? serviceConfig) =>
+        DriverCandidatePaths(driverConfig, serviceConfig).Where(File.Exists).ToList();
+
+    private static List<string> DriverCandidatePaths(string? driverConfig, string? serviceConfig)
     {
         var candidates = new List<string>();
         if (driverConfig is not null && BinaryPath(driverConfig) is { } driver)
@@ -612,32 +617,65 @@ public static partial class DiagnoseBundle
                 candidates.Add(Path.Combine(folder, "WinDivert.dll"));
             }
         }
-        return candidates.Distinct(StringComparer.OrdinalIgnoreCase).Where(File.Exists).ToList();
+        return candidates.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    /// <summary>Each driver file's size and SHA-256, so a quarantined, swapped or mismatched one shows.</summary>
-    private static void AppendDriverFiles(StringBuilder envBuilder, List<string> files, List<string> warnings)
+    /// <summary>Each driver file's size, SHA-256, and Authenticode signer/expiry status, without echoing install paths.</summary>
+    private static void AppendDriverFiles(StringBuilder envBuilder, List<string> files, bool anyCandidateChecked,
+        Func<string, string?> readDriverSignature, List<string> warnings)
     {
         if (files.Count == 0)
         {
+            envBuilder.AppendLine(anyCandidateChecked
+                ? "WinDivert64.sys status: missing (may have been quarantined by antivirus)"
+                : "WinDivert64.sys status: unknown (no driver or service path configured)");
             envBuilder.AppendLine(Unreadable);
             warnings.Add("Could not find the WinDivert driver files. Neither sc qc WinDivert nor sc qc OpenNetLimit led to them.");
             return;
         }
+        bool hasSys = false;
         foreach (var file in files)
         {
+            var fileName = Path.GetFileName(file);
+            bool isSys = fileName.EndsWith(".sys", StringComparison.OrdinalIgnoreCase);
+            if (isSys)
+                hasSys = true;
             try
             {
                 using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 var hash = Convert.ToHexString(SHA256.HashData(stream));
-                envBuilder.AppendLine($"{Path.GetFileName(file)}  {stream.Length} bytes  SHA-256 {hash}  {RedactText(file)}");
+                envBuilder.AppendLine($"{fileName}  {stream.Length} bytes  SHA-256 {hash}");
+                if (isSys)
+                {
+                    var sig = readDriverSignature(file);
+                    var sigText = string.IsNullOrWhiteSpace(sig) ? "unsigned or unreadable" : RedactText(sig.Trim());
+                    envBuilder.AppendLine($"{fileName} status: present  signature: {sigText}");
+                }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (FileNotFoundException)
             {
-                envBuilder.AppendLine($"{Path.GetFileName(file)}  {Unreadable}");
-                warnings.Add($"Could not read the driver file {Path.GetFileName(file)}: {RedactText(ex.Message)}");
+                envBuilder.AppendLine($"{fileName}  {Unreadable}");
+                if (isSys)
+                    envBuilder.AppendLine($"{fileName} status: missing (may have been quarantined by antivirus)");
+                warnings.Add($"Could not read the driver file {fileName}: file not found.");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                envBuilder.AppendLine($"{fileName}  {Unreadable}");
+                if (isSys)
+                    envBuilder.AppendLine($"{fileName} status: present (unreadable)  signature: unreadable");
+                warnings.Add($"Could not read the driver file {fileName}: access denied.");
+            }
+            catch (IOException)
+            {
+                envBuilder.AppendLine($"{fileName}  {Unreadable}");
+                if (isSys)
+                    envBuilder.AppendLine($"{fileName} status: present (unreadable)  signature: unreadable");
+                warnings.Add($"Could not read the driver file {fileName}: I/O error or file locked.");
             }
         }
+        if (!hasSys)
+            envBuilder.AppendLine("WinDivert64.sys status: missing (may have been quarantined by antivirus)");
     }
 
     /// <summary>The last self test's result, or null when there's none or it couldn't be read.</summary>

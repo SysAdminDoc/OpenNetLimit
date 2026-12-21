@@ -23,6 +23,7 @@
 - A data cap on a rule like that counts only what was used while the rule applied, so use at home can't spend a metered-only cap. Diagnostics files leave network names out, even with `--include-apps`
 
 ### Changed
+- Driver startup errors 1275 and 577 now mention the Windows 11 Build 26300+ driver-signing policy alongside HVCI and antivirus, and `onl diagnose` records whether `WinDivert64.sys` is present along with its Authenticode signer and expiry date.
 - The engine reads and sends up to 64 packets per driver call instead of one, which takes a lot of the overhead off fast transfers. A packet that has to wait for its limit goes out on a high-resolution timer at the time it's due. Windows' ordinary timers fire about every 15 ms, so delayed packets used to leave in bursts
 - Rule lookups on the packet path no longer copy the rule list, so a long list costs less per packet
 - The installer and `Install-Service.ps1` set the service to restart itself if it ever crashes
