@@ -403,4 +403,20 @@
   <data name="Ask_AdminRequired" xml:space="preserve"><value>请以管理员身份运行 OpenNetLimit 后再回答。</value></data>
   <data name="Ask_Later" xml:space="preserve"><value>稍后</value></data>
   <data name="Ask_LaterHint" xml:space="preserve"><value>暂时关闭此窗口。应用会继续等待，「应用」卡片会显示有几个在等待。</value></data>
+  <data name="Action_Pause" xml:space="preserve"><value>暂停</value></data>
+  <data name="Action_Resume" xml:space="preserve"><value>恢复</value></data>
+  <data name="Pause_PauseHint" xml:space="preserve"><value>暂停流量控制并卸载 WinDivert 驱动（例如运行带反作弊的游戏时）。</value></data>
+  <data name="Pause_ResumeHint" xml:space="preserve"><value>恢复流量控制并重新应用生效中的规则。</value></data>
+  <data name="Action_RestartAsAdmin" xml:space="preserve"><value>以管理员身份重启</value></data>
+  <data name="Action_RestartAsAdminHint" xml:space="preserve"><value>以管理员权限重新启动 OpenNetLimit，以便修改规则、限速和询问模式。</value></data>
+  <data name="Elevate_Failed" xml:space="preserve"><value>无法以管理员身份重启 OpenNetLimit：{0}</value></data>
+  <data name="Tray_CloseToTray" xml:space="preserve"><value>关闭时最小化到托盘</value></data>
+  <data name="Tray_StartMinimized" xml:space="preserve"><value>登录时最小化启动</value></data>
+  <data name="Ask_CloseWarningTitle" xml:space="preserve"><value>询问模式已开启</value></data>
+  <data name="Ask_CloseWarningMessage" xml:space="preserve"><value>询问模式当前已开启。退出 OpenNetLimit 后，在重新打开之前不会再弹出新连接询问窗口。
+
+点击「是」隐藏到系统托盘，点击「否」仍然退出，或点击「取消」保持窗口打开。</value></data>
+  <data name="Ask_ExitWarningMessage" xml:space="preserve"><value>询问模式当前已开启。退出 OpenNetLimit 后，在重新打开之前不会再弹出新连接询问窗口。
+
+仍要退出 OpenNetLimit 吗？</value></data>
 </root>

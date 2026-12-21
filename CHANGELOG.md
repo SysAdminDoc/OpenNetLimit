@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Close-to-tray and Start minimized at sign-in options in the tray menu (plus `--minimized` launch support), a confirmation prompt when exiting while Ask mode is active, a one-click **Restart as Administrator** button in Read-only mode, and an in-app **Pause** / **Resume** button in the main window header.
 - Simplified Chinese. The language button goes English, Spanish, Chinese, and a PC set to Chinese (China or Singapore) opens in it. Translated by @yinwenhao1995 (#7)
 - The app list works without menus now. Each row has download and upload boxes you type a limit into (Enter saves it, Escape puts it back, empty means no limit), a Priority picker and a Block button. Blocking keeps the app's limit for when you unblock it, and a blocked app's row says Blocked instead of showing a limit. When a wider rule, like one on the app's folder, is the one in force, the change goes on a rule of the app's own placed ahead of it, so it takes effect. A svchost row sends you to the right-click menu, since a limit there goes on one of its services
 - Expand a row in the app list to see the connections that app has open right now, with the protocol, where each one goes (by name when the PC looked one up) and how fast it's moving each way. `onl connections open --pid 1234` and `GET /api/v1/connections/open` list them too

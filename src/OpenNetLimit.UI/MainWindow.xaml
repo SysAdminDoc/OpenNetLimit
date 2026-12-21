@@ -42,35 +42,48 @@
                     <TextBlock Text="{loc:Loc Main_Subtitle}" Style="{StaticResource SectionSubtitle}" Margin="0,3,0,0"/>
                 </StackPanel>
 
-                <Border Grid.Column="2" Style="{StaticResource CardBorder}"
-                        CornerRadius="8" Padding="13,9" MaxWidth="380"
-                        ToolTip="{Binding StatusDetail}"
-                        AutomationProperties.Name="{loc:Loc ServiceStatus_Automation}">
-                    <StackPanel Orientation="Horizontal">
-                        <Ellipse Width="9" Height="9" Margin="0,0,9,0"
-                                 Fill="{Binding StatusColor}" VerticalAlignment="Top"
-                                 AutomationProperties.Name="{Binding StatusText}"/>
-                        <StackPanel>
-                            <TextBlock Text="{loc:Loc Service_Label}" Style="{StaticResource EyebrowText}"/>
-                            <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold"
-                                       AutomationProperties.LiveSetting="Polite"/>
-                            <TextBlock Text="{Binding StatusDetail}" TextWrapping="Wrap" MaxWidth="330"
-                                       Margin="0,3,0,0" FontSize="11.5"
-                                       Foreground="{DynamicResource MutedTextBrush}"
-                                       AutomationProperties.LiveSetting="Polite">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding StatusDetail}" Value="{x:Null}">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="PauseResumeButton"
+                            Content="{Binding PauseResumeDisplay}"
+                            Style="{StaticResource CompactButton}"
+                            Margin="0,0,10,0"
+                            MinWidth="84"
+                            VerticalAlignment="Center"
+                            Click="OnTogglePause"
+                            IsEnabled="{Binding CanControlEngine}"
+                            ToolTip="{Binding PauseResumeTooltip}"
+                            ToolTipService.ShowOnDisabled="True"
+                            AutomationProperties.Name="{Binding PauseResumeDisplay}"/>
+                    <Border Style="{StaticResource CardBorder}"
+                            CornerRadius="8" Padding="13,9" MaxWidth="380"
+                            ToolTip="{Binding StatusDetail}"
+                            AutomationProperties.Name="{loc:Loc ServiceStatus_Automation}">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="9" Height="9" Margin="0,0,9,0"
+                                     Fill="{Binding StatusColor}" VerticalAlignment="Top"
+                                     AutomationProperties.Name="{Binding StatusText}"/>
+                            <StackPanel>
+                                <TextBlock Text="{loc:Loc Service_Label}" Style="{StaticResource EyebrowText}"/>
+                                <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold"
+                                           AutomationProperties.LiveSetting="Polite"/>
+                                <TextBlock Text="{Binding StatusDetail}" TextWrapping="Wrap" MaxWidth="330"
+                                           Margin="0,3,0,0" FontSize="11.5"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           AutomationProperties.LiveSetting="Polite">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding StatusDetail}" Value="{x:Null}">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
                         </StackPanel>
-                    </StackPanel>
-                </Border>
+                    </Border>
+                </StackPanel>
             </Grid>
         </Border>
 
@@ -778,7 +791,13 @@
                     <Border Width="1" Height="14" Background="{DynamicResource BorderBrush}" Margin="12,0"/>
                     <TextBlock Text="{Binding RecentAlertsDisplay}" Foreground="{DynamicResource MutedTextBrush}"/>
                     <Border Width="1" Height="14" Background="{DynamicResource BorderBrush}" Margin="12,0"/>
-                    <TextBlock Text="{Binding PermissionModeDisplay}" Foreground="{DynamicResource MutedTextBrush}"/>
+                    <TextBlock Text="{Binding PermissionModeDisplay}" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center"/>
+                    <Button x:Name="ElevateButton" Content="{loc:Loc Action_RestartAsAdmin}"
+                            Style="{StaticResource CompactButton}" Margin="10,0,0,0"
+                            Click="OnRestartAsAdmin"
+                            Visibility="{Binding CanElevate, Converter={StaticResource BoolToVisibility}}"
+                            ToolTip="{loc:Loc Action_RestartAsAdminHint}"
+                            AutomationProperties.Name="{loc:Loc Action_RestartAsAdmin}"/>
                     <Border Width="1" Height="14" Background="{DynamicResource BorderBrush}" Margin="12,0"
                             Visibility="{Binding HasDiagnosticsMessage, Converter={StaticResource BoolToVisibility}}"/>
                     <TextBlock Text="{Binding DiagnosticsMessage}" MaxWidth="460" TextTrimming="CharacterEllipsis"

@@ -402,4 +402,20 @@
   <data name="Ask_AdminRequired" xml:space="preserve"><value>Run OpenNetLimit as administrator to answer.</value></data>
   <data name="Ask_Later" xml:space="preserve"><value>Later</value></data>
   <data name="Ask_LaterHint" xml:space="preserve"><value>Closes this for now. The app keeps waiting, and the Applications card shows how many are.</value></data>
+  <data name="Action_Pause" xml:space="preserve"><value>Pause</value></data>
+  <data name="Action_Resume" xml:space="preserve"><value>Resume</value></data>
+  <data name="Pause_PauseHint" xml:space="preserve"><value>Pause traffic control and unload the WinDivert driver (for example while playing games with anti-cheat).</value></data>
+  <data name="Pause_ResumeHint" xml:space="preserve"><value>Resume traffic control and reapply active rules.</value></data>
+  <data name="Action_RestartAsAdmin" xml:space="preserve"><value>Restart as Administrator</value></data>
+  <data name="Action_RestartAsAdminHint" xml:space="preserve"><value>Relaunch OpenNetLimit with administrator rights so you can change rules, limits, and Ask mode.</value></data>
+  <data name="Elevate_Failed" xml:space="preserve"><value>Could not restart OpenNetLimit as administrator: {0}</value></data>
+  <data name="Tray_CloseToTray" xml:space="preserve"><value>Close to tray</value></data>
+  <data name="Tray_StartMinimized" xml:space="preserve"><value>Start minimized at sign-in</value></data>
+  <data name="Ask_CloseWarningTitle" xml:space="preserve"><value>Ask mode is active</value></data>
+  <data name="Ask_CloseWarningMessage" xml:space="preserve"><value>Ask mode is on. Exiting OpenNetLimit stops new connection prompts from appearing until you open it again.
+
+Choose Yes to hide to the system tray instead, No to exit anyway, or Cancel to stay open.</value></data>
+  <data name="Ask_ExitWarningMessage" xml:space="preserve"><value>Ask mode is on. Exiting OpenNetLimit stops new connection prompts from appearing until you open it again.
+
+Exit OpenNetLimit anyway?</value></data>
 </root>

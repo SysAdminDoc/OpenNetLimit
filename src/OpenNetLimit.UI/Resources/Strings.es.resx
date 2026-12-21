@@ -402,4 +402,20 @@
   <data name="Ask_AdminRequired" xml:space="preserve"><value>Ejecuta OpenNetLimit como administrador para responder.</value></data>
   <data name="Ask_Later" xml:space="preserve"><value>Más tarde</value></data>
   <data name="Ask_LaterHint" xml:space="preserve"><value>Cierra esto por ahora. La app sigue esperando, y la tarjeta Aplicaciones muestra cuántas hay.</value></data>
+  <data name="Action_Pause" xml:space="preserve"><value>Pausar</value></data>
+  <data name="Action_Resume" xml:space="preserve"><value>Reanudar</value></data>
+  <data name="Pause_PauseHint" xml:space="preserve"><value>Pausa el control de tráfico y descarga el controlador WinDivert (por ejemplo, al jugar juegos con antitrampas).</value></data>
+  <data name="Pause_ResumeHint" xml:space="preserve"><value>Reanuda el control de tráfico y vuelve a aplicar las reglas activas.</value></data>
+  <data name="Action_RestartAsAdmin" xml:space="preserve"><value>Reiniciar como administrador</value></data>
+  <data name="Action_RestartAsAdminHint" xml:space="preserve"><value>Vuelve a abrir OpenNetLimit con permisos de administrador para cambiar reglas, límites y el modo de pregunta.</value></data>
+  <data name="Elevate_Failed" xml:space="preserve"><value>No se pudo reiniciar OpenNetLimit como administrador: {0}</value></data>
+  <data name="Tray_CloseToTray" xml:space="preserve"><value>Cerrar a la bandeja</value></data>
+  <data name="Tray_StartMinimized" xml:space="preserve"><value>Iniciar minimizado al iniciar sesión</value></data>
+  <data name="Ask_CloseWarningTitle" xml:space="preserve"><value>El modo de pregunta está activado</value></data>
+  <data name="Ask_CloseWarningMessage" xml:space="preserve"><value>El modo de pregunta está activado. Salir de OpenNetLimit detendrá las ventanas de confirmación de nuevas conexiones hasta que vuelvas a abrirlo.
+
+Elige Sí para ocultarlo en la bandeja del sistema, No para salir de todos modos o Cancelar para seguir abierto.</value></data>
+  <data name="Ask_ExitWarningMessage" xml:space="preserve"><value>El modo de pregunta está activado. Salir de OpenNetLimit detendrá las ventanas de confirmación de nuevas conexiones hasta que vuelvas a abrirlo.
+
+¿Salir de OpenNetLimit de todos modos?</value></data>
 </root>

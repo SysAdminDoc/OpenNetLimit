@@ -59,7 +59,9 @@ public partial class App : System.Windows.Application
             }
         }
 
-        if (!MarketingCapture.IsEnabled && SetupWizard.IsFirstRun)
+        bool startMinimized = !MarketingCapture.IsEnabled && UiPreferences.HasMinimizedArg(e.Args);
+
+        if (!MarketingCapture.IsEnabled && !startMinimized && SetupWizard.IsFirstRun)
         {
             // The wizard is the only window while it's open. Under the default
             // OnLastWindowClose mode, closing it (Finish, Skip or X) shut the app down
@@ -75,7 +77,8 @@ public partial class App : System.Windows.Application
         var mainWindow = new MainWindow();
         MainWindow = mainWindow;
         ShutdownMode = ShutdownMode.OnMainWindowClose;
-        mainWindow.Show();
+        if (!startMinimized)
+            mainWindow.Show();
         _started = true;
     }
 
@@ -136,6 +139,7 @@ public partial class App : System.Windows.Application
                 exit: () => Dispatcher.BeginInvoke(() =>
                 {
                     _exitRequested = true;
+                    (MainWindow as MainWindow)?.RequestForceClose();
                     Shutdown();
                 }));
             return _singleInstance is not null;
@@ -151,6 +155,13 @@ public partial class App : System.Windows.Application
     {
         using var identity = WindowsIdentity.GetCurrent();
         return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+    }
+
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        base.OnSessionEnding(e);
+        if (!e.Cancel)
+            (MainWindow as MainWindow)?.RequestForceClose();
     }
 
     protected override void OnExit(ExitEventArgs e)

@@ -20,6 +20,10 @@ public partial class MainWindow : Window
     private Forms.ToolStripMenuItem? _exitTrayItem;
     private Forms.ToolStripMenuItem? _pauseTrayItem;
     private Forms.ToolStripMenuItem? _stayPausedTrayItem;
+    private Forms.ToolStripMenuItem? _closeToTrayItem;
+    private Forms.ToolStripMenuItem? _startMinimizedItem;
+    private bool _forceClose;
+    private bool _confirmingTrayExit;
 
     public MainWindow()
     {
@@ -42,6 +46,7 @@ public partial class MainWindow : Window
         if (!MarketingCapture.IsEnabled)
             InitializeTrayIcon();
         StateChanged += OnStateChanged;
+        Closing += OnClosing;
         Closed += OnClosed;
     }
 
@@ -76,15 +81,46 @@ public partial class MainWindow : Window
             async (_, _) => await _viewModel.PauseAsync(!_viewModel.StayPaused));
         menu.Items.Add(_stayPausedTrayItem);
         menu.Items.Add("-");
+        _closeToTrayItem = new Forms.ToolStripMenuItem(LocalizationManager.Text("Tray_CloseToTray"), null, (_, _) =>
+        {
+            var current = UiPreferences.Load();
+            UiPreferences.Save(current with { CloseToTray = !current.CloseToTray });
+            UpdateTrayPreferenceItems();
+        });
+        menu.Items.Add(_closeToTrayItem);
+        _startMinimizedItem = new Forms.ToolStripMenuItem(LocalizationManager.Text("Tray_StartMinimized"), null, (_, _) =>
+        {
+            StartupRegistration.SetEnabled(!StartupRegistration.IsEnabled());
+            UpdateTrayPreferenceItems();
+        });
+        menu.Items.Add(_startMinimizedItem);
+        menu.Items.Add("-");
         // Connection and admin state aren't observable, so the items are brought up to date as the menu opens.
-        menu.Opening += (_, _) => UpdateTrayPauseState();
+        menu.Opening += (_, _) =>
+        {
+            UpdateTrayPauseState();
+            UpdateTrayPreferenceItems();
+        };
         _exitTrayItem = new Forms.ToolStripMenuItem(LocalizationManager.Text("Tray_Exit"), null, (_, _) =>
         {
+            if (_confirmingTrayExit)
+                return;
+            _confirmingTrayExit = true;
+            try
+            {
+                if (!UiPreferences.ShouldProceedWithTrayExit(_viewModel.AskModeEnabled, ConfirmAskModeTrayExit))
+                    return;
+            }
+            finally
+            {
+                _confirmingTrayExit = false;
+            }
+            _forceClose = true;
             _trayIcon?.Dispose();
             _trayIcon = null;
             _trayIconImage?.Dispose();
             _trayIconImage = null;
-            System.Windows.Application.Current.Shutdown();
+            System.Windows.Application.Current?.Shutdown();
         });
         menu.Items.Add(_exitTrayItem);
 
@@ -103,6 +139,21 @@ public partial class MainWindow : Window
 
         _trayIcon.DoubleClick += (_, _) => RestoreFromTray();
         UpdateTrayPauseState();
+        UpdateTrayPreferenceItems();
+    }
+
+    private void UpdateTrayPreferenceItems()
+    {
+        if (_closeToTrayItem is not null)
+        {
+            _closeToTrayItem.Text = LocalizationManager.Text("Tray_CloseToTray");
+            _closeToTrayItem.Checked = UiPreferences.Load().CloseToTray;
+        }
+        if (_startMinimizedItem is not null)
+        {
+            _startMinimizedItem.Text = LocalizationManager.Text("Tray_StartMinimized");
+            _startMinimizedItem.Checked = StartupRegistration.IsEnabled();
+        }
     }
 
     private void UpdateTrayPauseState()
@@ -153,7 +204,91 @@ public partial class MainWindow : Window
         }
     }
 
+    internal void RequestForceClose() => _forceClose = true;
+
     internal void ActivateFromTray() => RestoreFromTray();
+
+    private void OnClosing(object? sender, CancelEventArgs e)
+    {
+        if (MarketingCapture.IsEnabled)
+            return;
+
+        var decision = UiPreferences.DecideWindowClose(
+            _forceClose,
+            UiPreferences.Load().CloseToTray,
+            _viewModel.AskModeEnabled,
+            PromptAskModeClose);
+
+        if (decision == WindowCloseAction.HideToTray)
+        {
+            e.Cancel = true;
+            Hide();
+            if (_trayIcon is not null)
+                _trayIcon.Visible = true;
+        }
+        else if (decision == WindowCloseAction.Cancel)
+        {
+            e.Cancel = true;
+        }
+    }
+
+    private WindowCloseAction PromptAskModeClose()
+    {
+        var result = System.Windows.MessageBox.Show(
+            this,
+            LocalizationManager.Text("Ask_CloseWarningMessage"),
+            LocalizationManager.Text("Ask_CloseWarningTitle"),
+            MessageBoxButton.YesNoCancel,
+            MessageBoxImage.Warning);
+        return result switch
+        {
+            MessageBoxResult.Yes => WindowCloseAction.HideToTray,
+            MessageBoxResult.No => WindowCloseAction.Close,
+            _ => WindowCloseAction.Cancel
+        };
+    }
+
+    private bool ConfirmAskModeTrayExit()
+    {
+        var message = LocalizationManager.Text("Ask_ExitWarningMessage");
+        var title = LocalizationManager.Text("Ask_CloseWarningTitle");
+        var result = IsVisible
+            ? System.Windows.MessageBox.Show(this, message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
+            : System.Windows.MessageBox.Show(message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        return result == MessageBoxResult.Yes;
+    }
+
+    private async void OnTogglePause(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.IsPaused)
+            await _viewModel.ResumeAsync();
+        else
+            await _viewModel.PauseAsync(stayPaused: false);
+    }
+
+    private void OnRestartAsAdmin(object sender, RoutedEventArgs e)
+    {
+        var startInfo = UiPreferences.BuildElevationStartInfo(Environment.ProcessPath);
+        if (startInfo is null)
+            return;
+        try
+        {
+            System.Diagnostics.Process.Start(startInfo);
+        }
+        catch (Win32Exception ex) when (UiPreferences.IsUacCancelled(ex))
+        {
+            // User declined the UAC prompt — stay open in Read-only mode.
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show(
+                this,
+                LocalizationManager.Format("Elevate_Failed", ex.Message),
+                "OpenNetLimit",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+    }
 
     private void RestoreFromTray()
     {
@@ -531,6 +666,7 @@ public partial class MainWindow : Window
         if (_exitTrayItem is not null)
             _exitTrayItem.Text = LocalizationManager.Text("Tray_Exit");
         UpdateTrayPauseState();
+        UpdateTrayPreferenceItems();
         ApplyFlowDirection();
     }
 

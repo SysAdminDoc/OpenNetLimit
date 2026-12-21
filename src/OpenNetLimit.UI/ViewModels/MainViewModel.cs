@@ -180,9 +180,16 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         set
         {
             if (SetField(ref _isAdmin, value))
+            {
+                OnPropertyChanged(nameof(CanElevate));
+                OnPropertyChanged(nameof(CanControlEngine));
+                OnPropertyChanged(nameof(PauseResumeTooltip));
                 OnEditAccessChanged();
+            }
         }
     }
+
+    public bool CanElevate => !IsAdmin;
 
     public RulesViewModel RulesViewModel { get; }
 
@@ -294,6 +301,10 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>The network the service last said the PC is on. Null until it has said.</summary>
     public NetworkState? CurrentNetwork => _engineStatus?.Network;
     public bool CanControlEngine => IsAdmin && _client.State == ConnectionState.Connected && !_engineCommandRunning;
+    public string PauseResumeDisplay => LocalizationManager.Text(IsPaused ? "Action_Resume" : "Action_Pause");
+    public string PauseResumeTooltip => IsAdmin
+        ? LocalizationManager.Text(IsPaused ? "Pause_ResumeHint" : "Pause_PauseHint")
+        : LocalizationManager.Text("Menu_AdminRequired");
 
     public event Action? EngineStateChanged;
     public event Action<TrayNotice>? TrayNoticeRaised;
@@ -310,6 +321,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             return;
 
         _engineCommandRunning = true;
+        OnPropertyChanged(nameof(CanControlEngine));
         try
         {
             var reply = await _client.SendCommandAsync(command);
@@ -327,6 +339,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         finally
         {
             _engineCommandRunning = false;
+            OnPropertyChanged(nameof(CanControlEngine));
         }
     }
 
@@ -342,7 +355,14 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             TrayNoticeRaised?.Invoke(stopped);
         UpdateTrayTooltip();
         if (previous?.Paused != status?.Paused || previous?.StayPaused != status?.StayPaused)
+        {
+            OnPropertyChanged(nameof(IsPaused));
+            OnPropertyChanged(nameof(StayPaused));
+            OnPropertyChanged(nameof(PauseResumeDisplay));
+            OnPropertyChanged(nameof(PauseResumeTooltip));
             EngineStateChanged?.Invoke();
+        }
+        OnPropertyChanged(nameof(CanControlEngine));
         if (status is not null && status.ChangesRefused != _changesRefused)
         {
             _changesRefused = status.ChangesRefused;
@@ -1142,6 +1162,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(PcLimitButtonHint));
         OnPropertyChanged(nameof(RecentAlertsDisplay));
         OnPropertyChanged(nameof(PermissionModeDisplay));
+        OnPropertyChanged(nameof(PauseResumeDisplay));
+        OnPropertyChanged(nameof(PauseResumeTooltip));
         OnPropertyChanged(nameof(ThemeDisplay));
         OnPropertyChanged(nameof(LanguageDisplay));
         OnPropertyChanged(nameof(DownloadSpeedName));
@@ -1177,6 +1199,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             ConnectionState.Error => Brushes.Red,
             _ => Brushes.Gray
         };
+        OnPropertyChanged(nameof(CanControlEngine));
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
