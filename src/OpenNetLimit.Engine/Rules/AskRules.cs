@@ -16,7 +16,10 @@ public static class AskRules
             Name = prompt.ProcessName,
             ProcessName = prompt.ProcessName,
             ProcessPath = string.IsNullOrWhiteSpace(prompt.ProcessPath) ? null : prompt.ProcessPath,
-            Direction = RuleDirection.Both
+            Direction = RuleDirection.Both,
+            ActiveUntil = answer.ActiveUntil is { } until
+                ? (until.Kind == DateTimeKind.Local ? until.ToUniversalTime() : DateTime.SpecifyKind(until, DateTimeKind.Utc))
+                : null
         };
         switch (answer.Choice)
         {

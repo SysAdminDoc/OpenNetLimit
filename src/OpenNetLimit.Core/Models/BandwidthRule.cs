@@ -435,6 +435,10 @@ public class BandwidthRule
         Priority = Priority
     };
 
+    /// <summary>Whether the rule has a temporary expiration (<see cref="ActiveUntil"/>) that has already passed.</summary>
+    public bool IsExpired(DateTime? utcNow = null) =>
+        ActiveUntil.HasValue && (utcNow ?? DateTime.UtcNow) > ActiveUntil.Value;
+
     /// <summary>
     /// Whether the rule is on and in its hours and dates. The network condition isn't looked at
     /// here: the service decides by <see cref="IsActiveNow(NetworkState?)"/>.

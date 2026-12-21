@@ -286,10 +286,11 @@ public class RuleEngine : IRuleEngine
     public bool HasRuleFor(string processName, string? processPath, IReadOnlyList<string>? services = null)
     {
         var rules = _snapshot;
+        var now = DateTime.UtcNow;
         for (int i = 0; i < rules.Length; i++)
         {
             var rule = rules[i];
-            if (rule.Enabled && rule.MatchesProcess(processName, processPath, services))
+            if (rule.Enabled && !rule.IsExpired(now) && rule.MatchesProcess(processName, processPath, services))
                 return true;
         }
         return false;

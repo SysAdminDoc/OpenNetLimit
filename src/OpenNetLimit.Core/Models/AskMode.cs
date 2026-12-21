@@ -68,6 +68,9 @@ public sealed class AskAnswer
     /// <summary>For <see cref="AskChoice.Limit"/>: 0 leaves that direction unlimited.</summary>
     public long DownloadBytesPerSecond { get; set; }
     public long UploadBytesPerSecond { get; set; }
+
+    /// <summary>Optional UTC expiration for the rule created by Allow, Block, or Limit.</summary>
+    public DateTime? ActiveUntil { get; set; }
 }
 
 /// <summary>Whether Ask mode is on, and what's waiting for an answer.</summary>

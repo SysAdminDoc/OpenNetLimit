@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using OpenNetLimit.Core;
 using OpenNetLimit.Core.Diagnostics;
 
 namespace OpenNetLimit.CLI;
@@ -471,17 +472,25 @@ public static class Program
 
     private static async Task<int> AddRule(string[] args)
     {
-        var body = RuleTarget(args, Console.Error);
+        var body = BuildAddRuleBody(args, Console.Error);
         if (body is null)
             return 1;
+        return await PostJson("/api/v1/rules", body);
+    }
+
+    internal static Dictionary<string, object?>? BuildAddRuleBody(string[] args, TextWriter error, DateTime? utcNow = null)
+    {
+        var body = RuleTarget(args, error);
+        if (body is null)
+            return null;
 
         var download = GetArg(args, "--download", null);
         if (download is not null)
         {
-            if (!long.TryParse(download, out var dlValue))
+            if (!long.TryParse(download, out var dlValue) || dlValue < 0)
             {
-                Console.Error.WriteLine($"Error: --download value '{download}' is not a valid number");
-                return 1;
+                error.WriteLine($"Error: --download value '{download}' is not a valid number");
+                return null;
             }
             body["downloadBytesPerSecond"] = dlValue * 1024;
         }
@@ -489,10 +498,10 @@ public static class Program
         var upload = GetArg(args, "--upload", null);
         if (upload is not null)
         {
-            if (!long.TryParse(upload, out var ulValue))
+            if (!long.TryParse(upload, out var ulValue) || ulValue < 0)
             {
-                Console.Error.WriteLine($"Error: --upload value '{upload}' is not a valid number");
-                return 1;
+                error.WriteLine($"Error: --upload value '{upload}' is not a valid number");
+                return null;
             }
             body["uploadBytesPerSecond"] = ulValue * 1024;
         }
@@ -506,8 +515,8 @@ public static class Program
                 .FirstOrDefault(p => p.Equals(priority, StringComparison.OrdinalIgnoreCase));
             if (known is null)
             {
-                Console.Error.WriteLine($"Error: --priority value '{priority}' isn't Low, Normal or High");
-                return 1;
+                error.WriteLine($"Error: --priority value '{priority}' isn't Low, Normal or High");
+                return null;
             }
             body["trafficPriority"] = known;
         }
@@ -527,18 +536,67 @@ public static class Program
         var port = GetArg(args, "--port", null);
         if (port is not null)
         {
-            if (!int.TryParse(port, out var portValue))
+            if (!int.TryParse(port, out var portValue) || portValue < 1 || portValue > 65535)
             {
-                Console.Error.WriteLine($"Error: --port value '{port}' is not a valid number");
-                return 1;
+                error.WriteLine($"Error: --port value '{port}' must be a port number between 1 and 65535");
+                return null;
             }
             body["remotePortFilter"] = portValue;
         }
 
-        if (!AddNetworkCondition(args, body, Console.Error))
-            return 1;
+        if (TryOption(args, "--domain", out var domain))
+        {
+            var trimmed = domain?.Trim() ?? string.Empty;
+            if (trimmed.Length == 0)
+            {
+                error.WriteLine("Error: --domain needs a domain name or wildcard (for example *.example.com)");
+                return null;
+            }
+            body["dnsDomainFilter"] = trimmed;
+        }
 
-        return await PostJson("/api/v1/rules", body);
+        if (TryOption(args, "--country", out var country))
+        {
+            if (country is null || !RuleDuration.TryParseCountryCodes(country, out var codes) || codes is null)
+            {
+                error.WriteLine($"Error: --country value '{country}' must be comma-separated 2-letter country codes (for example US,DE)");
+                return null;
+            }
+            body["countryFilter"] = codes;
+        }
+
+        if (TryOption(args, "--duration", out var duration))
+        {
+            if (duration is null || !RuleDuration.TryParse(duration, out var span))
+            {
+                error.WriteLine($"Error: --duration value '{duration}' isn't valid (use forms like 15m, 1h, 4h, 1h30m, or 2d)");
+                return null;
+            }
+            body["activeUntil"] = RuleDuration.ActiveUntilFrom(span, utcNow);
+        }
+
+        if (!AddNetworkCondition(args, body, error))
+            return null;
+
+        return body;
+    }
+
+    /// <summary>
+    /// Detects <paramref name="flag"/> anywhere in <paramref name="args"/>, returning true when present.
+    /// <paramref name="value"/> is null if the flag sits at the end or is followed immediately by another --flag.
+    /// </summary>
+    private static bool TryOption(string[] args, string flag, out string? value)
+    {
+        value = null;
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (!args[i].Equals(flag, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                value = args[i + 1];
+            return true;
+        }
+        return false;
     }
 
     private static async Task<int> RemoveRule(string[] args)
@@ -708,6 +766,9 @@ public static class Program
                 [--protocol Tcp|Udp]            Protocol filter
                 [--ip <addr or CIDR>]           Remote IP/subnet filter
                 [--port <port>]                 Remote port filter
+                [--domain <pattern>]            DNS domain filter (e.g. *.example.com)
+                [--country <codes>]             Comma-separated 2-letter country codes (e.g. US,DE)
+                [--duration <span>]             Temporary expiry from now (e.g. 15m, 1h, 4h, 2d)
                 [--metered-only]                Apply only while the connection is metered
                 [--network <name>]              Apply only on this network, by the name
                                                 Windows shows. Repeat for more networks

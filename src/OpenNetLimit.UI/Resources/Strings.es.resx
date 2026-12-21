@@ -418,4 +418,25 @@ Elige Sí para ocultarlo en la bandeja del sistema, No para salir de todos modos
   <data name="Ask_ExitWarningMessage" xml:space="preserve"><value>El modo de pregunta está activado. Salir de OpenNetLimit detendrá las ventanas de confirmación de nuevas conexiones hasta que vuelvas a abrirlo.
 
 ¿Salir de OpenNetLimit de todos modos?</value></data>
+  <data name="RuleEditor_DurationLabel" xml:space="preserve"><value>Duración</value></data>
+  <data name="Duration_Forever" xml:space="preserve"><value>Para siempre</value></data>
+  <data name="Duration_15m" xml:space="preserve"><value>15 minutos</value></data>
+  <data name="Duration_1h" xml:space="preserve"><value>1 hora</value></data>
+  <data name="Duration_4h" xml:space="preserve"><value>4 horas</value></data>
+  <data name="Duration_24h" xml:space="preserve"><value>24 horas</value></data>
+  <data name="Duration_KeepUntil" xml:space="preserve"><value>Mantener actual (hasta {0})</value></data>
+  <data name="RuleEditor_ConnectionFilters" xml:space="preserve"><value>Filtros de conexión (opcional)</value></data>
+  <data name="RuleEditor_RemoteAddressLabel" xml:space="preserve"><value>IP remota / CIDR</value></data>
+  <data name="RuleEditor_RemoteAddressHint" xml:space="preserve"><value>Dirección IP o subred CIDR, como 192.168.0.0/16 o 2001:db8::/32.</value></data>
+  <data name="RuleEditor_RemotePortLabel" xml:space="preserve"><value>Puerto remoto</value></data>
+  <data name="RuleEditor_ProtocolLabel" xml:space="preserve"><value>Protocolo</value></data>
+  <data name="RuleEditor_ProtocolAny" xml:space="preserve"><value>Cualquiera</value></data>
+  <data name="RuleEditor_DomainLabel" xml:space="preserve"><value>Dominio</value></data>
+  <data name="RuleEditor_DomainHint" xml:space="preserve"><value>Nombre de dominio exacto o comodín como *.example.com.</value></data>
+  <data name="RuleEditor_CountryLabel" xml:space="preserve"><value>Países</value></data>
+  <data name="RuleEditor_CountryHint" xml:space="preserve"><value>Códigos ISO de 2 letras separados por comas, como US, DE.</value></data>
+  <data name="RuleEditor_ConnectionFiltersHint" xml:space="preserve"><value>Déjalo vacío para aplicar la regla a todas las conexiones de este programa.</value></data>
+  <data name="RuleEditor_BadAddress" xml:space="preserve"><value>Escribe una dirección IP o subred CIDR válida (por ejemplo 192.168.0.0/16).</value></data>
+  <data name="RuleEditor_BadPort" xml:space="preserve"><value>El puerto debe ser un número entre 1 y 65535.</value></data>
+  <data name="RuleEditor_BadCountry" xml:space="preserve"><value>Escribe códigos de país de 2 letras separados por comas (por ejemplo US, DE).</value></data>
 </root>

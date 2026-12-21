@@ -376,7 +376,8 @@ public partial class MainWindow : Window
                 Owner = this
             };
             if (many.ShowDialog() == true)
-                await _viewModel.LimitSelectedAsync(many.DownloadKBps * 1024, many.UploadKBps * 1024);
+                await _viewModel.LimitSelectedAsync(many.DownloadKBps * 1024, many.UploadKBps * 1024,
+                    setActiveUntil: true, activeUntil: many.ComputeActiveUntil());
             return;
         }
         if (ProcessGrid.SelectedItem is not ProcessViewModel process) return;
@@ -391,7 +392,8 @@ public partial class MainWindow : Window
         {
             var downBytes = dialog.DownloadKBps * 1024;
             var upBytes = dialog.UploadKBps * 1024;
-            await _viewModel.SetLimitAsync(process.ProcessName, downBytes, upBytes, dialog.ServiceName, process.ProcessPath);
+            await _viewModel.SetLimitAsync(process.ProcessName, downBytes, upBytes, dialog.ServiceName, process.ProcessPath,
+                setActiveUntil: true, activeUntil: dialog.ComputeActiveUntil());
         }
     }
 

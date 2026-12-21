@@ -419,4 +419,25 @@
   <data name="Ask_ExitWarningMessage" xml:space="preserve"><value>询问模式当前已开启。退出 OpenNetLimit 后，在重新打开之前不会再弹出新连接询问窗口。
 
 仍要退出 OpenNetLimit 吗？</value></data>
+  <data name="RuleEditor_DurationLabel" xml:space="preserve"><value>持续时间</value></data>
+  <data name="Duration_Forever" xml:space="preserve"><value>永久</value></data>
+  <data name="Duration_15m" xml:space="preserve"><value>15 分钟</value></data>
+  <data name="Duration_1h" xml:space="preserve"><value>1 小时</value></data>
+  <data name="Duration_4h" xml:space="preserve"><value>4 小时</value></data>
+  <data name="Duration_24h" xml:space="preserve"><value>24 小时</value></data>
+  <data name="Duration_KeepUntil" xml:space="preserve"><value>保持当前（至 {0}）</value></data>
+  <data name="RuleEditor_ConnectionFilters" xml:space="preserve"><value>连接筛选条件（可选）</value></data>
+  <data name="RuleEditor_RemoteAddressLabel" xml:space="preserve"><value>远程 IP / CIDR</value></data>
+  <data name="RuleEditor_RemoteAddressHint" xml:space="preserve"><value>单个 IP 或 CIDR 网段，例如 192.168.0.0/16 或 2001:db8::/32。</value></data>
+  <data name="RuleEditor_RemotePortLabel" xml:space="preserve"><value>远程端口</value></data>
+  <data name="RuleEditor_ProtocolLabel" xml:space="preserve"><value>协议</value></data>
+  <data name="RuleEditor_ProtocolAny" xml:space="preserve"><value>任意</value></data>
+  <data name="RuleEditor_DomainLabel" xml:space="preserve"><value>域名</value></data>
+  <data name="RuleEditor_DomainHint" xml:space="preserve"><value>完整域名或通配符，例如 *.example.com。</value></data>
+  <data name="RuleEditor_CountryLabel" xml:space="preserve"><value>国家/地区</value></data>
+  <data name="RuleEditor_CountryHint" xml:space="preserve"><value>逗号分隔的 2 字母 ISO 代码，例如 US, DE。</value></data>
+  <data name="RuleEditor_ConnectionFiltersHint" xml:space="preserve"><value>留空表示对该程序的所有连接生效。</value></data>
+  <data name="RuleEditor_BadAddress" xml:space="preserve"><value>请输入有效的 IP 地址或 CIDR 网段（例如 192.168.0.0/16）。</value></data>
+  <data name="RuleEditor_BadPort" xml:space="preserve"><value>端口必须是 1 到 65535 之间的数字。</value></data>
+  <data name="RuleEditor_BadCountry" xml:space="preserve"><value>请输入逗号分隔的 2 字母国家/地区代码（例如 US, DE）。</value></data>
 </root>

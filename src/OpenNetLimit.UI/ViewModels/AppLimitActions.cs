@@ -38,12 +38,12 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
     /// its path. A rule deleted somewhere else meanwhile is added again.
     /// </summary>
     public Task<LimitOutcome> SetAsync(string processName, long downloadBytesPerSec, long uploadBytesPerSec,
-        string? serviceName = null, string? processPath = null) =>
-        AgainIfGoneAsync(() => SetOnceAsync(processName, downloadBytesPerSec, uploadBytesPerSec, serviceName, processPath),
-            processName);
+        string? serviceName = null, string? processPath = null, bool setActiveUntil = false, DateTime? activeUntil = null) =>
+        AgainIfGoneAsync(() => SetOnceAsync(processName, downloadBytesPerSec, uploadBytesPerSec, serviceName, processPath,
+            setActiveUntil, activeUntil), processName);
 
     private async Task<LimitOutcome> SetOnceAsync(string processName, long downloadBytesPerSec, long uploadBytesPerSec,
-        string? serviceName, string? processPath)
+        string? serviceName, string? processPath, bool setActiveUntil, DateTime? activeUntil)
     {
         var (rules, readError) = await ReadRulesAsync();
         if (rules is null)
@@ -71,6 +71,8 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
             // direction would ignore the other one typed in.
             rule.Direction = RuleDirection.Both;
         }
+        if (setActiveUntil)
+            rule.ActiveUntil = activeUntil;
         // A wider rule deciding for the program (one on its folder, say) would leave the limit
         // unused, so it goes ahead of that. Never ahead of a block, which would let the program out.
         if (deciding is not null && !ReferenceEquals(deciding, rule))
@@ -193,7 +195,7 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
         var rest = rules.Except(ownBlocks).ToList();
         var deciding = LimitMenu.Deciding(rest, processName, processPath, status: Status);
         bool stillHeld = deciding is { Action: RuleAction.Block }
-            || askMode && !rest.Any(r => r.Enabled && r.MatchesProcess(program, processPath));
+            || askMode && !rest.Any(r => r.Enabled && !r.IsExpired() && r.MatchesProcess(program, processPath));
         if (ownBlocks.Count == 0 && !stillHeld)
         {
             // Nothing but a used-up data cap cuts it off, and that lifts only when the cap resets.
@@ -269,8 +271,8 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
         if (deciding is null && askMode)
         {
             var program = ProcessNames.Normalize(processName) ?? processName;
-            // The service asks about a program no turned-on rule names, filtered ones included.
-            if (!rules.Any(r => r.Enabled && r.MatchesProcess(program, processPath)))
+            // The service asks about a program no turned-on, non-expired rule names, filtered ones included.
+            if (!rules.Any(r => r.Enabled && !r.IsExpired() && r.MatchesProcess(program, processPath)))
                 return Failed(LocalizationManager.Format("AppLimit_PriorityAskFirst", processName));
         }
 

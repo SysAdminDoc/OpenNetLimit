@@ -29,11 +29,11 @@ public interface IRuleEngine
     BandwidthRule? FindMatchingRule(string processName, string? processPath, IPAddress? remoteAddress, int? remotePort, string? protocol, string? countryCode = null, string? resolvedDomain = null, IReadOnlyList<string>? services = null);
 
     /// <summary>
-    /// Whether a rule that's turned on names the program, whatever its hours and connections.
+    /// Whether a rule that's turned on and not expired names the program, whatever its hours and connections.
     /// Ask mode leaves such a program alone: someone already decided about it.
     /// </summary>
     bool HasRuleFor(string processName, string? processPath, IReadOnlyList<string>? services = null) =>
-        GetAllRules().Any(r => r.Enabled && r.MatchesProcess(processName, processPath, services));
+        GetAllRules().Any(r => r.Enabled && !r.IsExpired() && r.MatchesProcess(processName, processPath, services));
 
     /// <summary>
     /// The network the PC is on as the service last read it, which rules that follow the network

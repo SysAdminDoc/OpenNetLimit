@@ -1,10 +1,42 @@
 using System.Globalization;
+using OpenNetLimit.Core;
 using OpenNetLimit.Core.Models;
 
 namespace OpenNetLimit.UI.ViewModels;
 
 /// <summary>The editor field an error is about, so the dialog can put the cursor there.</summary>
-public enum DraftField { None, Target, Service, Download, Upload, Start, End, Quota, Throttle }
+public enum DraftField { None, Target, Service, Download, Upload, Start, End, Quota, Throttle, RemoteAddress, RemotePort, Country }
+
+/// <summary>Preset duration choices offered in SetLimitDialog, RuleEditorDialog, and AskPromptWindow.</summary>
+public enum RuleDurationPreset
+{
+    KeepExisting,
+    Forever,
+    Minutes15,
+    Hours1,
+    Hours4,
+    Hours24
+}
+
+public static class RuleDurationPresets
+{
+    public static TimeSpan? ToTimeSpan(RuleDurationPreset preset) => preset switch
+    {
+        RuleDurationPreset.Minutes15 => TimeSpan.FromMinutes(15),
+        RuleDurationPreset.Hours1 => TimeSpan.FromHours(1),
+        RuleDurationPreset.Hours4 => TimeSpan.FromHours(4),
+        RuleDurationPreset.Hours24 => TimeSpan.FromHours(24),
+        _ => null
+    };
+
+    public static DateTime? ResolveActiveUntil(RuleDurationPreset preset, DateTime? existingActiveUntil, DateTime? utcNow = null) =>
+        preset switch
+        {
+            RuleDurationPreset.KeepExisting => existingActiveUntil,
+            RuleDurationPreset.Forever => null,
+            _ => ToTimeSpan(preset) is { } span ? RuleDuration.ActiveUntilFrom(span, utcNow) : null
+        };
+}
 
 /// <summary>A rule built from the editor, or the resource key that says what to fix and where.</summary>
 public sealed record RuleDraftResult(BandwidthRule? Rule, string? ErrorKey, DraftField Field = DraftField.None);
@@ -50,6 +82,12 @@ public sealed class RuleDraft
 
     public string GroupName { get; set; } = string.Empty;
     public bool Enabled { get; set; } = true;
+    public RuleDurationPreset Duration { get; set; } = RuleDurationPreset.Forever;
+    public string RemoteAddressFilter { get; set; } = string.Empty;
+    public string RemotePortFilter { get; set; } = string.Empty;
+    public string ProtocolFilter { get; set; } = string.Empty;
+    public string DnsDomainFilter { get; set; } = string.Empty;
+    public string CountryFilter { get; set; } = string.Empty;
     public bool HasQuota { get; set; }
     public string QuotaMegabytes { get; set; } = "1024";
     public QuotaPeriod QuotaPeriod { get; set; } = QuotaPeriod.Daily;
@@ -75,6 +113,12 @@ public sealed class RuleDraft
             NetworkNames = string.Join(Environment.NewLine, rule.NetworkNames ?? []),
             GroupName = rule.GroupName ?? string.Empty,
             Enabled = rule.Enabled,
+            Duration = rule.ActiveUntil.HasValue ? RuleDurationPreset.KeepExisting : RuleDurationPreset.Forever,
+            RemoteAddressFilter = rule.RemoteAddressFilter ?? string.Empty,
+            RemotePortFilter = rule.RemotePortFilter?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+            ProtocolFilter = rule.ProtocolFilter ?? string.Empty,
+            DnsDomainFilter = rule.DnsDomainFilter ?? string.Empty,
+            CountryFilter = rule.CountryFilter is { Length: > 0 } ? string.Join(", ", rule.CountryFilter) : string.Empty,
             HasQuota = rule.Quota is not null
         };
         foreach (var day in rule.Schedule?.ActiveDays ?? [])
@@ -90,7 +134,7 @@ public sealed class RuleDraft
     }
 
     /// <summary>Checks the fields and builds the rule, starting from <paramref name="original"/> when editing.</summary>
-    public RuleDraftResult Build(BandwidthRule? original)
+    public RuleDraftResult Build(BandwidthRule? original, DateTime? utcNow = null)
     {
         var rule = original?.Clone() ?? new BandwidthRule();
         var processName = ProcessName.Trim();
@@ -119,6 +163,37 @@ public sealed class RuleDraft
         rule.MeteredOnly = MeteredOnly;
         var networks = NetworkLines(NetworkNames);
         rule.NetworkNames = networks.Length == 0 ? null : networks;
+        rule.ActiveUntil = RuleDurationPresets.ResolveActiveUntil(Duration, original?.ActiveUntil, utcNow);
+
+        var remoteAddress = RemoteAddressFilter.Trim();
+        if (remoteAddress.Length > 0 && !BandwidthRule.IsValidRemoteAddressFilter(remoteAddress))
+            return Fail("RuleEditor_BadAddress", DraftField.RemoteAddress);
+        rule.RemoteAddressFilter = remoteAddress.Length == 0 ? null : remoteAddress;
+
+        var remotePortText = RemotePortFilter.Trim();
+        if (remotePortText.Length == 0)
+        {
+            rule.RemotePortFilter = null;
+        }
+        else if (!int.TryParse(remotePortText, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedPort)
+                 || parsedPort < 1 || parsedPort > 65535)
+        {
+            return Fail("RuleEditor_BadPort", DraftField.RemotePort);
+        }
+        else
+        {
+            rule.RemotePortFilter = parsedPort;
+        }
+
+        var protocolText = ProtocolFilter.Trim();
+        rule.ProtocolFilter = protocolText.Length == 0 ? null : protocolText;
+
+        var domainText = DnsDomainFilter.Trim();
+        rule.DnsDomainFilter = domainText.Length == 0 ? null : domainText;
+
+        if (!RuleDuration.TryParseCountryCodes(CountryFilter, out var countryCodes))
+            return Fail("RuleEditor_BadCountry", DraftField.Country);
+        rule.CountryFilter = countryCodes;
 
         if (Action == RuleAction.Limit)
         {

@@ -21,12 +21,13 @@ public partial class AskPromptWindow : Window
     {
         InitializeComponent();
         _viewModel = viewModel;
+        FillDurationChoices();
         _viewModel.PropertyChanged += OnViewModelChanged;
-        LocalizationManager.CultureChanged += Refresh;
+        LocalizationManager.CultureChanged += OnCultureChanged;
         Closed += (_, _) =>
         {
             _viewModel.PropertyChanged -= OnViewModelChanged;
-            LocalizationManager.CultureChanged -= Refresh;
+            LocalizationManager.CultureChanged -= OnCultureChanged;
         };
         SizeChanged += (_, _) => PlaceInCorner();
         Left = SystemParameters.WorkArea.Right - Width - 16;
@@ -42,6 +43,31 @@ public partial class AskPromptWindow : Window
         Top = area.Bottom - ActualHeight - 16;
     }
 
+    private void OnCultureChanged()
+    {
+        var selected = EditorChoices.Selected(DurationCombo, RuleDurationPreset.Forever);
+        FillDurationChoices();
+        EditorChoices.Select(DurationCombo, selected);
+        Refresh();
+    }
+
+    private void FillDurationChoices()
+    {
+        DurationCombo.Items.Clear();
+        EditorChoices.Fill(DurationCombo,
+            (RuleDurationPreset.Forever, "Duration_Forever"),
+            (RuleDurationPreset.Minutes15, "Duration_15m"),
+            (RuleDurationPreset.Hours1, "Duration_1h"),
+            (RuleDurationPreset.Hours4, "Duration_4h"),
+            (RuleDurationPreset.Hours24, "Duration_24h"));
+        DurationCombo.SelectedIndex = 0;
+    }
+
+    private DateTime? SelectedActiveUntil() =>
+        RuleDurationPresets.ResolveActiveUntil(
+            EditorChoices.Selected(DurationCombo, RuleDurationPreset.Forever),
+            existingActiveUntil: null);
+
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(MainViewModel.AskPending) or nameof(MainViewModel.IsAdmin))
@@ -51,7 +77,7 @@ public partial class AskPromptWindow : Window
     private AskPrompt? Shown => _viewModel.AskPending.FirstOrDefault(p => p.Id == _shownId);
 
     /// <summary>Shows the program on screen, or the oldest one waiting once that one's answered.</summary>
-    private void Refresh()
+    private void Refresh(Guid? targetId = null)
     {
         var pending = _viewModel.AskPending;
         if (pending.Count == 0)
@@ -61,11 +87,13 @@ public partial class AskPromptWindow : Window
                 Close();
             return;
         }
-        var index = Math.Max(0, pending.ToList().FindIndex(p => p.Id == _shownId));
+        var desiredId = targetId ?? _shownId;
+        var index = Math.Max(0, pending.ToList().FindIndex(p => p.Id == desiredId));
         var prompt = pending[index];
         if (prompt.Id != _shownId)
         {
             DownloadBox.Text = UploadBox.Text = string.Empty;
+            EditorChoices.Select(DurationCombo, RuleDurationPreset.Forever);
             ShowError(null);
         }
         _shownId = prompt.Id;
@@ -89,10 +117,7 @@ public partial class AskPromptWindow : Window
         var pending = _viewModel.AskPending.ToList();
         var index = pending.FindIndex(p => p.Id == _shownId) + step;
         if (index >= 0 && index < pending.Count)
-        {
-            _shownId = pending[index].Id;
-            Refresh();
-        }
+            Refresh(pending[index].Id);
     }
 
     private void OnPrevious(object sender, RoutedEventArgs e) => Move(-1);
@@ -109,7 +134,7 @@ public partial class AskPromptWindow : Window
     {
         if (Shown is not { } prompt)
             return;
-        var (answer, errorKey) = AskPromptText.LimitAnswer(prompt.Id, DownloadBox.Text, UploadBox.Text);
+        var (answer, errorKey) = AskPromptText.LimitAnswer(prompt.Id, DownloadBox.Text, UploadBox.Text, SelectedActiveUntil());
         if (answer is null)
         {
             ShowError(LocalizationManager.Text(errorKey!));
@@ -120,7 +145,14 @@ public partial class AskPromptWindow : Window
     }
 
     private Task AnswerAsync(AskChoice choice) =>
-        Shown is { } prompt ? SendAsync(new AskAnswer { Id = prompt.Id, Choice = choice }) : Task.CompletedTask;
+        Shown is { } prompt
+            ? SendAsync(new AskAnswer
+            {
+                Id = prompt.Id,
+                Choice = choice,
+                ActiveUntil = choice == AskChoice.AllowOnce ? null : SelectedActiveUntil()
+            })
+            : Task.CompletedTask;
 
     private async Task SendAsync(AskAnswer answer)
     {

@@ -418,4 +418,25 @@ Choose Yes to hide to the system tray instead, No to exit anyway, or Cancel to s
   <data name="Ask_ExitWarningMessage" xml:space="preserve"><value>Ask mode is on. Exiting OpenNetLimit stops new connection prompts from appearing until you open it again.
 
 Exit OpenNetLimit anyway?</value></data>
+  <data name="RuleEditor_DurationLabel" xml:space="preserve"><value>Duration</value></data>
+  <data name="Duration_Forever" xml:space="preserve"><value>Forever</value></data>
+  <data name="Duration_15m" xml:space="preserve"><value>15 minutes</value></data>
+  <data name="Duration_1h" xml:space="preserve"><value>1 hour</value></data>
+  <data name="Duration_4h" xml:space="preserve"><value>4 hours</value></data>
+  <data name="Duration_24h" xml:space="preserve"><value>24 hours</value></data>
+  <data name="Duration_KeepUntil" xml:space="preserve"><value>Keep current (until {0})</value></data>
+  <data name="RuleEditor_ConnectionFilters" xml:space="preserve"><value>Connection filters (optional)</value></data>
+  <data name="RuleEditor_RemoteAddressLabel" xml:space="preserve"><value>Remote IP / CIDR</value></data>
+  <data name="RuleEditor_RemoteAddressHint" xml:space="preserve"><value>Single IP or CIDR subnet, such as 192.168.0.0/16 or 2001:db8::/32.</value></data>
+  <data name="RuleEditor_RemotePortLabel" xml:space="preserve"><value>Remote port</value></data>
+  <data name="RuleEditor_ProtocolLabel" xml:space="preserve"><value>Protocol</value></data>
+  <data name="RuleEditor_ProtocolAny" xml:space="preserve"><value>Any</value></data>
+  <data name="RuleEditor_DomainLabel" xml:space="preserve"><value>Domain</value></data>
+  <data name="RuleEditor_DomainHint" xml:space="preserve"><value>Exact hostname or wildcard such as *.example.com.</value></data>
+  <data name="RuleEditor_CountryLabel" xml:space="preserve"><value>Countries</value></data>
+  <data name="RuleEditor_CountryHint" xml:space="preserve"><value>Comma-separated 2-letter ISO codes such as US, DE.</value></data>
+  <data name="RuleEditor_ConnectionFiltersHint" xml:space="preserve"><value>Leave blank to apply to all connections for this program.</value></data>
+  <data name="RuleEditor_BadAddress" xml:space="preserve"><value>Enter a valid IP address or CIDR subnet (for example 192.168.0.0/16).</value></data>
+  <data name="RuleEditor_BadPort" xml:space="preserve"><value>Port must be a number between 1 and 65535.</value></data>
+  <data name="RuleEditor_BadCountry" xml:space="preserve"><value>Enter comma-separated 2-letter country codes (for example US, DE).</value></data>
 </root>

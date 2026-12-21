@@ -943,15 +943,17 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public async Task SetLimitAsync(string processName, long downloadBytesPerSec, long uploadBytesPerSec,
-        string? serviceName = null, string? processPath = null) =>
-        ShowLimitOutcome(await _appLimits.SetAsync(processName, downloadBytesPerSec, uploadBytesPerSec, serviceName, processPath));
+        string? serviceName = null, string? processPath = null, bool setActiveUntil = false, DateTime? activeUntil = null) =>
+        ShowLimitOutcome(await _appLimits.SetAsync(processName, downloadBytesPerSec, uploadBytesPerSec, serviceName, processPath,
+            setActiveUntil, activeUntil));
 
     /// <summary>
     /// Limits every selected app to the same rates, from a preset or the dialog. An app whose limit
     /// can't be set from the list (a Windows process, a svchost, a blocked app) is left alone and
     /// the line under the list says why.
     /// </summary>
-    public async Task LimitSelectedAsync(long downloadBytesPerSec, long uploadBytesPerSec)
+    public async Task LimitSelectedAsync(long downloadBytesPerSec, long uploadBytesPerSec,
+        bool setActiveUntil = false, DateTime? activeUntil = null)
     {
         var rows = Selection.ToList();
         if (rows.Count == 0 || !CanEditLimits)
@@ -959,7 +961,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         ShowLimitOutcome(await AppLimitActions.ForEachAsync(
             rows.Select(row => new AppChange(row.DisplayName, row.CanEditLimitInline ? null : row.LimitHint,
                 () => RunRowActionAsync(row,
-                    () => _appLimits.SetAsync(row.ProcessName, downloadBytesPerSec, uploadBytesPerSec, serviceName: null, row.ProcessPath),
+                    () => _appLimits.SetAsync(row.ProcessName, downloadBytesPerSec, uploadBytesPerSec, serviceName: null,
+                        row.ProcessPath, setActiveUntil, activeUntil),
                     outcome =>
                     {
                         if (!outcome.IsError)

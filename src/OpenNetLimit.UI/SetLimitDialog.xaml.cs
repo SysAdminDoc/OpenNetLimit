@@ -35,6 +35,9 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
 
     public long DownloadKBps { get; private set; }
     public long UploadKBps { get; private set; }
+    public RuleDurationPreset DurationPreset => EditorChoices.Selected(DurationCombo, RuleDurationPreset.Forever);
+    public DateTime? ComputeActiveUntil(DateTime? utcNow = null) =>
+        RuleDurationPresets.ResolveActiveUntil(DurationPreset, existingActiveUntil: null, utcNow);
 
     /// <summary>The whole-PC limit should count the local network too.</summary>
     public bool IncludeLan => IncludeLanBox.IsChecked == true;
@@ -64,6 +67,8 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
         dialog.UploadBox.Text = PcLimitText.Kilobytes(current.UploadBytesPerSecond).ToString(CultureInfo.InvariantCulture);
         dialog.IncludeLanBox.IsChecked = current.IncludeLan;
         dialog.IncludeLanBox.Visibility = Visibility.Visible;
+        dialog.DurationLabel.Visibility = Visibility.Collapsed;
+        dialog.DurationCombo.Visibility = Visibility.Collapsed;
         dialog.Height += 34;
         dialog._shownIncludeLan = current.IncludeLan;
         dialog._trackEdits = true;
@@ -119,6 +124,13 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
         InitializeComponent();
         DataContext = this;
         ErrorBorderBrush.Freeze();
+        EditorChoices.Fill(DurationCombo,
+            (RuleDurationPreset.Forever, "Duration_Forever"),
+            (RuleDurationPreset.Minutes15, "Duration_15m"),
+            (RuleDurationPreset.Hours1, "Duration_1h"),
+            (RuleDurationPreset.Hours4, "Duration_4h"),
+            (RuleDurationPreset.Hours24, "Duration_24h"));
+        DurationCombo.SelectedIndex = 0;
         if (MarketingCapture.IsEnabled)
         {
             DownloadBox.Text = "8192";

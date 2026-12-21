@@ -29,7 +29,8 @@ public static class AskPromptText
     /// The answer for Allow with limit, from the two KB/s boxes, or the resource key saying what to
     /// fix. An empty box means no limit that way, and at least one has to have one.
     /// </summary>
-    public static (AskAnswer? Answer, string? ErrorKey) LimitAnswer(Guid id, string downloadKbps, string uploadKbps)
+    public static (AskAnswer? Answer, string? ErrorKey) LimitAnswer(Guid id, string downloadKbps, string uploadKbps,
+        DateTime? activeUntil = null)
     {
         if (!RuleDraft.TryBytes(downloadKbps, RuleDraft.BytesPerKilobyte, 0, out var down)
             || !RuleDraft.TryBytes(uploadKbps, RuleDraft.BytesPerKilobyte, 0, out var up))
@@ -41,7 +42,8 @@ public static class AskPromptText
             Id = id,
             Choice = AskChoice.Limit,
             DownloadBytesPerSecond = down,
-            UploadBytesPerSecond = up
+            UploadBytesPerSecond = up,
+            ActiveUntil = activeUntil
         }, null);
     }
 }

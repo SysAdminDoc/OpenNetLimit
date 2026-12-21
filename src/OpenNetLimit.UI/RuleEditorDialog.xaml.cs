@@ -47,9 +47,15 @@ public partial class RuleEditorDialog : Window
         EditorChoices.Fill(QuotaActionCombo,
             (QuotaAction.Throttle, "RuleEditor_QuotaThrottle"), (QuotaAction.Block, "RuleEditor_QuotaBlock"),
             (QuotaAction.WarnOnly, "RuleEditor_QuotaWarn"));
+        FillDurationChoices(original?.ActiveUntil);
+        ProtocolCombo.Items.Add(new WpfComboBoxItem { Content = LocalizationManager.Text("RuleEditor_ProtocolAny"), Tag = string.Empty });
+        ProtocolCombo.Items.Add(new WpfComboBoxItem { Content = "TCP", Tag = "Tcp" });
+        ProtocolCombo.Items.Add(new WpfComboBoxItem { Content = "UDP", Tag = "Udp" });
         AddDayChecks();
 
-        ShowDraft(original is null ? new RuleDraft() : RuleDraft.From(original));
+        var initialDraft = original is null ? new RuleDraft() : RuleDraft.From(original);
+        ShowDraft(initialDraft);
+        ConnectionFiltersExpander.IsExpanded = original?.HasConnectionFilters == true;
         UpdateFieldStates();
         // The form is about 1,010 pixels tall at 100%, so on a 1080p screen at 125% it scrolls
         // instead of cutting off the buttons.
@@ -74,6 +80,26 @@ public partial class RuleEditorDialog : Window
         }
     }
 
+    private void FillDurationChoices(DateTime? existingActiveUntil)
+    {
+        if (existingActiveUntil is { } until)
+        {
+            var local = (until.Kind == DateTimeKind.Local ? until : DateTime.SpecifyKind(until, DateTimeKind.Utc).ToLocalTime())
+                .ToString("g", CultureInfo.CurrentCulture);
+            DurationCombo.Items.Add(new WpfComboBoxItem
+            {
+                Content = LocalizationManager.Format("Duration_KeepUntil", local),
+                Tag = RuleDurationPreset.KeepExisting
+            });
+        }
+        EditorChoices.Fill(DurationCombo,
+            (RuleDurationPreset.Forever, "Duration_Forever"),
+            (RuleDurationPreset.Minutes15, "Duration_15m"),
+            (RuleDurationPreset.Hours1, "Duration_1h"),
+            (RuleDurationPreset.Hours4, "Duration_4h"),
+            (RuleDurationPreset.Hours24, "Duration_24h"));
+    }
+
     private void ShowDraft(RuleDraft draft)
     {
         ProgramBox.Text = draft.ProcessName;
@@ -88,15 +114,42 @@ public partial class RuleEditorDialog : Window
         EndBox.Text = draft.ScheduleEnd;
         for (var i = 0; i < 7; i++)
             _dayChecks[i].IsChecked = draft.Days[i];
+        EditorChoices.Select(DurationCombo, draft.Duration);
         MeteredOnlyCheck.IsChecked = draft.MeteredOnly;
         NetworksBox.Text = draft.NetworkNames;
         GroupBox.Text = draft.GroupName;
         EnabledCheck.IsChecked = draft.Enabled;
+        RemoteAddressBox.Text = draft.RemoteAddressFilter;
+        RemotePortBox.Text = draft.RemotePortFilter;
+        SelectProtocol(draft.ProtocolFilter);
+        DomainBox.Text = draft.DnsDomainFilter;
+        CountryBox.Text = draft.CountryFilter;
         QuotaCheck.IsChecked = draft.HasQuota;
         QuotaBox.Text = draft.QuotaMegabytes;
         EditorChoices.Select(PeriodCombo, draft.QuotaPeriod);
         EditorChoices.Select(QuotaActionCombo, draft.QuotaAction);
         ThrottleBox.Text = draft.ThrottleKbps;
+    }
+
+    private void SelectProtocol(string protocol)
+    {
+        var trimmed = protocol.Trim();
+        foreach (WpfComboBoxItem item in ProtocolCombo.Items)
+        {
+            if (item.Tag is string tag && tag.Equals(trimmed, StringComparison.OrdinalIgnoreCase))
+            {
+                ProtocolCombo.SelectedItem = item;
+                return;
+            }
+        }
+        if (trimmed.Length > 0)
+        {
+            var custom = new WpfComboBoxItem { Content = trimmed, Tag = trimmed };
+            ProtocolCombo.Items.Add(custom);
+            ProtocolCombo.SelectedItem = custom;
+            return;
+        }
+        ProtocolCombo.SelectedIndex = 0;
     }
 
     private RuleDraft ReadDraft()
@@ -113,10 +166,16 @@ public partial class RuleEditorDialog : Window
             UploadKbps = UploadBox.Text,
             ScheduleStart = StartBox.Text,
             ScheduleEnd = EndBox.Text,
+            Duration = EditorChoices.Selected(DurationCombo, RuleDurationPreset.Forever),
             MeteredOnly = MeteredOnlyCheck.IsChecked == true,
             NetworkNames = NetworksBox.Text,
             GroupName = GroupBox.Text,
             Enabled = EnabledCheck.IsChecked == true,
+            RemoteAddressFilter = RemoteAddressBox.Text,
+            RemotePortFilter = RemotePortBox.Text,
+            ProtocolFilter = ProtocolCombo.SelectedItem is WpfComboBoxItem { Tag: string p } ? p : string.Empty,
+            DnsDomainFilter = DomainBox.Text,
+            CountryFilter = CountryBox.Text,
             HasQuota = QuotaCheck.IsChecked == true,
             QuotaMegabytes = QuotaBox.Text,
             QuotaPeriod = EditorChoices.Selected(PeriodCombo, QuotaPeriod.Daily),
@@ -195,11 +254,16 @@ public partial class RuleEditorDialog : Window
         DraftField.End => EndBox,
         DraftField.Quota => QuotaBox,
         DraftField.Throttle => ThrottleBox,
+        DraftField.RemoteAddress => RemoteAddressBox,
+        DraftField.RemotePort => RemotePortBox,
+        DraftField.Country => CountryBox,
         _ => null
     };
 
     private void ShowError(string message, WpfControl? field)
     {
+        if (field == RemoteAddressBox || field == RemotePortBox || field == CountryBox)
+            ConnectionFiltersExpander.IsExpanded = true;
         ErrorText.Text = message;
         ErrorText.Visibility = Visibility.Visible;
         if (field is WpfTextBox box)
