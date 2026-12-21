@@ -37,6 +37,9 @@ public static class ThemeManager
         ["DisabledTextBrush"] = "#627086",
         ["StatusBarBackgroundBrush"] = "#0B1220",
         ["AccentBrush"] = "#27C7F3",
+        ["AccentHoverBrush"] = "#4CD4F7",
+        ["AccentPressedBrush"] = "#1AB5E0",
+        ["AccentTextBrush"] = "#061019",
         ["AccentSoftBrush"] = "#153C4B",
         ["DownloadBrush"] = "#2CCAF6",
         ["UploadBrush"] = "#4BE5A2",
@@ -66,7 +69,10 @@ public static class ThemeManager
         ["SelectionTextBrush"] = "#142033",
         ["DisabledTextBrush"] = "#8594A6",
         ["StatusBarBackgroundBrush"] = "#EAF1F7",
-        ["AccentBrush"] = "#007FA8",
+        ["AccentBrush"] = "#006B8F",
+        ["AccentHoverBrush"] = "#005A7A",
+        ["AccentPressedBrush"] = "#004A66",
+        ["AccentTextBrush"] = "#FFFFFF",
         ["AccentSoftBrush"] = "#DDF3F8",
         ["DownloadBrush"] = "#008FC2",
         ["UploadBrush"] = "#168A5E",
@@ -101,7 +107,7 @@ public static class ThemeManager
             : new SkiaThemeColors(0x5E, 0x6F, 0x84, 0xE1, 0xE9, 0xF0);
     }
 
-    private static void ApplyTheme(AppTheme theme, bool save)
+    internal static void ApplyTheme(AppTheme theme, bool save)
     {
         CurrentTheme = theme;
         var palette = theme == AppTheme.Dark ? DarkPalette : LightPalette;

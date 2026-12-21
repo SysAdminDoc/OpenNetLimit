@@ -76,11 +76,11 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="PreviousButton" Content="&#xE76B;" FontFamily="Segoe Fluent Icons" Style="{StaticResource CompactButton}"
+                    <Button x:Name="PreviousButton" Content="&#xE76B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Style="{StaticResource CompactButton}"
                             Click="OnPrevious" AutomationProperties.Name="{loc:Loc Ask_Previous}" ToolTip="{loc:Loc Ask_Previous}"/>
                     <TextBlock x:Name="PositionText" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center"
                                Margin="10,0"/>
-                    <Button x:Name="NextButton" Content="&#xE76C;" FontFamily="Segoe Fluent Icons" Style="{StaticResource CompactButton}"
+                    <Button x:Name="NextButton" Content="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Style="{StaticResource CompactButton}"
                             Click="OnNext" AutomationProperties.Name="{loc:Loc Ask_Next}" ToolTip="{loc:Loc Ask_Next}"/>
                 </StackPanel>
                 <TextBlock x:Name="AdminText" Grid.Column="1" Text="{loc:Loc Ask_AdminRequired}" TextWrapping="Wrap"

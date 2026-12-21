@@ -400,7 +400,7 @@
                                                     <ToggleButton.Template>
                                                         <ControlTemplate TargetType="ToggleButton">
                                                             <Border Background="Transparent">
-                                                                <TextBlock x:Name="Glyph" Text="&#xE76C;" FontFamily="Segoe Fluent Icons"
+                                                                <TextBlock x:Name="Glyph" Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                                            FontSize="11" Foreground="{DynamicResource MutedTextBrush}"
                                                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                             </Border>
