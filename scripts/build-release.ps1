@@ -29,11 +29,12 @@ if (-not $SkipSetup) {
         (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 7\ISCC.exe'),
         (Join-Path $env:ProgramFiles 'Inno Setup 7\ISCC.exe'),
         (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 7\ISCC.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'),
         (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe')
     ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) }
     $isccPath = $isccCandidates | Select-Object -First 1
     if (-not $isccPath) {
-        throw 'Inno Setup (ISCC.exe) was not found. Install Inno Setup 6.3 or newer, or pass -SkipSetup to build only the ZIP.'
+        throw 'Inno Setup (ISCC.exe) was not found. Install Inno Setup 6.3 or newer (7.x recommended), or pass -SkipSetup to build only the ZIP.'
     }
 }
 

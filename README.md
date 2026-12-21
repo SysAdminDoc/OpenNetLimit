@@ -68,7 +68,7 @@ Once a day the app asks GitHub whether there's a newer release. When there is, a
 
 ## Quick start
 
-1. Run the setup exe and accept the administrator prompt.
+1. Run the setup exe and accept the administrator prompt (English, Spanish, and Simplified Chinese are supported, with optional tasks to add `onl` to `PATH` and start the UI minimized at sign-in).
 2. Open OpenNetLimit from the Start menu, or leave the box at the end of setup ticked.
 3. Right-click an application in the traffic list to set or remove its limit.
 

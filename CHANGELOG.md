@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Localized the Inno Setup installer in English, Spanish, and Simplified Chinese, and added optional setup tasks to add the `onl` CLI to system `PATH` and start the UI minimized to tray at Windows sign-in.
 - Temporary expiring limits (`ActiveUntil`) with quick duration presets (15 minutes, 1 hour, 4 hours, 24 hours, or Forever) in Set Limit, Rule Editor, Ask mode prompts, and `onl rules add --duration`.
 - Collapsible Connection Filters section (remote IP/CIDR, port, protocol, DNS domain, and country codes) in the Rule Editor, plus `--domain` and `--country` flags on `onl rules add`.
 - Close-to-tray and Start minimized at sign-in options in the tray menu (plus `--minimized` launch support), a confirmation prompt when exiting while Ask mode is active, a one-click **Restart as Administrator** button in Read-only mode, and an in-app **Pause** / **Resume** button in the main window header.

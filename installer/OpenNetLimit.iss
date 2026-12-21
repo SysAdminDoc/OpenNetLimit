@@ -1,4 +1,4 @@
-; Built by scripts\build-release.ps1, which passes the version from Directory.Build.props and the
+﻿; Built by scripts\build-release.ps1, which passes the version from Directory.Build.props and the
 ; release package folder it assembles. Installs per machine because the service needs
 ; administrator rights to load the WinDivert driver.
 #ifndef AppVersion
@@ -47,6 +47,10 @@ ArchitecturesInstallIn64BitMode={#Arch}
 UninstallDisplayIcon={app}\OpenNetLimit.UI.exe
 UninstallDisplayName=OpenNetLimit
 CloseApplications=yes
+ChangesEnvironment=yes
+; The optional sign-in autostart task writes to HKCU\...\Run to stay in sync with the tray/Settings
+; toggle (StartupRegistration) so standard users can enable or disable it without elevation.
+UsedUserAreasWarning=no
 VersionInfoVersion={#AppVersion}
 VersionInfoCompany=SysAdminDoc
 VersionInfoDescription=OpenNetLimit installer
@@ -55,6 +59,27 @@ VersionInfoProductVersion={#AppVersion}
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
+#if FileExists(AddBackslash(CompilerPath) + "Languages\ChineseSimplified.isl")
+Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+#else
+Name: "chinesesimplified"; MessagesFile: "Languages\ChineseSimplified.isl"
+#endif
+
+[CustomMessages]
+english.TaskGroupAdditional=Additional options:
+english.TaskAddToPath=Add onl CLI to system PATH
+english.TaskStartMinimized=Start OpenNetLimit UI minimized at sign-in
+spanish.TaskGroupAdditional=Opciones adicionales:
+spanish.TaskAddToPath=Agregar la CLI onl al PATH del sistema
+spanish.TaskStartMinimized=Iniciar OpenNetLimit minimizado al iniciar sesión
+chinesesimplified.TaskGroupAdditional=其他选项：
+chinesesimplified.TaskAddToPath=将 onl 命令行工具添加到系统 PATH
+chinesesimplified.TaskStartMinimized=登录时在托盘中最小化启动 OpenNetLimit
+
+[Tasks]
+Name: "addtopath"; Description: "{cm:TaskAddToPath}"; GroupDescription: "{cm:TaskGroupAdditional}"; Flags: unchecked
+Name: "startminimized"; Description: "{cm:TaskStartMinimized}"; GroupDescription: "{cm:TaskGroupAdditional}"; Flags: unchecked
 
 [Files]
 ; The installer registers the service itself, so the ZIP's service scripts stay out.
@@ -62,7 +87,10 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "Install-Service.ps1,Unins
 
 [Icons]
 Name: "{group}\OpenNetLimit"; Filename: "{app}\OpenNetLimit.UI.exe"; WorkingDir: "{app}"
-Name: "{group}\Uninstall OpenNetLimit"; Filename: "{uninstallexe}"
+Name: "{group}\{cm:UninstallProgram,OpenNetLimit}"; Filename: "{uninstallexe}"
+
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "OpenNetLimit"; ValueData: """{app}\OpenNetLimit.UI.exe"" --minimized"; Flags: uninsdeletevalue; Tasks: startminimized
 
 [Run]
 Filename: "{app}\OpenNetLimit.UI.exe"; Description: "{cm:LaunchProgram,OpenNetLimit}"; Flags: nowait postinstall skipifsilent
@@ -71,6 +99,8 @@ Filename: "{app}\OpenNetLimit.UI.exe"; Description: "{cm:LaunchProgram,OpenNetLi
 const
   ServiceName = 'OpenNetLimit';
   ServiceMissing = 1060;
+  EnvironmentKey = 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment';
+  RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
 
 function RunHidden(const FileName, Params: String): Integer;
 var
@@ -102,6 +132,114 @@ begin
   Result := '';
 end;
 
+function NormalizePathEntry(const Value: String): String;
+var
+  S: String;
+begin
+  S := Trim(Value);
+  if (Length(S) >= 2) and (S[1] = '"') and (S[Length(S)] = '"') then
+    S := Trim(Copy(S, 2, Length(S) - 2));
+  while (Length(S) > 3) and (S[Length(S)] = '\') do
+    Delete(S, Length(S), 1);
+  Result := LowerCase(S);
+end;
+
+procedure AddToSystemPath(const Dir: String);
+var
+  OldPath, Remaining, Segment, Target: String;
+  SepPos: Integer;
+begin
+  if not RegQueryStringValue(HKLM, EnvironmentKey, 'Path', OldPath) then
+    Exit;
+  if OldPath = '' then
+    Exit;
+
+  Target := NormalizePathEntry(Dir);
+  Remaining := OldPath;
+  while Remaining <> '' do
+  begin
+    SepPos := Pos(';', Remaining);
+    if SepPos > 0 then
+    begin
+      Segment := Copy(Remaining, 1, SepPos - 1);
+      Delete(Remaining, 1, SepPos);
+    end
+    else
+    begin
+      Segment := Remaining;
+      Remaining := '';
+    end;
+    if NormalizePathEntry(Segment) = Target then
+      Exit;
+  end;
+
+  if OldPath[Length(OldPath)] = ';' then
+    OldPath := OldPath + Dir
+  else
+    OldPath := OldPath + ';' + Dir;
+
+  if not RegWriteExpandStringValue(HKLM, EnvironmentKey, 'Path', OldPath) then
+    Log('Failed to append install folder to system PATH.');
+end;
+
+procedure RemoveFromSystemPath(const Dir: String);
+var
+  OldPath, NewPath, Remaining, Segment, Target: String;
+  SepPos: Integer;
+  Changed: Boolean;
+begin
+  if not RegQueryStringValue(HKLM, EnvironmentKey, 'Path', OldPath) then
+    Exit;
+  if OldPath = '' then
+    Exit;
+
+  Target := NormalizePathEntry(Dir);
+  NewPath := '';
+  Remaining := OldPath;
+  Changed := False;
+
+  while Remaining <> '' do
+  begin
+    SepPos := Pos(';', Remaining);
+    if SepPos > 0 then
+    begin
+      Segment := Copy(Remaining, 1, SepPos - 1);
+      Delete(Remaining, 1, SepPos);
+    end
+    else
+    begin
+      Segment := Remaining;
+      Remaining := '';
+    end;
+
+    if NormalizePathEntry(Segment) = Target then
+      Changed := True
+    else if Segment <> '' then
+    begin
+      if NewPath <> '' then
+        NewPath := NewPath + ';';
+      NewPath := NewPath + Segment;
+    end;
+  end;
+
+  if Changed then
+  begin
+    if not RegWriteExpandStringValue(HKLM, EnvironmentKey, 'Path', NewPath) then
+      Log('Failed to remove install folder from system PATH.');
+  end;
+end;
+
+procedure RemoveOwnStartupEntry;
+var
+  Existing, ExpectedExe: String;
+begin
+  if not RegQueryStringValue(HKCU, RunKey, ServiceName, Existing) then
+    Exit;
+  ExpectedExe := LowerCase(ExpandConstant('{app}\OpenNetLimit.UI.exe'));
+  if Pos(ExpectedExe, LowerCase(Existing)) > 0 then
+    RegDeleteValue(HKCU, RunKey, ServiceName);
+end;
+
 { Registers the service, or points an existing one (an earlier install, or one set up with
   Install-Service.ps1 from the ZIP) at this copy, then starts it. Starts with Windows. }
 procedure InstallService;
@@ -122,7 +260,11 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
+  begin
     InstallService;
+    if WizardIsTaskSelected('addtopath') then
+      AddToSystemPath(ExpandConstant('{app}'));
+  end;
 end;
 
 { Rules and traffic history in ProgramData stay, as with Uninstall-Service.ps1. }
@@ -134,5 +276,7 @@ begin
     if ServiceExists then
       RunHidden('sc.exe', 'delete ' + ServiceName);
     RegDeleteKeyIncludingSubkeys(HKLM, 'SYSTEM\CurrentControlSet\Services\EventLog\Application\' + ServiceName);
+    RemoveFromSystemPath(ExpandConstant('{app}'));
+    RemoveOwnStartupEntry;
   end;
 end;
