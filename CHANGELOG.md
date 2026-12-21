@@ -32,6 +32,7 @@
 - The app list keeps one order, fastest download first, across refreshes. Clicking a column header picks another order, and that one stays
 
 ### Security
+- Updated the .NET 10 runtime and packages to 10.0.16 (SDK 10.0.405) and SQLite to 3.55.0, covering six .NET 10 runtime security fixes (including QUIC RCE) and two SQLite fixes
 - The API key can be kept where only the service can read it. `onl api-key set` takes it piped in or at a prompt that doesn't show it (`--generate` makes one and prints it once), and `onl api-key clear` removes it. Both need an administrator, and the API uses the new key right away. The guide used to say to put the key in the service's registry environment, which any local user can read. A key still found there gets a warning in the service log and the Application event log at start, and a saved key wins over it
 - Windows protection now also checks who a process runs as. Someone starting the real `svchost.exe` or `lsass.exe` from System32 under their own account no longer gets past every rule and Ask mode
 - Webhook plugins check the address they actually connect to, never go through a proxy and don't follow redirects. Before, a proxy on the PC got checked instead of the webhook's own server. More reserved ranges are refused too, like IPv6 addresses that carry a private IPv4 one inside
