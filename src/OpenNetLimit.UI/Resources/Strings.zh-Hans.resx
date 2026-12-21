@@ -440,4 +440,16 @@
   <data name="RuleEditor_BadAddress" xml:space="preserve"><value>请输入有效的 IP 地址或 CIDR 网段（例如 192.168.0.0/16）。</value></data>
   <data name="RuleEditor_BadPort" xml:space="preserve"><value>端口必须是 1 到 65535 之间的数字。</value></data>
   <data name="RuleEditor_BadCountry" xml:space="preserve"><value>请输入逗号分隔的 2 字母国家/地区代码（例如 US, DE）。</value></data>
+  <data name="History_ProcessFilterAutomation" xml:space="preserve"><value>按应用筛选历史记录</value></data>
+  <data name="History_Span24h" xml:space="preserve"><value>24 小时</value></data>
+  <data name="History_Span7d" xml:space="preserve"><value>7 天</value></data>
+  <data name="History_Span30d" xml:space="preserve"><value>30 天</value></data>
+  <data name="History_TopAppsTitle" xml:space="preserve"><value>流量排行应用</value></data>
+  <data name="History_TopAppsAutomation" xml:space="preserve"><value>应用流量排行表</value></data>
+  <data name="History_TopAppsEmpty" xml:space="preserve"><value>此时间段内尚无流量记录。</value></data>
+  <data name="History_ColumnTotal" xml:space="preserve"><value>总计</value></data>
+  <data name="History_ColumnShare" xml:space="preserve"><value>占比</value></data>
+  <data name="ProcessGrid_EmptyDisconnected" xml:space="preserve"><value>未连接到 OpenNetLimit 服务。请启动服务或等待重新连接。</value></data>
+  <data name="ProcessGrid_EmptyFiltered" xml:space="preserve"><value>没有应用匹配当前的搜索或筛选条件。</value></data>
+  <data name="ProcessGrid_EmptyWaiting" xml:space="preserve"><value>尚未检测到活跃的网络应用。</value></data>
 </root>

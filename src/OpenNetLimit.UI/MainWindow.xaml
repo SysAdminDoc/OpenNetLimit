@@ -513,6 +513,14 @@
                                     </DataGridTemplateColumn>
                                 </DataGrid.Columns>
                             </DataGrid>
+                            <TextBlock Grid.Row="1" x:Name="ProcessEmptyText"
+                                       Text="{Binding ProcessEmptyMessage}"
+                                       Visibility="{Binding HasProcessEmptyMessage, Converter={StaticResource BoolToVisibility}}"
+                                       Foreground="{DynamicResource MutedTextBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       TextWrapping="Wrap" TextAlignment="Center"
+                                       Margin="24,38,24,0" IsHitTestVisible="False"
+                                       AutomationProperties.LiveSetting="Polite"/>
                         </Grid>
                     </Border>
                 </Grid>
@@ -737,12 +745,15 @@
                                 </TextBlock>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                <ComboBox ItemsSource="{Binding ProcessNames}" SelectedItem="{Binding SelectedProcess}"
-                                          MinWidth="190" Margin="0,0,14,0"/>
-                                <RadioButton Content="{loc:Loc History_Hourly}" IsChecked="{Binding IsHourly}"
-                                             Margin="0,0,14,0" GroupName="HistoryGranularity"/>
-                                <RadioButton Content="{loc:Loc History_Daily}" IsChecked="{Binding IsDaily}"
-                                             Margin="0,0,14,0" GroupName="HistoryGranularity"/>
+                                <ComboBox x:Name="HistoryProcessCombo" ItemsSource="{Binding ProcessNames}" SelectedItem="{Binding SelectedProcess}"
+                                          MinWidth="190" Margin="0,0,14,0"
+                                          AutomationProperties.Name="{loc:Loc History_ProcessFilterAutomation}"/>
+                                <RadioButton Content="{loc:Loc History_Span24h}" IsChecked="{Binding Is24Hours}"
+                                             Margin="0,0,12,0" GroupName="HistorySpan"/>
+                                <RadioButton Content="{loc:Loc History_Span7d}" IsChecked="{Binding Is7Days}"
+                                             Margin="0,0,12,0" GroupName="HistorySpan"/>
+                                <RadioButton Content="{loc:Loc History_Span30d}" IsChecked="{Binding Is30Days}"
+                                             Margin="0,0,14,0" GroupName="HistorySpan"/>
                                 <Button Content="{loc:Loc History_Refresh}" Click="OnHistoryRefresh" MinWidth="86"/>
                                 <Button Content="{loc:Loc History_Export}" Click="OnHistoryExport" MinWidth="86" Margin="8,0,0,0"
                                         IsEnabled="{Binding CanExport}" ToolTip="{loc:Loc History_ExportHint}"/>
@@ -750,28 +761,77 @@
                         </Grid>
                     </Border>
 
-                    <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="16">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="*"/>
-                            </Grid.RowDefinitions>
-                            <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,6,4">
-                                <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource DownloadBrush}"/>
-                                <TextBlock Text="{loc:Loc History_Received}" Margin="7,0,16,0"
-                                           Foreground="{DynamicResource MutedTextBrush}"/>
-                                <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource UploadBrush}"/>
-                                <TextBlock Text="{loc:Loc History_Sent}" Margin="7,0,0,0"
-                                           Foreground="{DynamicResource MutedTextBrush}"/>
-                            </StackPanel>
-                            <lvc:CartesianChart Grid.Row="1" Background="{DynamicResource PanelBackgroundBrush}"
-                                                Series="{Binding HistorySeries}"
-                                                YAxes="{Binding HistoryYAxes}"
-                                                XAxes="{Binding HistoryXAxes}"
-                                                AnimationsSpeed="00:00:00.300"
-                                                AutomationProperties.Name="{loc:Loc History_Automation}"/>
-                        </Grid>
-                    </Border>
+                    <Grid Grid.Row="1">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="1.15*" MinHeight="180"/>
+                            <RowDefinition Height="12"/>
+                            <RowDefinition Height="0.85*" MinHeight="160"/>
+                        </Grid.RowDefinitions>
+
+                        <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="16">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,6,4">
+                                    <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource DownloadBrush}"/>
+                                    <TextBlock Text="{loc:Loc History_Received}" Margin="7,0,16,0"
+                                               Foreground="{DynamicResource MutedTextBrush}"/>
+                                    <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource UploadBrush}"/>
+                                    <TextBlock Text="{loc:Loc History_Sent}" Margin="7,0,0,0"
+                                               Foreground="{DynamicResource MutedTextBrush}"/>
+                                </StackPanel>
+                                <lvc:CartesianChart Grid.Row="1" Background="{DynamicResource PanelBackgroundBrush}"
+                                                    Series="{Binding HistorySeries}"
+                                                    YAxes="{Binding HistoryYAxes}"
+                                                    XAxes="{Binding HistoryXAxes}"
+                                                    AnimationsSpeed="00:00:00.300"
+                                                    AutomationProperties.Name="{loc:Loc History_Automation}"/>
+                            </Grid>
+                        </Border>
+
+                        <Border Grid.Row="2" Style="{StaticResource CardBorder}" Padding="0">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Text="{loc:Loc History_TopAppsTitle}"
+                                           Style="{StaticResource SectionTitle}" Margin="16,12,16,8"/>
+                                <DataGrid Grid.Row="1" x:Name="TopAppsGrid"
+                                          ItemsSource="{Binding TopApplications}"
+                                          Style="{StaticResource DataGridStyle}"
+                                          CanUserSortColumns="True" IsReadOnly="True"
+                                          AutomationProperties.Name="{loc:Loc History_TopAppsAutomation}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="{loc:Loc Column_Process}" Binding="{Binding ProcessName}" SortMemberPath="ProcessName" Width="1.6*"/>
+                                        <DataGridTextColumn Header="{loc:Loc Column_TotalDown}" Binding="{Binding DownloadedDisplay}" SortMemberPath="BytesReceived" Width="*"/>
+                                        <DataGridTextColumn Header="{loc:Loc Column_TotalUp}" Binding="{Binding UploadedDisplay}" SortMemberPath="BytesSent" Width="*"/>
+                                        <DataGridTextColumn Header="{loc:Loc History_ColumnTotal}" Binding="{Binding TotalDisplay}" SortMemberPath="TotalBytes" Width="*"/>
+                                        <DataGridTextColumn Header="{loc:Loc History_ColumnShare}" Binding="{Binding ShareDisplay}" SortMemberPath="SharePercent" Width="0.7*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock Grid.Row="1" x:Name="TopAppsEmptyText"
+                                           Text="{loc:Loc History_TopAppsEmpty}"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           TextWrapping="Wrap" TextAlignment="Center"
+                                           Margin="24,38,24,0" IsHitTestVisible="False">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasTopApplications}" Value="False">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                        </Border>
+                    </Grid>
                 </Grid>
             </TabItem>
         </TabControl>

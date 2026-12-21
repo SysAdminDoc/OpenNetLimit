@@ -198,19 +198,38 @@ public sealed class TrafficStatsDb : IDisposable
     {
         lock (_dbLock)
         {
-            var since = DateTime.UtcNow.AddDays(-days).ToString("yyyy-MM-dd");
             using var cmd = _connection.CreateCommand();
-            cmd.CommandText = """
-                SELECT MIN(process_name) as process_name,
-                    SUM(bytes_received) as total_received,
-                    SUM(bytes_sent) as total_sent
-                FROM traffic_daily
-                WHERE date_utc >= @since
-                GROUP BY process_name COLLATE APP_NAME
-                ORDER BY (total_received + total_sent) DESC
-                LIMIT @limit;
-                """;
-            cmd.Parameters.AddWithValue("@since", since);
+            if (days == 1)
+            {
+                // Keep 24h top-apps aligned with GetHourlyStats (last 24 UTC hours, not 2 calendar days).
+                var sinceHour = DateTime.UtcNow.AddHours(-24).ToString("yyyy-MM-dd'T'HH");
+                cmd.CommandText = """
+                    SELECT MIN(process_name) as process_name,
+                        SUM(bytes_received) as total_received,
+                        SUM(bytes_sent) as total_sent
+                    FROM traffic_hourly
+                    WHERE hour_utc >= @since
+                    GROUP BY process_name COLLATE APP_NAME
+                    ORDER BY (total_received + total_sent) DESC
+                    LIMIT @limit;
+                    """;
+                cmd.Parameters.AddWithValue("@since", sinceHour);
+            }
+            else
+            {
+                var since = DateTime.UtcNow.AddDays(-days).ToString("yyyy-MM-dd");
+                cmd.CommandText = """
+                    SELECT MIN(process_name) as process_name,
+                        SUM(bytes_received) as total_received,
+                        SUM(bytes_sent) as total_sent
+                    FROM traffic_daily
+                    WHERE date_utc >= @since
+                    GROUP BY process_name COLLATE APP_NAME
+                    ORDER BY (total_received + total_sent) DESC
+                    LIMIT @limit;
+                    """;
+                cmd.Parameters.AddWithValue("@since", since);
+            }
             cmd.Parameters.AddWithValue("@limit", limit);
 
             var results = new List<ProcessTotalEntry>();

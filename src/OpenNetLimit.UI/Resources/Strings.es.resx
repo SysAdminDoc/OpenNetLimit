@@ -439,4 +439,16 @@ Elige Sí para ocultarlo en la bandeja del sistema, No para salir de todos modos
   <data name="RuleEditor_BadAddress" xml:space="preserve"><value>Escribe una dirección IP o subred CIDR válida (por ejemplo 192.168.0.0/16).</value></data>
   <data name="RuleEditor_BadPort" xml:space="preserve"><value>El puerto debe ser un número entre 1 y 65535.</value></data>
   <data name="RuleEditor_BadCountry" xml:space="preserve"><value>Escribe códigos de país de 2 letras separados por comas (por ejemplo US, DE).</value></data>
+  <data name="History_ProcessFilterAutomation" xml:space="preserve"><value>Filtrar historial por aplicación</value></data>
+  <data name="History_Span24h" xml:space="preserve"><value>24 h</value></data>
+  <data name="History_Span7d" xml:space="preserve"><value>7 d</value></data>
+  <data name="History_Span30d" xml:space="preserve"><value>30 d</value></data>
+  <data name="History_TopAppsTitle" xml:space="preserve"><value>Aplicaciones con más tráfico</value></data>
+  <data name="History_TopAppsAutomation" xml:space="preserve"><value>Tabla de aplicaciones con más tráfico</value></data>
+  <data name="History_TopAppsEmpty" xml:space="preserve"><value>Aún no hay tráfico registrado en este período.</value></data>
+  <data name="History_ColumnTotal" xml:space="preserve"><value>Total</value></data>
+  <data name="History_ColumnShare" xml:space="preserve"><value>Porcentaje</value></data>
+  <data name="ProcessGrid_EmptyDisconnected" xml:space="preserve"><value>Sin conexión con el servicio OpenNetLimit. Inicia el servicio o espera a que se reconecte.</value></data>
+  <data name="ProcessGrid_EmptyFiltered" xml:space="preserve"><value>Ninguna aplicación coincide con la búsqueda o el filtro actual.</value></data>
+  <data name="ProcessGrid_EmptyWaiting" xml:space="preserve"><value>Aún no se detectan aplicaciones con actividad de red.</value></data>
 </root>

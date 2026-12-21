@@ -9,14 +9,37 @@ using LiveChartsCore;
 using LiveChartsCore.Defaults;
 using LiveChartsCore.SkiaSharpView;
 using LiveChartsCore.SkiaSharpView.Painting;
-using SkiaSharp;
+using OpenNetLimit.Core;
 using OpenNetLimit.UI.Services;
+using SkiaSharp;
 
 namespace OpenNetLimit.UI.ViewModels;
 
+public enum HistorySpan
+{
+    Last24Hours = 1,
+    Last7Days = 7,
+    Last30Days = 30
+}
+
+public sealed class TopApplicationRow
+{
+    public string ProcessName { get; init; } = string.Empty;
+    public long BytesReceived { get; init; }
+    public long BytesSent { get; init; }
+    public long TotalBytes => BytesReceived + BytesSent;
+    public double SharePercent { get; init; }
+
+    public string DownloadedDisplay => ByteFormatting.FormatBytes(BytesReceived);
+    public string UploadedDisplay => ByteFormatting.FormatBytes(BytesSent);
+    public string TotalDisplay => ByteFormatting.FormatBytes(TotalBytes);
+    public string ShareDisplay => string.Create(CultureInfo.InvariantCulture, $"{SharePercent:0.0}%");
+}
+
 public class HistoryViewModel : INotifyPropertyChanged, IDisposable
 {
-    private readonly PipeClient _client;
+    private readonly Func<string, Task<string?>> _sendCommand;
+    private readonly Func<bool> _isConnected;
     private CancellationTokenSource? _loadCts;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -42,6 +65,10 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
 
     public Axis[] HistoryXAxes { get; }
 
+    public ObservableCollection<TopApplicationRow> TopApplications { get; } = [];
+
+    public bool HasTopApplications => TopApplications.Count > 0;
+
     private ObservableCollection<string> _processNames = ["ALL"];
     public ObservableCollection<string> ProcessNames
     {
@@ -50,40 +77,95 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
     }
 
     private string _selectedProcess = "ALL";
+    private bool _updatingProcessList;
     public string SelectedProcess
     {
         get => _selectedProcess;
         set
         {
-            if (SetField(ref _selectedProcess, value))
+            if (_updatingProcessList)
+                return;
+            var normalized = string.IsNullOrWhiteSpace(value) ? "ALL" : value;
+            if (SetField(ref _selectedProcess, normalized))
                 _ = LoadDataAsync();
         }
     }
 
-    private bool _isHourly = true;
-    public bool IsHourly
+    private HistorySpan _selectedSpan = HistorySpan.Last24Hours;
+    public HistorySpan SelectedSpan
     {
-        get => _isHourly;
+        get => _selectedSpan;
         set
         {
-            if (SetField(ref _isHourly, value))
+            if (SetField(ref _selectedSpan, value))
             {
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsDaily)));
+                OnSpanChanged();
                 _ = LoadDataAsync();
             }
+        }
+    }
+
+    public int SpanDays => (int)_selectedSpan;
+
+    public bool Is24Hours
+    {
+        get => _selectedSpan == HistorySpan.Last24Hours;
+        set
+        {
+            if (value) SelectedSpan = HistorySpan.Last24Hours;
+        }
+    }
+
+    public bool Is7Days
+    {
+        get => _selectedSpan == HistorySpan.Last7Days;
+        set
+        {
+            if (value) SelectedSpan = HistorySpan.Last7Days;
+        }
+    }
+
+    public bool Is30Days
+    {
+        get => _selectedSpan == HistorySpan.Last30Days;
+        set
+        {
+            if (value) SelectedSpan = HistorySpan.Last30Days;
+        }
+    }
+
+    public bool IsHourly
+    {
+        get => _selectedSpan == HistorySpan.Last24Hours;
+        set
+        {
+            if (value && _selectedSpan != HistorySpan.Last24Hours)
+                SelectedSpan = HistorySpan.Last24Hours;
+            else if (!value && _selectedSpan == HistorySpan.Last24Hours)
+                SelectedSpan = HistorySpan.Last30Days;
         }
     }
 
     public bool IsDaily
     {
-        get => !_isHourly;
+        get => !IsHourly;
         set
         {
-            if (value != !_isHourly)
-            {
-                IsHourly = !value;
-            }
+            if (value && _selectedSpan == HistorySpan.Last24Hours)
+                SelectedSpan = HistorySpan.Last30Days;
+            else if (!value && _selectedSpan != HistorySpan.Last24Hours)
+                SelectedSpan = HistorySpan.Last24Hours;
         }
+    }
+
+    private void OnSpanChanged()
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SpanDays)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Is24Hours)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Is7Days)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Is30Days)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsHourly)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsDaily)));
     }
 
     /// <summary>What the chart shows, kept for Export, and whether it's hours or days.</summary>
@@ -149,8 +231,14 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public HistoryViewModel(PipeClient client)
+        : this(command => client.SendCommandAsync(command), () => client.State == ConnectionState.Connected)
     {
-        _client = client;
+    }
+
+    internal HistoryViewModel(Func<string, Task<string?>> sendCommand, Func<bool> isConnected)
+    {
+        _sendCommand = sendCommand;
+        _isConnected = isConnected;
 
         HistorySeries =
         [
@@ -184,6 +272,17 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         ApplyChartTheme();
     }
 
+    internal void Relocalize()
+    {
+        if (HistoryYAxes.Length > 0)
+            HistoryYAxes[0].Name = LocalizationManager.Text("History_Bytes");
+        if (HistorySeries.Length >= 2)
+        {
+            HistorySeries[0].Name = LocalizationManager.Text("History_Received");
+            HistorySeries[1].Name = LocalizationManager.Text("History_Sent");
+        }
+    }
+
     internal void ApplyMarketingFixture()
     {
         _labels.Clear();
@@ -211,14 +310,13 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         }
         Show(entries, hourly: true);
 
-        ProcessNames = new ObservableCollection<string>
-        {
-            "ALL",
-            "msedge",
-            "steam",
-            "OneDrive",
-            "Teams"
-        };
+        ApplyTopEntries(
+        [
+            new TopEntry { ProcessName = "steam", TotalBytesReceived = 6_420L * 1024 * 1024, TotalBytesSent = 410L * 1024 * 1024 },
+            new TopEntry { ProcessName = "msedge", TotalBytesReceived = 3_180L * 1024 * 1024, TotalBytesSent = 890L * 1024 * 1024 },
+            new TopEntry { ProcessName = "OneDrive", TotalBytesReceived = 1_450L * 1024 * 1024, TotalBytesSent = 1_240L * 1024 * 1024 },
+            new TopEntry { ProcessName = "Teams", TotalBytesReceived = 830L * 1024 * 1024, TotalBytesSent = 570L * 1024 * 1024 }
+        ]);
     }
 
     public async Task LoadDataAsync()
@@ -230,61 +328,218 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         oldCts?.Dispose();
         var cts = _loadCts = new CancellationTokenSource();
 
-        if (_client.State != ConnectionState.Connected)
+        if (!_isConnected())
+        {
+            ClearChart();
+            ClearTopApplications();
             return;
-
-        var command = _isHourly ? "STATS_HOURLY" : "STATS_DAILY";
-        var processFilter = _selectedProcess == "ALL" ? "" : $" {_selectedProcess}";
-        var response = await _client.SendCommandAsync($"{command}{processFilter}");
-        if (response is null || cts.Token.IsCancellationRequested) return;
-
-        try
-        {
-            var entries = JsonSerializer.Deserialize<List<HistoryEntry>>(response, JsonOptions);
-            if (entries is null || cts.Token.IsCancellationRequested) return;
-
-            _receivedPoints.Clear();
-            _sentPoints.Clear();
-            _labels.Clear();
-
-            foreach (var entry in entries)
-            {
-                var label = FormatLabel(entry.Period, _isHourly, TimeZoneInfo.Local);
-                _labels.Add(label);
-                _receivedPoints.Add(new ObservableValue(entry.BytesReceived / (1024.0 * 1024)));
-                _sentPoints.Add(new ObservableValue(entry.BytesSent / (1024.0 * 1024)));
-            }
-            Show(entries, _isHourly);
         }
-        catch (JsonException)
+
+        var span = _selectedSpan;
+        var hourly = span == HistorySpan.Last24Hours;
+        var command = hourly ? "STATS_HOURLY" : "STATS_DAILY";
+        var processFilter = _selectedProcess == "ALL" ? "" : $" {_selectedProcess}";
+        var response = await _sendCommand($"{command}{processFilter}");
+        if (cts.Token.IsCancellationRequested) return;
+
+        if (response is null)
         {
-            // Invalid response — ignore
+            ClearChart();
+        }
+        else
+        {
+            try
+            {
+                var rawEntries = JsonSerializer.Deserialize<List<HistoryEntry>>(response, JsonOptions);
+                if (cts.Token.IsCancellationRequested) return;
+                if (rawEntries is null)
+                {
+                    ClearChart();
+                }
+                else
+                {
+                    var entries = FilterEntriesForSpan(rawEntries, span, DateTime.UtcNow);
+                    _receivedPoints.Clear();
+                    _sentPoints.Clear();
+                    _labels.Clear();
+
+                    foreach (var entry in entries)
+                    {
+                        var label = FormatLabel(entry.Period, hourly, TimeZoneInfo.Local);
+                        _labels.Add(label);
+                        _receivedPoints.Add(new ObservableValue(entry.BytesReceived / (1024.0 * 1024)));
+                        _sentPoints.Add(new ObservableValue(entry.BytesSent / (1024.0 * 1024)));
+                    }
+                    Show(entries, hourly);
+                }
+            }
+            catch (JsonException)
+            {
+                ClearChart();
+            }
         }
 
         if (!cts.Token.IsCancellationRequested)
-            await LoadProcessListAsync();
+            await LoadTopApplicationsAsync(span, cts.Token);
     }
 
-    private async Task LoadProcessListAsync()
+    private async Task LoadTopApplicationsAsync(HistorySpan span, CancellationToken ct)
     {
-        var response = await _client.SendCommandAsync("STATS_TOP");
-        if (response is null) return;
+        var response = await _sendCommand($"STATS_TOP {(int)span}");
+        if (ct.IsCancellationRequested) return;
+        if (response is null)
+        {
+            ClearTopApplications();
+            return;
+        }
 
         try
         {
             var entries = JsonSerializer.Deserialize<List<TopEntry>>(response, JsonOptions);
-            if (entries is null) return;
+            if (ct.IsCancellationRequested) return;
+            if (entries is null)
+            {
+                ClearTopApplications();
+                return;
+            }
 
-            var names = new ObservableCollection<string> { "ALL" };
-            foreach (var entry in entries)
-                names.Add(entry.ProcessName);
-
-            ProcessNames = names;
+            ApplyTopEntries(entries);
         }
         catch (JsonException)
         {
-            // Invalid response — ignore
+            ClearTopApplications();
         }
+    }
+
+    public void Clear()
+    {
+        ClearChart();
+        ClearTopApplications();
+    }
+
+    private void ClearChart()
+    {
+        _receivedPoints.Clear();
+        _sentPoints.Clear();
+        _labels.Clear();
+        Show([], _selectedSpan == HistorySpan.Last24Hours);
+    }
+
+    private void ClearTopApplications()
+    {
+        if (TopApplications.Count > 0)
+        {
+            TopApplications.Clear();
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasTopApplications)));
+        }
+    }
+
+    private void ApplyTopEntries(IReadOnlyList<TopEntry> entries)
+    {
+        var rows = BuildTopApplications(entries);
+        TopApplications.Clear();
+        foreach (var row in rows)
+            TopApplications.Add(row);
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasTopApplications)));
+
+        var names = new ObservableCollection<string> { "ALL" };
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ALL" };
+        foreach (var row in rows)
+        {
+            if (!string.IsNullOrWhiteSpace(row.ProcessName) && seen.Add(row.ProcessName))
+                names.Add(row.ProcessName);
+        }
+
+        // Keep exact-case parity with ProcessNames so WPF ComboBox doesn't push null -> "ALL"
+        // when SQLite returns different casing (e.g. "Steam" vs "steam") across spans.
+        string? matched = null;
+        foreach (var name in names)
+        {
+            if (name.Equals(_selectedProcess, StringComparison.OrdinalIgnoreCase))
+            {
+                matched = name;
+                break;
+            }
+        }
+
+        if (matched is not null)
+        {
+            if (!string.Equals(matched, _selectedProcess, StringComparison.Ordinal))
+                _selectedProcess = matched;
+        }
+        else if (!string.IsNullOrWhiteSpace(_selectedProcess))
+        {
+            names.Add(_selectedProcess);
+        }
+
+        // Suppress WPF ComboBox transient SelectedItem=null write-backs during ItemsSource swap,
+        // then notify SelectedProcess so the ComboBox binds cleanly to the exact-cased item.
+        try
+        {
+            _updatingProcessList = true;
+            ProcessNames = names;
+        }
+        finally
+        {
+            _updatingProcessList = false;
+        }
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SelectedProcess)));
+    }
+
+    internal static IReadOnlyList<TopApplicationRow> BuildTopApplications(IReadOnlyList<TopEntry> entries)
+    {
+        if (entries.Count == 0)
+            return [];
+
+        double grandTotal = 0;
+        foreach (var entry in entries)
+        {
+            var down = Math.Max(0L, entry.TotalBytesReceived);
+            var up = Math.Max(0L, entry.TotalBytesSent);
+            grandTotal += down + up;
+        }
+
+        return entries
+            .Select(entry =>
+            {
+                var down = Math.Max(0L, entry.TotalBytesReceived);
+                var up = Math.Max(0L, entry.TotalBytesSent);
+                var total = down + up;
+                var share = grandTotal > 0 ? Math.Clamp(total * 100.0 / grandTotal, 0.0, 100.0) : 0.0;
+                return new TopApplicationRow
+                {
+                    ProcessName = entry.ProcessName,
+                    BytesReceived = down,
+                    BytesSent = up,
+                    SharePercent = share
+                };
+            })
+            .OrderByDescending(row => row.TotalBytes)
+            .ThenBy(row => row.ProcessName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    internal static List<HistoryEntry> FilterEntriesForSpan(List<HistoryEntry> entries, HistorySpan span, DateTime utcNow)
+    {
+        if (span != HistorySpan.Last7Days || entries.Count == 0)
+            return entries;
+
+        var cutoff = utcNow.AddDays(-7).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var filtered = new List<HistoryEntry>(entries.Count);
+        foreach (var entry in entries)
+        {
+            if (DateTime.TryParseExact(entry.Period, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out _))
+            {
+                if (string.CompareOrdinal(entry.Period, cutoff) >= 0)
+                    filtered.Add(entry);
+            }
+            else
+            {
+                filtered.Add(entry);
+            }
+        }
+        return filtered;
     }
 
     private const string CsvHeader = "process_name,period_utc,start_local,end_local,bytes_received,bytes_sent";
@@ -411,7 +666,7 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         public long BytesSent { get; set; }
     }
 
-    private class TopEntry
+    internal sealed class TopEntry
     {
         public string ProcessName { get; set; } = string.Empty;
         public long TotalBytesReceived { get; set; }

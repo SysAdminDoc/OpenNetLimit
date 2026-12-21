@@ -439,4 +439,16 @@ Exit OpenNetLimit anyway?</value></data>
   <data name="RuleEditor_BadAddress" xml:space="preserve"><value>Enter a valid IP address or CIDR subnet (for example 192.168.0.0/16).</value></data>
   <data name="RuleEditor_BadPort" xml:space="preserve"><value>Port must be a number between 1 and 65535.</value></data>
   <data name="RuleEditor_BadCountry" xml:space="preserve"><value>Enter comma-separated 2-letter country codes (for example US, DE).</value></data>
+  <data name="History_ProcessFilterAutomation" xml:space="preserve"><value>Filter history by application</value></data>
+  <data name="History_Span24h" xml:space="preserve"><value>24h</value></data>
+  <data name="History_Span7d" xml:space="preserve"><value>7d</value></data>
+  <data name="History_Span30d" xml:space="preserve"><value>30d</value></data>
+  <data name="History_TopAppsTitle" xml:space="preserve"><value>Top applications</value></data>
+  <data name="History_TopAppsAutomation" xml:space="preserve"><value>Top applications usage table</value></data>
+  <data name="History_TopAppsEmpty" xml:space="preserve"><value>No usage recorded for this period yet.</value></data>
+  <data name="History_ColumnTotal" xml:space="preserve"><value>Total</value></data>
+  <data name="History_ColumnShare" xml:space="preserve"><value>Share</value></data>
+  <data name="ProcessGrid_EmptyDisconnected" xml:space="preserve"><value>Not connected to the OpenNetLimit service. Start the service or wait for reconnection.</value></data>
+  <data name="ProcessGrid_EmptyFiltered" xml:space="preserve"><value>No applications match the current search or filter.</value></data>
+  <data name="ProcessGrid_EmptyWaiting" xml:space="preserve"><value>No active network applications detected yet.</value></data>
 </root>

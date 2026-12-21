@@ -69,7 +69,10 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         set
         {
             if (SetField(ref _processSearchText, value ?? string.Empty))
+            {
                 ProcessesView.Refresh();
+                NotifyProcessEmptyState();
+            }
         }
     }
 
@@ -80,8 +83,37 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         set
         {
             if (SetField(ref _showActiveOnly, value))
+            {
                 ProcessesView.Refresh();
+                NotifyProcessEmptyState();
+            }
         }
+    }
+
+    private bool _isConnected;
+
+    public string? ProcessEmptyMessage => ComputeProcessEmptyMessage(
+        isConnected: MarketingCapture.IsEnabled || _isConnected,
+        visibleCount: ProcessesView.IsEmpty ? 0 : 1,
+        hasFilter: !string.IsNullOrWhiteSpace(ProcessSearchText) || ShowActiveOnly);
+
+    public bool HasProcessEmptyMessage => ProcessEmptyMessage is not null;
+
+    internal static string? ComputeProcessEmptyMessage(bool isConnected, int visibleCount, bool hasFilter)
+    {
+        if (visibleCount > 0)
+            return null;
+        if (!isConnected)
+            return LocalizationManager.Text("ProcessGrid_EmptyDisconnected");
+        return hasFilter
+            ? LocalizationManager.Text("ProcessGrid_EmptyFiltered")
+            : LocalizationManager.Text("ProcessGrid_EmptyWaiting");
+    }
+
+    private void NotifyProcessEmptyState()
+    {
+        OnPropertyChanged(nameof(ProcessEmptyMessage));
+        OnPropertyChanged(nameof(HasProcessEmptyMessage));
     }
 
     private readonly ServiceStatusTracker _statusTracker = new();
@@ -632,6 +664,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
         MarketingFixtures.PopulateMainView(Chart, Processes);
         _order.Apply(Processes);
+        NotifyProcessEmptyState();
         HistoryViewModel.ApplyMarketingFixture();
         RulesViewModel.ApplyMarketingFixture();
     }
@@ -855,6 +888,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         ActiveConnectionCount = processes.Count;
         if (FilterChanged(Processes, ProcessSearchText, ShowActiveOnly, DateTime.UtcNow))
             ProcessesView.Refresh();
+        NotifyProcessEmptyState();
     }
 
     internal static readonly TimeSpan ActiveIdleWindow = TimeSpan.FromSeconds(10);
@@ -1158,6 +1192,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
         Chart.Relocalize();
         AskMode.Relocalize();
+        HistoryViewModel.Relocalize();
+        NotifyProcessEmptyState();
 
         OnPropertyChanged(nameof(ConnectionsDisplay));
         OnPropertyChanged(nameof(ActiveRulesDisplay));
@@ -1179,20 +1215,28 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         UpdateTrayTooltip();
     }
 
-    private void OnDisconnected()
+    internal void OnDisconnected()
     {
         _pollTimer.Stop();
+        _client.Disconnect();
         ClearLimitMessage();
+        Processes.Clear();
+        ActiveConnectionCount = 0;
+        TotalDownload = "0 B/s";
+        TotalUpload = "0 B/s";
+        HistoryViewModel.Clear();
         _statusTracker.Disconnected();
         ApplyEngineStatus(null, announceUnload: false);
         // What the service was asking about went with it. After reconnecting it says again.
         AskMode.Reset();
+        NotifyProcessEmptyState();
         if (!_reconnectTimer.IsEnabled)
             _reconnectTimer.Start();
     }
 
     private void ApplyStatus(ServiceStatusView status)
     {
+        _isConnected = status.State == ConnectionState.Connected;
         StatusText = status.ResolveText();
         StatusDetail = status.ResolveDetail();
         StatusColor = status.Paused ? Brushes.Orange : status.State switch
@@ -1203,6 +1247,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             _ => Brushes.Gray
         };
         OnPropertyChanged(nameof(CanControlEngine));
+        NotifyProcessEmptyState();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

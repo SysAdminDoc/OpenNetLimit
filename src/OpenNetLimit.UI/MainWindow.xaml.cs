@@ -537,7 +537,7 @@ public partial class MainWindow : Window
         // Selection changes in the grids and combo boxes inside the tabs bubble up here too.
         if (e.Source is not System.Windows.Controls.TabControl)
             return;
-        if (HistoryTab.IsSelected)
+        if (HistoryTab.IsSelected && !MarketingCapture.IsEnabled)
             await _viewModel.HistoryViewModel.LoadDataAsync();
         else if (RulesTab.IsSelected && !MarketingCapture.IsEnabled)
             await _viewModel.RulesViewModel.RefreshAsync();

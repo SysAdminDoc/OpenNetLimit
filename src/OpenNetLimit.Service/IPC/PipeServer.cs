@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Pipes;
 using System.Net;
 using System.Runtime.InteropServices;
@@ -564,7 +565,7 @@ public class PipeServer
             "EXPORT_RULES" => Task.FromResult(ExportRules()),
             "STATS_HOURLY" => Task.FromResult(GetStatsHourly(payload)),
             "STATS_DAILY" => Task.FromResult(GetStatsDaily(payload)),
-            "STATS_TOP" => Task.FromResult(GetStatsTop()),
+            "STATS_TOP" => Task.FromResult(GetStatsTop(payload)),
             "QUOTAS" => Task.FromResult(GetQuotas()),
             "ALERT_RULES" => Task.FromResult(JsonSerializer.Serialize(_alertTracker.GetRules(), JsonOptions)),
             "ALERT_EVENTS" => Task.FromResult(JsonSerializer.Serialize(_alertTracker.GetRecentEvents(), JsonOptions)),
@@ -910,10 +911,17 @@ public class PipeServer
         return JsonSerializer.Serialize(entries, JsonOptions);
     }
 
-    private string GetStatsTop()
+    private string GetStatsTop(string payload)
     {
         if (_controlPlane.StatsProvider is not { } stats) return ErrorResponse("stats unavailable");
-        var entries = stats.GetTopProcesses();
+        int days = 7;
+        if (!string.IsNullOrWhiteSpace(payload))
+        {
+            if (!int.TryParse(payload.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) || parsed <= 0)
+                return ErrorResponse("invalid days");
+            days = Math.Clamp(parsed, 1, 365);
+        }
+        var entries = stats.GetTopProcesses(days);
         return JsonSerializer.Serialize(entries, JsonOptions);
     }
 
