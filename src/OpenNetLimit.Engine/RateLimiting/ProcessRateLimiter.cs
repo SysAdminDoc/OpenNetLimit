@@ -7,6 +7,7 @@ namespace OpenNetLimit.Engine.RateLimiting;
 public class ProcessRateLimiter : IRateLimiter
 {
     private readonly ConcurrentDictionary<uint, ProcessBuckets> _buckets = new();
+    private readonly ConcurrentDictionary<Guid, RuleBuckets> _ruleBuckets = new();
     private readonly Func<long> _clockMs;
     private volatile MachineBuckets? _machine;
 
@@ -82,20 +83,34 @@ public class ProcessRateLimiter : IRateLimiter
     {
         delay = TimeSpan.Zero;
         TokenBucket? app = null;
+        TokenBucket? quota = null;
         if (_buckets.TryGetValue(processId, out var buckets))
         {
             if (buckets.Blocked)
                 return false;
             app = isUpload ? buckets.Upload : buckets.Download;
+            quota = isUpload ? buckets.QuotaUpload : buckets.QuotaDownload;
         }
 
         if (app is not null && !app.TryReserve(byteCount, maxDelay, out delay))
             return false;
+        if (quota is not null)
+        {
+            if (!quota.TryReserve(byteCount, maxDelay, out var quotaDelay))
+            {
+                app?.Refund(byteCount);
+                delay = TimeSpan.Zero;
+                return false;
+            }
+            if (quotaDelay > delay)
+                delay = quotaDelay;
+        }
         if (!wholePc)
             return true;
         if (!TryReserveShared(processId, byteCount, isUpload, maxDelay, out var sharedDelay))
         {
-            // Dropped after all, so the app's limit gets its share back.
+            // Dropped after all, so the app's and quota's limits get their shares back.
+            quota?.Refund(byteCount);
             app?.Refund(byteCount);
             delay = TimeSpan.Zero;
             return false;
@@ -170,7 +185,9 @@ public class ProcessRateLimiter : IRateLimiter
                     Keep(current.Download, download),
                     Keep(current.Upload, upload),
                     Blocked: false,
-                    Priority: current.Priority));
+                    Priority: current.Priority,
+                    QuotaDownload: current.QuotaDownload,
+                    QuotaUpload: current.QuotaUpload));
     }
 
     private ProcessBuckets ForRates(long download, long upload) => new(
@@ -212,6 +229,117 @@ public class ProcessRateLimiter : IRateLimiter
             machine?.DownloadShares?.Remove(processId);
             machine?.UploadShares?.Remove(processId);
         }
+        _ruleBuckets.Clear();
+    }
+
+    public void SetRuleLimit(Guid ruleId, long downloadBytesPerSecond, long uploadBytesPerSecond)
+    {
+        long download = Math.Max(downloadBytesPerSecond, 0);
+        long upload = Math.Max(uploadBytesPerSecond, 0);
+        if (download == 0 && upload == 0)
+        {
+            _ruleBuckets.TryRemove(ruleId, out _);
+            return;
+        }
+        _ruleBuckets.AddOrUpdate(ruleId,
+            _ => new RuleBuckets(
+                download > 0 ? new TokenBucket(download, _clockMs) : null,
+                upload > 0 ? new TokenBucket(upload, _clockMs) : null),
+            (_, current) => current.Has(download, upload) ? current
+                : new RuleBuckets(
+                    Keep(current.Download, download),
+                    Keep(current.Upload, upload)));
+    }
+
+    public void SyncRuleLimits(IReadOnlyDictionary<Guid, (long Download, long Upload)> activeLimits)
+    {
+        foreach (var (ruleId, rates) in activeLimits)
+            SetRuleLimit(ruleId, rates.Download, rates.Upload);
+
+        foreach (var existingId in _ruleBuckets.Keys)
+        {
+            if (!activeLimits.ContainsKey(existingId))
+                _ruleBuckets.TryRemove(existingId, out _);
+        }
+    }
+
+    public void SetQuotaThrottle(uint processId, long bytesPerSecond)
+    {
+        long rate = Math.Max(bytesPerSecond, 0);
+        if (rate == 0)
+        {
+            while (_buckets.TryGetValue(processId, out var current))
+            {
+                if (current.QuotaDownload is null && current.QuotaUpload is null)
+                    break;
+                if (_buckets.TryUpdate(processId, current with { QuotaDownload = null, QuotaUpload = null }, current))
+                    break;
+            }
+            return;
+        }
+        _buckets.AddOrUpdate(processId,
+            _ => ProcessBuckets.None with
+            {
+                QuotaDownload = new TokenBucket(rate, _clockMs),
+                QuotaUpload = new TokenBucket(rate, _clockMs)
+            },
+            (_, current) => current.HasQuota(rate) ? current
+                : current with
+                {
+                    QuotaDownload = Keep(current.QuotaDownload, rate),
+                    QuotaUpload = Keep(current.QuotaUpload, rate)
+                });
+    }
+
+    public bool HasQuotaThrottle(uint processId) =>
+        _buckets.TryGetValue(processId, out var pb)
+        && (pb.QuotaDownload is not null || pb.QuotaUpload is not null);
+
+    public bool HasRuleRateLimit(Guid ruleId, bool isUpload) =>
+        _ruleBuckets.TryGetValue(ruleId, out var rb)
+        && (isUpload ? rb.Upload is not null : rb.Download is not null);
+
+    public bool TryReserveRule(Guid ruleId, uint processId, int byteCount, bool isUpload, bool wholePc,
+        TimeSpan maxDelay, out TimeSpan delay)
+    {
+        delay = TimeSpan.Zero;
+        TokenBucket? quotaBucket = null;
+        if (_buckets.TryGetValue(processId, out var pb))
+        {
+            if (pb.Blocked)
+                return false;
+            quotaBucket = isUpload ? pb.QuotaUpload : pb.QuotaDownload;
+        }
+
+        TokenBucket? ruleBucket = null;
+        if (ruleId != Guid.Empty && _ruleBuckets.TryGetValue(ruleId, out var rb))
+            ruleBucket = isUpload ? rb.Upload : rb.Download;
+
+        if (ruleBucket is not null && !ruleBucket.TryReserve(byteCount, maxDelay, out delay))
+            return false;
+        if (quotaBucket is not null)
+        {
+            if (!quotaBucket.TryReserve(byteCount, maxDelay, out var quotaDelay))
+            {
+                ruleBucket?.Refund(byteCount);
+                delay = TimeSpan.Zero;
+                return false;
+            }
+            if (quotaDelay > delay)
+                delay = quotaDelay;
+        }
+        if (!wholePc)
+            return true;
+        if (!TryReserveShared(processId, byteCount, isUpload, maxDelay, out var sharedDelay))
+        {
+            quotaBucket?.Refund(byteCount);
+            ruleBucket?.Refund(byteCount);
+            delay = TimeSpan.Zero;
+            return false;
+        }
+        if (sharedDelay > delay)
+            delay = sharedDelay;
+        return true;
     }
 
     public bool HasLimit(uint processId)
@@ -226,7 +354,8 @@ public class ProcessRateLimiter : IRateLimiter
     }
 
     private sealed record ProcessBuckets(TokenBucket? Download, TokenBucket? Upload, bool Blocked = false,
-        TrafficPriority Priority = TrafficPriority.Normal)
+        TrafficPriority Priority = TrafficPriority.Normal,
+        TokenBucket? QuotaDownload = null, TokenBucket? QuotaUpload = null)
     {
         public static readonly ProcessBuckets BlockAll = new(null, null, Blocked: true);
 
@@ -236,6 +365,17 @@ public class ProcessRateLimiter : IRateLimiter
         public bool Has(long download, long upload) =>
             !Blocked
             && (Download?.RefillBytesPerSecond ?? 0) == download
+            && (Upload?.RefillBytesPerSecond ?? 0) == upload;
+
+        public bool HasQuota(long rate) =>
+            (QuotaDownload?.RefillBytesPerSecond ?? 0) == rate
+            && (QuotaUpload?.RefillBytesPerSecond ?? 0) == rate;
+    }
+
+    private sealed record RuleBuckets(TokenBucket? Download, TokenBucket? Upload)
+    {
+        public bool Has(long download, long upload) =>
+            (Download?.RefillBytesPerSecond ?? 0) == download
             && (Upload?.RefillBytesPerSecond ?? 0) == upload;
     }
 

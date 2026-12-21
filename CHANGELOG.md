@@ -48,6 +48,7 @@
 - The service warns in its log and in the Windows Application event log when the API listens on plain http beyond this PC, where the key crosses the network unencrypted. The API guide shows how to use HTTPS or an SSH tunnel instead. `http://[::1]` now counts as this PC, like `127.0.0.1`
 
 ### Fixed
+- Limit and Allow rules scoped to an IP, port, protocol, domain, or country now enforce their own speed cap (or exempt matching connections from a lower-priority process-wide limit) instead of being skipped during packet rate limiting.
 - Set limit and Remove limit in the app list now tell you what happened. If the service turns the change down (a limit on a networking service, say, or the service isn't running), the Applications card shows why in red, where before it looked like the change went through. When it works, the card says what changed, like "Removed the limits on BITS (service), DoSvc (service)."
 - The speed columns sort by speed. They used to sort by their text, so 9 KB/s came out above 10 MB/s.
 - Packets no longer go out of order right after a limit changes. The new limit used to start with a full allowance, so the next packet left at once while earlier ones still waited behind the old one.

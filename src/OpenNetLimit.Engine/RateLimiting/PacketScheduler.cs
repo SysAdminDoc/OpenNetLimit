@@ -11,7 +11,9 @@ internal delegate void PacketBatchSender(ReadOnlySpan<byte> packets, ReadOnlySpa
 
 public sealed class PacketScheduler : IDisposable
 {
-    private readonly ConcurrentDictionary<uint, ProcessPacketQueue> _queues = new();
+    private readonly record struct QueueKey(uint ProcessId, Guid RuleId);
+
+    private readonly ConcurrentDictionary<QueueKey, ProcessPacketQueue> _queues = new();
     private readonly object _sendLock = new();
     private readonly object _wakeLock = new();
     private readonly SafeWaitHandle _wakeEvent;
@@ -147,16 +149,21 @@ public sealed class PacketScheduler : IDisposable
         SignalWake();
     }
 
-    /// <summary>Whether a process's queue can take another packet.</summary>
-    public bool HasRoom(uint processId) =>
-        !_queues.TryGetValue(processId, out var queue) || queue.Count < MaxQueuePerProcess;
+    /// <summary>Whether a process's queue (or a specific connection-filtered rule lane) can take another packet.</summary>
+    public bool HasRoom(uint processId) => HasRoom(processId, Guid.Empty);
+
+    internal bool HasRoom(uint processId, Guid ruleId) =>
+        !_queues.TryGetValue(new QueueKey(processId, ruleId), out var queue) || queue.Count < MaxQueuePerProcess;
 
     /// <summary>
     /// Whether a process still has packets waiting, or on their way out, in one direction. A packet
     /// that may go now has to queue behind them, or it overtakes them and TCP reads that as loss.
     /// </summary>
-    public bool HasQueued(uint processId, bool isOutbound) =>
-        _queues.TryGetValue(processId, out var queue) && queue.HasUnsent(ProcessPacketQueue.LaneOf(isOutbound));
+    public bool HasQueued(uint processId, bool isOutbound) => HasQueued(processId, Guid.Empty, isOutbound);
+
+    internal bool HasQueued(uint processId, Guid ruleId, bool isOutbound) =>
+        _queues.TryGetValue(new QueueKey(processId, ruleId), out var queue)
+        && queue.HasUnsent(ProcessPacketQueue.LaneOf(isOutbound));
 
     /// <summary>Counts a packet the caller dropped instead of queueing.</summary>
     public void RecordDrop() => Interlocked.Increment(ref _totalDropped);
@@ -166,7 +173,7 @@ public sealed class PacketScheduler : IDisposable
 
     public void Enqueue(uint processId, ReadOnlySpan<byte> packetData, ReadOnlySpan<WinDivertAddress> addr, TimeSpan delay)
     {
-        if (!TryAdd(processId, packetData, addr[0], delay, epoch: 0, out long sendAt))
+        if (!TryAdd(new QueueKey(processId, Guid.Empty), packetData, addr[0], delay, epoch: 0, out long sendAt))
             return;
 
         Interlocked.Increment(ref _enqueueSeq);
@@ -183,9 +190,12 @@ public sealed class PacketScheduler : IDisposable
     /// and it must commit in a finally. Packets must be whole IP packets, so a batch of them splits
     /// cleanly.
     /// </summary>
-    internal void Stage(uint processId, ReadOnlySpan<byte> packetData, in WinDivertAddress addr, TimeSpan delay)
+    internal void Stage(uint processId, ReadOnlySpan<byte> packetData, in WinDivertAddress addr, TimeSpan delay) =>
+        Stage(processId, Guid.Empty, packetData, addr, delay);
+
+    internal void Stage(uint processId, Guid ruleId, ReadOnlySpan<byte> packetData, in WinDivertAddress addr, TimeSpan delay)
     {
-        if (!TryAdd(processId, packetData, addr, delay, Volatile.Read(ref _committedEpoch) + 1, out long sendAt))
+        if (!TryAdd(new QueueKey(processId, ruleId), packetData, addr, delay, Volatile.Read(ref _committedEpoch) + 1, out long sendAt))
             return;
 
         _stagedCount++;
@@ -210,7 +220,7 @@ public sealed class PacketScheduler : IDisposable
             SignalWake();
     }
 
-    private bool TryAdd(uint processId, ReadOnlySpan<byte> packetData, in WinDivertAddress addr, TimeSpan delay,
+    private bool TryAdd(QueueKey key, ReadOnlySpan<byte> packetData, in WinDivertAddress addr, TimeSpan delay,
         long epoch, out long sendAt)
     {
         sendAt = 0;
@@ -230,7 +240,7 @@ public sealed class PacketScheduler : IDisposable
 
         while (true)
         {
-            var queue = _queues.GetOrAdd(processId, static _ => new ProcessPacketQueue(MaxQueuePerProcess));
+            var queue = _queues.GetOrAdd(key, static _ => new ProcessPacketQueue(MaxQueuePerProcess));
             Volatile.Write(ref queue.LastActivityTimestamp, now);
 
             switch (queue.TryEnqueue(packet))
@@ -245,7 +255,7 @@ public sealed class PacketScheduler : IDisposable
                 default:
                     // The pacer pruned it between the lookup and the add. Take it out of the map if
                     // the pacer hasn't yet, and the next lookup makes a new one.
-                    _queues.TryRemove(new KeyValuePair<uint, ProcessPacketQueue>(processId, queue));
+                    _queues.TryRemove(new KeyValuePair<QueueKey, ProcessPacketQueue>(key, queue));
                     break;
             }
         }
@@ -375,7 +385,7 @@ public sealed class PacketScheduler : IDisposable
 
             // Retired under the queue's own lock, so a packet added meanwhile isn't lost with it.
             if (checkPrune && queue.TryRetireIfIdle(now, IdlePruneTicks))
-                _queues.TryRemove(new KeyValuePair<uint, ProcessPacketQueue>(pid, queue));
+                _queues.TryRemove(new KeyValuePair<QueueKey, ProcessPacketQueue>(pid, queue));
         }
 
         if (batchCount > 0)
@@ -413,14 +423,17 @@ public sealed class PacketScheduler : IDisposable
         }
     }
 
-    /// <summary>Drops a process's queue and the packets in it.</summary>
+    /// <summary>Drops a process's queues (process-wide and per-rule) and the packets in them.</summary>
     public void RemoveProcess(uint processId)
     {
-        if (_queues.TryRemove(processId, out var removed))
+        foreach (var key in _queues.Keys)
         {
-            int released = removed.ReleaseAll();
-            if (released > 0)
-                Interlocked.Add(ref _totalDropped, released);
+            if (key.ProcessId == processId && _queues.TryRemove(key, out var removed))
+            {
+                int released = removed.ReleaseAll();
+                if (released > 0)
+                    Interlocked.Add(ref _totalDropped, released);
+            }
         }
     }
 

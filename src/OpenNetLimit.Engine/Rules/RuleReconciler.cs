@@ -67,6 +67,7 @@ public class RuleReconciler
             _usedUpQuotas = UsedUpQuotas(rules, network);
             _inputs = Inputs(rules, _usedUpQuotas, network);
             _serviceRuled = rules.Any(r => r.ServiceName is not null && r.IsActiveNow(network));
+            SyncConnectionFilteredRuleLimits(rules, network);
 
             var connections = _flowTracker.GetActiveConnections();
             var connected = new HashSet<uint>();
@@ -202,6 +203,7 @@ public class RuleReconciler
         {
             _rateLimiter.SetLimit(processId, policy.Download, policy.Upload);
             _rateLimiter.SetPriority(processId, policy.Priority);
+            _rateLimiter.SetQuotaThrottle(processId, policy.QuotaThrottle);
         }
     }
 
@@ -234,6 +236,23 @@ public class RuleReconciler
         return policy;
     }
 
+    private void SyncConnectionFilteredRuleLimits(IReadOnlyList<BandwidthRule> rules, NetworkState? network)
+    {
+        var active = new Dictionary<Guid, (long Download, long Upload)>();
+        foreach (var rule in rules)
+        {
+            if (!rule.HasConnectionFilters || rule.Action != RuleAction.Limit || !rule.IsActiveNow(network))
+                continue;
+            long download = rule.Direction is RuleDirection.Both or RuleDirection.Download
+                ? rule.DownloadBytesPerSecond : 0;
+            long upload = rule.Direction is RuleDirection.Both or RuleDirection.Upload
+                ? rule.UploadBytesPerSecond : 0;
+            if (download > 0 || upload > 0)
+                active[rule.Id] = (download, upload);
+        }
+        _rateLimiter.SyncRuleLimits(active);
+    }
+
     private Policy? RuleLimitFor(string processName, string? processPath, IReadOnlyList<string>? services)
     {
         var network = _ruleEngine.Network;
@@ -261,8 +280,13 @@ public class RuleReconciler
         if (bytesPerSecond <= 0)
             return policy;
         if (policy is not { } current)
-            return new Policy(bytesPerSecond, bytesPerSecond, Drop: false);
-        return current with { Download = Tighter(current.Download, bytesPerSecond), Upload = Tighter(current.Upload, bytesPerSecond) };
+            return new Policy(bytesPerSecond, bytesPerSecond, Drop: false, QuotaThrottle: bytesPerSecond);
+        return current with
+        {
+            Download = Tighter(current.Download, bytesPerSecond),
+            Upload = Tighter(current.Upload, bytesPerSecond),
+            QuotaThrottle = Tighter(current.QuotaThrottle, bytesPerSecond)
+        };
     }
 
     private static long Tighter(long limit, long throttle) => limit > 0 ? Math.Min(limit, throttle) : throttle;
@@ -290,7 +314,7 @@ public class RuleReconciler
     }
 
     private readonly record struct Policy(long Download, long Upload, bool Drop,
-        TrafficPriority Priority = TrafficPriority.Normal)
+        TrafficPriority Priority = TrafficPriority.Normal, long QuotaThrottle = 0)
     {
         public static Policy Blocked => new(0, 0, Drop: true);
     }

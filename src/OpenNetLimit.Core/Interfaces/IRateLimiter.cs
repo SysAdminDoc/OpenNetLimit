@@ -68,4 +68,39 @@ public interface IRateLimiter
     /// <summary>Whether the process has a download or upload rate cap (excluding priority-only entries).</summary>
     bool HasRateLimit(uint processId) =>
         TryGetLimit(processId, out var dl, out var ul) && (dl > 0 || ul > 0);
+
+    /// <summary>
+    /// Replaces the set of active connection-filtered rule rate limits. Rules whose rates did not
+    /// change keep their existing buckets; rules absent from <paramref name="activeLimits"/> are removed.
+    /// </summary>
+    void SyncRuleLimits(IReadOnlyDictionary<Guid, (long Download, long Upload)> activeLimits) { }
+
+    /// <summary>Sets or updates a per-rule rate limit for a connection-filtered Limit rule.</summary>
+    void SetRuleLimit(Guid ruleId, long downloadBytesPerSecond, long uploadBytesPerSecond) { }
+
+    /// <summary>Whether a connection-filtered rule has an active cap in the given direction.</summary>
+    bool HasRuleRateLimit(Guid ruleId, bool isUpload) => false;
+
+    /// <summary>Sets or clears a process's used-up quota throttle (applies even under connection-filtered rules).</summary>
+    void SetQuotaThrottle(uint processId, long bytesPerSecond) { }
+
+    /// <summary>Whether the process has an active used-up quota throttle.</summary>
+    bool HasQuotaThrottle(uint processId) => false;
+
+    /// <summary>
+    /// Charges a packet to a connection-filtered rule's own token bucket (when <paramref name="ruleId"/>
+    /// is non-empty), any active quota throttle on <paramref name="processId"/>, and optionally the
+    /// whole-PC limit. Returns false if the process is blocked or any limit would exceed
+    /// <paramref name="maxDelay"/>, leaving all buckets uncharged.
+    /// </summary>
+    bool TryReserveRule(Guid ruleId, uint processId, int byteCount, bool isUpload, bool wholePc,
+        TimeSpan maxDelay, out TimeSpan delay)
+    {
+        delay = TimeSpan.Zero;
+        if (IsBlocked(processId))
+            return false;
+        return wholePc
+            ? TryReserveWholePc(processId, byteCount, isUpload, maxDelay, out delay)
+            : true;
+    }
 }

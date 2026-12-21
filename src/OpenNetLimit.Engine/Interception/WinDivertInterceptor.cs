@@ -775,8 +775,10 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             carriesAWindowsVpn: protection == ProcessProtection.Windows
                 && (CarriesAWindowsVpn(processId, remoteAddr)
                     || CarriesATransitionTunnel(processId, flowKey.Protocol, endpoints.LocalPort, remoteAddr)),
-            tunnelOnLookupPort: kernel && _lookupPortTunnels.Saw(flowKey.Protocol, endpoints, payloadLength));
-        return Apply(fate, processId, packet, addr, delay, _scheduler);
+            tunnelOnLookupPort: kernel && _lookupPortTunnels.Saw(flowKey.Protocol, endpoints, payloadLength),
+            matchingRule: matchingRule);
+        var laneId = matchingRule is { HasConnectionFilters: true } ? matchingRule.Id : Guid.Empty;
+        return Apply(fate, processId, laneId, packet, addr, delay, _scheduler);
     }
 
     /// <summary>
@@ -808,6 +810,10 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     /// false when it was dropped or staged to leave later.
     /// </summary>
     private static bool Apply(PacketFate fate, uint processId, Memory<byte> packet, in WinDivertAddress addr,
+        TimeSpan delay, PacketScheduler scheduler) =>
+        Apply(fate, processId, Guid.Empty, packet, addr, delay, scheduler);
+
+    private static bool Apply(PacketFate fate, uint processId, Guid laneId, Memory<byte> packet, in WinDivertAddress addr,
         TimeSpan delay, PacketScheduler scheduler)
     {
         if (fate == PacketFate.Drop)
@@ -818,7 +824,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         if (fate == PacketFate.Delay)
         {
             // Held until this batch's own packets are out; see HandleBatch.
-            scheduler.Stage(processId, packet.Span, addr, delay);
+            scheduler.Stage(processId, laneId, packet.Span, addr, delay);
             return false;
         }
         return true;
@@ -1059,31 +1065,89 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     internal static PacketFate Charge(IRateLimiter limiter, PacketScheduler scheduler, uint processId,
         ProcessProtection protection, TransportProtocol protocol, int remotePort, int payloadLength, bool closesFlow,
         bool isOutbound, IPAddress remote, bool loopback, TunnelAdapters.Side side, out TimeSpan delay,
-        bool carriesAWindowsVpn = false, bool tunnelOnLookupPort = false)
+        bool carriesAWindowsVpn = false, bool tunnelOnLookupPort = false, BandwidthRule? matchingRule = null)
     {
         bool pcLimitCounts = side != TunnelAdapters.Side.CountedOnItsCarrier && !carriesAWindowsVpn
             && PcLimitScope.Applies(limiter.PcLimit, isOutbound, remote, loopback,
                 pastALink: side == TunnelAdapters.Side.PastALink);
+        Guid? ruleLimitId = null;
+        Guid laneId = Guid.Empty;
+        bool hasAppLimit;
+        if (matchingRule is { HasConnectionFilters: true })
+        {
+            laneId = matchingRule.Id;
+            if (matchingRule.Action == RuleAction.Limit)
+            {
+                long ruleDl = matchingRule.Direction is RuleDirection.Both or RuleDirection.Download
+                    ? matchingRule.DownloadBytesPerSecond : 0;
+                long ruleUl = matchingRule.Direction is RuleDirection.Both or RuleDirection.Upload
+                    ? matchingRule.UploadBytesPerSecond : 0;
+                bool wantsRuleLimit = isOutbound ? ruleUl > 0 : ruleDl > 0;
+                if (wantsRuleLimit)
+                {
+                    bool hasRuleLimit = limiter.HasRuleRateLimit(matchingRule.Id, isOutbound);
+                    // If a scheduled rule activated between reconciles, materialize its bucket immediately.
+                    if (!hasRuleLimit)
+                    {
+                        limiter.SetRuleLimit(matchingRule.Id, ruleDl, ruleUl);
+                        hasRuleLimit = limiter.HasRuleRateLimit(matchingRule.Id, isOutbound);
+                    }
+                    ruleLimitId = matchingRule.Id;
+                    hasAppLimit = hasRuleLimit || limiter.HasQuotaThrottle(processId);
+                }
+                else
+                {
+                    // This direction isn't capped by the rule; don't touch any stale per-rule bucket.
+                    bool quotaThrottled = limiter.HasQuotaThrottle(processId);
+                    ruleLimitId = quotaThrottled ? Guid.Empty : null;
+                    hasAppLimit = quotaThrottled;
+                }
+            }
+            else
+            {
+                // A higher-priority connection-filtered Allow rule exempts this connection from
+                // a lower-priority process-wide rule limit, while keeping any active quota throttle
+                // and whole-PC limit in force.
+                bool quotaThrottled = limiter.HasQuotaThrottle(processId);
+                ruleLimitId = quotaThrottled ? Guid.Empty : null;
+                hasAppLimit = quotaThrottled;
+            }
+        }
+        else
+        {
+            hasAppLimit = limiter.HasRateLimit(processId);
+        }
         var limits = LimitsFor(protection, protocol, remotePort, payloadLength, closesFlow, pcLimitCounts,
-            limiter.HasRateLimit(processId), kernel: processId == SocketOwners.SystemProcessId, tunnelOnLookupPort);
-        return Reserve(limiter, scheduler, processId, limits, payloadLength, isOutbound, out delay);
+            hasAppLimit, kernel: processId == SocketOwners.SystemProcessId, tunnelOnLookupPort);
+        return Reserve(limiter, scheduler, processId, limits, payloadLength, isOutbound, out delay, ruleLimitId, laneId);
     }
 
     /// <summary>Reserves a packet's place under the limits it waits for; see <see cref="Charge"/>.</summary>
     private static PacketFate Reserve(IRateLimiter limiter, PacketScheduler scheduler, uint processId,
-        PacketLimits limits, int payloadLength, bool isOutbound, out TimeSpan delay)
+        PacketLimits limits, int payloadLength, bool isOutbound, out TimeSpan delay, Guid? ruleLimitId = null,
+        Guid laneId = default)
     {
         delay = TimeSpan.Zero;
         if (!limits.Any)
             return PacketFate.Send;
-        if (!scheduler.HasRoom(processId))
+        if (!scheduler.HasRoom(processId, laneId))
             return PacketFate.Drop;
-        var reserved = limits.App
-            ? limiter.TryReserve(processId, payloadLength, isOutbound, limits.WholePc, PacketScheduler.MaxDelay, out delay)
-            : limiter.TryReserveWholePc(processId, payloadLength, isOutbound, PacketScheduler.MaxDelay, out delay);
+        bool reserved;
+        if (limits.App)
+        {
+            reserved = ruleLimitId is { } ruleId
+                ? limiter.TryReserveRule(ruleId, processId, payloadLength, isOutbound, limits.WholePc,
+                    PacketScheduler.MaxDelay, out delay)
+                : limiter.TryReserve(processId, payloadLength, isOutbound, limits.WholePc,
+                    PacketScheduler.MaxDelay, out delay);
+        }
+        else
+        {
+            reserved = limiter.TryReserveWholePc(processId, payloadLength, isOutbound, PacketScheduler.MaxDelay, out delay);
+        }
         if (!reserved)
             return PacketFate.Drop;
-        return delay > TimeSpan.Zero || scheduler.HasQueued(processId, isOutbound) ? PacketFate.Delay : PacketFate.Send;
+        return delay > TimeSpan.Zero || scheduler.HasQueued(processId, laneId, isOutbound) ? PacketFate.Delay : PacketFate.Send;
     }
 
     /// <summary>

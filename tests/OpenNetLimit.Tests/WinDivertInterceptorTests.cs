@@ -901,4 +901,429 @@ public class WinDivertInterceptorTests
         var esp = Ipv4(IPAddress.Parse("10.0.0.1"), IPAddress.Parse("10.0.0.2"), 50, new byte[32]);
         Assert.Null(WinDivertInterceptor.ParsePacket(esp));
     }
+
+    [Fact]
+    public void Charge_ConnectionFilteredLimitRule_PacesMatchingPackets()
+    {
+        long now = 1_000;
+        var rules = new RuleEngine();
+        var limiter = new ProcessRateLimiter(() => now);
+        var flows = new FlowTracker();
+        var reconciler = new RuleReconciler(rules, limiter, flows);
+        using var scheduler = new PacketScheduler();
+
+        var portRule = new BandwidthRule
+        {
+            ProcessName = "chrome",
+            Action = RuleAction.Limit,
+            Direction = RuleDirection.Download,
+            DownloadBytesPerSecond = 1_000,
+            RemotePortFilter = 443
+        };
+        rules.AddRule(portRule);
+        reconciler.Reconcile();
+
+        Assert.True(limiter.HasRuleRateLimit(portRule.Id, isUpload: false));
+        Assert.False(limiter.HasRuleRateLimit(portRule.Id, isUpload: true));
+
+        var remote = IPAddress.Parse("93.184.216.34");
+        var matched = rules.FindMatchingRule("chrome", null, remote, 443, "Tcp");
+        Assert.NotNull(matched);
+
+        // First packet spends the initial 65,536 B bucket burst; next packet must delay.
+        var first = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
+            TransportProtocol.Tcp, 443, 65_536, closesFlow: false, isOutbound: false, remote,
+            loopback: false, TunnelAdapters.Side.Ordinary, out var d1, matchingRule: matched);
+        var second = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
+            TransportProtocol.Tcp, 443, 500, closesFlow: false, isOutbound: false, remote,
+            loopback: false, TunnelAdapters.Side.Ordinary, out var d2, matchingRule: matched);
+
+        Assert.Equal(WinDivertInterceptor.PacketFate.Send, first);
+        Assert.Equal(TimeSpan.Zero, d1);
+        Assert.Equal(WinDivertInterceptor.PacketFate.Delay, second);
+        Assert.True(d2 > TimeSpan.Zero);
+
+        // Upload packet on the same download-only rule passes without delay.
+        var upload = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
+            TransportProtocol.Tcp, 443, 65_536, closesFlow: false, isOutbound: true, remote,
+            loopback: false, TunnelAdapters.Side.Ordinary, out var dUp, matchingRule: matched);
+        Assert.Equal(WinDivertInterceptor.PacketFate.Send, upload);
+        Assert.Equal(TimeSpan.Zero, dUp);
+
+        // Non-matching port (80) has no matching rule and passes unthrottled.
+        var unmatched = rules.FindMatchingRule("chrome", null, remote, 80, "Tcp");
+        Assert.Null(unmatched);
+        var port80 = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
+            TransportProtocol.Tcp, 80, 65_536, closesFlow: false, isOutbound: false, remote,
+            loopback: false, TunnelAdapters.Side.Ordinary, out var d80, matchingRule: unmatched);
+        Assert.Equal(WinDivertInterceptor.PacketFate.Send, port80);
+        Assert.Equal(TimeSpan.Zero, d80);
+    }
+
+    [Fact]
+    public void Charge_ConnectionFilteredAllowRule_BypassesLowerPriorityProcessLimit()
+    {
+        long now = 1_000;
+        var rules = new RuleEngine();
+        var limiter = new ProcessRateLimiter(() => now);
+        var flows = new FlowTracker();
+        var reconciler = new RuleReconciler(rules, limiter, flows);
+        using var scheduler = new PacketScheduler();
+
+        var allowLan = new BandwidthRule
+        {
+            ProcessName = "chrome",
+            Action = RuleAction.Allow,
+            RemoteAddressFilter = "192.168.0.0/16",
+            Priority = 10
+        };
+        var limitAll = new BandwidthRule
+        {
+            ProcessName = "chrome",
+            Action = RuleAction.Limit,
+            DownloadBytesPerSecond = 1_000,
+            Priority = 0
+        };
+        rules.AddRule(allowLan);
+        rules.AddRule(limitAll);
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Tcp, IPAddress.Parse("192.168.1.5"), 50000,
+            IPAddress.Parse("93.184.216.34"), 443), 42, "chrome", null);
+        reconciler.Reconcile();
+
+        var wan = IPAddress.Parse("93.184.216.34");
+        var lan = IPAddress.Parse("192.168.1.50");
+        var wanRule = rules.FindMatchingRule("chrome", null, wan, 443, "Tcp");
+        var lanRule = rules.FindMatchingRule("chrome", null, lan, 443, "Tcp");
+        Assert.Equal(limitAll.Id, wanRule?.Id);
+        Assert.Equal(allowLan.Id, lanRule?.Id);
+
+        // Drain the process-wide 65,536 B bucket burst on WAN traffic.
+        WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
+            TransportProtocol.Tcp, 443, 65_536, closesFlow: false, isOutbound: false, wan,
+            loopback: false, TunnelAdapters.Side.Ordinary, out _, matchingRule: wanRule);
+        var wanDelayed = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
+            TransportProtocol.Tcp, 443, 500, closesFlow: false, isOutbound: false, wan,
+            loopback: false, TunnelAdapters.Side.Ordinary, out var dWan, matchingRule: wanRule);
+        Assert.Equal(WinDivertInterceptor.PacketFate.Delay, wanDelayed);
+        Assert.True(dWan > TimeSpan.Zero);
+
+        // LAN packet matches the higher-priority Allow rule and bypasses the process-wide limit.
+        var lanAllowed = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
+            TransportProtocol.Tcp, 443, 65_536, closesFlow: false, isOutbound: false, lan,
+            loopback: false, TunnelAdapters.Side.Ordinary, out var dLan, matchingRule: lanRule);
+        Assert.Equal(WinDivertInterceptor.PacketFate.Send, lanAllowed);
+        Assert.Equal(TimeSpan.Zero, dLan);
+    }
+
+    [Fact]
+    public void Charge_ConnectionFilteredLimitRule_RespectsProtectedProcessAndWholePcLimit()
+    {
+        long now = 1_000;
+        var rules = new RuleEngine();
+        var limiter = new ProcessRateLimiter(() => now);
+        var flows = new FlowTracker();
+        var reconciler = new RuleReconciler(rules, limiter, flows);
+        using var scheduler = new PacketScheduler();
+
+        var domainRule = new BandwidthRule
+        {
+            ProcessName = "chrome",
+            Action = RuleAction.Limit,
+            DownloadBytesPerSecond = 1_000,
+            DnsDomainFilter = "*.example.com",
+            Priority = 10
+        };
+        rules.AddRule(domainRule);
+        reconciler.Reconcile();
+
+        var remote = IPAddress.Parse("93.184.216.34");
+        var matched = rules.FindMatchingRule("chrome", null, remote, 443, "Tcp", resolvedDomain: "cdn.example.com");
+        Assert.Equal(domainRule.Id, matched?.Id);
+
+        // Protected Windows process is never app-limited even when a connection-filtered rule matches.
+        for (int i = 0; i < 4; i++)
+        {
+            var fate = WinDivertInterceptor.Charge(limiter, scheduler, 99, ProcessProtection.Windows,
+                TransportProtocol.Tcp, 443, 65_536, closesFlow: false, isOutbound: false, remote,
+                loopback: false, TunnelAdapters.Side.Ordinary, out var d, matchingRule: matched);
+            Assert.Equal(WinDivertInterceptor.PacketFate.Send, fate);
+            Assert.Equal(TimeSpan.Zero, d);
+        }
+
+        // Whole-PC limit still applies alongside a connection-filtered Limit rule on an ordinary app.
+        limiter.SetPcLimit(new WholePcLimit { DownloadBytesPerSecond = 500 });
+        WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
+            TransportProtocol.Tcp, 443, 65_536, closesFlow: false, isOutbound: false, remote,
+            loopback: false, TunnelAdapters.Side.Ordinary, out _, matchingRule: matched);
+        var combined = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
+            TransportProtocol.Tcp, 443, 500, closesFlow: false, isOutbound: false, remote,
+            loopback: false, TunnelAdapters.Side.Ordinary, out var dCombined, matchingRule: matched);
+        Assert.Equal(WinDivertInterceptor.PacketFate.Delay, combined);
+        // 500 B at 500 B/s whole-PC takes 1.0 s (longer than 0.5 s from the 1000 B/s rule bucket).
+        Assert.Equal(TimeSpan.FromSeconds(1), dCombined);
+
+        // Removing the rule cleans up its per-rule bucket on reconcile.
+        rules.RemoveRule(domainRule.Id);
+        reconciler.Reconcile();
+        Assert.False(limiter.HasRuleRateLimit(domainRule.Id, isUpload: false));
+    }
+
+    [Fact]
+    public void Charge_UsedUpQuotaThrottle_StillAppliesUnderConnectionFilteredAllowAndLimitRules()
+    {
+        long now = 1_000;
+        var rules = new RuleEngine();
+        var monitor = new TrafficMonitor();
+        var quotas = new QuotaTracker(rules, monitor);
+        var limiter = new ProcessRateLimiter(() => now);
+        var flows = new FlowTracker();
+        var reconciler = new RuleReconciler(rules, limiter, flows, quotas);
+        using var scheduler = new PacketScheduler();
+
+        var allowLan = new BandwidthRule
+        {
+            ProcessName = "chrome",
+            Action = RuleAction.Allow,
+            RemoteAddressFilter = "192.168.0.0/16",
+            Priority = 20
+        };
+        var fastPort = new BandwidthRule
+        {
+            ProcessName = "chrome",
+            Action = RuleAction.Limit,
+            Direction = RuleDirection.Download,
+            DownloadBytesPerSecond = 1_000_000,
+            RemotePortFilter = 443,
+            Priority = 10
+        };
+        var quotaRule = new BandwidthRule
+        {
+            ProcessName = "chrome",
+            Action = RuleAction.Allow,
+            Priority = 0,
+            Quota = new QuotaConfig
+            {
+                LimitBytes = 1_000,
+                OnExceeded = QuotaAction.Throttle,
+                ThrottleBytesPerSecond = 1_000
+            }
+        };
+        rules.AddRule(allowLan);
+        rules.AddRule(fastPort);
+        rules.AddRule(quotaRule);
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Tcp, IPAddress.Parse("192.168.1.5"), 50000,
+            IPAddress.Parse("93.184.216.34"), 443), 42, "chrome", null);
+        monitor.RecordBytes(42, "chrome", 2_000, false);
+        quotas.Update();
+        reconciler.Reconcile();
+        Assert.True(limiter.HasQuotaThrottle(42));
+
+        // Connection-filtered Allow rule still respects the exceeded quota throttle.
+        var lan = IPAddress.Parse("192.168.1.50");
+        WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
+            TransportProtocol.Tcp, 80, 65_536, closesFlow: false, isOutbound: false, lan,
+            loopback: false, TunnelAdapters.Side.Ordinary, out _, matchingRule: allowLan);
+        var lanThrottled = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
+            TransportProtocol.Tcp, 80, 500, closesFlow: false, isOutbound: false, lan,
+            loopback: false, TunnelAdapters.Side.Ordinary, out var dLan, matchingRule: allowLan);
+        Assert.Equal(WinDivertInterceptor.PacketFate.Delay, lanThrottled);
+        Assert.True(dLan >= TimeSpan.FromMilliseconds(400));
+
+        // Download-only fast connection-filtered Limit rule still enforces quota throttle on uploads too.
+        var wan = IPAddress.Parse("93.184.216.34");
+        WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
+            TransportProtocol.Tcp, 443, 65_536, closesFlow: false, isOutbound: true, wan,
+            loopback: false, TunnelAdapters.Side.Ordinary, out _, matchingRule: fastPort);
+        var upThrottled = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
+            TransportProtocol.Tcp, 443, 500, closesFlow: false, isOutbound: true, wan,
+            loopback: false, TunnelAdapters.Side.Ordinary, out var dUp, matchingRule: fastPort);
+        Assert.Equal(WinDivertInterceptor.PacketFate.Delay, upThrottled);
+        Assert.True(dUp >= TimeSpan.FromMilliseconds(400));
+
+        // Process-wide traffic shares the same quota-throttle bucket (no 2x burst across mixed paths).
+        var wanMixed = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
+            TransportProtocol.Tcp, 80, 500, closesFlow: false, isOutbound: false, wan,
+            loopback: false, TunnelAdapters.Side.Ordinary, out var dMixed, matchingRule: null);
+        Assert.Equal(WinDivertInterceptor.PacketFate.Delay, wanMixed);
+        Assert.True(dMixed >= TimeSpan.FromMilliseconds(900));
+
+        // IPv4-mapped IPv6 matches IPv4 CIDR filters without allocating.
+        Assert.True(allowLan.MatchesConnection(IPAddress.Parse("::ffff:192.168.1.50"), 443, "Tcp"));
+    }
+
+    [Fact]
+    public void Charge_ConnectionFilteredAllow_DoesNotStallBehindDelayedProcessWideQueueWithWholePc()
+    {
+        long now = 1_000;
+        var rules = new RuleEngine();
+        var limiter = new ProcessRateLimiter(() => now);
+        limiter.SetPcLimit(new WholePcLimit { DownloadBytesPerSecond = 100_000_000, IncludeLan = true });
+        var flows = new FlowTracker();
+        var reconciler = new RuleReconciler(rules, limiter, flows);
+        using var scheduler = new PacketScheduler();
+
+        var allowLan = new BandwidthRule
+        {
+            ProcessName = "chrome",
+            Action = RuleAction.Allow,
+            RemoteAddressFilter = "192.168.0.0/16",
+            Priority = 10
+        };
+        var slowAll = new BandwidthRule
+        {
+            ProcessName = "chrome",
+            Action = RuleAction.Limit,
+            DownloadBytesPerSecond = 1_000,
+            Priority = 0
+        };
+        rules.AddRule(allowLan);
+        rules.AddRule(slowAll);
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Tcp, IPAddress.Parse("192.168.1.5"), 50000,
+            IPAddress.Parse("93.184.216.34"), 443), 42, "chrome", null);
+        reconciler.Reconcile();
+
+        // Stage a delayed packet into the process-wide queue lane (Guid.Empty).
+        var dummyPacket = Ipv4Tcp(IPAddress.Parse("93.184.216.34"), 443, IPAddress.Parse("192.168.1.5"), 50000, 10);
+        var addr = new WinDivertAddress { Outbound = false };
+        scheduler.Stage(42, dummyPacket, addr, TimeSpan.FromSeconds(1.5));
+        Assert.True(scheduler.HasQueued(42, isOutbound: false));
+
+        // Even with a WholePcLimit active and the process-wide lane queued, the Allow rule uses its own lane and sends now.
+        var lan = IPAddress.Parse("192.168.1.50");
+        var fate = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
+            TransportProtocol.Tcp, 443, 1_000, closesFlow: false, isOutbound: false, lan,
+            loopback: false, TunnelAdapters.Side.Ordinary, out var delay, matchingRule: allowLan);
+        Assert.Equal(WinDivertInterceptor.PacketFate.Send, fate);
+        Assert.Equal(TimeSpan.Zero, delay);
+    }
+
+    [Fact]
+    public void Charge_NewlyActivatedScheduledConnectionFilteredLimit_EnforcesBeforeNextReconcile()
+    {
+        long now = 1_000;
+        var limiter = new ProcessRateLimiter(() => now);
+        using var scheduler = new PacketScheduler();
+        var rule = new BandwidthRule
+        {
+            ProcessName = "chrome",
+            Action = RuleAction.Limit,
+            DownloadBytesPerSecond = 1_000,
+            RemotePortFilter = 443
+        };
+        // RuleReconciler.Reconcile() has NOT run since the rule activated.
+        var remote = IPAddress.Parse("93.184.216.34");
+        WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
+            TransportProtocol.Tcp, 443, 65_536, closesFlow: false, isOutbound: false, remote,
+            loopback: false, TunnelAdapters.Side.Ordinary, out _, matchingRule: rule);
+        var second = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
+            TransportProtocol.Tcp, 443, 500, closesFlow: false, isOutbound: false, remote,
+            loopback: false, TunnelAdapters.Side.Ordinary, out var delay, matchingRule: rule);
+
+        Assert.Equal(WinDivertInterceptor.PacketFate.Delay, second);
+        Assert.True(delay > TimeSpan.Zero);
+    }
+
+    [Fact]
+    public void ConnectionFilteredRuleLookupAndCharge_AllocatesZeroBytesPerPacket()
+    {
+        long now = 1_000;
+        var rules = new RuleEngine();
+        var limiter = new ProcessRateLimiter(() => now);
+        var flows = new FlowTracker();
+        var reconciler = new RuleReconciler(rules, limiter, flows);
+        using var scheduler = new PacketScheduler();
+
+        var rule = new BandwidthRule
+        {
+            ProcessName = "chrome",
+            Action = RuleAction.Limit,
+            DownloadBytesPerSecond = 10_000_000,
+            RemoteAddressFilter = "93.184.216.0/24",
+            RemotePortFilter = 443,
+            ProtocolFilter = "Tcp",
+            DnsDomainFilter = "*.example.com",
+            CountryFilter = ["US", "CA"]
+        };
+        rules.AddRule(rule);
+        reconciler.Reconcile();
+
+        var remote = IPAddress.Parse("93.184.216.34");
+        // Warm up JIT and static caches.
+        var warm = rules.FindMatchingRuleReadOnly("chrome", null, remote, 443, "Tcp", "US", "cdn.example.com");
+        Assert.NotNull(warm);
+        WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
+            TransportProtocol.Tcp, 443, 1_000, closesFlow: false, isOutbound: false, remote,
+            loopback: false, TunnelAdapters.Side.Ordinary, out _, matchingRule: warm);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++)
+        {
+            var matched = rules.FindMatchingRuleReadOnly("chrome", null, remote, 443, "Tcp", "US", "cdn.example.com");
+            WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
+                TransportProtocol.Tcp, 443, 1_000, closesFlow: false, isOutbound: false, remote,
+                loopback: false, TunnelAdapters.Side.Ordinary, out _, matchingRule: matched);
+        }
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact]
+    public void TryReserveRule_DefaultInterfaceMethod_RejectsBlockedProcessEvenWithWholePc()
+    {
+        OpenNetLimit.Core.Interfaces.IRateLimiter fake = new BlockedWholePcFakeLimiter();
+        bool ok = fake.TryReserveRule(Guid.NewGuid(), 7, 100, isUpload: false, wholePc: true,
+            TimeSpan.FromSeconds(1), out var delay);
+        Assert.False(ok);
+        Assert.Equal(TimeSpan.Zero, delay);
+        Assert.Equal(0, ((BlockedWholePcFakeLimiter)fake).WholePcCalls);
+    }
+
+    private sealed class BlockedWholePcFakeLimiter : OpenNetLimit.Core.Interfaces.IRateLimiter
+    {
+        public int WholePcCalls { get; private set; }
+        public WholePcLimit? PcLimit => null;
+        public bool TryConsume(uint processId, int byteCount, bool isUpload) => false;
+        public TimeSpan GetDelay(uint processId, int byteCount, bool isUpload) => TimeSpan.Zero;
+        public bool TryReserve(uint processId, int byteCount, bool isUpload, TimeSpan maxDelay, out TimeSpan delay) { delay = TimeSpan.Zero; return false; }
+        public bool TryReserve(uint processId, int byteCount, bool isUpload, bool wholePc, TimeSpan maxDelay, out TimeSpan delay) { delay = TimeSpan.Zero; return false; }
+        public bool TryReserveWholePc(uint processId, int byteCount, bool isUpload, TimeSpan maxDelay, out TimeSpan delay) { WholePcCalls++; delay = TimeSpan.Zero; return true; }
+        public void SetPriority(uint processId, TrafficPriority priority) { }
+        public TrafficPriority PriorityOf(uint processId) => TrafficPriority.Normal;
+        public void SetPcLimit(WholePcLimit? limit) { }
+        public bool TryGetLimit(uint processId, out long dl, out long ul) { dl = ul = 0; return false; }
+        public void SetLimit(uint processId, long dl, long ul) { }
+        public void Block(uint processId) { }
+        public bool IsBlocked(uint processId) => true;
+        public void RemoveLimit(uint processId) { }
+        public void RemoveAll() { }
+        public bool HasLimit(uint processId) => true;
+    }
+
+    [Fact]
+    public void TryReserveRule_RefundsRuleBucketWhenWholePcRejectsAndRespectsQuotaBlock()
+    {
+        long now = 1_000;
+        var limiter = new ProcessRateLimiter(() => now);
+        var ruleId = Guid.NewGuid();
+        limiter.SetRuleLimit(ruleId, 10_000, 0);
+        // Tight whole-PC limit (100 B/s, 65,536 B burst) rejects a 70,000 B packet past 1 s maxDelay.
+        limiter.SetPcLimit(new WholePcLimit { DownloadBytesPerSecond = 100 });
+
+        bool ok = limiter.TryReserveRule(ruleId, 7, 70_000, isUpload: false, wholePc: true,
+            TimeSpan.FromSeconds(1), out var delay);
+        Assert.False(ok);
+        Assert.Equal(TimeSpan.Zero, delay);
+
+        // Because the rule bucket was refunded, a subsequent non-whole-PC reserve still gets the full 65,536 B burst immediately.
+        bool afterRefund = limiter.TryReserveRule(ruleId, 7, 65_536, isUpload: false, wholePc: false,
+            TimeSpan.FromSeconds(1), out var d2);
+        Assert.True(afterRefund);
+        Assert.Equal(TimeSpan.Zero, d2);
+
+        // A quota-blocked process is also rejected by TryReserveRule.
+        limiter.Block(7);
+        bool blocked = limiter.TryReserveRule(ruleId, 7, 100, isUpload: false, wholePc: false,
+            TimeSpan.FromSeconds(1), out _);
+        Assert.False(blocked);
+    }
 }

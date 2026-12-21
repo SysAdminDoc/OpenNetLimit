@@ -104,7 +104,18 @@ public class BandwidthRule
     /// </summary>
     public TrafficPriority TrafficPriority { get; set; } = TrafficPriority.Normal;
 
-    public string? RemoteAddressFilter { get; set; }
+    private string? _remoteAddressFilter;
+    private ParsedRemoteFilter _parsedRemote;
+
+    public string? RemoteAddressFilter
+    {
+        get => _remoteAddressFilter;
+        set
+        {
+            _remoteAddressFilter = value;
+            _parsedRemote = ParsedRemoteFilter.Parse(value);
+        }
+    }
     public int? RemotePortFilter { get; set; }
     public string? ProtocolFilter { get; set; }
     public string[]? CountryFilter { get; set; }
@@ -207,21 +218,10 @@ public class BandwidthRule
         if (RemotePortFilter.HasValue && remotePort.HasValue && RemotePortFilter.Value != remotePort.Value)
             return false;
 
-        if (RemoteAddressFilter is not null && remoteAddress is not null)
+        if (_remoteAddressFilter is not null && remoteAddress is not null)
         {
-            if (RemoteAddressFilter.Contains('/'))
-            {
-                if (!MatchesCidr(remoteAddress, RemoteAddressFilter))
-                    return false;
-            }
-            else
-            {
-                // Trimmed, as IsValidRemoteAddressFilter reads it: "1.2.3.4 " passed the check and
-                // then never matched, so a Block rule on it blocked nothing.
-                if (!IPAddress.TryParse(RemoteAddressFilter.AsSpan().Trim(), out var filterIp) ||
-                    !filterIp.Equals(remoteAddress))
-                    return false;
-            }
+            if (!_parsedRemote.Matches(remoteAddress))
+                return false;
         }
 
         return true;
@@ -258,11 +258,11 @@ public class BandwidthRule
         if (resolvedDomain is null)
             return false;
 
-        if (DnsDomainFilter.StartsWith("*."))
+        if (DnsDomainFilter.StartsWith("*.", StringComparison.Ordinal))
         {
-            var suffix = DnsDomainFilter[1..]; // ".example.com"
-            return resolvedDomain.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) ||
-                   resolvedDomain.Equals(DnsDomainFilter[2..], StringComparison.OrdinalIgnoreCase);
+            var domainSpan = resolvedDomain.AsSpan();
+            return domainSpan.EndsWith(DnsDomainFilter.AsSpan(1), StringComparison.OrdinalIgnoreCase) ||
+                   domainSpan.Equals(DnsDomainFilter.AsSpan(2), StringComparison.OrdinalIgnoreCase);
         }
 
         return resolvedDomain.Equals(DnsDomainFilter, StringComparison.OrdinalIgnoreCase);
@@ -293,48 +293,105 @@ public class BandwidthRule
             return true;
         if (countryCode is null)
             return false;
-        return CountryFilter.Any(c => c.Equals(countryCode, StringComparison.OrdinalIgnoreCase));
+        for (int i = 0; i < CountryFilter.Length; i++)
+        {
+            if (CountryFilter[i].Equals(countryCode, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
     }
 
-    private static bool MatchesCidr(IPAddress address, string cidr)
+    private readonly struct ParsedRemoteFilter
     {
-        var span = cidr.AsSpan().Trim();
-        int slash = span.IndexOf('/');
-        if (slash <= 0 || slash == span.Length - 1)
-            return false;
-        if (!IPAddress.TryParse(span[..slash], out var network) ||
-            !int.TryParse(span[(slash + 1)..], System.Globalization.NumberStyles.Integer,
-                System.Globalization.CultureInfo.InvariantCulture, out var prefixLen))
-            return false;
+        private readonly bool _valid;
+        private readonly int _length;
+        private readonly int _prefixLen;
+        private readonly ulong _hi;
+        private readonly ulong _lo;
 
-        Span<byte> networkBytes = stackalloc byte[16];
-        Span<byte> addressBytes = stackalloc byte[16];
-        if (!network.TryWriteBytes(networkBytes, out int netLen) ||
-            !address.TryWriteBytes(addressBytes, out int addrLen) ||
-            netLen != addrLen)
-            return false;
-
-        int maxBits = netLen * 8;
-        if (prefixLen < 0 || prefixLen > maxBits)
-            return false;
-
-        var fullBytes = prefixLen / 8;
-        var remainingBits = prefixLen % 8;
-
-        for (int i = 0; i < fullBytes; i++)
+        private ParsedRemoteFilter(int length, int prefixLen, ulong hi, ulong lo)
         {
-            if (networkBytes[i] != addressBytes[i])
-                return false;
+            _valid = true;
+            _length = length;
+            _prefixLen = prefixLen;
+            _hi = hi;
+            _lo = lo;
         }
 
-        if (remainingBits > 0)
+        public static ParsedRemoteFilter Parse(string? filter)
         {
-            var mask = (byte)(0xFF << (8 - remainingBits));
-            if ((networkBytes[fullBytes] & mask) != (addressBytes[fullBytes] & mask))
-                return false;
+            if (string.IsNullOrWhiteSpace(filter))
+                return default;
+            var span = filter.AsSpan().Trim();
+            int slash = span.IndexOf('/');
+            IPAddress? network;
+            int prefixLen;
+            if (slash < 0)
+            {
+                if (!IPAddress.TryParse(span, out network))
+                    return default;
+                prefixLen = network.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 ? 128 : 32;
+            }
+            else
+            {
+                if (slash == 0 || slash == span.Length - 1 || span[(slash + 1)..].IndexOf('/') >= 0)
+                    return default;
+                if (!IPAddress.TryParse(span[..slash], out network) ||
+                    !int.TryParse(span[(slash + 1)..], System.Globalization.NumberStyles.Integer,
+                        System.Globalization.CultureInfo.InvariantCulture, out prefixLen))
+                    return default;
+            }
+
+            Span<byte> bytes = stackalloc byte[16];
+            bytes.Clear();
+            if (!network.TryWriteBytes(bytes, out int len))
+                return default;
+            int maxBits = len * 8;
+            if (prefixLen < 0 || prefixLen > maxBits)
+                return default;
+
+            ulong hi = System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(bytes);
+            ulong lo = System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(bytes[8..]);
+            return new ParsedRemoteFilter(len, prefixLen, hi, lo);
         }
 
-        return true;
+        public bool Matches(IPAddress address)
+        {
+            if (!_valid)
+                return false;
+            Span<byte> bytes = stackalloc byte[16];
+            bytes.Clear();
+            if (!address.TryWriteBytes(bytes, out int len))
+                return false;
+
+            ulong addrHi = System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(bytes);
+            ulong addrLo = System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(bytes[8..]);
+            if (len != _length)
+            {
+                // Unwrap IPv4-mapped IPv6 (::ffff:a.b.c.d) against IPv4 filters without allocating.
+                if (len == 16 && _length == 4 && addrHi == 0 && (addrLo >> 32) == 0xFFFFUL)
+                {
+                    addrHi = (addrLo & 0xFFFF_FFFFUL) << 32;
+                    addrLo = 0;
+                }
+                else
+                {
+                    return false;
+                }
+            }
+            if (_prefixLen == 0)
+                return true;
+            if (_prefixLen <= 64)
+            {
+                ulong mask = _prefixLen == 64 ? ulong.MaxValue : ~((1UL << (64 - _prefixLen)) - 1UL);
+                return (addrHi & mask) == (_hi & mask);
+            }
+            if (addrHi != _hi)
+                return false;
+            int rem = _prefixLen - 64;
+            ulong loMask = rem == 64 ? ulong.MaxValue : ~((1UL << (64 - rem)) - 1UL);
+            return (addrLo & loMask) == (_lo & loMask);
+        }
     }
 
     public BandwidthRule Clone() => new()
