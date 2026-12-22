@@ -35,6 +35,36 @@ public class TrafficMonitorTests
     }
 
     [Fact]
+    public void ASampleThatRunsLate_ShowsTheSpeedOverTheTimeThatPassed()
+    {
+        long tick = 50_000;
+        using var monitor = new TrafficMonitor(TimeSpan.FromSeconds(1), null, sampleOnTimer: false, tickMs: () => tick);
+
+        tick += 1000;
+        monitor.RecordBytes(1, "curl", 500_000, isUpload: false);
+        monitor.RecordBytes(1, "curl", 20_000, isUpload: true);
+        monitor.SampleRates();
+        var onTime = Assert.Single(monitor.TakeSnapshot().Processes);
+        Assert.Equal(500_000, onTime.CurrentDownloadBytesPerSecond);
+        Assert.Equal(20_000, onTime.CurrentUploadBytesPerSecond);
+
+        // A busy PC runs the next tick a second late: two seconds of bytes at the same speed.
+        tick += 2000;
+        monitor.RecordBytes(1, "curl", 1_000_000, isUpload: false);
+        monitor.RecordBytes(1, "curl", 40_000, isUpload: true);
+        monitor.SampleRates();
+        var late = Assert.Single(monitor.TakeSnapshot().Processes);
+        Assert.Equal(500_000, late.CurrentDownloadBytesPerSecond);
+        Assert.Equal(20_000, late.CurrentUploadBytesPerSecond);
+
+        // A sample sooner than the interval still counts as one interval.
+        tick += 100;
+        monitor.RecordBytes(1, "curl", 300_000, isUpload: false);
+        monitor.SampleRates();
+        Assert.Equal(300_000, Assert.Single(monitor.TakeSnapshot().Processes).CurrentDownloadBytesPerSecond);
+    }
+
+    [Fact]
     public void Snapshot_SaysWhichAppsAreCutOff_AndAtWhatPriority()
     {
         var rules = new RuleEngine();

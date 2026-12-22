@@ -6,6 +6,11 @@
 - Speed input boxes across the inline app list, Set Limit, Whole-PC Limit, Rule Editor (limits and quota throttle), Alert Editor, Power Watch, and Ask mode prompts now accept and display `Kbps` (`1 Kbps = 1,000 bits/s`) when `bits/s` display units are enabled in Settings, updating live on unit changes while preserving untouched byte-exact values on edit.
 - Propagated `FlowDirection` (RTL/LTR) automatically to all secondary dialogs and open windows on creation and culture changes, and added `--suite dialogs|all` isolated-desktop visual capture support for Settings, Rule Editor, Alert Editor, Power Watch, Ask Prompt, and Connection Log in Dark and Light themes.
 
+### Fixed
+- `TrafficMonitor.SampleRates` now divides sampled bytes by the actual elapsed monotonic time on delayed ticks instead of a fixed 1-second divisor, preventing inflated speed spikes on busy machines.
+- `NlmNetworks.Advise` now isolates per-connection-point failures (such as `E_NOINTERFACE` on Windows Server cost events) and releases failed COM connection points so network change subscriptions stay active.
+- `onl selftest` now checks post-removal throughput against twice the held-limit tolerance (`2.6x`) instead of requiring full initial headroom (`4x`), preventing false failures when loopback slows on a loaded machine.
+
 ## 1.2.0 (2026-12-21)
 
 ### Added

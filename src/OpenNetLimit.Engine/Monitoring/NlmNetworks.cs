@@ -127,26 +127,31 @@ internal static class NlmNetworks
         {
             var container = (IConnectionPointContainer)manager;
             var sink = new EventSink(changed);
+            // Each kind on its own: a Windows that has no cost events (CONNECT_E_NOCONNECTION) or
+            // whose cost point turns the sink away (E_NOINTERFACE, an InvalidCastException here)
+            // still raises the network events, and those are what tell the service to read again.
+            var refused = new List<string>();
             foreach (var events in new[] { CostEventsId, NetworkEventsId })
             {
                 var iid = events;
-                IConnectionPoint? point;
+                IConnectionPoint? point = null;
                 try
                 {
                     container.FindConnectionPoint(ref iid, out point);
+                    if (point is null)
+                        continue;
+                    point.Advise(sink, out var cookie);
+                    advised.Add((point, cookie));
                 }
-                catch (COMException)
+                catch (Exception ex) when (ex is COMException or InvalidCastException or UnauthorizedAccessException)
                 {
-                    // CONNECT_E_NOCONNECTION: this Windows doesn't raise these.
-                    point = null;
+                    if (point is not null && Marshal.IsComObject(point))
+                        Marshal.ReleaseComObject(point);
+                    refused.Add($"{(events == CostEventsId ? "cost" : "network")} events: {ex.Message} (0x{ex.HResult:X8})");
                 }
-                if (point is null)
-                    continue;
-                point.Advise(sink, out var cookie);
-                advised.Add((point, cookie));
             }
             if (advised.Count == 0)
-                throw new COMException("The Network List Manager has no connection point for its events.");
+                throw new COMException($"The Network List Manager took no subscription ({string.Join("; ", refused)}).");
             return new Subscription(manager, advised);
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException or UnauthorizedAccessException)

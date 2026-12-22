@@ -212,10 +212,33 @@ public sealed class NetworkWatcherTests : IDisposable
     [Fact]
     public void TheWindowsNetworkList_TakesASubscriptionAndLetsItGo()
     {
-        // Read only: it asks to be told of changes, then stops asking.
-        using var subscription = NlmNetworks.Watch(() => { });
+        // Read only: it asks to be told of changes, then stops asking. A failure says what Windows
+        // refused, which is the only way to see it on CI's Windows Server runner.
+        var warnings = new WarningCollector();
+        System.Diagnostics.Trace.Listeners.Add(warnings);
+        IDisposable? subscription;
+        try
+        {
+            subscription = NlmNetworks.Watch(() => { });
+        }
+        finally
+        {
+            System.Diagnostics.Trace.Listeners.Remove(warnings);
+        }
+        using (subscription)
+            Assert.True(subscription is not null, string.Join(" | ", warnings.Lines));
+    }
 
-        Assert.NotNull(subscription);
+    private sealed class WarningCollector : System.Diagnostics.TraceListener
+    {
+        private readonly System.Collections.Concurrent.ConcurrentQueue<string> _lines = new();
+        public IEnumerable<string> Lines => _lines;
+        public override void Write(string? message) { }
+        public override void WriteLine(string? message)
+        {
+            if (message is not null && message.Contains("network", StringComparison.OrdinalIgnoreCase))
+                _lines.Enqueue(message);
+        }
     }
 
     [Fact]
@@ -233,6 +256,25 @@ public sealed class NetworkWatcherTests : IDisposable
         Assert.Equal(1, point.Advised);
         subscription.Dispose();
         Assert.Equal(1, point.Unadvised);
+    }
+
+    [Fact]
+    public void ANetworkListWhoseCostPointRefusesTheSink_StillHasItsNetworkEventsWatched()
+    {
+        // The cost point is found but won't take the sink: that used to drop the whole
+        // subscription, network events included (CI's Windows Server runner, 2026-12-19).
+        var list = new FakeNetworkList(raisesCostEvents: true, costSinkRefused: true);
+
+        var subscription = NlmNetworks.Advise(list, () => { });
+
+        Assert.NotNull(subscription);
+        var network = Assert.Single(list.Points, p => p.Iid == NlmNetworks.NetworkEventsId);
+        Assert.Equal(1, network.Advised);
+        var cost = Assert.Single(list.Points, p => p.Iid == NlmNetworks.CostEventsId);
+        Assert.Equal(0, cost.Advised);
+        subscription.Dispose();
+        Assert.Equal(1, network.Unadvised);
+        Assert.Equal(0, cost.Unadvised);
     }
 
     [Fact]
@@ -265,7 +307,8 @@ public sealed class NetworkWatcherTests : IDisposable
     }
 
     /// <summary>A network list's connection points, as Windows Server's or a client's.</summary>
-    private sealed class FakeNetworkList(bool raisesCostEvents, bool raisesNetworkEvents = true)
+    /// <param name="costSinkRefused">The cost point is there but turns the sink away (E_NOINTERFACE).</param>
+    private sealed class FakeNetworkList(bool raisesCostEvents, bool raisesNetworkEvents = true, bool costSinkRefused = false)
         : System.Runtime.InteropServices.ComTypes.IConnectionPointContainer
     {
         public List<FakeConnectionPoint> Points { get; } = [];
@@ -275,16 +318,17 @@ public sealed class NetworkWatcherTests : IDisposable
 
         public void FindConnectionPoint(ref Guid riid, out System.Runtime.InteropServices.ComTypes.IConnectionPoint ppCP)
         {
-            bool raises = riid == NlmNetworks.CostEventsId ? raisesCostEvents : raisesNetworkEvents;
+            bool cost = riid == NlmNetworks.CostEventsId;
+            bool raises = cost ? raisesCostEvents : raisesNetworkEvents;
             if (!raises)
                 throw new System.Runtime.InteropServices.COMException("CONNECT_E_NOCONNECTION", unchecked((int)0x80040200));
-            var point = new FakeConnectionPoint(riid);
+            var point = new FakeConnectionPoint(riid, refusesSink: cost && costSinkRefused);
             Points.Add(point);
             ppCP = point;
         }
     }
 
-    private sealed class FakeConnectionPoint(Guid iid) : System.Runtime.InteropServices.ComTypes.IConnectionPoint
+    private sealed class FakeConnectionPoint(Guid iid, bool refusesSink = false) : System.Runtime.InteropServices.ComTypes.IConnectionPoint
     {
         public Guid Iid => iid;
         public int Advised { get; private set; }
@@ -292,6 +336,9 @@ public sealed class NetworkWatcherTests : IDisposable
 
         public void Advise(object pUnkSink, out int pdwCookie)
         {
+            // E_NOINTERFACE comes back through COM interop as an InvalidCastException.
+            if (refusesSink)
+                throw new InvalidCastException("No such interface supported (0x80004002)");
             Advised++;
             pdwCookie = 7;
         }

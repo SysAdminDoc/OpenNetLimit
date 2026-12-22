@@ -42,6 +42,14 @@ internal sealed class SelfTest(ISelfTestService service, IThroughputProbe probe,
     /// <summary>Unlimited traffic has to beat the limit by this much, or a pass would prove nothing.</summary>
     internal const double Headroom = 4;
 
+    /// <summary>
+    /// Traffic this far over the limit once the rule is gone shows the limit is off: twice what a
+    /// held limit lets through (<see cref="Tolerance"/>). Asking for <see cref="Headroom"/> again
+    /// failed a busy PC whose loopback slowed between the first measurement and the last (2.2 MB/s,
+    /// then 832 KB/s against 256 KB/s on a loaded test VM) with "didn't lift the limit".
+    /// </summary>
+    internal const double LiftedShare = Tolerance * 2;
+
     /// <summary>Time for the service to apply or lift the rule before measuring.</summary>
     public TimeSpan SettleTime { get; init; } = TimeSpan.FromSeconds(1);
 
@@ -137,7 +145,7 @@ internal sealed class SelfTest(ISelfTestService service, IThroughputProbe probe,
 
         await Task.Delay(SettleTime, ct);
         var lifted = await probe.MeasureBytesPerSecondAsync(ct);
-        var restored = lifted >= limitBytesPerSecond * Headroom;
+        var restored = lifted > limitBytesPerSecond * LiftedShare;
         Say($"  rule removed   {Rate(lifted),12}  {(restored ? "ok" : "FAIL")}");
 
         if (!held)

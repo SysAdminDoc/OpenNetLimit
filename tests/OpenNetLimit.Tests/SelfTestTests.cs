@@ -78,6 +78,34 @@ public class SelfTestTests
     }
 
     [Fact]
+    public async Task ABusyPcWhoseLoopbackSlowsAfterTheRule_StillShowsTheLimitLifted()
+    {
+        // Measured on a loaded test VM: 2.2 MB/s unlimited, 107 KB/s limited, 832 KB/s with the rule
+        // gone. No held 256 KB/s limit lets 832 KB/s through, yet it failed for not reaching 4x.
+        var service = new FakeService();
+        var output = new StringWriter();
+
+        var exit = await Run(service, new SequenceProbe(2.2 * 1024 * 1024, 107 * 1024, 832 * 1024), output);
+
+        Assert.Equal(0, exit);
+        Assert.EndsWith("PASS" + Environment.NewLine, output.ToString());
+    }
+
+    [Fact]
+    public async Task TrafficStillNearTheLimitOnceTheRuleIsGone_Fails()
+    {
+        var service = new FakeService();
+        var output = new StringWriter();
+
+        // 600 KB/s is under twice what a held 256 KB/s limit lets through (1.3x), so it isn't
+        // clearly free of it.
+        var exit = await Run(service, new SequenceProbe(Unlimited, 260 * 1024, 600 * 1024), output);
+
+        Assert.Equal(1, exit);
+        Assert.Contains("didn't lift the limit", output.ToString());
+    }
+
+    [Fact]
     public async Task MeasurementThatThrows_StillRemovesTheRule()
     {
         var service = new FakeService();
@@ -283,6 +311,14 @@ public class SelfTestTests
                 ActiveLimit = null;
             return Task.CompletedTask;
         }
+    }
+
+    /// <summary>Gives each measurement the next rate: unlimited, limited, then with the rule gone.</summary>
+    private sealed class SequenceProbe(params double[] rates) : IThroughputProbe
+    {
+        private int _next;
+
+        public Task<double> MeasureBytesPerSecondAsync(CancellationToken ct) => Task.FromResult(rates[_next++]);
     }
 
     /// <summary>Reports the limited rate while the service has the rule in force, the unlimited rate otherwise.</summary>

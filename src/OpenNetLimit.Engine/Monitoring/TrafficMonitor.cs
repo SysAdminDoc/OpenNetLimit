@@ -24,6 +24,9 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     private readonly Func<uint, TokenCheck>? _tokenCheck;
     private readonly object _sampleLock = new();
 
+    /// <summary>When <see cref="SampleRates"/> last ran, on <see cref="_tickMs"/>. Only used under <see cref="_sampleLock"/>.</summary>
+    private long _lastSampleTickMs;
+
     /// <summary>The process behind each entry, held until it exits. Only used under <see cref="_sampleLock"/>.</summary>
     private readonly Dictionary<uint, Held> _held = new();
 
@@ -92,6 +95,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         _flows = flows;
         _utcNow = utcNow ?? (() => DateTime.UtcNow);
         _tickMs = tickMs ?? (() => Environment.TickCount64);
+        _lastSampleTickMs = _tickMs();
         _tokenCheck = tokenCheck;
         _snapshotTimer = sampleOnTimer
             ? new Timer(OnSnapshotTick, null, snapshotInterval, snapshotInterval)
@@ -277,13 +281,20 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
             // Once per sample, not per process: a copy of the rules is a list's worth of allocations.
             var rules = _ruleEngine?.GetAllRules();
             var network = _ruleEngine?.Network;
+            // The bytes since the last sample, over the time that really passed. On a busy PC a
+            // tick can run a second or more late, and dividing two seconds of bytes by the one-second
+            // interval showed apps at twice their speed (and past their own limit). Never less than
+            // the interval, so samples taken back to back still read as one interval's worth.
+            long nowMs = _tickMs();
+            double seconds = Math.Max(_intervalSeconds, (nowMs - _lastSampleTickMs) / 1000.0);
+            _lastSampleTickMs = nowMs;
             foreach (var (pid, info) in _processes)
             {
                 long down = 0, up = 0;
                 if (_counters.TryGetValue(pid, out var counter))
                 {
-                    down = (long)Math.Round(Interlocked.Exchange(ref counter.DownloadBytes, 0) / _intervalSeconds);
-                    up = (long)Math.Round(Interlocked.Exchange(ref counter.UploadBytes, 0) / _intervalSeconds);
+                    down = (long)Math.Round(Interlocked.Exchange(ref counter.DownloadBytes, 0) / seconds);
+                    up = (long)Math.Round(Interlocked.Exchange(ref counter.UploadBytes, 0) / seconds);
                 }
                 if (HasExited(pid, info))
                 {
