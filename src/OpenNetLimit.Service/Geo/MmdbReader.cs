@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using OpenNetLimit.Core.Security;
 
 namespace OpenNetLimit.Service.Geo;
 
@@ -65,107 +66,28 @@ internal sealed class MmdbReader
         if (string.IsNullOrWhiteSpace(path))
             throw new ArgumentException("Database path is required.", nameof(path));
 
-        var trimmed = path.Trim();
-        if (IsDisallowedPath(trimmed))
-            throw new InvalidOperationException("GeoIP database path must be a local drive file, not a UNC or device path.");
-
-        var fullPath = Path.GetFullPath(trimmed);
-        if (IsDisallowedPath(fullPath))
-            throw new InvalidOperationException("GeoIP database path must resolve to a local drive file.");
-
-        int remainingHops = 16;
-        var validatedPath = ResolveAndValidateLocalPath(fullPath, expectFile: true, ref remainingHops);
+        if (!LocalDrivePathValidator.TryResolveLocalFile(
+                path,
+                out var validatedPath,
+                out var status,
+                out var error,
+                allowNonLinkReparsePoints: false,
+                maxHops: LocalDrivePathValidator.DefaultMaxHops))
+        {
+            throw status switch
+            {
+                LocalPathValidationStatus.NotFound => new FileNotFoundException($"GeoIP MMDB database file not found: {error}", path),
+                _ => new InvalidOperationException($"GeoIP database path rejected: {error}")
+            };
+        }
 
         using var stream = new FileStream(validatedPath, FileMode.Open, FileAccess.Read, FileShare.Read);
         var bytes = ReadBounded(stream, MaxDatabaseBytes);
         return Load(bytes);
     }
 
-    internal static bool IsDisallowedPath(string path)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-            return true;
-        // Reject UNC shares, mixed-slash network paths (/\ or \/), and Win32 device namespaces.
-        if (path[0] is '\\' or '/')
-            return true;
-        if (path.Length < 3 || !char.IsAsciiLetter(path[0]) || path[1] != ':' || path[2] is not ('\\' or '/'))
-            return true;
-        return false;
-    }
-
-    private static string ResolveAndValidateLocalPath(string fullPath, bool expectFile, ref int remainingHops)
-    {
-        if (remainingHops < 0)
-            throw new InvalidOperationException("GeoIP database path exceeded maximum symlink resolution hops.");
-
-        // Walk top-down from the drive root inspecting LinkTarget at each hop without opening
-        // remote targets (avoids triggering SMB on UNC symlinks/junctions before rejecting them).
-        if (expectFile && (fullPath.EndsWith('\\') || fullPath.EndsWith('/')))
-            throw new InvalidOperationException("GeoIP database path must name a file, not a directory.");
-
-        var root = Path.GetPathRoot(fullPath);
-        if (string.IsNullOrEmpty(root) || IsDisallowedPath(root))
-            throw new InvalidOperationException("GeoIP database path must be rooted on a local drive.");
-
-        var driveType = new DriveInfo(root).DriveType;
-        if (driveType is DriveType.Network or DriveType.Unknown or DriveType.NoRootDirectory)
-            throw new InvalidOperationException("GeoIP database must reside on a local drive, not a network share.");
-
-        var remainder = fullPath[root.Length..];
-        var parts = remainder.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
-            StringSplitOptions.RemoveEmptyEntries);
-
-        if (parts.Length == 0)
-        {
-            if (expectFile)
-                throw new InvalidOperationException("GeoIP database path must name a file, not a drive root.");
-            if (!new DirectoryInfo(root).Exists)
-                throw new DirectoryNotFoundException($"GeoIP MMDB drive root not found: {root}");
-            return root;
-        }
-
-        var current = root;
-        for (int i = 0; i < parts.Length; i++)
-        {
-            var segment = parts[i];
-            if (segment.Contains(':'))
-                throw new InvalidOperationException("GeoIP database path contains an invalid segment.");
-
-            current = Path.Join(current, segment);
-            bool isFileSegment = expectFile && i == parts.Length - 1;
-            FileSystemInfo info = isFileSegment ? new FileInfo(current) : new DirectoryInfo(current);
-            if (!info.Exists)
-            {
-                if (isFileSegment)
-                    throw new FileNotFoundException("GeoIP MMDB database file not found.", fullPath);
-                throw new DirectoryNotFoundException($"GeoIP MMDB parent directory not found: {current}");
-            }
-
-            if ((info.Attributes & FileAttributes.ReparsePoint) != 0)
-            {
-                if (--remainingHops < 0)
-                    throw new InvalidOperationException("GeoIP database path exceeded maximum symlink resolution hops.");
-
-                var rawTarget = info.LinkTarget;
-                if (string.IsNullOrWhiteSpace(rawTarget))
-                    throw new InvalidOperationException("GeoIP database reparse point target could not be verified.");
-
-                // Reject UNC/device/rooted-backslash targets immediately before any normalization/open.
-                if (rawTarget[0] is '\\' or '/')
-                    throw new InvalidOperationException("GeoIP database link target must be a local drive path.");
-
-                var parentDir = Path.GetDirectoryName(current) ?? root;
-                var resolvedTarget = Path.GetFullPath(rawTarget, parentDir);
-                if (IsDisallowedPath(resolvedTarget))
-                    throw new InvalidOperationException("GeoIP database link target must resolve to a local drive path.");
-
-                // Recursively validate every hop and ancestor of the target, then continue from it.
-                current = ResolveAndValidateLocalPath(resolvedTarget, isFileSegment, ref remainingHops);
-            }
-        }
-
-        return current;
-    }
+    internal static bool IsDisallowedPath(string path) =>
+        !LocalDrivePathValidator.HasLocalDrivePrefix(path);
 
     private static byte[] ReadBounded(Stream stream, long maxBytes)
     {

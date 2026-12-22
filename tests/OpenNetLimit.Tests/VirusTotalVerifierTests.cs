@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenNetLimit.Core.Models;
+using OpenNetLimit.Core.Security;
 using OpenNetLimit.Service.Security;
 using Xunit;
 
@@ -202,6 +203,51 @@ public class VirusTotalVerifierTests : IDisposable
         {
             try { Directory.Delete(link); } catch { }
             try { Directory.Delete(folder); } catch { }
+        }
+    }
+
+    [Theory]
+    [InlineData(@"\??\GLOBALROOT\Device\Mup\attacker\share")]
+    [InlineData(@"\\?\GLOBALROOT\Device\NamedPipe\evil")]
+    [InlineData(@"\??\Volume{11111111-1111-1111-1111-111111111111}\Users\u\dir")]
+    [InlineData(@"\\?\Volume{11111111-1111-1111-1111-111111111111}\Users\u\dir")]
+    [InlineData(@"\??\UNC\attacker\share\evil.exe")]
+    [InlineData(@"\\?\UNC\attacker\share\evil.exe")]
+    [InlineData(@"\Device\Mup\attacker\share")]
+    [InlineData(@"\\attacker\share\evil.exe")]
+    [InlineData("//attacker/share/evil.exe")]
+    [InlineData(@"\Windows\System32\cmd.exe")]
+    [InlineData(@"C:\Users\u\file.exe:stream")]
+    [InlineData(@"sub:stream\file.exe")]
+    public void LocalDrivePathValidator_RejectsDangerousLinkTargets(string rawTarget)
+    {
+        Assert.False(LocalDrivePathValidator.TryParseLinkTarget(rawTarget, @"C:\Users\u", out _));
+    }
+
+    [Theory]
+    [InlineData(@"\??\C:\Users\u\real", @"C:\Users\u\real")]
+    [InlineData(@"\\?\C:\Users\u\real", @"C:\Users\u\real")]
+    [InlineData(@"sub\real.exe", @"C:\Users\u\sub\real.exe")]
+    [InlineData(@"..\other\real.exe", @"C:\Users\other\real.exe")]
+    public void LocalDrivePathValidator_AcceptsLocalDriveAndRelativeLinkTargets(string rawTarget, string expected)
+    {
+        Assert.True(LocalDrivePathValidator.TryParseLinkTarget(rawTarget, @"C:\Users\u", out var resolved));
+        Assert.Equal(expected, resolved);
+    }
+
+    [Fact]
+    public void LocalDrivePathValidator_RejectsDirectoryWhenFileExpected()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"onl_dir_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            Assert.False(LocalDrivePathValidator.TryResolveLocalFile(dir, out _, out var status, out _));
+            Assert.Equal(LocalPathValidationStatus.InvalidPath, status);
+        }
+        finally
+        {
+            try { Directory.Delete(dir); } catch { }
         }
     }
 

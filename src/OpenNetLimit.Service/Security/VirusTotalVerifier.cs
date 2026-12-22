@@ -3,6 +3,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using OpenNetLimit.Core.Models;
+using OpenNetLimit.Core.Security;
 
 namespace OpenNetLimit.Service.Security;
 
@@ -49,8 +50,13 @@ public sealed class VirusTotalVerifier : IProcessVerifier, IDisposable
         if (string.IsNullOrWhiteSpace(processPath))
             return Error(processPath, ProcessVerificationStatus.FileNotFound, "process path is required");
 
-        if (!TryValidateLocalPath(processPath, out var fullPath, out var pathError))
-            return Error(processPath, ProcessVerificationStatus.AccessDenied, pathError);
+        if (!TryValidateLocalPath(processPath, out var fullPath, out var pathStatus, out var pathError))
+        {
+            var failureStatus = pathStatus == LocalPathValidationStatus.NotFound
+                ? ProcessVerificationStatus.FileNotFound
+                : ProcessVerificationStatus.AccessDenied;
+            return Error(processPath, failureStatus, pathError);
+        }
 
         if (!File.Exists(fullPath))
             return Error(processPath, ProcessVerificationStatus.FileNotFound, "file not found");
@@ -163,181 +169,18 @@ public sealed class VirusTotalVerifier : IProcessVerifier, IDisposable
     /// Ensures the path refers to a regular local drive file so the SYSTEM service never initiates
     /// outbound SMB authentication to a UNC share or opens raw Windows device paths.
     /// </summary>
-    internal static bool TryValidateLocalPath(string rawPath, out string fullPath, out string error)
-    {
-        fullPath = string.Empty;
-        var trimmed = rawPath.Trim();
-        if (trimmed.Length < 3 || trimmed.IndexOf('\0') >= 0)
-        {
-            error = "process path must be a full local drive path";
-            return false;
-        }
-        if (trimmed.StartsWith(@"\\", StringComparison.Ordinal) ||
-            trimmed.StartsWith("//", StringComparison.Ordinal) ||
-            trimmed.StartsWith(@"\??\", StringComparison.Ordinal))
-        {
-            error = "network (UNC) and device paths are not allowed";
-            return false;
-        }
-        if (!char.IsAsciiLetter(trimmed[0]) || trimmed[1] != ':' || (trimmed[2] != '\\' && trimmed[2] != '/'))
-        {
-            error = "process path must be a full local drive path";
-            return false;
-        }
-
-        try
-        {
-            fullPath = Path.GetFullPath(trimmed);
-        }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            error = "invalid process path";
-            return false;
-        }
-
-        if (fullPath.StartsWith(@"\\", StringComparison.Ordinal) || !char.IsAsciiLetter(fullPath[0]) || fullPath[1] != ':')
-        {
-            error = "network (UNC) and device paths are not allowed";
-            return false;
-        }
-
-        return StaysLocal(fullPath, depth: 0, out error);
-    }
-
-    private const int MaxLinkHops = 8;
-
-    /// <summary>
-    /// Walks the path from its drive down and follows each symbolic link or junction one hop at a
-    /// time by reading the link itself, never its target, so a link to a share is turned away
-    /// before anything opens it. A mapped network drive is turned away too.
-    /// </summary>
-    private static bool StaysLocal(string fullPath, int depth, out string error)
-    {
-        if (depth > MaxLinkHops)
-        {
-            error = "too many links in the process path";
-            return false;
-        }
-        var root = Path.GetPathRoot(fullPath);
-        if (string.IsNullOrEmpty(root) || IsNetworkDrive(root))
-        {
-            error = "network drives are not allowed";
-            return false;
-        }
-
-        var parts = fullPath[root.Length..].Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries);
-        var current = root;
-        for (int i = 0; i < parts.Length; i++)
-        {
-            current = Path.Combine(current, parts[i]);
-            FileAttributes attributes;
-            try
-            {
-                // Reads the entry itself: a link's own attributes, not its target's.
-                attributes = File.GetAttributes(current);
-            }
-            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-            {
-                // Nothing further down exists to be a link. The file check after this says so.
-                error = string.Empty;
-                return true;
-            }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
-            {
-                error = "the process path can't be checked for links";
-                return false;
-            }
-            if (!attributes.HasFlag(FileAttributes.ReparsePoint))
-                continue;
-
-            string? target;
-            try
-            {
-                target = attributes.HasFlag(FileAttributes.Directory)
-                    ? new DirectoryInfo(current).LinkTarget
-                    : new FileInfo(current).LinkTarget;
-            }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
-            {
-                error = "the process path can't be checked for links";
-                return false;
-            }
-            // Other reparse points (cloud placeholders, deduplicated files) aren't links.
-            if (target is null)
-                continue;
-
-            var local = LocalLinkTarget(target);
-            if (local is null)
-            {
-                error = "links to network or device paths are not allowed";
-                return false;
-            }
-            // A volume GUID path names a local volume, but can't be walked on as a drive path.
-            if (local.Length == 0)
-            {
-                error = string.Empty;
-                return true;
-            }
-
-            string next;
-            try
-            {
-                var resolved = Path.IsPathFullyQualified(local)
-                    ? local
-                    : Path.Combine(Path.GetDirectoryName(current) ?? root, local);
-                var rest = string.Join('\\', parts, i + 1, parts.Length - i - 1);
-                next = Path.GetFullPath(rest.Length == 0 ? resolved : Path.Join(resolved, rest));
-            }
-            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-            {
-                error = "invalid link target in the process path";
-                return false;
-            }
-            if (next.Length < 3 || next.StartsWith(@"\\", StringComparison.Ordinal)
-                || !char.IsAsciiLetter(next[0]) || next[1] != ':')
-            {
-                error = "links to network or device paths are not allowed";
-                return false;
-            }
-            return StaysLocal(next, depth + 1, out error);
-        }
-
-        error = string.Empty;
-        return true;
-    }
-
-    /// <summary>
-    /// A link's target as a drive or relative path, an empty string for a local volume GUID path,
-    /// or null when it points at a share, a device, or a path with no drive.
-    /// </summary>
-    private static string? LocalLinkTarget(string target)
-    {
-        var path = target;
-        if (path.StartsWith(@"\??\", StringComparison.Ordinal) || path.StartsWith(@"\\?\", StringComparison.Ordinal))
-            path = path[4..];
-        if (path.StartsWith(@"UNC\", StringComparison.OrdinalIgnoreCase))
-            return null;
-        if (path.StartsWith("Volume{", StringComparison.OrdinalIgnoreCase))
-            return string.Empty;
-        if (path.Length >= 2 && path[1] == ':')
-            return char.IsAsciiLetter(path[0]) ? path : null;
-        // "\\server\share", "\Device\Mup\...", or rooted with no drive to say which one.
-        if (path.StartsWith('\\') || path.StartsWith('/'))
-            return null;
-        return path;
-    }
-
-    private static bool IsNetworkDrive(string root)
-    {
-        try
-        {
-            return new DriveInfo(root).DriveType == DriveType.Network;
-        }
-        catch (ArgumentException)
-        {
-            return true;
-        }
-    }
+    internal static bool TryValidateLocalPath(
+        string rawPath,
+        out string fullPath,
+        out LocalPathValidationStatus status,
+        out string error) =>
+        LocalDrivePathValidator.TryResolveLocalFile(
+            rawPath,
+            out fullPath,
+            out status,
+            out error,
+            allowNonLinkReparsePoints: true,
+            maxHops: 8);
 
     public IReadOnlyList<ProcessVerificationInfo> GetCachedResults() =>
         _cache.Values.Select(Copy).OrderByDescending(v => v.CheckedAt).ToList();

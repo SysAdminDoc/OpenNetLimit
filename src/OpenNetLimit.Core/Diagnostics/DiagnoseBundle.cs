@@ -167,9 +167,9 @@ public static partial class DiagnoseBundle
 
         // 2. Live service status & whole-PC limit
         await TryCollectEndpointAsync(archive, "service-status.json", "/api/v1/status",
-            includeApps: true, fetchEndpoint, entries, warnings, ct);
+            includeApps, fetchEndpoint, entries, warnings, ct);
         await TryCollectEndpointAsync(archive, "pc-limit.json", "/api/v1/pc-limit",
-            includeApps: true, fetchEndpoint, entries, warnings, ct);
+            includeApps, fetchEndpoint, entries, warnings, ct);
 
         // 3. Rules summary (always safe) and opt-in app details
         string? rulesJson = await SafeFetchAsync("/api/v1/rules", fetchEndpoint, warnings, ct);

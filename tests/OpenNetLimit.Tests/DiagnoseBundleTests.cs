@@ -109,6 +109,51 @@ public sealed class DiagnoseBundleTests : IDisposable
     }
 
     [Fact]
+    public async Task CreateAsync_DefaultMode_RedactsAutoPausedByProcessInServiceStatus()
+    {
+        var zipPath = Path.Combine(_tempDir, "status-redact.zip");
+
+        await DiagnoseBundle.CreateAsync(
+            zipPath,
+            includeApps: false,
+            Path.Combine(_tempDir, "no-data"),
+            (endpoint, _) => Task.FromResult<string?>(endpoint == "/api/v1/status"
+                ? """{"running":true,"paused":true,"autoPausedByProcess":"VALORANT-Win64-Shipping"}"""
+                : null),
+            Quiet());
+
+        using var zip = ZipFile.OpenRead(zipPath);
+        var entry = zip.GetEntry("service-status.json");
+        Assert.NotNull(entry);
+        using var reader = new StreamReader(entry.Open());
+        var text = await reader.ReadToEndAsync();
+        Assert.DoesNotContain("VALORANT-Win64-Shipping", text);
+        Assert.Contains("[OMITTED]", text);
+    }
+
+    [Fact]
+    public async Task CreateAsync_IncludeAppsMode_PreservesAutoPausedByProcessInServiceStatus()
+    {
+        var zipPath = Path.Combine(_tempDir, "status-include.zip");
+
+        await DiagnoseBundle.CreateAsync(
+            zipPath,
+            includeApps: true,
+            Path.Combine(_tempDir, "no-data"),
+            (endpoint, _) => Task.FromResult<string?>(endpoint == "/api/v1/status"
+                ? """{"running":true,"paused":true,"autoPausedByProcess":"VALORANT-Win64-Shipping"}"""
+                : null),
+            Quiet());
+
+        using var zip = ZipFile.OpenRead(zipPath);
+        var entry = zip.GetEntry("service-status.json");
+        Assert.NotNull(entry);
+        using var reader = new StreamReader(entry.Open());
+        var text = await reader.ReadToEndAsync();
+        Assert.Contains("VALORANT-Win64-Shipping", text);
+    }
+
+    [Fact]
     public async Task CreateAsync_DefaultMode_OmitsAppsAndRedactsSecretsAndIps()
     {
         var dataDir = Path.Combine(_tempDir, "data");

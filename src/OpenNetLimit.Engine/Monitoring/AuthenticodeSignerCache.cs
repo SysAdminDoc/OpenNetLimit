@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography.X509Certificates;
+using OpenNetLimit.Core.Security;
 
 namespace OpenNetLimit.Engine.Monitoring;
 
@@ -150,8 +151,7 @@ public sealed class AuthenticodeSignerCache
             return false;
 
         var candidate = processPath.Trim();
-        // Require explicit local drive root ("X:\" or "X:/"); reject UNC, device, and drive-relative paths.
-        if (candidate.Length < 3 || !char.IsAsciiLetter(candidate[0]) || candidate[1] != ':' || candidate[2] is not ('\\' or '/'))
+        if (!LocalDrivePathValidator.HasLocalDrivePrefix(candidate))
             return false;
 
         trimmed = candidate;
@@ -165,13 +165,16 @@ public sealed class AuthenticodeSignerCache
         lastWriteTicks = 0;
         try
         {
-            var fullPath = Path.GetFullPath(path);
-            if (!TryNormalizeLocalPath(fullPath, out _))
+            if (!LocalDrivePathValidator.TryResolveLocalFile(
+                    path,
+                    out var resolved,
+                    out _,
+                    out _,
+                    allowNonLinkReparsePoints: false,
+                    maxHops: LocalDrivePathValidator.DefaultMaxHops))
+            {
                 return false;
-
-            int hops = 16;
-            if (!TryResolveSafeLocalPath(fullPath, expectFile: true, ref hops, out var resolved))
-                return false;
+            }
 
             var info = new FileInfo(resolved);
             if (!info.Exists)
@@ -186,65 +189,6 @@ public sealed class AuthenticodeSignerCache
         {
             return false;
         }
-    }
-
-    private static bool TryResolveSafeLocalPath(string fullPath, bool expectFile, ref int remainingHops, out string resolved)
-    {
-        resolved = string.Empty;
-        if (remainingHops < 0)
-            return false;
-        if (expectFile && (fullPath.EndsWith('\\') || fullPath.EndsWith('/')))
-            return false;
-
-        var root = Path.GetPathRoot(fullPath);
-        if (string.IsNullOrEmpty(root) || !TryNormalizeLocalPath(root, out _))
-            return false;
-
-        var driveType = new DriveInfo(root).DriveType;
-        if (driveType is DriveType.Network or DriveType.Unknown or DriveType.NoRootDirectory)
-            return false;
-
-        var remainder = fullPath[root.Length..];
-        var parts = remainder.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
-            StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length == 0)
-        {
-            if (expectFile)
-                return false;
-            resolved = root;
-            return new DirectoryInfo(root).Exists;
-        }
-
-        var current = root;
-        for (int i = 0; i < parts.Length; i++)
-        {
-            var segment = parts[i];
-            if (segment.Contains(':'))
-                return false;
-            current = Path.Join(current, segment);
-            bool isFileSegment = expectFile && i == parts.Length - 1;
-            FileSystemInfo info = isFileSegment ? new FileInfo(current) : new DirectoryInfo(current);
-            if (!info.Exists)
-                return false;
-
-            if ((info.Attributes & FileAttributes.ReparsePoint) != 0)
-            {
-                if (--remainingHops < 0)
-                    return false;
-                var rawTarget = info.LinkTarget;
-                if (string.IsNullOrWhiteSpace(rawTarget) || rawTarget[0] is '\\' or '/')
-                    return false;
-                var parentDir = Path.GetDirectoryName(current) ?? root;
-                var target = Path.GetFullPath(rawTarget, parentDir);
-                if (!TryNormalizeLocalPath(target, out _))
-                    return false;
-                if (!TryResolveSafeLocalPath(target, isFileSegment, ref remainingHops, out current))
-                    return false;
-            }
-        }
-
-        resolved = current;
-        return true;
     }
 
     internal static string? VerifyWindowsAuthenticodePublisher(string filePath)
