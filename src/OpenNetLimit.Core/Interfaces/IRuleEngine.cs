@@ -33,13 +33,19 @@ public interface IRuleEngine
     /// Ask mode leaves such a program alone: someone already decided about it.
     /// </summary>
     bool HasRuleFor(string processName, string? processPath, IReadOnlyList<string>? services = null) =>
-        GetAllRules().Any(r => r.Enabled && !r.IsExpired() && r.MatchesProcess(processName, processPath, services));
+        GetAllRules().Any(r => r.Enabled && !r.IsExpired() && r.AppliesInProfile(ActiveProfile) && r.MatchesProcess(processName, processPath, services));
 
     /// <summary>
     /// The network the PC is on as the service last read it, which rules that follow the network
     /// apply by. Null while it isn't known, when only rules without such a condition apply.
     /// </summary>
     NetworkState? Network { get; set; }
+
+    /// <summary>
+    /// Name of the currently active rule profile (defaults to <see cref="ProfilesState.DefaultProfileName"/>).
+    /// Rules with a non-empty <see cref="BandwidthRule.ProfileName"/> only apply when it matches.
+    /// </summary>
+    string ActiveProfile { get; set; }
 
     IReadOnlyList<BandwidthRule> GetRulesByGroup(string groupName);
     IReadOnlyList<string> GetGroupNames();

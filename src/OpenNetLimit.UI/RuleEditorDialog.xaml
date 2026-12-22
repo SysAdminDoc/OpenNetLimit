@@ -69,6 +69,7 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="130"/>
@@ -168,7 +169,13 @@
                     <CheckBox Grid.Row="16" Grid.Column="2" x:Name="EnabledCheck" Margin="0,0,0,8"
                               VerticalAlignment="Center" Content="{loc:Loc RuleEditor_Enabled}"/>
 
-                    <Expander Grid.Row="17" Grid.ColumnSpan="3" x:Name="ConnectionFiltersExpander"
+                    <TextBlock Grid.Row="17" Text="{loc:Loc RuleEditor_ProfileLabel}" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox Grid.Row="17" Grid.Column="1" Grid.ColumnSpan="2" x:Name="ProfileCombo" Margin="0,0,0,8"
+                              HorizontalAlignment="Left" MinWidth="220"
+                              ToolTip="{loc:Loc RuleEditor_ProfileHint}"
+                              AutomationProperties.Name="{loc:Loc RuleEditor_ProfileLabel}"/>
+
+                    <Expander Grid.Row="18" Grid.ColumnSpan="3" x:Name="ConnectionFiltersExpander"
                               Header="{loc:Loc RuleEditor_ConnectionFilters}"
                               Foreground="{DynamicResource TextBrush}"
                               Margin="0,6,0,8"
@@ -221,14 +228,14 @@
                         </Grid>
                     </Expander>
 
-                    <Border Grid.Row="18" Grid.ColumnSpan="3" BorderBrush="{DynamicResource BorderBrush}"
+                    <Border Grid.Row="19" Grid.ColumnSpan="3" BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="0,1,0,0" Margin="0,4,0,0"/>
-                    <CheckBox Grid.Row="18" Grid.Column="0" Grid.ColumnSpan="3" x:Name="QuotaCheck" Margin="0,16,0,10"
+                    <CheckBox Grid.Row="19" Grid.Column="0" Grid.ColumnSpan="3" x:Name="QuotaCheck" Margin="0,16,0,10"
                               Content="{loc:Loc RuleEditor_QuotaCheck}" FontWeight="SemiBold"
                               Checked="OnChoiceChanged" Unchecked="OnChoiceChanged"/>
 
-                    <TextBlock Grid.Row="19" Text="{loc:Loc RuleEditor_QuotaLabel}" Style="{StaticResource FieldLabel}"/>
-                    <StackPanel Grid.Row="19" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,8">
+                    <TextBlock Grid.Row="20" Text="{loc:Loc RuleEditor_QuotaLabel}" Style="{StaticResource FieldLabel}"/>
+                    <StackPanel Grid.Row="20" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,8">
                         <TextBox x:Name="QuotaBox" Width="110"
                                  AutomationProperties.Name="{loc:Loc RuleEditor_QuotaLabel}"/>
                         <TextBlock Text="{loc:Loc RateUnit_MB}" Style="{StaticResource InlineText}" Margin="8,0,12,0"/>
@@ -236,9 +243,9 @@
                                   AutomationProperties.Name="{loc:Loc RuleEditor_QuotaLabel}"/>
                     </StackPanel>
 
-                    <TextBlock Grid.Row="20" Text="{loc:Loc RuleEditor_WhenUsedUp}" Style="{StaticResource FieldLabel}"
+                    <TextBlock Grid.Row="21" Text="{loc:Loc RuleEditor_WhenUsedUp}" Style="{StaticResource FieldLabel}"
                                TextWrapping="Wrap"/>
-                    <StackPanel Grid.Row="20" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,8">
+                    <StackPanel Grid.Row="21" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,8">
                         <ComboBox x:Name="QuotaActionCombo" MinWidth="180" SelectionChanged="OnChoiceChanged"
                                   AutomationProperties.Name="{loc:Loc RuleEditor_WhenUsedUp}"/>
                         <!-- Only a slowdown needs a speed: "Slow it down to 10 KB/s". -->

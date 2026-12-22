@@ -57,6 +57,12 @@ public sealed class ControlPlaneState
     public Func<AutoPauseConfig>? AutoPauseProvider { get; set; }
     public Func<AutoPauseConfig, Task<AutoPauseConfig>>? AutoPauseHandler { get; set; }
 
+    /// <summary>Gets, creates, switches, or deletes named rule profiles.</summary>
+    public Func<ProfilesSnapshot>? ProfilesProvider { get; set; }
+    public Func<string, ProfilesSnapshot>? ProfileCreateHandler { get; set; }
+    public Func<string, ProfilesSnapshot>? ProfileSwitchHandler { get; set; }
+    public Func<string, ProfilesSnapshot>? ProfileDeleteHandler { get; set; }
+
     /// <summary>Saves or removes the REST API key for <c>onl api-key</c>.</summary>
     public ApiKeySettings? ApiKeys { get; set; }
 
@@ -69,6 +75,20 @@ public sealed class ControlPlaneState
         OpenConnectionsProvider?.Invoke(processId) ?? [];
 
     public AutoPauseConfig GetAutoPauseConfig() => AutoPauseProvider?.Invoke() ?? new AutoPauseConfig();
+
+    public ProfilesSnapshot GetProfiles() => ProfilesProvider?.Invoke() ?? new ProfilesSnapshot
+    {
+        ActiveProfile = ProfilesState.DefaultProfileName,
+        Profiles =
+        [
+            new ProfileSummary
+            {
+                Name = ProfilesState.DefaultProfileName,
+                IsActive = true,
+                IsDefault = true
+            }
+        ]
+    };
 
     public AskStatus GetAskStatus() => AskStatusProvider?.Invoke() ?? new AskStatus();
 

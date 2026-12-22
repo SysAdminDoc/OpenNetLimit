@@ -58,6 +58,7 @@ public class RuleEngine : IRuleEngine
     public event Action? OnRulesChanged;
 
     private volatile NetworkState? _network;
+    private volatile string _activeProfile = ProfilesState.DefaultProfileName;
 
     /// <summary>
     /// Read once per lookup, so the packet loop sees one network for the whole of it. Setting it
@@ -67,6 +68,17 @@ public class RuleEngine : IRuleEngine
     {
         get => _network;
         set => _network = value;
+    }
+
+    /// <summary>
+    /// Name of the active rule profile. Read once per lookup on the hot packet path.
+    /// </summary>
+    public string ActiveProfile
+    {
+        get => _activeProfile;
+        set => _activeProfile = string.IsNullOrWhiteSpace(value)
+            ? ProfilesState.DefaultProfileName
+            : value.Trim();
     }
 
     // The converter lets an imported or hand-edited file name its enums ("action": "Block")
@@ -260,10 +272,11 @@ public class RuleEngine : IRuleEngine
     {
         var rules = _snapshot;
         var network = _network;
+        var activeProfile = _activeProfile;
         for (int i = 0; i < rules.Length; i++)
         {
             var r = rules[i];
-            if (r.IsActiveNow(network) && r.MatchesProcess(processName, processPath, services, PublisherResolver))
+            if (r.IsActiveNow(network, activeProfile) && r.MatchesProcess(processName, processPath, services, PublisherResolver))
                 return r.Clone();
         }
         return null;
@@ -277,10 +290,11 @@ public class RuleEngine : IRuleEngine
     {
         var rules = _snapshot;
         var network = _network;
+        var activeProfile = _activeProfile;
         for (int i = 0; i < rules.Length; i++)
         {
             var r = rules[i];
-            if (!r.HasConnectionFilters && r.IsActiveNow(network) && r.MatchesProcess(processName, processPath, services, PublisherResolver))
+            if (!r.HasConnectionFilters && r.IsActiveNow(network, activeProfile) && r.MatchesProcess(processName, processPath, services, PublisherResolver))
                 return r.Clone();
         }
         return null;
@@ -289,11 +303,13 @@ public class RuleEngine : IRuleEngine
     public bool HasRuleFor(string processName, string? processPath, IReadOnlyList<string>? services = null)
     {
         var rules = _snapshot;
+        var activeProfile = _activeProfile;
         var now = DateTime.UtcNow;
         for (int i = 0; i < rules.Length; i++)
         {
             var rule = rules[i];
-            if (rule.Enabled && !rule.IsExpired(now) && rule.MatchesProcess(processName, processPath, services, PublisherResolver))
+            if (rule.Enabled && !rule.IsExpired(now) && rule.AppliesInProfile(activeProfile)
+                && rule.MatchesProcess(processName, processPath, services, PublisherResolver))
                 return true;
         }
         return false;
@@ -320,10 +336,11 @@ public class RuleEngine : IRuleEngine
     {
         var rules = _snapshot;
         var network = _network;
+        var activeProfile = _activeProfile;
         for (int i = 0; i < rules.Length; i++)
         {
             var r = rules[i];
-            if (r.IsActiveNow(network) &&
+            if (r.IsActiveNow(network, activeProfile) &&
                 r.MatchesProcess(processName, processPath, services, PublisherResolver) &&
                 r.MatchesConnection(remoteAddress, remotePort, protocol) &&
                 r.MatchesCountry(countryCode) &&

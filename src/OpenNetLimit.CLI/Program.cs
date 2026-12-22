@@ -46,6 +46,7 @@ public static class Program
                 "pause" => await PauseEngine(args[1..]),
                 "resume" => await ResumeEngine(),
                 "auto-pause" => await HandleAutoPause(args[1..]),
+                "profile" or "profiles" => await HandleProfiles(args[1..]),
                 "pc-limit" => await HandlePcLimit(args[1..]),
                 "api-key" => await ApiKeyCommand.RunAsync(args[1..], ApiKeyCommand.Terminal.FromConsole(), SendPipeAsync),
                 "help" or "--help" or "-h" => PrintUsage(),
@@ -389,6 +390,42 @@ public static class Program
         return body;
     }
 
+    private static async Task<int> HandleProfiles(string[] args)
+    {
+        if (args.Length == 0 || args[0].Equals("list", StringComparison.OrdinalIgnoreCase))
+            return await GetJson("/api/v1/profiles");
+
+        switch (args[0].ToLowerInvariant())
+        {
+            case "add":
+            case "create":
+                if (args.Length < 2 || string.IsNullOrWhiteSpace(args[1]))
+                {
+                    Console.Error.WriteLine("Error: give a profile name (for example `onl profile add Gaming`).");
+                    return 1;
+                }
+                return await PostJson("/api/v1/profiles", new { name = args[1] });
+            case "use":
+            case "switch":
+                if (args.Length < 2 || string.IsNullOrWhiteSpace(args[1]))
+                {
+                    Console.Error.WriteLine("Error: give a profile name (for example `onl profile use Gaming`).");
+                    return 1;
+                }
+                return await PutJson("/api/v1/profiles/active", new { name = args[1] });
+            case "delete":
+            case "remove":
+                if (args.Length < 2 || string.IsNullOrWhiteSpace(args[1]))
+                {
+                    Console.Error.WriteLine("Error: give a profile name to delete.");
+                    return 1;
+                }
+                return await DeleteJson($"/api/v1/profiles/{Uri.EscapeDataString(args[1])}");
+            default:
+                return PrintUsage();
+        }
+    }
+
     private static async Task<int> HandlePcLimit(string[] args)
     {
         if (args.Length == 0 || args[0].Equals("show", StringComparison.OrdinalIgnoreCase))
@@ -609,6 +646,16 @@ public static class Program
 
         var group = GetArg(args, "--group", null);
         if (group is not null) body["groupName"] = group;
+
+        if (TryOption(args, "--profile", out var profile))
+        {
+            if (!ProfilesState.TryNormalizeName(profile, out var normalizedProfile, out var profileError))
+            {
+                error.WriteLine($"Error: --profile: {profileError}");
+                return null;
+            }
+            body["profileName"] = normalizedProfile;
+        }
 
         var name = GetArg(args, "--name", null);
         if (name is not null) body["name"] = name;
@@ -844,6 +891,11 @@ public static class Program
               auto-pause [on|off|add|remove|set|clear]
                                               Manage the anti-cheat auto-pause process watchlist
 
+              profile list                    List rule profiles and the active profile
+              profile add <name>              Create a named rule profile
+              profile use <name>              Switch the active rule profile immediately
+              profile delete <name>           Delete a named rule profile (except Default)
+
               pc-limit                        Show the whole-PC limit
               pc-limit set                    Cap the whole PC's internet traffic, shared
                 [--download <KB/s>]             by every app. A direction left out has no
@@ -861,6 +913,7 @@ public static class Program
                                                 other apps (High gets 4x Normal, Normal
                                                 4x Low). Allow with a priority limits nothing
                 [--group <name>]                Assign to a rule group
+                [--profile <name>]              Apply only when this rule profile is active
                 [--name <label>]                Human-readable rule name
                 [--protocol Tcp|Udp]            Protocol filter
                 [--ip <addr or CIDR>]           Remote IP/subnet filter

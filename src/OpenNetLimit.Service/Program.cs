@@ -37,7 +37,9 @@ builder.Services.AddSingleton<IRuleEngine>(services =>
 {
     var signers = services.GetRequiredService<AuthenticodeSignerCache>();
     OpenNetLimit.Core.Models.BandwidthRule.DefaultPublisherResolver = signers.GetCachedPublisher;
-    return new RuleEngine { PublisherResolver = signers.GetCachedPublisher };
+    var engine = new RuleEngine { PublisherResolver = signers.GetCachedPublisher };
+    OpenNetLimit.Core.Models.BandwidthRule.DefaultActiveProfileProvider = () => engine.ActiveProfile;
+    return engine;
 });
 builder.Services.AddSingleton<IDriverService, WindowsDriverService>();
 builder.Services.AddSingleton(services => new DriverUnloader(services.GetRequiredService<IDriverService>()));

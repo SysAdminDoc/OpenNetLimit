@@ -439,6 +439,7 @@ internal sealed class EngineLifecycleController
             RetryClearingStayPaused();
 
         var network = _ruleEngine.Network;
+        var activeProfile = _ruleEngine.ActiveProfile;
         return new DiagnosticInfo
         {
             Running = running,
@@ -449,7 +450,8 @@ internal sealed class EngineLifecycleController
             DriverLoadedReason = paused ? driverLoadedReason : null,
             ChangesRefused = _controlPlane.ChangesRefused,
             ActiveFlows = _flowTracker.GetActiveConnections().Count,
-            ActiveRules = _ruleEngine.GetAllRules().Count(rule => rule.IsActiveNow(network)),
+            ActiveRules = _ruleEngine.GetAllRules().Count(rule => rule.IsActiveNow(network, activeProfile)),
+            ActiveProfile = activeProfile,
             Network = network,
             StartedAt = _startedAt,
             PacketsDelayed = _interceptor.TotalDelayed,

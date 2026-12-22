@@ -72,7 +72,8 @@ public sealed class RestApiRouter
             (path.StartsWith("/api/v1/rules", StringComparison.OrdinalIgnoreCase) ||
              path.StartsWith("/api/v1/alerts/rules", StringComparison.OrdinalIgnoreCase) ||
              path.Equals("/api/v1/pc-limit", StringComparison.OrdinalIgnoreCase) ||
-             path.Equals("/api/v1/auto-pause", StringComparison.OrdinalIgnoreCase)))
+             path.Equals("/api/v1/auto-pause", StringComparison.OrdinalIgnoreCase) ||
+             path.StartsWith("/api/v1/profiles", StringComparison.OrdinalIgnoreCase)))
             return RestApiResponse.Error(503, refused, JsonOptions);
 
         return path switch
@@ -111,6 +112,12 @@ public sealed class RestApiRouter
                 RestApiResponse.Json(200, _controlPlane.GetAutoPauseConfig(), JsonOptions),
             "/api/v1/auto-pause" when method == "PUT" =>
                 await SetAutoPauseAsync(request.Body),
+            "/api/v1/profiles" when method == "GET" =>
+                RestApiResponse.Json(200, _controlPlane.GetProfiles(), JsonOptions),
+            "/api/v1/profiles" when method == "POST" =>
+                CreateProfile(request.Body),
+            "/api/v1/profiles/active" when method == "PUT" =>
+                SwitchProfile(request.Body),
             "/api/v1/verification" when method == "GET" =>
                 await VerifyProcessAsync(query, ct),
             "/api/v1/verification/cache" when method == "GET" =>
@@ -153,9 +160,11 @@ public sealed class RestApiRouter
                     : RestApiResponse.Error(503, "engine control unavailable", JsonOptions),
             _ => path.StartsWith("/api/v1/groups/", StringComparison.OrdinalIgnoreCase) && method == "GET"
                 ? HandleGroupByName(path)
-                : path.StartsWith("/api/v1/alerts/rules/", StringComparison.OrdinalIgnoreCase)
-                    ? HandleAlertRuleById(method, path, request.Body)
-                    : HandleRuleById(method, path, request.Body)
+                : path.StartsWith("/api/v1/profiles/", StringComparison.OrdinalIgnoreCase) && method == "DELETE"
+                    ? DeleteProfile(path)
+                    : path.StartsWith("/api/v1/alerts/rules/", StringComparison.OrdinalIgnoreCase)
+                        ? HandleAlertRuleById(method, path, request.Body)
+                        : HandleRuleById(method, path, request.Body)
         };
     }
 
@@ -236,6 +245,78 @@ public sealed class RestApiRouter
             return RestApiResponse.Error(400, error ?? "invalid auto-pause configuration", JsonOptions);
         var saved = await set(config);
         return RestApiResponse.Json(200, saved, JsonOptions);
+    }
+
+    private sealed record ProfileNameBody(string? Name);
+
+    private RestApiResponse CreateProfile(string body)
+    {
+        if (_controlPlane.ProfileCreateHandler is not { } create)
+            return RestApiResponse.Error(503, "engine control unavailable", JsonOptions);
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<ProfileNameBody>(body, AnyCase);
+            if (string.IsNullOrWhiteSpace(parsed?.Name))
+                return RestApiResponse.Error(400, "profile name is required: {\"name\": \"Gaming\"}", JsonOptions);
+            return RestApiResponse.Json(201, create(parsed.Name), JsonOptions);
+        }
+        catch (JsonException ex)
+        {
+            return RestApiResponse.Error(400, $"invalid JSON: {ex.Message}", JsonOptions);
+        }
+        catch (ArgumentException ex)
+        {
+            return RestApiResponse.Error(400, ex.Message, JsonOptions);
+        }
+    }
+
+    private RestApiResponse SwitchProfile(string body)
+    {
+        if (_controlPlane.ProfileSwitchHandler is not { } use)
+            return RestApiResponse.Error(503, "engine control unavailable", JsonOptions);
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<ProfileNameBody>(body, AnyCase);
+            if (string.IsNullOrWhiteSpace(parsed?.Name))
+                return RestApiResponse.Error(400, "profile name is required: {\"name\": \"Gaming\"}", JsonOptions);
+            return RestApiResponse.Json(200, use(parsed.Name), JsonOptions);
+        }
+        catch (JsonException ex)
+        {
+            return RestApiResponse.Error(400, $"invalid JSON: {ex.Message}", JsonOptions);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return RestApiResponse.Error(404, ex.Message, JsonOptions);
+        }
+        catch (ArgumentException ex)
+        {
+            return RestApiResponse.Error(400, ex.Message, JsonOptions);
+        }
+    }
+
+    private RestApiResponse DeleteProfile(string path)
+    {
+        if (_controlPlane.ProfileDeleteHandler is not { } delete)
+            return RestApiResponse.Error(503, "engine control unavailable", JsonOptions);
+
+        var encoded = path["/api/v1/profiles/".Length..];
+        var name = Uri.UnescapeDataString(encoded);
+        if (string.IsNullOrWhiteSpace(name))
+            return RestApiResponse.Error(400, "profile name is required", JsonOptions);
+
+        try
+        {
+            return RestApiResponse.Json(200, delete(name), JsonOptions);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return RestApiResponse.Error(404, ex.Message, JsonOptions);
+        }
+        catch (ArgumentException ex)
+        {
+            return RestApiResponse.Error(400, ex.Message, JsonOptions);
+        }
     }
 
     private RestApiResponse GetOpenConnections(IReadOnlyDictionary<string, string> query)

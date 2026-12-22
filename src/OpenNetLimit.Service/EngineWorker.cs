@@ -53,6 +53,9 @@ public class EngineWorker : BackgroundService
     /// <summary>Answers to Ask mode prompts, one at a time.</summary>
     private readonly object _askAnswerLock = new();
 
+    private readonly object _profilesLock = new();
+    private ProfilesState _profiles = new();
+
     /// <summary>Tests hold the boot start here so a pause or resume can get in first.</summary>
     internal Task? BootStartHold { get; set; }
 
@@ -185,6 +188,10 @@ public class EngineWorker : BackgroundService
         _controlPlane.AskAnswerHandler = AnswerAsk;
         _controlPlane.AutoPauseProvider = () => _autoPauseWatcher.GetConfig();
         _controlPlane.AutoPauseHandler = UpdateAutoPauseConfigAsync;
+        _controlPlane.ProfilesProvider = GetProfilesSnapshot;
+        _controlPlane.ProfileCreateHandler = CreateProfile;
+        _controlPlane.ProfileSwitchHandler = SwitchProfile;
+        _controlPlane.ProfileDeleteHandler = DeleteProfile;
         return base.StartAsync(cancellationToken);
     }
 
@@ -321,6 +328,11 @@ public class EngineWorker : BackgroundService
         _stateStore.LoadQuotas(_quotaTracker);
         _stateStore.LoadRules(_ruleEngine);
         _stateStore.LoadAlerts(_alertTracker);
+        lock (_profilesLock)
+        {
+            _profiles = _stateStore.LoadProfiles();
+            _ruleEngine.ActiveProfile = _profiles.ActiveProfile;
+        }
         _pcLimit = _stateStore.LoadPcLimit();
         _rateLimiter.SetPcLimit(_pcLimit);
         _stateStore.LoadAskMode(_askGate);
@@ -391,6 +403,135 @@ public class EngineWorker : BackgroundService
     }
 
     private AskStatus AskStatus() => _askGate?.Status() ?? new AskStatus();
+
+    internal ProfilesSnapshot GetProfilesSnapshot()
+    {
+        ProfilesState copy;
+        lock (_profilesLock)
+            copy = _profiles.Clone();
+
+        var rules = _ruleEngine.GetAllRules();
+        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var rule in rules)
+        {
+            if (!string.IsNullOrWhiteSpace(rule.ProfileName))
+            {
+                var key = rule.ProfileName.Trim();
+                counts[key] = counts.GetValueOrDefault(key) + 1;
+            }
+        }
+
+        return new ProfilesSnapshot
+        {
+            ActiveProfile = copy.ActiveProfile,
+            Profiles = copy.Profiles.Select(name => new ProfileSummary
+            {
+                Name = name,
+                IsActive = name.Equals(copy.ActiveProfile, StringComparison.OrdinalIgnoreCase),
+                IsDefault = ProfilesState.IsDefaultName(name),
+                RuleCount = counts.GetValueOrDefault(name)
+            }).ToList()
+        };
+    }
+
+    internal ProfilesSnapshot CreateProfile(string rawName)
+    {
+        if (!ProfilesState.TryNormalizeName(rawName, out var name, out var error))
+            throw new ArgumentException(error ?? "Invalid profile name.");
+
+        lock (_profilesLock)
+        {
+            if (_profiles.Profiles.Any(p => p.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                throw new ArgumentException($"Profile \"{name}\" already exists.");
+            if (_profiles.Profiles.Count >= ProfilesState.MaxProfiles)
+                throw new ArgumentException($"Cannot create more than {ProfilesState.MaxProfiles} profiles.");
+
+            var next = _profiles.Clone();
+            next.Profiles.Add(name);
+            _stateStore.SaveProfiles(next, saved => _profiles = saved);
+        }
+
+        _logger.LogInformation("Created rule profile {Profile}", name);
+        return GetProfilesSnapshot();
+    }
+
+    internal ProfilesSnapshot SwitchProfile(string rawName)
+    {
+        if (!ProfilesState.TryNormalizeName(rawName, out var name, out var error))
+            throw new ArgumentException(error ?? "Invalid profile name.");
+
+        string canonical;
+        bool changed;
+        lock (_profilesLock)
+        {
+            canonical = _profiles.Profiles.FirstOrDefault(p => p.Equals(name, StringComparison.OrdinalIgnoreCase))
+                ?? throw new KeyNotFoundException($"Profile \"{name}\" does not exist.");
+
+            changed = !_profiles.ActiveProfile.Equals(canonical, StringComparison.OrdinalIgnoreCase);
+            var next = _profiles.Clone();
+            next.ActiveProfile = canonical;
+            _stateStore.SaveProfiles(next, saved =>
+            {
+                _profiles = saved;
+                _ruleEngine.ActiveProfile = saved.ActiveProfile;
+            });
+        }
+
+        if (changed)
+        {
+            _logger.LogInformation("Switched active rule profile to {Profile}", canonical);
+            ReconcileAfterProfileChange();
+        }
+        return GetProfilesSnapshot();
+    }
+
+    internal ProfilesSnapshot DeleteProfile(string rawName)
+    {
+        if (!ProfilesState.TryNormalizeName(rawName, out var name, out var error))
+            throw new ArgumentException(error ?? "Invalid profile name.");
+        if (ProfilesState.IsDefaultName(name))
+            throw new ArgumentException($"The {ProfilesState.DefaultProfileName} profile cannot be deleted.");
+
+        bool activeChanged;
+        string removedName;
+        lock (_profilesLock)
+        {
+            int idx = _profiles.Profiles.FindIndex(p => p.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (idx < 0)
+                throw new KeyNotFoundException($"Profile \"{name}\" does not exist.");
+
+            removedName = _profiles.Profiles[idx];
+            var next = _profiles.Clone();
+            next.Profiles.RemoveAt(idx);
+            activeChanged = next.ActiveProfile.Equals(removedName, StringComparison.OrdinalIgnoreCase);
+            if (activeChanged)
+                next.ActiveProfile = ProfilesState.DefaultProfileName;
+
+            _stateStore.SaveProfiles(next, saved =>
+            {
+                _profiles = saved;
+                _ruleEngine.ActiveProfile = saved.ActiveProfile;
+            });
+        }
+
+        _logger.LogInformation("Deleted rule profile {Profile} (active reset={ActiveReset})", removedName, activeChanged);
+        if (activeChanged)
+            ReconcileAfterProfileChange();
+        return GetProfilesSnapshot();
+    }
+
+    private void ReconcileAfterProfileChange()
+    {
+        try
+        {
+            _reconciler?.ReconcileAfterRuleChange();
+            SaveQuotas(onlyWhenDue: true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Rule reconciliation after a profile switch failed");
+        }
+    }
 
     private AskStatus SetAskMode(bool enabled)
     {

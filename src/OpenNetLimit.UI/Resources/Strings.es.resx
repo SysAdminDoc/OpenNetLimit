@@ -510,4 +510,20 @@ Elige Sí para ocultarlo en la bandeja del sistema, No para salir de todos modos
   <data name="RuleEditor_UseWildcardHint" xml:space="preserve"><value>Reemplaza el segmento de carpeta con versión por un comodín * para que la regla sobreviva a actualizaciones.</value></data>
   <data name="RuleEditor_PublisherLabel" xml:space="preserve"><value>Editor</value></data>
   <data name="RuleEditor_PublisherHint" xml:space="preserve"><value>Nombre opcional de firmante Authenticode verificado (por ejemplo Discord Inc.). Los binarios sin firma no coincidirán.</value></data>
+  <data name="Profile_Label" xml:space="preserve"><value>Perfil</value></data>
+  <data name="Profile_SelectorAutomation" xml:space="preserve"><value>Perfil de reglas activo</value></data>
+  <data name="Profile_AddHint" xml:space="preserve"><value>Crear un nuevo perfil de reglas</value></data>
+  <data name="Profile_AddAutomation" xml:space="preserve"><value>Agregar perfil de reglas</value></data>
+  <data name="Profile_DeleteHint" xml:space="preserve"><value>Eliminar el perfil activo (Default no se puede eliminar)</value></data>
+  <data name="Profile_DeleteAutomation" xml:space="preserve"><value>Eliminar perfil activo</value></data>
+  <data name="Profile_AddTitle" xml:space="preserve"><value>Nuevo perfil de reglas</value></data>
+  <data name="Profile_AddPrompt" xml:space="preserve"><value>Escribe un nombre para el nuevo perfil (por ejemplo Gaming, Trabajo o Viaje):</value></data>
+  <data name="Profile_DeleteTitle" xml:space="preserve"><value>Eliminar perfil</value></data>
+  <data name="Profile_DeleteConfirm" xml:space="preserve"><value>¿Eliminar el perfil «{0}»? Las reglas asignadas se conservan inactivas hasta reasignarlas o volver a crear el perfil.</value></data>
+  <data name="Profile_SwitchTitle" xml:space="preserve"><value>Cambiar perfil</value></data>
+  <data name="Tray_Profile" xml:space="preserve"><value>Perfil</value></data>
+  <data name="Column_Profile" xml:space="preserve"><value>Perfil</value></data>
+  <data name="Rules_ProfileAll" xml:space="preserve"><value>Todos los perfiles</value></data>
+  <data name="RuleEditor_ProfileLabel" xml:space="preserve"><value>Perfil</value></data>
+  <data name="RuleEditor_ProfileHint" xml:space="preserve"><value>Aplicar en todos los perfiles o solo mientras el perfil elegido esté activo.</value></data>
 </root>

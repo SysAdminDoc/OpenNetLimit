@@ -30,8 +30,11 @@ public class DiagnosticInfo
 
     public int ActiveFlows { get; set; }
 
-    /// <summary>The rules in force now: turned on, inside their schedule and on their network.</summary>
+    /// <summary>The rules in force now: turned on, inside their schedule, on their network, and in the active profile.</summary>
     public int ActiveRules { get; set; }
+
+    /// <summary>Name of the active rule profile (e.g. "Default", "Gaming", "Work").</summary>
+    public string ActiveProfile { get; set; } = ProfilesState.DefaultProfileName;
 
     /// <summary>
     /// The network the service last read: whether the connection is metered and the names of the

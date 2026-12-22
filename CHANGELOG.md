@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Switchable named rule profiles (`Default` plus user-created profiles such as `Gaming`, `Work`, or `Travel`) persisted in `profiles.json` and wired across the engine, service, UI header switcher, system tray submenu, Rule Editor, REST API (`/api/v1/profiles`), Named Pipe IPC (`PROFILES`/`ADD_PROFILE`/`USE_PROFILE`/`DELETE_PROFILE`), and `onl profile` CLI (`list`, `add`, `use`, `delete`, and `rules add --profile`). Switching profiles reconciles active rules and quotas immediately.
 - Versioned-path smart wildcards (`...\Discord\app-*\Discord.exe`) with single-segment wildcard isolation and optional verified Authenticode publisher matching (`PublisherFilter`, `--publisher`, and cached `WinVerifyTrust` signer verification), plus automatic wildcard suggestions in Ask mode prompts and the Rule Editor.
 - Anti-cheat safe auto-pause process watchlist: configure watched processes in Settings, `onl auto-pause`, or `/api/v1/auto-pause` so WinDivert automatically pauses and unloads whenever a listed game/anti-cheat starts, notifies the tray/status bar with the trigger process name, and resumes automatically once all listed processes exit (respecting Stay-paused).
 - Offline local-first GeoIP support via MaxMind DB / DB-IP Country Lite (`.mmdb`) databases: set `OPENNETLIMIT_GEOIP_DB` or place `dbip-country-lite.mmdb` in `%ProgramData%\OpenNetLimit\` to resolve IPv4/IPv6 country codes offline with zero outbound HTTP calls, taking precedence over `freeipapi.com`.

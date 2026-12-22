@@ -1,0 +1,394 @@
+using System.Net;
+using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
+using OpenNetLimit.Core.Interfaces;
+using OpenNetLimit.Core.IPC;
+using OpenNetLimit.Core.Models;
+using OpenNetLimit.Engine.Interception;
+using OpenNetLimit.Engine.Monitoring;
+using OpenNetLimit.Engine.RateLimiting;
+using OpenNetLimit.Engine.Rules;
+using OpenNetLimit.Service;
+using OpenNetLimit.Service.API;
+using OpenNetLimit.Service.Control;
+using OpenNetLimit.Service.Geo;
+using OpenNetLimit.Service.IPC;
+using OpenNetLimit.Service.Plugins;
+using OpenNetLimit.Service.Security;
+using OpenNetLimit.UI;
+using OpenNetLimit.UI.ViewModels;
+using Xunit;
+using Cli = OpenNetLimit.CLI.Program;
+
+namespace OpenNetLimit.Tests;
+
+[Collection(CultureSwitchingCollection.Name)]
+public sealed class RuleProfilesTests
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    };
+
+    [Fact]
+    public void ProfilesState_NormalizesValidatesAndRejectsUnsafeNames()
+    {
+        Assert.False(ProfilesState.TryNormalizeName("", out _, out _));
+        Assert.False(ProfilesState.TryNormalizeName("   ", out _, out _));
+        Assert.False(ProfilesState.TryNormalizeName(".", out _, out _));
+        Assert.False(ProfilesState.TryNormalizeName("..", out _, out _));
+        Assert.False(ProfilesState.TryNormalizeName("bad\nname", out _, out _));
+        Assert.False(ProfilesState.TryNormalizeName("bad/name", out _, out _));
+        Assert.False(ProfilesState.TryNormalizeName(@"bad\name", out _, out _));
+        Assert.False(ProfilesState.TryNormalizeName(new string('a', ProfilesState.MaxProfileNameLength + 1), out _, out _));
+
+        Assert.True(ProfilesState.TryNormalizeName("  default  ", out var canonicalDefault, out _));
+        Assert.Equal(ProfilesState.DefaultProfileName, canonicalDefault);
+
+        Assert.True(ProfilesState.TryNormalizeName(" Gaming ", out var gaming, out _));
+        Assert.Equal("Gaming", gaming);
+
+        var normalized = new ProfilesState
+        {
+            ActiveProfile = "work",
+            Profiles = ["Gaming", "WORK", "gaming", "bad/name"]
+        }.Normalized();
+
+        Assert.Equal(["Default", "Gaming", "WORK"], normalized.Profiles);
+        Assert.Equal("WORK", normalized.ActiveProfile);
+    }
+
+    [Fact]
+    public void RuleEngineAndReconciler_ApplyGlobalAndActiveProfileRulesAndReconcileImmediately()
+    {
+        var engine = new RuleEngine();
+        var limiter = new ProcessRateLimiter();
+        var flows = new FlowTracker();
+        var monitor = new TrafficMonitor();
+        var quotas = new QuotaTracker(engine, monitor);
+        var reconciler = new RuleReconciler(engine, limiter, flows, quotas);
+
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Tcp, IPAddress.Loopback, 50000, IPAddress.Parse("1.1.1.1"), 443),
+            processId: 4242, processName: "steam", processPath: @"C:\Games\Steam\steam.exe");
+
+        // Global rule (ProfileName = null) applies in all profiles.
+        engine.AddRule(new BandwidthRule
+        {
+            Name = "Global Chrome",
+            ProcessName = "chrome",
+            Action = RuleAction.Limit,
+            DownloadBytesPerSecond = 200 * 1024
+        });
+
+        // Gaming-profile rule caps Steam to 512 KB/s only when Gaming profile is active.
+        engine.AddRule(new BandwidthRule
+        {
+            Name = "Gaming Steam",
+            ProcessName = "steam",
+            ProfileName = "Gaming",
+            Action = RuleAction.Limit,
+            DownloadBytesPerSecond = 512 * 1024
+        });
+
+        // Work-profile rule blocks Steam only when Work profile is active.
+        engine.AddRule(new BandwidthRule
+        {
+            Name = "Work Steam Block",
+            ProcessName = "steam",
+            ProfileName = "Work",
+            Action = RuleAction.Block
+        });
+
+        // Default profile: global rule matches, Gaming/Work rules do not.
+        Assert.Equal("Default", engine.ActiveProfile);
+        Assert.NotNull(engine.FindMatchingRule("chrome", null));
+        Assert.Null(engine.FindMatchingRule("steam", null));
+        Assert.False(engine.HasRuleFor("steam", null));
+        reconciler.Reconcile();
+        Assert.False(limiter.HasLimit(4242));
+
+        // Switch to Gaming: Steam rule activates and reconciler applies 512 KB/s immediately.
+        engine.ActiveProfile = "Gaming";
+        Assert.Equal("Gaming Steam", engine.FindMatchingRule("steam", null)?.Name);
+        Assert.True(engine.HasRuleFor("steam", null));
+        Assert.True(reconciler.ReconcileIfChanged());
+        Assert.True(limiter.TryGetLimit(4242, out var dl, out _));
+        Assert.Equal(512 * 1024, dl);
+
+        // Switch to Work: Steam limit is removed and Block rule matches.
+        engine.ActiveProfile = "Work";
+        Assert.Equal(RuleAction.Block, engine.FindMatchingRule("steam", null)?.Action);
+        Assert.True(reconciler.ReconcileIfChanged());
+        Assert.False(limiter.HasLimit(4242));
+
+        // Switch back to Default: neither Steam rule applies.
+        engine.ActiveProfile = "Default";
+        Assert.Null(engine.FindMatchingRule("steam", null));
+        Assert.True(reconciler.ReconcileIfChanged());
+        Assert.False(limiter.HasLimit(4242));
+    }
+
+    [Fact]
+    public async Task EngineWorker_CreatesSwitchesDeletesAndPersistsProfilesAcrossRestart()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"onl-profiles-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var flows = new FlowTracker();
+            flows.RegisterFlow(new FlowKey(TransportProtocol.Tcp, IPAddress.Loopback, 50100, IPAddress.Parse("8.8.8.8"), 443),
+                processId: 7777, processName: "steam", processPath: @"C:\Games\Steam\steam.exe");
+            var limiter = new ProcessRateLimiter();
+            var rules = new RuleEngine();
+            var monitor = new TrafficMonitor();
+            var controlPlane = new ControlPlaneState();
+
+            using (var worker = CreateWorker(dir, rules, limiter, flows, monitor, controlPlane))
+            {
+                await worker.StartAsync(CancellationToken.None);
+                rules.AddRule(new BandwidthRule
+                {
+                    Name = "Gaming Steam",
+                    ProcessName = "steam",
+                    ProfileName = "Gaming",
+                    Action = RuleAction.Limit,
+                    DownloadBytesPerSecond = 256 * 1024
+                });
+
+                var initial = worker.GetProfilesSnapshot();
+                Assert.Equal("Default", initial.ActiveProfile);
+                Assert.Single(initial.Profiles);
+                Assert.False(limiter.HasLimit(7777));
+
+                var afterCreate = worker.CreateProfile("Gaming");
+                Assert.Equal(["Default", "Gaming"], afterCreate.Profiles.Select(p => p.Name).ToArray());
+                Assert.Equal(1, afterCreate.Profiles.Single(p => p.Name == "Gaming").RuleCount);
+
+                // Duplicate creation fails cleanly.
+                Assert.Throws<ArgumentException>(() => worker.CreateProfile("gaming"));
+
+                // Switching to Gaming persists to profiles.json and reconciles active limits immediately.
+                var afterSwitch = worker.SwitchProfile("Gaming");
+                Assert.Equal("Gaming", afterSwitch.ActiveProfile);
+                Assert.True(File.Exists(Path.Combine(dir, "profiles.json")));
+                Assert.True(limiter.TryGetLimit(7777, out var dl, out _));
+                Assert.Equal(256 * 1024, dl);
+                Assert.Equal("Gaming", worker.GetDiagnosticInfo().ActiveProfile);
+                Assert.Equal(1, worker.GetDiagnosticInfo().ActiveRules);
+
+                // Deleting Default is rejected; switching to missing profile throws KeyNotFoundException.
+                Assert.Throws<ArgumentException>(() => worker.DeleteProfile("Default"));
+                Assert.Throws<KeyNotFoundException>(() => worker.SwitchProfile("Nonexistent"));
+                await worker.StopAsync(CancellationToken.None);
+            }
+
+            // Simulate service restart against the same data directory: active profile persists.
+            var restartedRules = new RuleEngine();
+            var restartedLimiter = new ProcessRateLimiter();
+            var restartedMonitor = new TrafficMonitor();
+            var restartedControl = new ControlPlaneState();
+            using (var worker2 = CreateWorker(dir, restartedRules, restartedLimiter, flows, restartedMonitor, restartedControl))
+            {
+                await worker2.StartAsync(CancellationToken.None);
+
+                var restored = worker2.GetProfilesSnapshot();
+                Assert.Equal("Gaming", restored.ActiveProfile);
+                Assert.Equal(["Default", "Gaming"], restored.Profiles.Select(p => p.Name).ToArray());
+                Assert.Equal("Gaming", restartedRules.ActiveProfile);
+                Assert.True(restartedLimiter.TryGetLimit(7777, out var restoredDl, out _));
+                Assert.Equal(256 * 1024, restoredDl);
+
+                // Deleting the active profile resets ActiveProfile to Default and reconciles.
+                var afterDelete = worker2.DeleteProfile("Gaming");
+                Assert.Equal("Default", afterDelete.ActiveProfile);
+                Assert.Equal(["Default"], afterDelete.Profiles.Select(p => p.Name).ToArray());
+                Assert.False(restartedLimiter.HasLimit(7777));
+                await worker2.StopAsync(CancellationToken.None);
+            }
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RestApiAndPipeServer_ExposeProfileCrudAndEnforceAuth()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"onl-prof-api-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var rules = new RuleEngine();
+            var limiter = new ProcessRateLimiter();
+            var flows = new FlowTracker();
+            var monitor = new TrafficMonitor();
+            var controlPlane = new ControlPlaneState();
+            var alerts = new BandwidthAlertTracker(monitor);
+            var plugins = new PluginManager(new PluginOptions(), NullLogger<PluginManager>.Instance);
+
+            using var worker = CreateWorker(dir, rules, limiter, flows, monitor, controlPlane, alerts, plugins);
+            await worker.StartAsync(CancellationToken.None);
+
+            var router = new RestApiRouter(
+                monitor, rules, alerts, controlPlane,
+                new RestApiOptions { ApiKey = "secret-key" },
+                new NullVerifier(), new NullGeoIp(), plugins);
+
+            // GET /api/v1/profiles works on loopback without API key.
+            var getRes = await router.HandleAsync(new RestApiRequest("GET", "/api/v1/profiles", "", "", IsLoopback: true, ApiKey: null));
+            Assert.Equal(200, getRes.StatusCode);
+
+            // POST without API key is rejected (401).
+            var unauth = await router.HandleAsync(new RestApiRequest("POST", "/api/v1/profiles", "", """{"name":"Work"}""", IsLoopback: true, ApiKey: null));
+            Assert.Equal(401, unauth.StatusCode);
+
+            // POST /api/v1/profiles creates profile.
+            var postRes = await router.HandleAsync(new RestApiRequest("POST", "/api/v1/profiles", "", """{"name":"Work"}""", IsLoopback: true, ApiKey: "secret-key"));
+            Assert.Equal(201, postRes.StatusCode);
+            Assert.Contains("Work", postRes.Body);
+
+            // PUT /api/v1/profiles/active switches profile.
+            var putRes = await router.HandleAsync(new RestApiRequest("PUT", "/api/v1/profiles/active", "", """{"name":"Work"}""", IsLoopback: true, ApiKey: "secret-key"));
+            Assert.Equal(200, putRes.StatusCode);
+            Assert.Equal("Work", rules.ActiveProfile);
+
+            // DELETE /api/v1/profiles/Work deletes and resets to Default.
+            var delRes = await router.HandleAsync(new RestApiRequest("DELETE", "/api/v1/profiles/Work", "", "", IsLoopback: true, ApiKey: "secret-key"));
+            Assert.Equal(200, delRes.StatusCode);
+            Assert.Equal("Default", rules.ActiveProfile);
+
+            // PipeServer commands + IpcProtocol admin flags.
+            Assert.False(IpcProtocol.RequiresAdmin("PROFILES"));
+            Assert.True(IpcProtocol.RequiresAdmin("ADD_PROFILE"));
+            Assert.True(IpcProtocol.RequiresAdmin("USE_PROFILE"));
+            Assert.True(IpcProtocol.RequiresAdmin("DELETE_PROFILE"));
+
+            var pipe = new PipeServer(monitor, rules, alerts, controlPlane, new NullVerifier(), new NullGeoIp(), plugins, NullLogger<PipeServer>.Instance);
+            var added = await pipe.ProcessCommandAsync("ADD_PROFILE", """{"name":"Travel"}""", CancellationToken.None);
+            Assert.Contains("Travel", added);
+            var switched = await pipe.ProcessCommandAsync("USE_PROFILE", """{"name":"Travel"}""", CancellationToken.None);
+            Assert.Contains("\"activeProfile\":\"Travel\"", switched);
+            var deleted = await pipe.ProcessCommandAsync("DELETE_PROFILE", """{"name":"Travel"}""", CancellationToken.None);
+            Assert.Contains("\"activeProfile\":\"Default\"", deleted);
+            await worker.StopAsync(CancellationToken.None);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void CliPipeMappingAndUiModels_SupportProfiles()
+    {
+        Assert.Equal("PROFILES", OpenNetLimit.CLI.LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Get, "/api/v1/profiles"));
+        Assert.Equal("""ADD_PROFILE {"name":"Gaming"}""",
+            OpenNetLimit.CLI.LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Post, "/api/v1/profiles", """{"name":"Gaming"}"""));
+        Assert.Equal("""USE_PROFILE {"name":"Gaming"}""",
+            OpenNetLimit.CLI.LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Put, "/api/v1/profiles/active", """{"name":"Gaming"}"""));
+        Assert.Equal("""DELETE_PROFILE {"name":"My Profile"}""",
+            OpenNetLimit.CLI.LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Delete, "/api/v1/profiles/My%20Profile"));
+
+        var err = new StringWriter();
+        var body = Cli.BuildAddRuleBody(["--process", "steam", "--download", "512", "--profile", "Gaming"], err);
+        Assert.NotNull(body);
+        Assert.Equal("Gaming", body!["profileName"]);
+
+        var gamingRule = new BandwidthRule
+        {
+            ProcessName = "steam",
+            ProfileName = "Gaming",
+            Action = RuleAction.Limit,
+            DownloadBytesPerSecond = 512 * 1024
+        };
+        Assert.False(LimitMenu.InForce(gamingRule, new DiagnosticInfo { ActiveProfile = "Default" }));
+        Assert.True(LimitMenu.InForce(gamingRule, new DiagnosticInfo { ActiveProfile = "Gaming" }));
+
+        var draft = RuleDraft.From(gamingRule);
+        Assert.Equal("Gaming", draft.ProfileName);
+        draft.ProfileName = "Work";
+        var rebuilt = draft.Build(gamingRule).Rule!;
+        Assert.Equal("Work", rebuilt.ProfileName);
+
+        WpfApp.Run(() =>
+        {
+            var dialog = new RuleEditorDialog(gamingRule, _ => Task.FromResult<string?>(null),
+                availableProfiles: ["Default", "Gaming", "Work"]);
+            try
+            {
+                Assert.True(dialog.ProfileCombo.Items.Count >= 4); // All profiles + Default + Gaming + Work
+                Assert.Equal("Gaming", (dialog.ProfileCombo.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Tag);
+            }
+            finally
+            {
+                dialog.Close();
+            }
+        });
+    }
+
+    private static EngineWorker CreateWorker(
+        string dataDir,
+        RuleEngine rules,
+        ProcessRateLimiter limiter,
+        FlowTracker flows,
+        TrafficMonitor monitor,
+        ControlPlaneState controlPlane,
+        BandwidthAlertTracker? alerts = null,
+        PluginManager? plugins = null) =>
+        new(
+            new FakeInterceptor(),
+            rules,
+            limiter,
+            flows,
+            monitor,
+            _ => Task.CompletedTask,
+            alerts ?? new BandwidthAlertTracker(monitor),
+            plugins ?? new PluginManager(new PluginOptions(), NullLogger<PluginManager>.Instance),
+            controlPlane,
+            NullLogger<EngineWorker>.Instance,
+            dataDir,
+            () => true,
+            new DriverUnloader(new FakeDriverService()));
+
+    private sealed class FakeInterceptor : IPacketInterceptor
+    {
+        public bool IsRunning { get; private set; }
+        public long TotalDelayed => 0;
+        public long TotalDropped => 0;
+        public long TotalSent => 0;
+        public long TotalBlocked => 0;
+        public Task StartAsync(CancellationToken ct = default) { IsRunning = true; return Task.CompletedTask; }
+        public Task StopAsync() { IsRunning = false; return Task.CompletedTask; }
+        public IReadOnlyList<object> GetRecentConnectionLog(int maxCount = 200) => [];
+        public IReadOnlyList<OpenConnection> GetOpenConnections(uint? processId = null) => [];
+        public void Dispose() { }
+    }
+
+    private sealed class FakeDriverService : IDriverService
+    {
+        public DriverServiceState QueryState() => DriverServiceState.Stopped;
+        public string? RegisteredImagePath() => null;
+        public void DeleteRegistration() { }
+        public void Stop() { }
+    }
+
+    private sealed class NullVerifier : IProcessVerifier
+    {
+        public Task<ProcessVerificationInfo> VerifyFileAsync(string filePath, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+        public IReadOnlyList<ProcessVerificationInfo> GetCachedResults() => [];
+    }
+
+    private sealed class NullGeoIp : IGeoIpResolver
+    {
+        public Task<GeoIpInfo> ResolveAsync(IPAddress address, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+        public GeoIpInfo? GetCached(IPAddress address) => null;
+        public IReadOnlyList<GeoIpInfo> GetCachedResults() => [];
+    }
+}

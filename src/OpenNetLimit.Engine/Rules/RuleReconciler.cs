@@ -64,10 +64,11 @@ public class RuleReconciler
         {
             var rules = _ruleEngine.GetAllRules();
             var network = _ruleEngine.Network;
-            _usedUpQuotas = UsedUpQuotas(rules, network);
-            _inputs = Inputs(rules, _usedUpQuotas, network);
-            _serviceRuled = rules.Any(r => r.ServiceName is not null && r.IsActiveNow(network));
-            SyncConnectionFilteredRuleLimits(rules, network);
+            var activeProfile = _ruleEngine.ActiveProfile;
+            _usedUpQuotas = UsedUpQuotas(rules, network, activeProfile);
+            _inputs = Inputs(rules, _usedUpQuotas, network, activeProfile);
+            _serviceRuled = rules.Any(r => r.ServiceName is not null && r.IsActiveNow(network, activeProfile));
+            SyncConnectionFilteredRuleLimits(rules, network, activeProfile);
 
             var connections = _flowTracker.GetActiveConnections();
             var connected = new HashSet<uint>();
@@ -140,7 +141,8 @@ public class RuleReconciler
         {
             var rules = _ruleEngine.GetAllRules();
             var network = _ruleEngine.Network;
-            if (Inputs(rules, UsedUpQuotas(rules, network), network).SetEquals(_inputs))
+            var activeProfile = _ruleEngine.ActiveProfile;
+            if (Inputs(rules, UsedUpQuotas(rules, network, activeProfile), network, activeProfile).SetEquals(_inputs))
                 return false;
             Reconcile();
             return true;
@@ -237,12 +239,12 @@ public class RuleReconciler
         return policy;
     }
 
-    private void SyncConnectionFilteredRuleLimits(IReadOnlyList<BandwidthRule> rules, NetworkState? network)
+    private void SyncConnectionFilteredRuleLimits(IReadOnlyList<BandwidthRule> rules, NetworkState? network, string? activeProfile)
     {
         var active = new Dictionary<Guid, (long Download, long Upload)>();
         foreach (var rule in rules)
         {
-            if (!rule.HasConnectionFilters || rule.Action != RuleAction.Limit || !rule.IsActiveNow(network))
+            if (!rule.HasConnectionFilters || rule.Action != RuleAction.Limit || !rule.IsActiveNow(network, activeProfile))
                 continue;
             long download = rule.Direction is RuleDirection.Both or RuleDirection.Download
                 ? rule.DownloadBytesPerSecond : 0;
@@ -257,11 +259,12 @@ public class RuleReconciler
     private Policy? RuleLimitFor(string processName, string? processPath, IReadOnlyList<string>? services)
     {
         var network = _ruleEngine.Network;
+        var activeProfile = _ruleEngine.ActiveProfile;
         var rule = _ruleEngine is RuleEngine concrete
             ? concrete.FindProcessWideRule(processName, processPath, services)
             : _ruleEngine.GetAllRules().FirstOrDefault(r =>
-                !r.HasConnectionFilters && r.IsActiveNow(network) && r.MatchesProcess(processName, processPath, services));
-        if (rule is null || rule.Action == RuleAction.Block || !rule.IsActiveNow(network))
+                !r.HasConnectionFilters && r.IsActiveNow(network, activeProfile) && r.MatchesProcess(processName, processPath, services));
+        if (rule is null || rule.Action == RuleAction.Block || !rule.IsActiveNow(network, activeProfile))
             return null;
 
         // An Allow rule sets no rates, only how the app shares the whole-PC limit.
@@ -292,7 +295,7 @@ public class RuleReconciler
 
     private static long Tighter(long limit, long throttle) => limit > 0 ? Math.Min(limit, throttle) : throttle;
 
-    private IReadOnlyList<BandwidthRule> UsedUpQuotas(IReadOnlyList<BandwidthRule> rules, NetworkState? network)
+    private IReadOnlyList<BandwidthRule> UsedUpQuotas(IReadOnlyList<BandwidthRule> rules, NetworkState? network, string? activeProfile)
     {
         if (_quotaTracker is null)
             return [];
@@ -303,15 +306,15 @@ public class RuleReconciler
         return rules
             .Where(r => usedUp.TryGetValue(r.Id, out var state) && state.IsFor(r)
                 && r.Quota is { OnExceeded: QuotaAction.Block or QuotaAction.Throttle }
-                && r.IsActiveNow(network))
+                && r.IsActiveNow(network, activeProfile))
             .ToList();
     }
 
     private static HashSet<(Guid, bool)> Inputs(IReadOnlyList<BandwidthRule> rules, IReadOnlyList<BandwidthRule> usedUpQuotas,
-        NetworkState? network)
+        NetworkState? network, string? activeProfile)
     {
         var usedUp = usedUpQuotas.Select(r => r.Id).ToHashSet();
-        return rules.Where(r => r.IsActiveNow(network)).Select(r => (r.Id, usedUp.Contains(r.Id))).ToHashSet();
+        return rules.Where(r => r.IsActiveNow(network, activeProfile)).Select(r => (r.Id, usedUp.Contains(r.Id))).ToHashSet();
     }
 
     private readonly record struct Policy(long Download, long Upload, bool Drop,

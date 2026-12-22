@@ -614,6 +614,9 @@ public sealed class RuleRow
         LimitDisplay = LimitAndPriorityOf(rule);
         ScheduleDisplay = ScheduleOf(rule.Schedule);
         GroupDisplay = rule.GroupName ?? string.Empty;
+        ProfileDisplay = string.IsNullOrWhiteSpace(rule.ProfileName)
+            ? LocalizationManager.Text("Rules_ProfileAll")
+            : rule.ProfileName;
         QuotaDisplay = QuotaOf(rule.Quota, quota);
         StateDisplay = LocalizationManager.Text(rule.Enabled ? "Rules_On" : "Rules_Off");
         NetworkDisplay = NetworkOf(rule);
@@ -627,6 +630,7 @@ public sealed class RuleRow
     public string ScheduleDisplay { get; }
     public string NetworkDisplay { get; }
     public string GroupDisplay { get; }
+    public string ProfileDisplay { get; }
     public string QuotaDisplay { get; }
     public string StateDisplay { get; }
 

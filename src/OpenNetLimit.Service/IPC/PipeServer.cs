@@ -548,7 +548,7 @@ public class PipeServer
     private static readonly HashSet<string> RuleChanges = new(StringComparer.OrdinalIgnoreCase)
     {
         "ADD_RULE", "REMOVE_RULE", "UPDATE_RULE", "IMPORT_RULES", "ADD_ALERT_RULE", "UPDATE_ALERT_RULE", "REMOVE_ALERT_RULE",
-        "SET_PC_LIMIT", "CHANGE_PC_LIMIT", "SET_AUTO_PAUSE"
+        "SET_PC_LIMIT", "CHANGE_PC_LIMIT", "SET_AUTO_PAUSE", "ADD_PROFILE", "USE_PROFILE", "DELETE_PROFILE"
     };
 
     internal Task<string> ProcessCommandAsync(string action, string payload, CancellationToken ct)
@@ -595,6 +595,10 @@ public class PipeServer
             "ASK_ANSWER" => Task.FromResult(AnswerAsk(payload)),
             "AUTO_PAUSE" => Task.FromResult(JsonSerializer.Serialize(_controlPlane.GetAutoPauseConfig(), JsonOptions)),
             "SET_AUTO_PAUSE" => SetAutoPause(payload),
+            "PROFILES" => Task.FromResult(JsonSerializer.Serialize(_controlPlane.GetProfiles(), JsonOptions)),
+            "ADD_PROFILE" => Task.FromResult(HandleProfileMutation(payload, _controlPlane.ProfileCreateHandler)),
+            "USE_PROFILE" => Task.FromResult(HandleProfileMutation(payload, _controlPlane.ProfileSwitchHandler)),
+            "DELETE_PROFILE" => Task.FromResult(HandleProfileMutation(payload, _controlPlane.ProfileDeleteHandler)),
             _ => Task.FromResult(ErrorResponse("unknown command"))
         };
     }
@@ -713,6 +717,44 @@ public class PipeServer
     }
 
     private sealed record AskModeRequest(bool? Enabled);
+
+    private sealed record ProfileNameRequest(string? Name);
+
+    private string HandleProfileMutation(string payload, Func<string, ProfilesSnapshot>? handler)
+    {
+        if (handler is null)
+            return ErrorResponse("engine control unavailable");
+
+        string? name;
+        var trimmed = payload.Trim();
+        if (trimmed.StartsWith('{'))
+        {
+            try
+            {
+                name = JsonSerializer.Deserialize<ProfileNameRequest>(trimmed, AnyCase)?.Name;
+            }
+            catch (JsonException ex)
+            {
+                return ErrorResponse($"invalid JSON: {ex.Message}");
+            }
+        }
+        else
+        {
+            name = trimmed;
+        }
+
+        if (string.IsNullOrWhiteSpace(name))
+            return ErrorResponse("profile name is required");
+
+        try
+        {
+            return JsonSerializer.Serialize(handler(name), JsonOptions);
+        }
+        catch (Exception ex) when (ex is ArgumentException or KeyNotFoundException)
+        {
+            return ErrorResponse(ex.Message);
+        }
+    }
 
     /// <summary>Field names in any case, like the whole-PC limit takes them.</summary>
     private static readonly JsonSerializerOptions AnyCase = new(JsonOptions) { PropertyNameCaseInsensitive = true };

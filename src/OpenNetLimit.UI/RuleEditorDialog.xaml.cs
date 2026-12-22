@@ -25,8 +25,9 @@ public partial class RuleEditorDialog : Window
     private readonly NetworkState? _currentNetwork;
 
     /// <param name="currentNetwork">The network the service last said the PC is on, for "Add current network".</param>
+    /// <param name="availableProfiles">Named rule profiles configured on the service.</param>
     public RuleEditorDialog(BandwidthRule? original, Func<BandwidthRule, Task<string?>> save,
-        NetworkState? currentNetwork = null)
+        NetworkState? currentNetwork = null, IReadOnlyList<string>? availableProfiles = null)
     {
         InitializeComponent();
         _original = original;
@@ -49,6 +50,7 @@ public partial class RuleEditorDialog : Window
             (QuotaAction.Throttle, "RuleEditor_QuotaThrottle"), (QuotaAction.Block, "RuleEditor_QuotaBlock"),
             (QuotaAction.WarnOnly, "RuleEditor_QuotaWarn"));
         FillDurationChoices(original?.ActiveUntil);
+        FillProfileChoices(availableProfiles, original?.ProfileName);
         ProtocolCombo.Items.Add(new WpfComboBoxItem { Content = LocalizationManager.Text("RuleEditor_ProtocolAny"), Tag = string.Empty });
         ProtocolCombo.Items.Add(new WpfComboBoxItem { Content = "TCP", Tag = "Tcp" });
         ProtocolCombo.Items.Add(new WpfComboBoxItem { Content = "UDP", Tag = "Udp" });
@@ -103,6 +105,42 @@ public partial class RuleEditorDialog : Window
             (RuleDurationPreset.Hours24, "Duration_24h"));
     }
 
+    private void FillProfileChoices(IReadOnlyList<string>? availableProfiles, string? existingProfile)
+    {
+        ProfileCombo.Items.Add(new WpfComboBoxItem
+        {
+            Content = LocalizationManager.Text("Rules_ProfileAll"),
+            Tag = string.Empty
+        });
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in availableProfiles ?? [ProfilesState.DefaultProfileName])
+        {
+            var trimmed = raw?.Trim();
+            if (!string.IsNullOrWhiteSpace(trimmed) && seen.Add(trimmed))
+                ProfileCombo.Items.Add(new WpfComboBoxItem { Content = trimmed, Tag = trimmed });
+        }
+        if (!string.IsNullOrWhiteSpace(existingProfile))
+        {
+            var trimmed = existingProfile.Trim();
+            if (seen.Add(trimmed))
+                ProfileCombo.Items.Add(new WpfComboBoxItem { Content = trimmed, Tag = trimmed });
+        }
+    }
+
+    private void SelectProfile(string profileName)
+    {
+        var trimmed = profileName.Trim();
+        foreach (WpfComboBoxItem item in ProfileCombo.Items)
+        {
+            if (item.Tag is string tag && tag.Equals(trimmed, StringComparison.OrdinalIgnoreCase))
+            {
+                ProfileCombo.SelectedItem = item;
+                return;
+            }
+        }
+        ProfileCombo.SelectedIndex = 0;
+    }
+
     private void ShowDraft(RuleDraft draft)
     {
         ProgramBox.Text = draft.ProcessName;
@@ -121,6 +159,7 @@ public partial class RuleEditorDialog : Window
         MeteredOnlyCheck.IsChecked = draft.MeteredOnly;
         NetworksBox.Text = draft.NetworkNames;
         GroupBox.Text = draft.GroupName;
+        SelectProfile(draft.ProfileName);
         EnabledCheck.IsChecked = draft.Enabled;
         RemoteAddressBox.Text = draft.RemoteAddressFilter;
         RemotePortBox.Text = draft.RemotePortFilter;
@@ -174,6 +213,7 @@ public partial class RuleEditorDialog : Window
             MeteredOnly = MeteredOnlyCheck.IsChecked == true,
             NetworkNames = NetworksBox.Text,
             GroupName = GroupBox.Text,
+            ProfileName = ProfileCombo.SelectedItem is WpfComboBoxItem { Tag: string prof } ? prof : string.Empty,
             Enabled = EnabledCheck.IsChecked == true,
             RemoteAddressFilter = RemoteAddressBox.Text,
             RemotePortFilter = RemotePortBox.Text,

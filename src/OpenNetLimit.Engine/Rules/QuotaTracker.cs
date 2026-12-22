@@ -227,6 +227,7 @@ public class QuotaTracker
     {
         var allRules = _ruleEngine.GetAllRules(out var quotaStops);
         var network = _ruleEngine.Network;
+        var activeProfile = _ruleEngine.ActiveProfile;
         var rules = QuotaRules(allRules);
         var processes = _trafficMonitor.GetUsageTotals();
         var now = _localNow();
@@ -283,7 +284,7 @@ public class QuotaTracker
                 if (state.TotalAtLastUpdate is { } last && !state.AppliedAtLastUpdate && totalBytes > last)
                     state.BaselineBytes += totalBytes - last;
                 state.TotalAtLastUpdate = totalBytes;
-                state.AppliedAtLastUpdate = rule.AppliesOn(network);
+                state.AppliedAtLastUpdate = rule.AppliesOn(network) && rule.AppliesInProfile(activeProfile);
                 state.UsedBytes = totalBytes - state.BaselineBytes;
                 // A quota moved to another period keeps its use, now as the new period's.
                 if (state.Period != rule.Quota.Period)

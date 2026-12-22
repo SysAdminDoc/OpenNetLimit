@@ -71,6 +71,7 @@ internal sealed class StateFileStore
     public string AskModePath { get; }
     public string QuotasPath { get; }
     public string AutoPausePath { get; }
+    public string ProfilesPath { get; }
 
     public TrackedFile RulesFile { get; }
     public TrackedFile AlertsFile { get; }
@@ -97,6 +98,7 @@ internal sealed class StateFileStore
         AskModePath = Path.Combine(dataDir, "ask-mode.json");
         QuotasPath = Path.Combine(dataDir, "quotas.json");
         AutoPausePath = Path.Combine(dataDir, "auto-pause.json");
+        ProfilesPath = Path.Combine(dataDir, "profiles.json");
     }
 
     public void EnsureDataDirectory()
@@ -325,6 +327,51 @@ internal sealed class StateFileStore
             {
                 _logger.LogError(ex, "Failed to save auto-pause watchlist to {Path}", AutoPausePath);
                 RecordLastError("auto-pause", $"Auto-pause watchlist is active but wasn't saved, so a restart will lose it: {ex.Message}");
+            }
+        }
+        return normalized;
+    }
+
+    public ProfilesState LoadProfiles()
+    {
+        if (!File.Exists(ProfilesPath))
+            return new ProfilesState();
+        try
+        {
+            var raw = ReadAllTextWithSharingRetry(ProfilesPath);
+            if (!ProfilesState.TryParseJson(raw, out var parsed, out var error) || parsed is null)
+                throw new InvalidDataException(error ?? "invalid profiles file");
+            _logger.LogInformation("Loaded {Count} profiles (active: {Active})",
+                parsed.Profiles.Count, parsed.ActiveProfile);
+            return parsed;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            _logger.LogError(ex, "Failed to load profiles from {Path}; using Default profile", ProfilesPath);
+            RecordLastError("profiles", $"Failed to load profiles: {ex.Message}");
+            return new ProfilesState();
+        }
+    }
+
+    public ProfilesState SaveProfiles(ProfilesState state, Action<ProfilesState>? applyInMemory = null)
+    {
+        var normalized = state.Normalized();
+        lock (_saveLock)
+        {
+            applyInMemory?.Invoke(normalized);
+            var temp = ProfilesPath + ".tmp";
+            try
+            {
+                File.WriteAllText(temp, JsonSerializer.Serialize(normalized, PcLimitJson));
+                File.Move(temp, ProfilesPath, overwrite: true);
+                ClearLastError("profiles");
+                _logger.LogInformation("Saved {Count} profiles (active: {Active}) to {Path}",
+                    normalized.Profiles.Count, normalized.ActiveProfile, ProfilesPath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogError(ex, "Failed to save profiles to {Path}", ProfilesPath);
+                RecordLastError("profiles", $"Profile changes are active but weren't saved, so a restart will lose them: {ex.Message}");
             }
         }
         return normalized;

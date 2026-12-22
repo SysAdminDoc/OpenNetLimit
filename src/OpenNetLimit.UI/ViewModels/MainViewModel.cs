@@ -248,6 +248,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         UpdateRulesAccess();
         OnPropertyChanged(nameof(CanEditPcLimit));
         OnPropertyChanged(nameof(PcLimitButtonHint));
+        OnProfilesAccessChanged();
     }
 
     private ProcessViewModel? _selectedProcess;
@@ -351,6 +352,120 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             return err;
         return AutoPauseConfig.TryParseJson(reply, out _, out var parseError) ? null : parseError ?? "Invalid service response";
     }
+
+    public ObservableCollection<string> Profiles { get; } = [ProfilesState.DefaultProfileName];
+    private string _activeProfile = ProfilesState.DefaultProfileName;
+    private bool _profileCommandRunning;
+
+    public string ActiveProfile
+    {
+        get => _activeProfile;
+        private set
+        {
+            if (SetField(ref _activeProfile, value))
+            {
+                OnPropertyChanged(nameof(CanDeleteActiveProfile));
+                ProfilesChanged?.Invoke();
+            }
+        }
+    }
+
+    public bool CanManageProfiles => EditHint is null && _client.State == ConnectionState.Connected && !_profileCommandRunning;
+    public bool CanDeleteActiveProfile => CanManageProfiles && !ProfilesState.IsDefaultName(ActiveProfile);
+    public string? ProfileHint => EditHint;
+    public event Action? ProfilesChanged;
+
+    private void OnProfilesAccessChanged()
+    {
+        OnPropertyChanged(nameof(CanManageProfiles));
+        OnPropertyChanged(nameof(CanDeleteActiveProfile));
+        OnPropertyChanged(nameof(ProfileHint));
+        ProfilesChanged?.Invoke();
+    }
+
+    internal bool ApplyProfilesReply(string? reply)
+    {
+        if (reply is null || RulesViewModel.ErrorOf(reply) is not null)
+            return false;
+        ProfilesSnapshot? snapshot;
+        try
+        {
+            snapshot = JsonSerializer.Deserialize<ProfilesSnapshot>(reply, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+        if (snapshot is null)
+            return false;
+
+        var names = snapshot.Profiles
+            .Select(p => p.Name)
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (names.Count == 0)
+            names.Add(ProfilesState.DefaultProfileName);
+
+        bool listChanged = names.Count != Profiles.Count
+            || !names.SequenceEqual(Profiles, StringComparer.Ordinal);
+        if (listChanged)
+        {
+            Profiles.Clear();
+            foreach (var name in names)
+                Profiles.Add(name);
+        }
+
+        var nextActive = string.IsNullOrWhiteSpace(snapshot.ActiveProfile)
+            ? ProfilesState.DefaultProfileName
+            : snapshot.ActiveProfile;
+        bool activeChanged = !string.Equals(_activeProfile, nextActive, StringComparison.Ordinal);
+        _activeProfile = nextActive;
+        if (listChanged || activeChanged)
+        {
+            OnPropertyChanged(nameof(ActiveProfile));
+            OnPropertyChanged(nameof(CanDeleteActiveProfile));
+            ProfilesChanged?.Invoke();
+        }
+        return true;
+    }
+
+    public Task<string?> CreateProfileAsync(string name) =>
+        SendProfileCommandAsync($"ADD_PROFILE {JsonSerializer.Serialize(new { name }, JsonOptions)}");
+
+    public Task<string?> SwitchProfileAsync(string name) =>
+        SendProfileCommandAsync($"USE_PROFILE {JsonSerializer.Serialize(new { name }, JsonOptions)}");
+
+    public Task<string?> DeleteProfileAsync(string name) =>
+        SendProfileCommandAsync($"DELETE_PROFILE {JsonSerializer.Serialize(new { name }, JsonOptions)}");
+
+    private async Task<string?> SendProfileCommandAsync(string command)
+    {
+        if (!CanManageProfiles)
+            return ProfileHint ?? LocalizationManager.Text("Engine_ConnectionLost");
+
+        _profileCommandRunning = true;
+        OnProfilesAccessChanged();
+        try
+        {
+            var reply = await _client.SendCommandAsync(command);
+            if (reply is null)
+            {
+                OnDisconnected();
+                return LocalizationManager.Text("Engine_ConnectionLost");
+            }
+            if (RulesViewModel.ErrorOf(reply) is { } err)
+                return err;
+            ApplyProfilesReply(reply);
+            return null;
+        }
+        finally
+        {
+            _profileCommandRunning = false;
+            OnProfilesAccessChanged();
+        }
+    }
+
     private bool _engineCommandRunning;
 
     public bool IsPaused => _engineStatus?.Paused == true;
@@ -698,6 +813,11 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         MarketingFixtures.PopulateMainView(Chart, Processes);
         _order.Apply(Processes);
         NotifyProcessEmptyState();
+        Profiles.Clear();
+        Profiles.Add(ProfilesState.DefaultProfileName);
+        Profiles.Add("Gaming");
+        Profiles.Add("Work");
+        ActiveProfile = ProfilesState.DefaultProfileName;
         HistoryViewModel.ApplyMarketingFixture();
         ConnectionLogViewModel.ApplyMarketingFixture();
         RulesViewModel.ApplyMarketingFixture();
@@ -793,6 +913,9 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             UpdateTrayTooltip();
             if (poll % QuotaPollEvery == 1)
                 await PollQuotasAsync();
+            if (poll % QuotaPollEvery == 1
+                || (diagnostics is not null && !string.Equals(diagnostics.ActiveProfile, ActiveProfile, StringComparison.OrdinalIgnoreCase)))
+                ApplyProfilesReply(await _client.SendCommandAsync("PROFILES"));
             await PollConnectionsAsync();
             AskMode.ApplyStatusReply(await _client.SendCommandAsync("ASK"));
             await PollAlertEventsAsync();
@@ -1248,6 +1371,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(UploadSpeedName));
         OnPropertyChanged(nameof(UpdatesDisplay));
         OnPropertyChanged(nameof(UpdateAvailableDisplay));
+        OnProfilesAccessChanged();
         PriorityChoice.Relocalize();
         foreach (var row in Processes)
             row.Relocalize();
@@ -1282,6 +1406,10 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         ApplyEngineStatus(null, announceUnload: false);
         // What the service was asking about went with it. After reconnecting it says again.
         AskMode.Reset();
+        Profiles.Clear();
+        Profiles.Add(ProfilesState.DefaultProfileName);
+        ActiveProfile = ProfilesState.DefaultProfileName;
+        OnProfilesAccessChanged();
         NotifyProcessEmptyState();
         if (!_reconnectTimer.IsEnabled)
             _reconnectTimer.Start();
@@ -1300,6 +1428,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             _ => Brushes.Gray
         };
         OnPropertyChanged(nameof(CanControlEngine));
+        OnProfilesAccessChanged();
         NotifyProcessEmptyState();
     }
 

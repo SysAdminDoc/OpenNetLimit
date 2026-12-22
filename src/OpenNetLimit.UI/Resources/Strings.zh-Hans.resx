@@ -511,4 +511,20 @@
   <data name="RuleEditor_UseWildcardHint" xml:space="preserve"><value>将版本号目录段替换为 * 通配符，使规则在应用更新后继续生效。</value></data>
   <data name="RuleEditor_PublisherLabel" xml:space="preserve"><value>发布者</value></data>
   <data name="RuleEditor_PublisherHint" xml:space="preserve"><value>可选的已验证 Authenticode 签名发布者名称（如 Discord Inc.）。未签名程序将不会匹配。</value></data>
+  <data name="Profile_Label" xml:space="preserve"><value>配置文件</value></data>
+  <data name="Profile_SelectorAutomation" xml:space="preserve"><value>当前生效的规则配置文件</value></data>
+  <data name="Profile_AddHint" xml:space="preserve"><value>新建规则配置文件</value></data>
+  <data name="Profile_AddAutomation" xml:space="preserve"><value>新建规则配置文件</value></data>
+  <data name="Profile_DeleteHint" xml:space="preserve"><value>删除当前配置文件（默认配置不可删除）</value></data>
+  <data name="Profile_DeleteAutomation" xml:space="preserve"><value>删除当前配置文件</value></data>
+  <data name="Profile_AddTitle" xml:space="preserve"><value>新建规则配置文件</value></data>
+  <data name="Profile_AddPrompt" xml:space="preserve"><value>请输入新配置文件的名称（例如 Gaming、Work 或 Travel）：</value></data>
+  <data name="Profile_DeleteTitle" xml:space="preserve"><value>删除配置文件</value></data>
+  <data name="Profile_DeleteConfirm" xml:space="preserve"><value>确定删除配置文件「{0}」？归属该配置的规则将保留但暂停生效，直到重新分配或重建配置。</value></data>
+  <data name="Profile_SwitchTitle" xml:space="preserve"><value>切换配置文件</value></data>
+  <data name="Tray_Profile" xml:space="preserve"><value>配置文件</value></data>
+  <data name="Column_Profile" xml:space="preserve"><value>配置文件</value></data>
+  <data name="Rules_ProfileAll" xml:space="preserve"><value>全部配置</value></data>
+  <data name="RuleEditor_ProfileLabel" xml:space="preserve"><value>配置文件</value></data>
+  <data name="RuleEditor_ProfileHint" xml:space="preserve"><value>选择在所有配置文件中生效，或仅在指定配置文件启用时生效。</value></data>
 </root>

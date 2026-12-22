@@ -43,6 +43,40 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                        <TextBlock Text="{loc:Loc Profile_Label}" Style="{StaticResource SectionSubtitle}"
+                                   VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="ProfileCombo"
+                                  ItemsSource="{Binding Profiles}"
+                                  SelectedItem="{Binding ActiveProfile, Mode=OneWay}"
+                                  MinWidth="110" MaxWidth="150"
+                                  VerticalAlignment="Center"
+                                  IsEnabled="{Binding CanManageProfiles}"
+                                  ToolTip="{Binding ProfileHint}"
+                                  ToolTipService.ShowOnDisabled="True"
+                                  SelectionChanged="OnProfileSelectionChanged"
+                                  AutomationProperties.Name="{loc:Loc Profile_SelectorAutomation}"/>
+                        <Button x:Name="AddProfileButton"
+                                Content="+"
+                                Style="{StaticResource CompactButton}"
+                                Margin="4,0,0,0" MinWidth="28" Padding="6,2"
+                                VerticalAlignment="Center"
+                                Click="OnAddProfile"
+                                IsEnabled="{Binding CanManageProfiles}"
+                                ToolTip="{loc:Loc Profile_AddHint}"
+                                ToolTipService.ShowOnDisabled="True"
+                                AutomationProperties.Name="{loc:Loc Profile_AddAutomation}"/>
+                        <Button x:Name="DeleteProfileButton"
+                                Content="&#x2212;"
+                                Style="{StaticResource CompactButton}"
+                                Margin="4,0,0,0" MinWidth="28" Padding="6,2"
+                                VerticalAlignment="Center"
+                                Click="OnDeleteProfile"
+                                IsEnabled="{Binding CanDeleteActiveProfile}"
+                                ToolTip="{loc:Loc Profile_DeleteHint}"
+                                ToolTipService.ShowOnDisabled="True"
+                                AutomationProperties.Name="{loc:Loc Profile_DeleteAutomation}"/>
+                    </StackPanel>
                     <Button x:Name="SettingsButton"
                             Content="{loc:Loc Settings_Button}"
                             Style="{StaticResource CompactButton}"
@@ -630,6 +664,7 @@
                                     <DataGridTextColumn Header="{loc:Loc Column_Schedule}" Binding="{Binding ScheduleDisplay}" Width="1.3*" ElementStyle="{StaticResource TrimmedCell}"/>
                                     <DataGridTextColumn Header="{loc:Loc Column_Network}" Binding="{Binding NetworkDisplay}" Width="1*" ElementStyle="{StaticResource TrimmedCell}"/>
                                     <DataGridTextColumn Header="{loc:Loc Column_Group}" Binding="{Binding GroupDisplay}" Width="0.8*" ElementStyle="{StaticResource TrimmedCell}"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_Profile}" Binding="{Binding ProfileDisplay}" Width="0.8*" ElementStyle="{StaticResource TrimmedCell}"/>
                                     <DataGridTextColumn Header="{loc:Loc Column_Quota}" Binding="{Binding QuotaDisplay}" Width="1.3*" ElementStyle="{StaticResource TrimmedCell}"/>
                                     <DataGridTextColumn Header="{loc:Loc Column_State}" Binding="{Binding StateDisplay}" Width="Auto" MinWidth="70"/>
                                 </DataGrid.Columns>

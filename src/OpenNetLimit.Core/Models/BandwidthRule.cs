@@ -517,11 +517,37 @@ public class BandwidthRule
     }
 
     /// <summary>
+    /// Optional active-profile provider configured by the service host so 1-argument
+    /// <see cref="IsActiveNow(NetworkState?)"/> callers (such as <c>TrafficMonitor.BlockedByRule</c>)
+    /// respect the active rule profile. Null by default.
+    /// </summary>
+    public static Func<string?>? DefaultActiveProfileProvider { get; set; }
+
+    /// <summary>
+    /// Whether this rule applies under <paramref name="activeProfile"/>. Rules without a
+    /// <see cref="ProfileName"/> apply in every profile.
+    /// </summary>
+    public bool AppliesInProfile(string? activeProfile) =>
+        string.IsNullOrWhiteSpace(ProfileName)
+        || (!string.IsNullOrWhiteSpace(activeProfile)
+            && ProfileName.Trim().Equals(activeProfile.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
     /// <see cref="IsActiveNow()"/>, and its network condition holds on <paramref name="network"/>.
     /// A rule whose condition doesn't hold is passed over like one that's off, with
     /// <see cref="Enabled"/> left as it is.
     /// </summary>
-    public bool IsActiveNow(NetworkState? network) => IsActiveNow() && AppliesOn(network);
+    public bool IsActiveNow(NetworkState? network) =>
+        DefaultActiveProfileProvider is { } provider
+            ? IsActiveNow(network, provider())
+            : IsActiveNow() && AppliesOn(network);
+
+    /// <summary>
+    /// <see cref="IsActiveNow()"/>, its network condition holds on <paramref name="network"/>,
+    /// and it applies under <paramref name="activeProfile"/>.
+    /// </summary>
+    public bool IsActiveNow(NetworkState? network, string? activeProfile) =>
+        IsActiveNow() && AppliesOn(network) && AppliesInProfile(activeProfile);
 }
 
 public enum QuotaPeriod

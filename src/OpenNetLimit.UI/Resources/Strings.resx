@@ -510,4 +510,20 @@ Exit OpenNetLimit anyway?</value></data>
   <data name="RuleEditor_UseWildcardHint" xml:space="preserve"><value>Replace the versioned folder segment with a * wildcard so the rule survives updates.</value></data>
   <data name="RuleEditor_PublisherLabel" xml:space="preserve"><value>Publisher</value></data>
   <data name="RuleEditor_PublisherHint" xml:space="preserve"><value>Optional verified Authenticode signer name (for example Discord Inc.). Unsigned binaries will not match.</value></data>
+  <data name="Profile_Label" xml:space="preserve"><value>Profile</value></data>
+  <data name="Profile_SelectorAutomation" xml:space="preserve"><value>Active rule profile</value></data>
+  <data name="Profile_AddHint" xml:space="preserve"><value>Create a new rule profile</value></data>
+  <data name="Profile_AddAutomation" xml:space="preserve"><value>Add rule profile</value></data>
+  <data name="Profile_DeleteHint" xml:space="preserve"><value>Delete the active profile (Default cannot be deleted)</value></data>
+  <data name="Profile_DeleteAutomation" xml:space="preserve"><value>Delete active profile</value></data>
+  <data name="Profile_AddTitle" xml:space="preserve"><value>New rule profile</value></data>
+  <data name="Profile_AddPrompt" xml:space="preserve"><value>Enter a name for the new rule profile (for example Gaming, Work, or Travel):</value></data>
+  <data name="Profile_DeleteTitle" xml:space="preserve"><value>Delete profile</value></data>
+  <data name="Profile_DeleteConfirm" xml:space="preserve"><value>Delete profile "{0}"? Rules assigned to it are kept and stay inactive until reassigned or the profile is recreated.</value></data>
+  <data name="Profile_SwitchTitle" xml:space="preserve"><value>Switch profile</value></data>
+  <data name="Tray_Profile" xml:space="preserve"><value>Profile</value></data>
+  <data name="Column_Profile" xml:space="preserve"><value>Profile</value></data>
+  <data name="Rules_ProfileAll" xml:space="preserve"><value>All profiles</value></data>
+  <data name="RuleEditor_ProfileLabel" xml:space="preserve"><value>Profile</value></data>
+  <data name="RuleEditor_ProfileHint" xml:space="preserve"><value>Apply in all profiles, or only while the chosen profile is active.</value></data>
 </root>

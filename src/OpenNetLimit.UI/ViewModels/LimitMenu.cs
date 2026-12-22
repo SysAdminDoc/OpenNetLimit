@@ -141,7 +141,7 @@ public static class LimitMenu
     /// service's last status. Before the app has a status, the network isn't looked at.
     /// </summary>
     internal static bool InForce(BandwidthRule rule, DiagnosticInfo? status) =>
-        status is null ? rule.IsActiveNow() : rule.IsActiveNow(status.Network);
+        status is null ? rule.IsActiveNow() : rule.IsActiveNow(status.Network, status.ActiveProfile);
 
     /// <summary>
     /// A match order that puts a new rule ahead of every rule reaching the program. Rules with the

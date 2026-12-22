@@ -20,10 +20,12 @@ public partial class MainWindow : Window
     private Forms.ToolStripMenuItem? _exitTrayItem;
     private Forms.ToolStripMenuItem? _pauseTrayItem;
     private Forms.ToolStripMenuItem? _stayPausedTrayItem;
+    private Forms.ToolStripMenuItem? _profilesTrayItem;
     private Forms.ToolStripMenuItem? _closeToTrayItem;
     private Forms.ToolStripMenuItem? _startMinimizedItem;
     private bool _forceClose;
     private bool _confirmingTrayExit;
+    private bool _syncingProfileCombo;
 
     public MainWindow()
     {
@@ -40,6 +42,7 @@ public partial class MainWindow : Window
         _viewModel.BandwidthAlertRaised += OnBandwidthAlertRaised;
         _viewModel.TrayNoticeRaised += OnTrayNotice;
         _viewModel.EngineStateChanged += UpdateTrayPauseState;
+        _viewModel.ProfilesChanged += OnProfilesChanged;
         _viewModel.AskPromptsArrived += OnAskPromptsArrived;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         LocalizationManager.CultureChanged += OnCultureChanged;
@@ -80,6 +83,8 @@ public partial class MainWindow : Window
         _stayPausedTrayItem = new Forms.ToolStripMenuItem(LocalizationManager.Text("Tray_StayPaused"), null,
             async (_, _) => await _viewModel.PauseAsync(!_viewModel.StayPaused));
         menu.Items.Add(_stayPausedTrayItem);
+        _profilesTrayItem = new Forms.ToolStripMenuItem(LocalizationManager.Text("Tray_Profile"));
+        menu.Items.Add(_profilesTrayItem);
         menu.Items.Add("-");
         _closeToTrayItem = new Forms.ToolStripMenuItem(LocalizationManager.Text("Tray_CloseToTray"), null, (_, _) =>
         {
@@ -99,6 +104,7 @@ public partial class MainWindow : Window
         menu.Opening += (_, _) =>
         {
             UpdateTrayPauseState();
+            UpdateTrayProfileMenu();
             UpdateTrayPreferenceItems();
         };
         _exitTrayItem = new Forms.ToolStripMenuItem(LocalizationManager.Text("Tray_Exit"), null, (_, _) =>
@@ -139,7 +145,54 @@ public partial class MainWindow : Window
 
         _trayIcon.DoubleClick += (_, _) => RestoreFromTray();
         UpdateTrayPauseState();
+        UpdateTrayProfileMenu();
         UpdateTrayPreferenceItems();
+    }
+
+    private void OnProfilesChanged()
+    {
+        if (!Dispatcher.CheckAccess())
+            return;
+        _syncingProfileCombo = true;
+        try
+        {
+            ProfileCombo.SelectedItem = _viewModel.ActiveProfile;
+        }
+        finally
+        {
+            _syncingProfileCombo = false;
+        }
+        UpdateTrayProfileMenu();
+    }
+
+    private void UpdateTrayProfileMenu()
+    {
+        if (_profilesTrayItem is null)
+            return;
+
+        _profilesTrayItem.Text = LocalizationManager.Text("Tray_Profile");
+        _profilesTrayItem.DropDownItems.Clear();
+        bool canManage = _viewModel.CanManageProfiles;
+        var hint = _viewModel.ProfileHint;
+        foreach (var profile in _viewModel.Profiles)
+        {
+            var profileName = profile;
+            var item = new Forms.ToolStripMenuItem(profileName.Replace("&", "&&", StringComparison.Ordinal))
+            {
+                Checked = string.Equals(profileName, _viewModel.ActiveProfile, StringComparison.OrdinalIgnoreCase),
+                Enabled = canManage,
+                ToolTipText = hint
+            };
+            item.Click += async (_, _) =>
+            {
+                var err = await _viewModel.SwitchProfileAsync(profileName);
+                if (err is not null)
+                {
+                    _trayIcon?.ShowBalloonTip(4000, LocalizationManager.Text("Profile_SwitchTitle"), err, Forms.ToolTipIcon.Warning);
+                }
+            };
+            _profilesTrayItem.DropDownItems.Add(item);
+        }
     }
 
     private void UpdateTrayPreferenceItems()
@@ -302,6 +355,7 @@ public partial class MainWindow : Window
         _viewModel.BandwidthAlertRaised -= OnBandwidthAlertRaised;
         _viewModel.TrayNoticeRaised -= OnTrayNotice;
         _viewModel.EngineStateChanged -= UpdateTrayPauseState;
+        _viewModel.ProfilesChanged -= OnProfilesChanged;
         _viewModel.AskPromptsArrived -= OnAskPromptsArrived;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         LocalizationManager.CultureChanged -= OnCultureChanged;
@@ -527,6 +581,122 @@ public partial class MainWindow : Window
 
     private async void OnMakeDiagnostics(object sender, RoutedEventArgs e) => await _viewModel.MakeDiagnosticsFileAsync();
 
+    private async void OnProfileSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingProfileCombo || MarketingCapture.IsEnabled)
+            return;
+        if (ProfileCombo.SelectedItem is not string selected
+            || string.Equals(selected, _viewModel.ActiveProfile, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        var error = await _viewModel.SwitchProfileAsync(selected);
+        if (error is not null)
+        {
+            OnProfilesChanged();
+            System.Windows.MessageBox.Show(this, error, LocalizationManager.Text("Profile_SwitchTitle"),
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async void OnAddProfile(object sender, RoutedEventArgs e)
+    {
+        if (!_viewModel.CanManageProfiles)
+            return;
+
+        var name = PromptForProfileName();
+        if (string.IsNullOrWhiteSpace(name))
+            return;
+
+        var error = await _viewModel.CreateProfileAsync(name);
+        if (error is not null)
+        {
+            System.Windows.MessageBox.Show(this, error, LocalizationManager.Text("Profile_AddTitle"),
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        // Switch straight to the newly created profile so the user can configure or test it immediately.
+        _ = await _viewModel.SwitchProfileAsync(name);
+    }
+
+    private async void OnDeleteProfile(object sender, RoutedEventArgs e)
+    {
+        if (!_viewModel.CanDeleteActiveProfile)
+            return;
+
+        var target = _viewModel.ActiveProfile;
+        var confirm = System.Windows.MessageBox.Show(
+            this,
+            LocalizationManager.Format("Profile_DeleteConfirm", target),
+            LocalizationManager.Text("Profile_DeleteTitle"),
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question,
+            MessageBoxResult.No);
+        if (confirm != MessageBoxResult.Yes)
+            return;
+
+        var error = await _viewModel.DeleteProfileAsync(target);
+        if (error is not null)
+        {
+            System.Windows.MessageBox.Show(this, error, LocalizationManager.Text("Profile_DeleteTitle"),
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private string? PromptForProfileName()
+    {
+        var input = new System.Windows.Controls.TextBox
+        {
+            Margin = new Thickness(0, 8, 0, 14),
+            MinWidth = 260,
+            MaxLength = ProfilesState.MaxProfileNameLength
+        };
+        var okButton = new System.Windows.Controls.Button
+        {
+            Content = LocalizationManager.Text("Action_Save"),
+            Style = (Style)FindResource("PrimaryButton"),
+            MinWidth = 84,
+            IsDefault = true,
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        var cancelButton = new System.Windows.Controls.Button
+        {
+            Content = LocalizationManager.Text("Action_Cancel"),
+            MinWidth = 84,
+            IsCancel = true
+        };
+        var buttons = new StackPanel
+        {
+            Orientation = System.Windows.Controls.Orientation.Horizontal,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right
+        };
+        buttons.Children.Add(okButton);
+        buttons.Children.Add(cancelButton);
+
+        var body = new StackPanel { Margin = new Thickness(18) };
+        body.Children.Add(new TextBlock
+        {
+            Text = LocalizationManager.Text("Profile_AddPrompt"),
+            TextWrapping = TextWrapping.Wrap
+        });
+        body.Children.Add(input);
+        body.Children.Add(buttons);
+
+        var dialog = new Window
+        {
+            Title = LocalizationManager.Text("Profile_AddTitle"),
+            Owner = this,
+            Width = 360,
+            SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ResizeMode = ResizeMode.NoResize,
+            Background = (System.Windows.Media.Brush)FindResource("WindowBackgroundBrush"),
+            Content = body
+        };
+        okButton.Click += (_, _) => dialog.DialogResult = true;
+        dialog.Loaded += (_, _) => input.Focus();
+        return dialog.ShowDialog() == true ? input.Text.Trim() : null;
+    }
+
     private async void OnOpenSettings(object sender, RoutedEventArgs e)
     {
         var currentPrefs = UiPreferences.Load();
@@ -632,7 +802,8 @@ public partial class MainWindow : Window
     {
         if (!Rules.CanEdit)
             return;
-        new RuleEditorDialog(rule, edited => Rules.SaveRuleAsync(edited, isNew: rule is null), _viewModel.CurrentNetwork)
+        new RuleEditorDialog(rule, edited => Rules.SaveRuleAsync(edited, isNew: rule is null),
+            _viewModel.CurrentNetwork, _viewModel.Profiles.ToList())
         {
             Owner = this
         }.ShowDialog();
@@ -736,6 +907,7 @@ public partial class MainWindow : Window
         if (_exitTrayItem is not null)
             _exitTrayItem.Text = LocalizationManager.Text("Tray_Exit");
         UpdateTrayPauseState();
+        UpdateTrayProfileMenu();
         UpdateTrayPreferenceItems();
         ApplyFlowDirection();
     }

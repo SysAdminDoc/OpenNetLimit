@@ -179,6 +179,8 @@ internal static class LocalPipeTransport
                 return "ASK";
             if (path.Equals("/api/v1/auto-pause", StringComparison.OrdinalIgnoreCase))
                 return "AUTO_PAUSE";
+            if (path.Equals("/api/v1/profiles", StringComparison.OrdinalIgnoreCase))
+                return "PROFILES";
             if (path.Equals("/api/v1/pc-limit", StringComparison.OrdinalIgnoreCase))
                 return "PC_LIMIT";
             // The pipe's stats commands always cover their default span, so any other one stays on REST.
@@ -211,6 +213,8 @@ internal static class LocalPipeTransport
         {
             if (path.Equals("/api/v1/rules", StringComparison.OrdinalIgnoreCase))
                 return $"ADD_RULE {CompactJson(jsonBody)}";
+            if (path.Equals("/api/v1/profiles", StringComparison.OrdinalIgnoreCase))
+                return $"ADD_PROFILE {CompactJson(jsonBody)}";
             if (path.Equals("/api/v1/rules/import", StringComparison.OrdinalIgnoreCase))
             {
                 if (query.TryGetValue("replace", out var rep) && rep.Equals("true", StringComparison.OrdinalIgnoreCase))
@@ -236,6 +240,8 @@ internal static class LocalPipeTransport
                 return $"SET_ASK_MODE {CompactJson(jsonBody)}";
             if (path.Equals("/api/v1/auto-pause", StringComparison.OrdinalIgnoreCase))
                 return $"SET_AUTO_PAUSE {CompactJson(jsonBody)}";
+            if (path.Equals("/api/v1/profiles/active", StringComparison.OrdinalIgnoreCase))
+                return $"USE_PROFILE {CompactJson(jsonBody)}";
             if (path.Equals("/api/v1/pc-limit", StringComparison.OrdinalIgnoreCase))
                 return $"SET_PC_LIMIT {CompactJson(jsonBody)}";
             return null;
@@ -247,6 +253,11 @@ internal static class LocalPipeTransport
             {
                 var id = Uri.UnescapeDataString(path["/api/v1/rules/".Length..]);
                 return string.IsNullOrWhiteSpace(id) ? null : $"REMOVE_RULE {id}";
+            }
+            if (path.StartsWith("/api/v1/profiles/", StringComparison.OrdinalIgnoreCase))
+            {
+                var name = Uri.UnescapeDataString(path["/api/v1/profiles/".Length..]);
+                return string.IsNullOrWhiteSpace(name) ? null : $"DELETE_PROFILE {{\"name\":{JsonSerializer.Serialize(name)}}}";
             }
             if (path.Equals("/api/v1/pc-limit", StringComparison.OrdinalIgnoreCase))
                 return "CHANGE_PC_LIMIT {\"downloadBytesPerSecond\":0,\"uploadBytesPerSecond\":0}";
