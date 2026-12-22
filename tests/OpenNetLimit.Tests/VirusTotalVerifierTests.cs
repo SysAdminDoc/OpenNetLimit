@@ -251,6 +251,81 @@ public class VirusTotalVerifierTests : IDisposable
         }
     }
 
+    [Fact]
+    public void LocalDrivePathValidator_EnforcesMultiHopAndCyclicJunctionLimits()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"onl_hops_{Guid.NewGuid():N}");
+        var realDir = Path.Combine(root, "real");
+        var j3 = Path.Combine(root, "j3");
+        var j2 = Path.Combine(root, "j2");
+        var j1 = Path.Combine(root, "j1");
+        var cycA = Path.Combine(root, "cycA");
+        var cycB = Path.Combine(root, "cycB");
+        Directory.CreateDirectory(realDir);
+        var realFile = Path.Combine(realDir, "sample.bin");
+        File.WriteAllText(realFile, "payload");
+
+        try
+        {
+            CreateDirectoryJunction(j3, realDir);
+            CreateDirectoryJunction(j2, j3);
+            CreateDirectoryJunction(j1, j2);
+
+            // Plain file with maxHops = 0 succeeds (zero link hops needed).
+            Assert.True(LocalDrivePathValidator.TryResolveLocalFile(
+                realFile, out var directResolved, out var directStatus, out _, maxHops: 0));
+            Assert.Equal(LocalPathValidationStatus.Ok, directStatus);
+            Assert.Equal(realFile, directResolved);
+
+            // 1-hop junction fails when maxHops = 0, succeeds when maxHops = 1.
+            Assert.False(LocalDrivePathValidator.TryResolveLocalFile(
+                Path.Combine(j3, "sample.bin"), out _, out var zeroHopStatus, out _, maxHops: 0));
+            Assert.Equal(LocalPathValidationStatus.TooManyLinks, zeroHopStatus);
+
+            // 3-hop chain (j1 -> j2 -> j3 -> realDir) succeeds at maxHops = 3 and fails at maxHops = 2.
+            var through3 = Path.Combine(j1, "sample.bin");
+            Assert.True(LocalDrivePathValidator.TryResolveLocalFile(
+                through3, out var canonical, out var okStatus, out _, maxHops: 3));
+            Assert.Equal(LocalPathValidationStatus.Ok, okStatus);
+            Assert.Equal(realFile, canonical);
+
+            Assert.False(LocalDrivePathValidator.TryResolveLocalFile(
+                through3, out _, out var tooManyStatus, out _, maxHops: 2));
+            Assert.Equal(LocalPathValidationStatus.TooManyLinks, tooManyStatus);
+
+            // Cyclic junction loop (cycA -> cycB -> cycA) terminates cleanly with TooManyLinks.
+            CreateDirectoryJunction(cycA, cycB);
+            CreateDirectoryJunction(cycB, cycA);
+            Assert.False(LocalDrivePathValidator.TryResolveLocalFile(
+                Path.Combine(cycA, "sample.bin"), out _, out var cycleStatus, out _, maxHops: 4));
+            Assert.Equal(LocalPathValidationStatus.TooManyLinks, cycleStatus);
+        }
+        finally
+        {
+            foreach (var p in new[] { cycA, cycB, j1, j2, j3 })
+            {
+                try { if (Directory.Exists(p)) Directory.Delete(p); } catch { }
+            }
+            try { Directory.Delete(root, recursive: true); } catch { }
+        }
+    }
+
+    private static void CreateDirectoryJunction(string junctionPath, string targetPath)
+    {
+        using var proc = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/d /c mklink /J \"{junctionPath}\" \"{targetPath}\"")
+        {
+            CreateNoWindow = true,
+            UseShellExecute = false
+        });
+        Assert.NotNull(proc);
+        if (!proc.WaitForExit(5000))
+        {
+            try { proc.Kill(entireProcessTree: true); } catch { }
+            Assert.Fail($"mklink /J timed out creating junction {junctionPath}");
+        }
+        Assert.Equal(0, proc.ExitCode);
+    }
+
     public void Dispose()
     {
         try { File.Delete(_tempFile); } catch { }

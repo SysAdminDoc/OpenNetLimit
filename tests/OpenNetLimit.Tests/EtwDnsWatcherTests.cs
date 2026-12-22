@@ -183,6 +183,81 @@ public sealed class EtwDnsWatcherTests
         }
     }
 
+    [Fact]
+    public void EtwDnsWatcher_HandlesFactoryStartStopThrows_Idempotency_Dispose_AndErrorDescriptions()
+    {
+        var cache = new DnsDomainCache();
+
+        // Factory throwing degrades without escaping.
+        using (var factoryBoom = new EtwDnsWatcher(cache, () => throw new InvalidOperationException("factory boom"), enabled: true))
+        {
+            Assert.False(factoryBoom.Start());
+            Assert.False(factoryBoom.IsRunning);
+            Assert.Contains("factory boom", factoryBoom.DegradedReason);
+        }
+
+        // Session.Start throwing degrades and still disposes the created session.
+        var throwOnStart = new ThrowingEtwSession(throwOnStart: true, throwOnStop: false);
+        using (var startBoom = new EtwDnsWatcher(cache, () => throwOnStart, enabled: true))
+        {
+            Assert.False(startBoom.Start());
+            Assert.False(startBoom.IsRunning);
+            Assert.True(throwOnStart.Disposed);
+            Assert.Contains("start boom", startBoom.DegradedReason);
+        }
+
+        // Session.Stop throwing is swallowed and still disposes the session; Start after Dispose returns false.
+        var throwOnStop = new ThrowingEtwSession(throwOnStart: false, throwOnStop: true);
+        int factoryCalls = 0;
+        var watcher = new EtwDnsWatcher(cache, () => { factoryCalls++; return throwOnStop; }, enabled: true);
+        Assert.True(watcher.Start());
+        Assert.True(watcher.Start()); // idempotent while running
+        Assert.Equal(1, factoryCalls);
+
+        watcher.Stop();
+        Assert.False(watcher.IsRunning);
+        Assert.True(throwOnStop.Disposed);
+
+        watcher.Dispose();
+        Assert.False(watcher.Start()); // Start after Dispose stays stopped
+
+        // DescribeEtwError covers all known and fallback error codes with arm-specific text.
+        Assert.Contains("Administrator", EtwDnsWatcher.DescribeEtwError(WindowsEtwNative.ErrorAccessDenied));
+        Assert.Contains("already in use", EtwDnsWatcher.DescribeEtwError(WindowsEtwNative.ErrorAlreadyExists));
+        Assert.Contains("session limit", EtwDnsWatcher.DescribeEtwError(WindowsEtwNative.ErrorNoSystemResources));
+        Assert.Contains("Windows error 999", EtwDnsWatcher.DescribeEtwError(999));
+    }
+
+    [Fact]
+    public void ParseQueryResults_EnforcesCnameCap_DeduplicatesAliases_AndRejectsMalformedNames()
+    {
+        // Place duplicate CNAME, IP-literal CNAME, and primary-domain echo BEFORE the cap fills
+        // so deduplication and IP-literal rejection execute rather than short-circuiting on the cap.
+        var sb = new StringBuilder();
+        sb.Append("type: 5 alias1.cdn.example;type: 5 alias1.cdn.example;type: 5 1.2.3.4;type: 5 root.example;");
+        for (int i = 2; i <= 12; i++)
+            sb.Append($"type: 5 alias{i}.cdn.example;");
+        sb.Append("type: 1 203.0.113.42;");
+
+        var records = EtwDnsParser.ParseQueryResults("root.example", sb.ToString());
+        Assert.Equal(DnsDomainCache.MaxNamesPerAddress, records.Count);
+        Assert.Equal("root.example", records[0].Domain);
+        Assert.False(records[0].IsAlias);
+
+        var aliases = records.Skip(1).Select(r => r.Domain).ToList();
+        Assert.Equal(DnsDomainCache.MaxNamesPerAddress - 1, aliases.Count);
+        Assert.Equal(
+            ["alias1.cdn.example", "alias2.cdn.example", "alias3.cdn.example", "alias4.cdn.example", "alias5.cdn.example", "alias6.cdn.example", "alias7.cdn.example"],
+            aliases);
+        Assert.DoesNotContain("alias8.cdn.example", aliases);
+        Assert.DoesNotContain("1.2.3.4", aliases);
+
+        // Whitespace, control chars, and >255-char domain names are rejected.
+        Assert.Empty(EtwDnsParser.ParseQueryResults("bad domain.example", "203.0.113.42;"));
+        Assert.Empty(EtwDnsParser.ParseQueryResults("bad\n.example", "203.0.113.42;"));
+        Assert.Empty(EtwDnsParser.ParseQueryResults(new string('a', 256) + ".com", "203.0.113.42;"));
+    }
+
     private static byte[] BuildEvent3006Payload(
         string queryName, uint queryType, ulong queryOptions, string serverList,
         uint isNetworkQuery, uint networkQueryIndex, uint interfaceIndex, uint isAsyncQuery)
@@ -249,5 +324,25 @@ public sealed class EtwDnsWatcherTests
         public void Stop() => Stopped = true;
 
         public void Dispose() => Stopped = true;
+    }
+
+    private sealed class ThrowingEtwSession(bool throwOnStart, bool throwOnStop) : IEtwDnsSession
+    {
+        public bool Disposed { get; private set; }
+
+        public EtwSessionStartResult Start(EtwRawEventHandler onEvent)
+        {
+            if (throwOnStart)
+                throw new InvalidOperationException("start boom");
+            return EtwSessionStartResult.Ok();
+        }
+
+        public void Stop()
+        {
+            if (throwOnStop)
+                throw new InvalidOperationException("stop boom");
+        }
+
+        public void Dispose() => Disposed = true;
     }
 }

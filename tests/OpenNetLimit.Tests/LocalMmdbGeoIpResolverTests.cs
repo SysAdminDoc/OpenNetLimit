@@ -230,6 +230,146 @@ public sealed class LocalMmdbGeoIpResolverTests
         Assert.Throws<InvalidDataException>(() => dagReader.Lookup(IPAddress.Parse("8.8.8.8")));
     }
 
+    [Fact]
+    public void MmdbReader_DecodesPointerSizes123_AndRejectsOutOfBoundsPointer()
+    {
+        // Build a data section exercising pointer sizes 1 (+2048 with non-zero v and big-endian bytes),
+        // 2 (+526336 with non-zero multi-byte delta), and 3 (32-bit big-endian offset):
+        // - Offset 0x0105 (261): "country", referenced via size-3 pointer [0x38, 0x00, 0x00, 0x01, 0x05]
+        // - Offset 2048 + 0x010203 (68099): "iso_code", referenced via size-1 pointer [0x29, 0x02, 0x03] (v=1)
+        // - Offset 526336 + 0x000102 (526594): "DE", referenced via size-2 pointer [0x30, 0x00, 0x01, 0x02]
+        const int countryOffset = 0x0105;
+        const int isoCodeOffset = 2048 + 0x010203;
+        const int deOffset = 526_336 + 0x000102;
+
+        var data = new List<byte>(530_000);
+        while (data.Count < countryOffset) data.Add(0);
+        MmdbFixtureBuilder.WriteStringPublic(data, "country");
+        while (data.Count < isoCodeOffset) data.Add(0);
+        MmdbFixtureBuilder.WriteStringPublic(data, "iso_code");
+        while (data.Count < deOffset) data.Add(0);
+        MmdbFixtureBuilder.WriteStringPublic(data, "DE");
+
+        int recordOffset = data.Count;
+        // Root map: { <ptr3 "country">: { <ptr1 "iso_code">: <ptr2 "DE">, "names": { "en": "Germany" } } }
+        MmdbFixtureBuilder.WriteMapHeaderPublic(data, 1);
+        data.AddRange([0x38, 0x00, 0x00, 0x01, 0x05]);
+        MmdbFixtureBuilder.WriteMapHeaderPublic(data, 2);
+        data.AddRange([0x29, 0x02, 0x03]); // (1<<5)|(1<<3)|1 = 0x29 -> (1<<16)|(2<<8)|3 + 2048
+        data.AddRange([0x30, 0x00, 0x01, 0x02]); // (1<<5)|(2<<3)|0 = 0x30 -> 0x0102 + 526336
+        MmdbFixtureBuilder.WriteStringPublic(data, "names");
+        MmdbFixtureBuilder.WriteMapHeaderPublic(data, 1);
+        MmdbFixtureBuilder.WriteStringPublic(data, "en");
+        MmdbFixtureBuilder.WriteStringPublic(data, "Germany");
+
+        var dbBytes = MmdbFixtureBuilder.BuildWithRawDataSection(
+            24, ipVersion: 4, IPAddress.Parse("8.8.8.0"), 24, data.ToArray(), recordOffset);
+        var reader = MmdbReader.Load(dbBytes);
+        var loc = reader.Lookup(IPAddress.Parse("8.8.8.8"));
+
+        Assert.NotNull(loc);
+        Assert.Equal("DE", loc.CountryCode);
+        Assert.Equal("Germany", loc.CountryName);
+
+        // Out-of-bounds size-3 pointer must fail cleanly with InvalidDataException.
+        var oobDb = MmdbFixtureBuilder.BuildWithRawDataSection(
+            24, ipVersion: 4, IPAddress.Parse("8.8.8.0"), 24,
+            dataSection: [0x38, 0x01, 0x00, 0x00, 0x00], recordOffset: 0);
+        var oobReader = MmdbReader.Load(oobDb);
+        Assert.Throws<InvalidDataException>(() => oobReader.Lookup(IPAddress.Parse("8.8.8.8")));
+    }
+
+    [Fact]
+    public void MmdbReader_DecodesExtendedPayloadSizes29To31_ScalarTypes_AndLocationFallbacks()
+    {
+        var data = new List<byte>(70_000);
+        var len34 = new string('A', 34);     // size 29: 29 + 5
+        var len300 = new string('B', 300);   // size 30: 285 + 15
+        var len65824 = new string('C', 65824); // size 31: 65821 + 3
+
+        // Record uses registered_country (no country key), non-English name fallback ("de"),
+        // subdivisions[0] + city, plus extra scalar fields (double, bytes, int32, uint64, uint128, bool, float)
+        // and extended-size strings (29, 30, 31) so every decoder branch is exercised.
+        MmdbFixtureBuilder.WriteMapHeaderPublic(data, 14);
+
+        MmdbFixtureBuilder.WriteStringPublic(data, "registered_country");
+        MmdbFixtureBuilder.WriteMapHeaderPublic(data, 2);
+        MmdbFixtureBuilder.WriteStringPublic(data, "iso_code");
+        MmdbFixtureBuilder.WriteStringPublic(data, "fr");
+        MmdbFixtureBuilder.WriteStringPublic(data, "names");
+        MmdbFixtureBuilder.WriteMapHeaderPublic(data, 2);
+        MmdbFixtureBuilder.WriteStringPublic(data, "en");
+        MmdbFixtureBuilder.WriteStringPublic(data, "   "); // blank English triggers fallback
+        MmdbFixtureBuilder.WriteStringPublic(data, "fr");
+        MmdbFixtureBuilder.WriteStringPublic(data, "France");
+
+        MmdbFixtureBuilder.WriteStringPublic(data, "subdivisions");
+        // Array (ext type 11 = 7 + 4), count 1
+        data.Add(0x01); data.Add(0x04);
+        MmdbFixtureBuilder.WriteMapHeaderPublic(data, 1);
+        MmdbFixtureBuilder.WriteStringPublic(data, "names");
+        MmdbFixtureBuilder.WriteMapHeaderPublic(data, 1);
+        MmdbFixtureBuilder.WriteStringPublic(data, "en");
+        MmdbFixtureBuilder.WriteStringPublic(data, "Ile-de-France");
+
+        MmdbFixtureBuilder.WriteStringPublic(data, "city");
+        MmdbFixtureBuilder.WriteMapHeaderPublic(data, 1);
+        MmdbFixtureBuilder.WriteStringPublic(data, "names");
+        MmdbFixtureBuilder.WriteMapHeaderPublic(data, 1);
+        MmdbFixtureBuilder.WriteStringPublic(data, "de"); // non-English fallback
+        MmdbFixtureBuilder.WriteStringPublic(data, "Paris");
+
+        // Extended payload sizes 29, 30, 31
+        MmdbFixtureBuilder.WriteStringPublic(data, "s29");
+        MmdbFixtureBuilder.WriteStringPublic(data, len34);
+        MmdbFixtureBuilder.WriteStringPublic(data, "s30");
+        MmdbFixtureBuilder.WriteStringPublic(data, len300);
+        MmdbFixtureBuilder.WriteStringPublic(data, "s31");
+        MmdbFixtureBuilder.WriteStringPublic(data, len65824);
+
+        // Scalar types: Double (3), Bytes (4), Int32 (ext 8 -> 1), Uint64 (ext 9 -> 2), Uint128 (ext 10 -> 3), Bool (ext 14 -> 7), Float (ext 15 -> 8)
+        MmdbFixtureBuilder.WriteStringPublic(data, "dbl");
+        data.Add((3 << 5) | 8);
+        data.AddRange(new byte[8]);
+
+        MmdbFixtureBuilder.WriteStringPublic(data, "raw");
+        data.Add((4 << 5) | 2);
+        data.AddRange([0xDE, 0xAD]);
+
+        MmdbFixtureBuilder.WriteStringPublic(data, "i32");
+        data.Add(0x02); data.Add(0x01); // ext type 8, len 2
+        data.AddRange([0x01, 0x02]);
+
+        MmdbFixtureBuilder.WriteStringPublic(data, "u64");
+        data.Add(0x02); data.Add(0x02); // ext type 9, len 2
+        data.AddRange([0x00, 0x2A]);
+
+        MmdbFixtureBuilder.WriteStringPublic(data, "u128");
+        data.Add(0x04); data.Add(0x03); // ext type 10, len 4
+        data.AddRange([0x01, 0x02, 0x03, 0x04]);
+
+        MmdbFixtureBuilder.WriteStringPublic(data, "bool_t");
+        data.Add(0x01); data.Add(0x07); // ext type 14 (Bool), payloadSize=1 (true), 0 trailing bytes
+
+        MmdbFixtureBuilder.WriteStringPublic(data, "bool_f");
+        data.Add(0x00); data.Add(0x07); // ext type 14 (Bool), payloadSize=0 (false), 0 trailing bytes
+
+        MmdbFixtureBuilder.WriteStringPublic(data, "flt");
+        data.Add(0x04); data.Add(0x08); // ext type 15, len 4
+        data.AddRange(new byte[4]);
+
+        var dbBytes = MmdbFixtureBuilder.BuildWithRawDataSection(
+            24, ipVersion: 4, IPAddress.Parse("198.51.100.0"), 24, data.ToArray(), recordOffset: 0);
+        var reader = MmdbReader.Load(dbBytes);
+        var loc = reader.Lookup(IPAddress.Parse("198.51.100.5"));
+
+        Assert.NotNull(loc);
+        Assert.Equal("FR", loc.CountryCode);
+        Assert.Equal("France", loc.CountryName);
+        Assert.Equal("Ile-de-France", loc.RegionName);
+        Assert.Equal("Paris", loc.CityName);
+    }
+
     private static string WriteTempMmdb(byte[] bytes)
     {
         var path = Path.Combine(Path.GetTempPath(), $"onl-test-{Guid.NewGuid():N}.mmdb");
@@ -448,6 +588,10 @@ public sealed class LocalMmdbGeoIpResolverTests
             }
         }
 
+        public static void WriteMapHeaderPublic(List<byte> o, int count) => WriteMapHeader(o, count);
+
+        public static void WriteStringPublic(List<byte> o, string value) => WriteString(o, value);
+
         private static void WriteMapHeader(List<byte> o, int count) => o.Add((byte)((7 << 5) | count));
 
         private static void WriteString(List<byte> o, string value)
@@ -457,10 +601,25 @@ public sealed class LocalMmdbGeoIpResolverTests
             {
                 o.Add((byte)((2 << 5) | bytes.Length));
             }
-            else
+            else if (bytes.Length < 285)
             {
                 o.Add((byte)((2 << 5) | 29));
                 o.Add((byte)(bytes.Length - 29));
+            }
+            else if (bytes.Length < 65821)
+            {
+                int delta = bytes.Length - 285;
+                o.Add((byte)((2 << 5) | 30));
+                o.Add((byte)(delta >> 8));
+                o.Add((byte)(delta & 0xFF));
+            }
+            else
+            {
+                int delta = bytes.Length - 65821;
+                o.Add((byte)((2 << 5) | 31));
+                o.Add((byte)(delta >> 16));
+                o.Add((byte)((delta >> 8) & 0xFF));
+                o.Add((byte)(delta & 0xFF));
             }
             o.AddRange(bytes);
         }
