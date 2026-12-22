@@ -52,9 +52,13 @@ Use it when a download is wrecking a call or when a background app is chewing th
 |---|---|
 | ![OpenNetLimit first-run setup](assets/screenshots/01-first-run.png) | ![OpenNetLimit bandwidth history](assets/screenshots/03-bandwidth-history.png) |
 
-| Focused limit editor | Full light theme |
+| Rules and alerts | Focused limit editor |
 |---|---|
-| ![OpenNetLimit limit editor](assets/screenshots/04-set-limit.png) | ![OpenNetLimit light theme](assets/screenshots/05-light-theme.png) |
+| ![OpenNetLimit rules and alerts](assets/screenshots/06-rules.png) | ![OpenNetLimit limit editor](assets/screenshots/04-set-limit.png) |
+
+| Full light theme | |
+|---|---|
+| ![OpenNetLimit light theme](assets/screenshots/05-light-theme.png) | |
 
 ## Download
 
