@@ -17,6 +17,46 @@ public class RuleReconcilerTests
             IPAddress.Parse("93.184.216.34"), 80);
 
     [Fact]
+    public void ForgettingExitedProcess_EvictsAppliedTrackingAndRateLimiterBucket()
+    {
+        var rules = new RuleEngine();
+        var limiter = new ProcessRateLimiter();
+        var flows = new FlowTracker();
+
+        rules.AddRule(new BandwidthRule
+        {
+            ProcessName = "chrome",
+            DownloadBytesPerSecond = 50_000
+        });
+        var reconciler = new RuleReconciler(rules, limiter, flows);
+        flows.RegisterFlow(MakeFlowKey(), 100, "chrome", @"C:\chrome.exe");
+        Assert.True(limiter.HasLimit(100));
+
+        // Process exits: FlowTracker forgets held process, so reconciler must drop its bucket.
+        flows.ForgetHeldProcess(100);
+        Assert.False(limiter.HasLimit(100));
+
+        // A later Reconcile must not resurrect the exited PID's bucket.
+        reconciler.Reconcile();
+        Assert.False(limiter.HasLimit(100));
+    }
+
+    [Fact]
+    public void ShouldLogBlockedEvent_RateLimitsRepeatedPacketsForSameFlowTuple()
+    {
+        var recent = new Dictionary<(uint Pid, IPAddress RemoteAddr, int RemotePort, TransportProtocol Protocol), long>();
+        var ip = IPAddress.Parse("93.184.216.34");
+
+        Assert.True(WinDivertInterceptor.ShouldLogBlockedEvent(recent, 100, ip, 443, TransportProtocol.Udp, nowMs: 1000));
+        Assert.False(WinDivertInterceptor.ShouldLogBlockedEvent(recent, 100, ip, 443, TransportProtocol.Udp, nowMs: 1500));
+        Assert.False(WinDivertInterceptor.ShouldLogBlockedEvent(recent, 100, ip, 443, TransportProtocol.Udp, nowMs: 3999));
+        // Different port logs immediately.
+        Assert.True(WinDivertInterceptor.ShouldLogBlockedEvent(recent, 100, ip, 80, TransportProtocol.Udp, nowMs: 1500));
+        // After cooldown expires, same tuple logs again.
+        Assert.True(WinDivertInterceptor.ShouldLogBlockedEvent(recent, 100, ip, 443, TransportProtocol.Udp, nowMs: 4000));
+    }
+
+    [Fact]
     public void Reconcile_AppliesLimitForMatchingRule()
     {
         var rules = new RuleEngine();

@@ -15,6 +15,7 @@ public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel = new();
     private Forms.NotifyIcon? _trayIcon;
+    private Forms.ContextMenuStrip? _trayMenu;
     private System.Drawing.Icon? _trayIconImage;
     private Forms.ToolStripMenuItem? _showTrayItem;
     private Forms.ToolStripMenuItem? _exitTrayItem;
@@ -70,6 +71,7 @@ public partial class MainWindow : Window
     private void InitializeTrayIcon()
     {
         var menu = new Forms.ContextMenuStrip { ShowItemToolTips = true };
+        _trayMenu = menu;
         _showTrayItem = new Forms.ToolStripMenuItem(LocalizationManager.Text("Tray_Show"), null, (_, _) => RestoreFromTray());
         menu.Items.Add(_showTrayItem);
         menu.Items.Add("-");
@@ -123,10 +125,7 @@ public partial class MainWindow : Window
                 _confirmingTrayExit = false;
             }
             _forceClose = true;
-            _trayIcon?.Dispose();
-            _trayIcon = null;
-            _trayIconImage?.Dispose();
-            _trayIconImage = null;
+            DisposeTrayResources();
             System.Windows.Application.Current?.Shutdown();
         });
         menu.Items.Add(_exitTrayItem);
@@ -172,7 +171,11 @@ public partial class MainWindow : Window
             return;
 
         _profilesTrayItem.Text = LocalizationManager.Text("Tray_Profile");
+        var previousItems = new Forms.ToolStripItem[_profilesTrayItem.DropDownItems.Count];
+        _profilesTrayItem.DropDownItems.CopyTo(previousItems, 0);
         _profilesTrayItem.DropDownItems.Clear();
+        foreach (var oldItem in previousItems)
+            oldItem.Dispose();
         bool canManage = _viewModel.CanManageProfiles;
         var hint = _viewModel.ProfileHint;
         foreach (var profile in _viewModel.Profiles)
@@ -362,11 +365,25 @@ public partial class MainWindow : Window
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         LocalizationManager.CultureChanged -= OnCultureChanged;
         _askWindow?.Close();
-        _trayIcon?.Dispose();
-        _trayIcon = null;
+        DisposeTrayResources();
+        _viewModel.Dispose();
+    }
+
+    private void DisposeTrayResources()
+    {
+        if (_trayIcon is not null)
+        {
+            _trayIcon.ContextMenuStrip = null;
+            _trayIcon.Dispose();
+            _trayIcon = null;
+        }
+        if (_trayMenu is not null)
+        {
+            _trayMenu.Dispose();
+            _trayMenu = null;
+        }
         _trayIconImage?.Dispose();
         _trayIconImage = null;
-        _viewModel.Dispose();
     }
 
     private void OnBandwidthAlertRaised(OpenNetLimit.Core.Models.BandwidthAlertEvent alert)

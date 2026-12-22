@@ -87,6 +87,11 @@ public sealed class LocalMmdbGeoIpResolverTests
         // Repeated GetCached calls for an unmapped public IP consistently return null (not an Unknown stub).
         Assert.Null(resolver.GetCached(IPAddress.Parse("9.9.9.9")));
         Assert.Null(resolver.GetCached(IPAddress.Parse("9.9.9.9")));
+
+        // Fast-path GetCachedCountryCode returns cached country code and null for private/unmapped.
+        Assert.Equal("JP", resolver.GetCachedCountryCode(IPAddress.Parse("93.184.216.34")));
+        Assert.Null(resolver.GetCachedCountryCode(IPAddress.Parse("10.0.0.1")));
+        Assert.Null(resolver.GetCachedCountryCode(IPAddress.Parse("9.9.9.9")));
     }
 
     [Fact]

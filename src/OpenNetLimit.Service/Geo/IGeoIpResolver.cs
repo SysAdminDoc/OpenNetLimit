@@ -7,5 +7,6 @@ public interface IGeoIpResolver
 {
     Task<GeoIpInfo> ResolveAsync(IPAddress ipAddress, CancellationToken ct = default);
     GeoIpInfo? GetCached(IPAddress ipAddress);
+    string? GetCachedCountryCode(IPAddress ipAddress) => GetCached(ipAddress)?.CountryCode;
     IReadOnlyList<GeoIpInfo> GetCachedResults();
 }

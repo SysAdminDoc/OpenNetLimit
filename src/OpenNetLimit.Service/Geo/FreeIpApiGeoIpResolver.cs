@@ -75,8 +75,18 @@ public sealed class FreeIpApiGeoIpResolver : IGeoIpResolver, IDisposable
 
     public GeoIpInfo? GetCached(IPAddress ipAddress)
     {
+        if (!_options.Enabled || _cache.IsEmpty)
+            return null;
         var ip = Normalize(ipAddress);
         return _cache.TryGetValue(ip, out var cached) ? Copy(cached) : null;
+    }
+
+    public string? GetCachedCountryCode(IPAddress ipAddress)
+    {
+        if (!_options.Enabled || _cache.IsEmpty)
+            return null;
+        var ip = Normalize(ipAddress);
+        return _cache.TryGetValue(ip, out var cached) ? cached.CountryCode : null;
     }
 
     public IReadOnlyList<GeoIpInfo> GetCachedResults() =>
@@ -104,13 +114,17 @@ public sealed class FreeIpApiGeoIpResolver : IGeoIpResolver, IDisposable
     internal static bool IsNonPublicAddress(IPAddress ipAddress)
     {
         if (ipAddress.IsIPv4MappedToIPv6)
-            return IsNonPublicAddress(ipAddress.MapToIPv4());
+            ipAddress = ipAddress.MapToIPv4();
 
         if (IPAddress.IsLoopback(ipAddress))
             return true;
 
-        var bytes = ipAddress.GetAddressBytes();
-        if (ipAddress.AddressFamily == AddressFamily.InterNetworkV6)
+        Span<byte> bytes = stackalloc byte[16];
+        if (!ipAddress.TryWriteBytes(bytes, out int len))
+            return true;
+
+        if (len == 16)
+        {
             return ipAddress.IsIPv6LinkLocal
                 || ipAddress.IsIPv6Multicast
                 || ipAddress.IsIPv6SiteLocal
@@ -118,6 +132,7 @@ public sealed class FreeIpApiGeoIpResolver : IGeoIpResolver, IDisposable
                 || ipAddress.Equals(IPAddress.IPv6Any)
                 || (bytes[0] & 0xFE) == 0xFC
                 || (bytes[0] == 0x00 && bytes[1] == 0x64 && bytes[2] == 0xFF && bytes[3] == 0x9B);
+        }
 
         return bytes[0] == 0
             || bytes[0] == 10
@@ -126,8 +141,7 @@ public sealed class FreeIpApiGeoIpResolver : IGeoIpResolver, IDisposable
             || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
             || (bytes[0] == 192 && bytes[1] == 168)
             || (bytes[0] == 169 && bytes[1] == 254)
-            || bytes[0] >= 224
-            || ipAddress.Equals(IPAddress.Any);
+            || bytes[0] >= 224;
     }
 
     private static GeoIpInfo Parse(string ip, string json)
@@ -188,7 +202,7 @@ public sealed class FreeIpApiGeoIpResolver : IGeoIpResolver, IDisposable
         };
 
     private static string Normalize(IPAddress ipAddress) =>
-        ipAddress.MapToIPv6().IsIPv4MappedToIPv6
+        ipAddress.IsIPv4MappedToIPv6
             ? ipAddress.MapToIPv4().ToString()
             : ipAddress.ToString();
 

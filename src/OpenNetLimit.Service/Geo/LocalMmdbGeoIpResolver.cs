@@ -16,6 +16,7 @@ public sealed class LocalMmdbGeoIpResolver : IGeoIpResolver
     private readonly MmdbReader? _reader;
     private readonly string? _loadError;
     private readonly ConcurrentDictionary<string, GeoIpInfo> _cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<IPAddress, string?> _countryCache = new();
     private readonly object _evictLock = new();
 
     public bool IsLoaded => _reader is not null;
@@ -62,8 +63,29 @@ public sealed class LocalMmdbGeoIpResolver : IGeoIpResolver
         // Offline MMDB lookups are sub-microsecond and make zero network calls, so resolving on
         // cache miss lets CountryFilter rules match immediately on the first packet.
         var resolved = LookupFromReader(ip, ipAddress);
-        CacheResult(ip, resolved);
+        CacheResult(ip, ipAddress, resolved);
         return resolved.Status == GeoIpStatus.Located ? Copy(resolved) : null;
+    }
+
+    public string? GetCachedCountryCode(IPAddress ipAddress)
+    {
+        if (_reader is null || FreeIpApiGeoIpResolver.IsNonPublicAddress(ipAddress))
+            return null;
+
+        if (_countryCache.TryGetValue(ipAddress, out var code))
+            return code;
+
+        var ip = Normalize(ipAddress);
+        if (_cache.TryGetValue(ip, out var cached))
+        {
+            var cachedCode = cached.Status == GeoIpStatus.Located ? cached.CountryCode : null;
+            CacheCountryCode(ipAddress, cachedCode);
+            return cachedCode;
+        }
+
+        var resolved = LookupFromReader(ip, ipAddress);
+        CacheResult(ip, ipAddress, resolved);
+        return resolved.Status == GeoIpStatus.Located ? resolved.CountryCode : null;
     }
 
     public IReadOnlyList<GeoIpInfo> GetCachedResults() =>
@@ -87,7 +109,7 @@ public sealed class LocalMmdbGeoIpResolver : IGeoIpResolver
         }
 
         var result = LookupFromReader(ip, ipAddress);
-        CacheResult(ip, result);
+        CacheResult(ip, ipAddress, result);
         return Copy(result);
     }
 
@@ -126,7 +148,7 @@ public sealed class LocalMmdbGeoIpResolver : IGeoIpResolver
         }
     }
 
-    private void CacheResult(string ip, GeoIpInfo result)
+    private void CacheResult(string ip, IPAddress ipAddress, GeoIpInfo result)
     {
         if (_cache.Count >= MaxCacheEntries && Monitor.TryEnter(_evictLock))
         {
@@ -145,6 +167,14 @@ public sealed class LocalMmdbGeoIpResolver : IGeoIpResolver
             }
         }
         _cache[ip] = Copy(result);
+        CacheCountryCode(ipAddress, result.Status == GeoIpStatus.Located ? result.CountryCode : null);
+    }
+
+    private void CacheCountryCode(IPAddress ipAddress, string? countryCode)
+    {
+        if (_countryCache.Count >= MaxCacheEntries)
+            _countryCache.Clear();
+        _countryCache[ipAddress] = countryCode;
     }
 
     private static string Normalize(IPAddress ipAddress) =>

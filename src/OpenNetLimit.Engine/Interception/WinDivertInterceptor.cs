@@ -24,6 +24,10 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     /// </summary>
     private readonly PacketScheduler _forwardScheduler = new();
     private readonly ConnectionLogger _connectionLog = new();
+    // Bounded per-tuple rate limiter for "Blocked" connection log rows (single-threaded on NetworkLoop).
+    private readonly Dictionary<(uint Pid, IPAddress RemoteAddr, int RemotePort, TransportProtocol Protocol), long> _recentBlockedLogs = [];
+    private const int MaxRecentBlockedLogs = 1024;
+    private const long BlockedLogCooldownMs = 3_000;
     private readonly DnsDomainCache _dnsCache = new();
     private readonly EtwDnsWatcher _etwDns;
     private readonly TunnelAdapters _tunnelAdapters;
@@ -180,6 +184,13 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         _socketOwners = new SocketOwners(flowTracker, OsSocketTable.Read,
             processId => new ProcessIdentity(ResolveProcessName(processId), ProcessImage.PathOf(processId)),
             HeldProcess.StartedAt);
+        _flowTracker.ForgettingProcess += OnForgettingProcess;
+    }
+
+    private void OnForgettingProcess(uint processId, DateTime? identifiedBefore, long? identifiedBeforeTickMs)
+    {
+        if (identifiedBefore is null)
+            _scheduler.RemoveProcess(processId);
     }
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -713,9 +724,11 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         var remoteAddr = endpoints.RemoteAddress;
         var remotePort = endpoints.RemotePort;
         var protocolStr = ProtocolName(flowKey.Protocol);
-        var resolvedDomain = _dnsCache.LookupDomain(remoteAddr);
         var resolvedDomains = _dnsCache.LookupDomains(remoteAddr);
-        var countryCode = _countryLookup?.Invoke(remoteAddr);
+        var resolvedDomain = resolvedDomains is { Count: > 0 } ? resolvedDomains[0] : null;
+        var countryCode = _countryLookup is not null && (_ruleEngine as RuleEngine)?.HasCountryRules != false
+            ? _countryLookup(remoteAddr)
+            : null;
         var tokenCheck = ProtectedProcesses.MayBeProtected(processName)
             ? ProcessToken.CheckCached(processId)
             : TokenCheck.NotChecked;
@@ -756,17 +769,20 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             // fill its quota. Recording zero still lists the app.
             _trafficMonitor.RecordBytes(processId, processName, 0, isOutbound, connection.ProcessPath,
                 connection.IdentifiedAt, namedAtMs);
-            _connectionLog.Log(new ConnectionLogEntry
+            if (ShouldLogBlockedEvent(_recentBlockedLogs, processId, remoteAddr, remotePort, flowKey.Protocol, Environment.TickCount64))
             {
-                ProcessId = processId,
-                ProcessName = processName,
-                Action = "Blocked",
-                Protocol = protocolStr,
-                LocalEndpoint = $"{endpoints.LocalAddress}:{endpoints.LocalPort}",
-                RemoteEndpoint = $"{endpoints.RemoteAddress}:{endpoints.RemotePort}",
-                RemoteDomain = resolvedDomain,
-                RuleName = blockedByRule ? matchingRule!.Name : "Quota used up"
-            });
+                _connectionLog.Log(new ConnectionLogEntry
+                {
+                    ProcessId = processId,
+                    ProcessName = processName,
+                    Action = "Blocked",
+                    Protocol = protocolStr,
+                    LocalEndpoint = $"{endpoints.LocalAddress}:{endpoints.LocalPort}",
+                    RemoteEndpoint = $"{endpoints.RemoteAddress}:{endpoints.RemotePort}",
+                    RemoteDomain = resolvedDomain,
+                    RuleName = blockedByRule ? matchingRule!.Name : "Quota used up"
+                });
+            }
             return false;
         }
 
@@ -1334,8 +1350,26 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         }
     }
 
+    internal static bool ShouldLogBlockedEvent(
+        Dictionary<(uint Pid, IPAddress RemoteAddr, int RemotePort, TransportProtocol Protocol), long> recent,
+        uint processId,
+        IPAddress remoteAddr,
+        int remotePort,
+        TransportProtocol protocol,
+        long nowMs)
+    {
+        var key = (processId, remoteAddr, remotePort, protocol);
+        if (recent.TryGetValue(key, out long lastMs) && nowMs - lastMs < BlockedLogCooldownMs)
+            return false;
+        if (recent.Count >= MaxRecentBlockedLogs)
+            recent.Clear();
+        recent[key] = nowMs;
+        return true;
+    }
+
     public void Dispose()
     {
+        _flowTracker.ForgettingProcess -= OnForgettingProcess;
         // Use ConfigureAwait(false) throughout StopAsync to avoid deadlock
         // when Dispose is called from a synchronization context
         var task = StopAsync();

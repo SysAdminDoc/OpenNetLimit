@@ -56,6 +56,27 @@ public class RuleReconciler
         _tokenCheck = tokenCheck
             ?? (isSystemToken is { } isSystem ? (uint processId) => ProcessToken.FromBool(isSystem(processId)) : null);
         _flowTracker.FlowRegistered += EnsureLimit;
+        _flowTracker.ForgettingProcess += OnForgettingProcess;
+    }
+
+    private void OnForgettingProcess(uint processId, DateTime? identifiedBefore, long? identifiedBeforeTickMs)
+    {
+        // Unconditional forgets (held process exit or explicit ForgetProcess) evict exited-PID
+        // tracking and buckets so long-running services do not leak state per dead process.
+        if (identifiedBefore is not null)
+            return;
+
+        lock (_lock)
+        {
+            bool removed = _applied.Remove(processId);
+            if (_rateLimiter.HasLimit(processId))
+            {
+                _rateLimiter.RemoveLimit(processId);
+                removed = true;
+            }
+            if (removed)
+                UpdateFastRefreshLocked();
+        }
     }
 
     public void Reconcile()

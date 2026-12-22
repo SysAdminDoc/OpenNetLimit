@@ -8,6 +8,28 @@ namespace OpenNetLimit.Tests;
 public class RuleEngineTests
 {
     [Fact]
+    public void HasCountryRules_TracksEnabledCountryFiltersOnly()
+    {
+        var engine = new RuleEngine();
+        Assert.False(engine.HasCountryRules);
+
+        var r1 = new BandwidthRule { ProcessName = "chrome", CountryFilter = ["DE"] };
+        engine.AddRule(r1);
+        Assert.True(engine.HasCountryRules);
+
+        r1.Enabled = false;
+        engine.UpdateRule(r1);
+        Assert.False(engine.HasCountryRules);
+
+        r1.Enabled = true;
+        engine.UpdateRule(r1);
+        Assert.True(engine.HasCountryRules);
+
+        engine.RemoveRule(r1.Id);
+        Assert.False(engine.HasCountryRules);
+    }
+
+    [Fact]
     public void CountryFilter_RejectsNullOrBlankElementsOnValidation_AndNeverThrowsOnMatch()
     {
         var engine = new RuleEngine();

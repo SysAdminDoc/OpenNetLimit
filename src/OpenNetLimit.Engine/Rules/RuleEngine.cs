@@ -15,6 +15,10 @@ public class RuleEngine : IRuleEngine
     private readonly object _lock = new();
     private readonly List<BandwidthRule> _rules = [];
     private volatile BandwidthRule[] _snapshot = [];
+    private volatile bool _hasCountryRules;
+
+    /// <summary>True when at least one enabled rule carries a CountryFilter; lets the packet loop skip GeoIP otherwise.</summary>
+    internal bool HasCountryRules => _hasCountryRules;
 
     /// <summary>
     /// Each rule's place among rules of equal priority, lowest first: the order they were added
@@ -178,7 +182,18 @@ public class RuleEngine : IRuleEngine
     /// <summary>Publishes a copy-on-write snapshot array for lock-free packet-path lookups. Caller holds the lock.</summary>
     private void RebuildSnapshotLocked()
     {
-        _snapshot = [.. _rules];
+        var snap = _rules.ToArray();
+        bool hasCountry = false;
+        for (int i = 0; i < snap.Length; i++)
+        {
+            if (snap[i].Enabled && snap[i].CountryFilter is { Length: > 0 })
+            {
+                hasCountry = true;
+                break;
+            }
+        }
+        _hasCountryRules = hasCountry;
+        _snapshot = snap;
     }
 
     public void UpdateRule(BandwidthRule rule)

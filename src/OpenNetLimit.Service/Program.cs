@@ -46,15 +46,19 @@ builder.Services.AddSingleton(services => new DriverUnloader(services.GetRequire
 builder.Services.AddSingleton(services => AskGate.ForService(
     services.GetRequiredService<IFlowTracker>(),
     services.GetRequiredService<AuthenticodeSignerCache>().GetCachedPublisher));
-builder.Services.AddSingleton<IPacketInterceptor>(services => new WinDivertInterceptor(
-    services.GetRequiredService<IFlowTracker>(),
-    services.GetRequiredService<IRateLimiter>(),
-    services.GetRequiredService<IRuleEngine>(),
-    services.GetRequiredService<ITrafficMonitor>(),
-    services.GetRequiredService<IDriverService>(),
-    services.GetRequiredService<IServiceHosts>(),
-    services.GetRequiredService<AskGate>(),
-    ip => services.GetRequiredService<IGeoIpResolver>().GetCached(ip)?.CountryCode));
+builder.Services.AddSingleton<IPacketInterceptor>(services =>
+{
+    var geoResolver = services.GetRequiredService<IGeoIpResolver>();
+    return new WinDivertInterceptor(
+        services.GetRequiredService<IFlowTracker>(),
+        services.GetRequiredService<IRateLimiter>(),
+        services.GetRequiredService<IRuleEngine>(),
+        services.GetRequiredService<ITrafficMonitor>(),
+        services.GetRequiredService<IDriverService>(),
+        services.GetRequiredService<IServiceHosts>(),
+        services.GetRequiredService<AskGate>(),
+        geoResolver.GetCachedCountryCode);
+});
 builder.Services.AddSingleton<BandwidthAlertTracker>();
 builder.Services.AddSingleton(RestApiOptions.FromEnvironment());
 builder.Services.AddSingleton(VirusTotalOptions.FromEnvironment());
