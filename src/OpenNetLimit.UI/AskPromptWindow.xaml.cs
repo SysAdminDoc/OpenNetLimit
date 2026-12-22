@@ -167,6 +167,7 @@ public partial class AskPromptWindow : Window
         DestinationText.Text = AskPromptText.Destination(prompt);
         HeldText.Text = AskPromptText.Held(prompt);
         PositionText.Text = AskPromptText.Position(index, pending.Count);
+        Pager.Visibility = pending.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         PreviousButton.IsEnabled = index > 0;
         NextButton.IsEnabled = index < pending.Count - 1;
 
@@ -178,7 +179,7 @@ public partial class AskPromptWindow : Window
         BlockButton.ToolTip = disabledTip;
         LimitButton.ToolTip = disabledTip;
         AllowOnceButton.ToolTip = disabledTip ?? LocalizationManager.Text("Ask_AllowOnceHint");
-        AdminText.Visibility = _viewModel.IsAdmin ? Visibility.Collapsed : Visibility.Visible;
+        AdminNote.Visibility = _viewModel.IsAdmin ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void Move(int step)
@@ -287,6 +288,8 @@ public partial class AskPromptWindow : Window
     {
         ErrorText.Text = error ?? string.Empty;
         ErrorText.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
+        if (error is not null)
+            Announce.Now(ErrorText);
     }
 
     private void OnWildcardCheckClicked(object sender, RoutedEventArgs e) => _wildcardCheckboxTouched = true;

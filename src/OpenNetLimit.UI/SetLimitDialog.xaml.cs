@@ -30,7 +30,10 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
 
     private string? _label;
 
-    public string ProcessLabel => _label ?? LocalizationManager.Format("SetLimit_ProcessLabel", ProcessName);
+    /// <summary>What the limit is on, as the header puts it.</summary>
+    public string ProcessLabel => _label ?? (ServiceName is { } service
+        ? LocalizationManager.Format("SetLimit_ServiceLabel", service)
+        : LocalizationManager.Format("SetLimit_ProcessLabel", ProcessName));
 
     private readonly RateDisplayUnit _rateUnit;
 
@@ -65,9 +68,8 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
     /// <summary>The dialog for the limit every app shares, filled in with the one in effect.</summary>
     public static SetLimitDialog ForWholePc(WholePcLimit current)
     {
-        var dialog = new SetLimitDialog { _label = LocalizationManager.Text("PcLimit_Scope") };
+        var dialog = new SetLimitDialog { _label = LocalizationManager.Text("PcLimit_Subtitle") };
         dialog.Title = dialog.HeaderTitle.Text = LocalizationManager.Text("PcLimit_Title");
-        dialog.HeaderSubtitle.Text = LocalizationManager.Text("PcLimit_Subtitle");
         dialog.ZeroHintText.Text = LocalizationManager.Text("PcLimit_ZeroHint");
         dialog.DownloadBox.Text = PcLimitText.InputUnits(current.DownloadBytesPerSecond, dialog.RateUnit).ToString(CultureInfo.InvariantCulture);
         dialog.UploadBox.Text = PcLimitText.InputUnits(current.UploadBytesPerSecond, dialog.RateUnit).ToString(CultureInfo.InvariantCulture);
@@ -75,6 +77,7 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
         dialog.IncludeLanBox.Visibility = Visibility.Visible;
         dialog.DurationLabel.Visibility = Visibility.Collapsed;
         dialog.DurationCombo.Visibility = Visibility.Collapsed;
+        dialog.DurationRow.Visibility = Visibility.Collapsed;
         dialog._shownIncludeLan = current.IncludeLan;
         dialog._trackEdits = true;
         return dialog;
@@ -97,14 +100,10 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
         var dialog = new SetLimitDialog
         {
             _processName = processName,
-            _services = services,
-            _label = services.Count == 1
-                ? LocalizationManager.Format("SetLimit_ServiceLabel", services[0])
-                : LocalizationManager.Text("SetLimit_ServicePick")
+            _services = services
         };
-        dialog.OnPropertyChanged(nameof(ProcessLabel));
         dialog.ServiceCombo.ItemsSource = services;
-        dialog.ServiceCombo.Visibility = services.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        dialog.ServiceRow.Visibility = services.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         dialog.ServiceCombo.SelectedIndex = 0;
         dialog.ShowSharedNote();
         return dialog;
@@ -117,6 +116,7 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
         var note = _services is null || ServiceName is not { } service ? null : ProcessRowText.SharedNote(service, _services);
         SharedNoteText.Text = note ?? string.Empty;
         SharedNoteText.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
+        OnPropertyChanged(nameof(ProcessLabel));
     }
 
     /// <summary>A whole number of input units (KB/s or Kbps), 0 or more, that still fits once converted to bytes/s.</summary>
@@ -195,7 +195,9 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
         else
         {
             // Show inline error instead of a blocking MessageBox
+            ErrorText.Text = LocalizationManager.Text("SetLimit_InvalidMessage");
             ErrorText.Visibility = Visibility.Visible;
+            Announce.Now(ErrorText);
 
             bool downValid = TryParseRate(DownloadBox.Text, _rateUnit, out _);
             bool upValid = TryParseRate(UploadBox.Text, _rateUnit, out _);

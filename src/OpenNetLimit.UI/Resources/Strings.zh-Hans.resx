@@ -74,9 +74,8 @@
   <data name="SetLimit_DownloadAutomation" xml:space="preserve"><value>下载限速（KB/s）</value></data>
   <data name="SetLimit_DownloadLabel" xml:space="preserve"><value>下载</value></data>
   <data name="SetLimit_InvalidMessage" xml:space="preserve"><value>请输入 0 或更大的整数。</value></data>
-  <data name="SetLimit_ProcessLabel" xml:space="preserve"><value>限速对象：{0}</value></data>
-  <data name="SetLimit_ServiceLabel" xml:space="preserve"><value>为 {0} 服务限速</value></data>
-  <data name="SetLimit_ServicePick" xml:space="preserve"><value>选择要限速的服务</value></data>
+  <data name="SetLimit_ProcessLabel" xml:space="preserve"><value>{0} 的最高速度。</value></data>
+  <data name="SetLimit_ServiceLabel" xml:space="preserve"><value>{0} 服务的最高速度。</value></data>
   <data name="SetLimit_ServiceAutomation" xml:space="preserve"><value>要限速的服务</value></data>
   <data name="SetLimit_SharedOne" xml:space="preserve"><value>{1} 与 {0} 运行在同一进程，此限速也会影响它。</value></data>
   <data name="SetLimit_SharedMany" xml:space="preserve"><value>{1} 与 {0} 运行在同一进程，此限速也会影响它们。</value></data>
@@ -91,7 +90,7 @@
   <data name="Setup_RequirementsAntivirus" xml:space="preserve"><value>部分杀毒软件会拦截 WinDivert 驱动。如果遇到，请为它添加例外。</value></data>
   <data name="Setup_RequirementsPrivileges" xml:space="preserve"><value>需要管理员权限来加载 WinDivert 网络驱动。</value></data>
   <data name="Setup_RequirementsService" xml:space="preserve"><value>需要 OpenNetLimit 服务在后台运行，测量和限速都由它完成。</value></data>
-  <data name="Setup_RequirementsStorage" xml:space="preserve"><value>规则、历史和日志保存在本机的 %ProgramData%\OpenNetLimit。</value></data>
+  <data name="Setup_RequirementsStorage" xml:space="preserve"><value>规则、历史和日志保存在本机的这个文件夹：</value></data>
   <data name="Setup_RequirementsTitle" xml:space="preserve"><value>运行要求</value></data>
   <data name="Setup_Title" xml:space="preserve"><value>设置 OpenNetLimit</value></data>
   <data name="Setup_WelcomeBody" xml:space="preserve"><value>OpenNetLimit 会显示每个应用占用的带宽，并让你为任意应用限速或封禁它。</value></data>
@@ -183,7 +182,6 @@
   <data name="Setup_StepThreeOfThree" xml:space="preserve"><value>第 3 步，共 3 步</value></data>
   <data name="Setup_LocalNote" xml:space="preserve"><value>规则与流量历史都保存在这台 Windows 电脑上。</value></data>
   <data name="Setup_WelcomeCardTitle" xml:space="preserve"><value>看看谁在占用你的网络</value></data>
-  <data name="SetLimit_Subtitle" xml:space="preserve"><value>此应用的最高速度。</value></data>
   <data name="Tab_Rules" xml:space="preserve"><value>规则</value></data>
   <data name="Rules_Title" xml:space="preserve"><value>规则</value></data>
   <data name="Rules_Subtitle" xml:space="preserve"><value>服务当前生效的所有限速、封禁与时段规则。</value></data>
@@ -275,12 +273,11 @@
   <data name="RuleEditor_SpeedLabel" xml:space="preserve"><value>速度</value></data>
   <data name="RuleEditor_ScheduleHint" xml:space="preserve"><value>24 小时制时间，如 09:00。不填时段则全天生效，不勾选星期则每天都生效。</value></data>
   <data name="RuleEditor_DaysLabel" xml:space="preserve"><value>星期</value></data>
-  <data name="RuleEditor_NetworkLabel" xml:space="preserve"><value>网络</value></data>
   <data name="RuleEditor_MeteredOnly" xml:space="preserve"><value>仅在按流量计费的连接上生效</value></data>
   <data name="RuleEditor_MeteredHint" xml:space="preserve"><value>按流量计费指在 Windows 设置中为该网络打开了「按流量计费的连接」，或是有费用的数据套餐，或处于漫游。</value></data>
   <data name="RuleEditor_NetworksLabel" xml:space="preserve"><value>仅在这些网络上生效</value></data>
   <data name="RuleEditor_AddNetwork" xml:space="preserve"><value>添加当前网络</value></data>
-  <data name="RuleEditor_NetworkHint" xml:space="preserve"><value>规则生效的网络，每行一个名称，与 Windows 中显示的一致。留空表示任意网络。离开这些网络时规则暂停，连上其中一个后几秒内恢复。</value></data>
+  <data name="RuleEditor_NetworkHint" xml:space="preserve"><value>每行一个名称，与 Windows 中显示的一致。留空表示任意网络。离开这些网络时规则暂停。</value></data>
   <data name="Column_Network" xml:space="preserve"><value>网络</value></data>
   <data name="Rules_MeteredOnly" xml:space="preserve"><value>仅按流量计费时</value></data>
   <data name="Rules_OnNetworks" xml:space="preserve"><value>仅在 {0}</value></data>
@@ -319,8 +316,7 @@
   <data name="PcLimit_WithLan" xml:space="preserve"><value>全部流量，含局域网</value></data>
   <data name="PcLimit_Change" xml:space="preserve"><value>更改</value></data>
   <data name="PcLimit_Title" xml:space="preserve"><value>全机限速</value></data>
-  <data name="PcLimit_Subtitle" xml:space="preserve"><value>全机所有应用共享的一个总上限。</value></data>
-  <data name="PcLimit_Scope" xml:space="preserve"><value>单独限速的应用同时受两者约束。</value></data>
+  <data name="PcLimit_Subtitle" xml:space="preserve"><value>全机所有应用共享的一个总上限。单独限速的应用同时受两者约束。</value></data>
   <data name="PcLimit_ZeroHint" xml:space="preserve"><value>0 表示该方向不限；两个方向都为 0 即关闭。</value></data>
   <data name="PcLimit_IncludeLan" xml:space="preserve"><value>也统计局域网流量</value></data>
   <data name="ProcessList_SearchPlaceholder" xml:space="preserve"><value>筛选应用或服务…</value></data>
@@ -411,7 +407,7 @@
   <data name="Duration_4h" xml:space="preserve"><value>4 小时</value></data>
   <data name="Duration_24h" xml:space="preserve"><value>24 小时</value></data>
   <data name="Duration_KeepUntil" xml:space="preserve"><value>保持当前（至 {0}）</value></data>
-  <data name="RuleEditor_ConnectionFilters" xml:space="preserve"><value>仅限部分连接（可选）</value></data>
+  <data name="RuleEditor_ConnectionFilters" xml:space="preserve"><value>连接</value></data>
   <data name="RuleEditor_RemoteAddressLabel" xml:space="preserve"><value>远程地址</value></data>
   <data name="RuleEditor_RemoteAddressHint" xml:space="preserve"><value>单个地址或网段，例如 192.168.0.0/16 或 2001:db8::/32。</value></data>
   <data name="RuleEditor_RemotePortLabel" xml:space="preserve"><value>远程端口</value></data>
@@ -494,7 +490,7 @@
   <data name="RuleEditor_UseWildcard" xml:space="preserve"><value>更新后仍有效</value></data>
   <data name="RuleEditor_UseWildcardHint" xml:space="preserve"><value>将路径中的版本号替换为 *，程序更新后规则仍然适用。</value></data>
   <data name="RuleEditor_PublisherLabel" xml:space="preserve"><value>发布者</value></data>
-  <data name="RuleEditor_PublisherHint" xml:space="preserve"><value>可选。程序的签名者名称，例如 Discord Inc.。未签名的程序不会匹配。</value></data>
+  <data name="RuleEditor_PublisherHint" xml:space="preserve"><value>程序的签名者名称，例如 Discord Inc.。未签名的程序不会匹配。</value></data>
   <data name="Profile_Label" xml:space="preserve"><value>配置文件</value></data>
   <data name="Profile_SelectorAutomation" xml:space="preserve"><value>当前生效的规则配置文件</value></data>
   <data name="Profile_AddHint" xml:space="preserve"><value>新建规则配置文件</value></data>
@@ -521,7 +517,7 @@
   <data name="PowerWatch_MinutesUnit" xml:space="preserve"><value>分钟</value></data>
   <data name="PowerWatch_Hint" xml:space="preserve"><value>先等应用速率超过该值才开始；如果传输恢复，会重新计时。最后 60 秒会重新显示窗口，方便你取消。</value></data>
   <data name="PowerWatch_StartButton" xml:space="preserve"><value>开始等待</value></data>
-  <data name="PowerWatch_BadThreshold" xml:space="preserve"><value>请输入 1 到 1,048,576 之间的整数 KB/s。</value></data>
+  <data name="PowerWatch_BadThreshold" xml:space="preserve"><value>请输入 1 到 1,048,576 之间的整数。</value></data>
   <data name="PowerWatch_BadMinutes" xml:space="preserve"><value>请输入 1 到 240 之间的整数分钟。</value></data>
   <data name="PowerWatch_BannerWaiting" xml:space="preserve"><value>{0} 传输完成后{2}。先等它的速率高于 {1}。</value></data>
   <data name="PowerWatch_BannerArmed" xml:space="preserve"><value>{0} 传输完成后{1}：速率低于 {3} 持续 {2} 分钟即执行。</value></data>
@@ -534,7 +530,7 @@
   <data name="RuleEditor_StartTimeAutomation" xml:space="preserve"><value>开始时间</value></data>
   <data name="RuleEditor_EndTimeAutomation" xml:space="preserve"><value>结束时间</value></data>
   <data name="RuleEditor_QuotaPeriodAutomation" xml:space="preserve"><value>流量上限周期</value></data>
-  <data name="RuleEditor_AddNetworkDisabledHint" xml:space="preserve"><value>联网并连接到服务后才能添加当前网络。</value></data>
+  <data name="RuleEditor_AddNetworkDisabledHint" xml:space="preserve"><value>服务尚未报告此电脑所在的网络。</value></data>
   <data name="PowerWatch_EditAutomation" xml:space="preserve"><value>编辑传输完成操作</value></data>
   <data name="PowerWatch_CancelAutomation" xml:space="preserve"><value>取消传输完成操作</value></data>
   <data name="PowerWatch_CloseWarningTitle" xml:space="preserve"><value>在传输完成前退出？</value></data>
@@ -589,4 +585,14 @@
   <data name="Connections_Failed" xml:space="preserve"><value>无法读取此应用的连接，正在重试。</value></data>
   <data name="Connections_Reading" xml:space="preserve"><value>正在读取连接…</value></data>
   <data name="Connections_LocalPort" xml:space="preserve"><value>本地端口</value></data>
+  <data name="RuleEditor_SectionWhen" xml:space="preserve"><value>生效时间</value></data>
+  <data name="RuleEditor_SectionNetworks" xml:space="preserve"><value>网络</value></data>
+  <data name="RuleEditor_AnyNetwork" xml:space="preserve"><value>任意网络</value></data>
+  <data name="RuleEditor_NoCap" xml:space="preserve"><value>无</value></data>
+  <data name="RuleEditor_QuotaUse" xml:space="preserve"><value>限制可用流量</value></data>
+  <data name="RuleEditor_AllConnections" xml:space="preserve"><value>所有连接</value></data>
+  <data name="RuleEditor_SectionOrganize" xml:space="preserve"><value>名称、分组与配置文件</value></data>
+  <data name="RuleEditor_NotSet" xml:space="preserve"><value>未设置</value></data>
+  <data name="RuleEditor_NameShort" xml:space="preserve"><value>名称</value></data>
+  <data name="RuleEditor_PortSummary" xml:space="preserve"><value>端口 {0}</value></data>
 </root>

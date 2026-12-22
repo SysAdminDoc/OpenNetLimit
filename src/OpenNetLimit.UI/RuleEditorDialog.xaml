@@ -14,265 +14,253 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Background="{DynamicResource PanelBackgroundBrush}"
-                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="22,16">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <Image Source="Assets/OpenNetLimit.png" Width="40" Height="40" Margin="0,0,12,0"/>
-                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock x:Name="HeaderTitle" FontSize="19" FontWeight="SemiBold"/>
+        <Border Style="{StaticResource DialogHeader}">
+            <DockPanel>
+                <Image Source="Assets/OpenNetLimit.png" Style="{StaticResource DialogLogo}"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="HeaderTitle" Style="{StaticResource DialogTitle}"/>
                     <TextBlock Text="{loc:Loc RuleEditor_Subtitle}" Style="{StaticResource SectionSubtitle}" Margin="0,2,0,0"/>
                 </StackPanel>
-            </Grid>
+            </DockPanel>
         </Border>
 
-        <!-- Scrolls only on a screen too short for the whole form. -->
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <Border Style="{StaticResource CardBorder}" Margin="22,18" Padding="18">
-                <Grid>
-                    <Grid.Resources>
-                        <Style x:Key="FieldLabel" TargetType="TextBlock">
-                            <Setter Property="VerticalAlignment" Value="Center"/>
-                            <Setter Property="Margin" Value="0,0,0,8"/>
-                            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
-                        </Style>
-                        <Style x:Key="InlineText" TargetType="TextBlock">
-                            <Setter Property="VerticalAlignment" Value="Center"/>
-                            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
-                        </Style>
-                        <Style x:Key="FieldHint" TargetType="TextBlock" BasedOn="{StaticResource SectionSubtitle}">
-                            <Setter Property="Margin" Value="0,-3,0,12"/>
-                            <Setter Property="TextWrapping" Value="Wrap"/>
-                        </Style>
-                    </Grid.Resources>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="130"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-
-                    <TextBlock Grid.Row="0" Text="{loc:Loc RuleEditor_ProgramLabel}" Style="{StaticResource FieldLabel}"/>
-                    <TextBox Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" x:Name="ProgramBox" Margin="0,0,0,8"
-                             AutomationProperties.Name="{loc:Loc RuleEditor_ProgramLabel}"/>
-
-                    <TextBlock Grid.Row="1" Text="{loc:Loc RuleEditor_PathLabel}" Style="{StaticResource FieldLabel}"/>
-                    <TextBox Grid.Row="1" Grid.Column="1" x:Name="PathBox" Margin="0,0,8,8"
-                             TextChanged="OnPathTextChanged"
-                             AutomationProperties.Name="{loc:Loc RuleEditor_PathLabel}"/>
-                    <StackPanel Grid.Row="1" Grid.Column="2" Orientation="Horizontal" Margin="0,0,0,8">
-                        <Button x:Name="WildcardPathButton" Content="{loc:Loc RuleEditor_UseWildcard}"
-                                Style="{StaticResource CompactButton}" Margin="0,0,6,0"
-                                Visibility="Collapsed" Click="OnUseVersionWildcard"
-                                ToolTip="{loc:Loc RuleEditor_UseWildcardHint}"
-                                AutomationProperties.Name="{loc:Loc RuleEditor_UseWildcard}"/>
-                        <Button Content="{loc:Loc RuleEditor_Browse}" MinWidth="86" Click="OnBrowse"/>
+            <StackPanel>
+                <Border Style="{StaticResource DialogCard}" Margin="20,16,20,0">
+                    <StackPanel>
+                        <DockPanel Style="{StaticResource FormRow}">
+                            <TextBlock Text="{loc:Loc RuleEditor_ProgramLabel}" Style="{StaticResource RowLabel}"/>
+                            <TextBox x:Name="ProgramBox"
+                                     AutomationProperties.Name="{loc:Loc RuleEditor_ProgramLabel}"/>
+                        </DockPanel>
+                        <DockPanel Style="{StaticResource FormRow}">
+                            <TextBlock Text="{loc:Loc RuleEditor_PathLabel}" Style="{StaticResource RowLabel}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="PathBox" TextChanged="OnPathTextChanged"
+                                         AutomationProperties.Name="{loc:Loc RuleEditor_PathLabel}"/>
+                                <Button Grid.Column="1" x:Name="WildcardPathButton" Content="{loc:Loc RuleEditor_UseWildcard}"
+                                        Margin="8,0,0,0" Visibility="Collapsed" Click="OnUseVersionWildcard"
+                                        ToolTip="{loc:Loc RuleEditor_UseWildcardHint}"
+                                        AutomationProperties.Name="{loc:Loc RuleEditor_UseWildcard}"/>
+                                <Button Grid.Column="2" Content="{loc:Loc RuleEditor_Browse}" MinWidth="86" Margin="8,0,0,0" Click="OnBrowse"/>
+                            </Grid>
+                        </DockPanel>
+                        <TextBlock Text="{loc:Loc RuleEditor_ProgramHint}" Style="{StaticResource RowHint}"/>
+                        <DockPanel Style="{StaticResource FormRow}">
+                            <TextBlock Text="{loc:Loc RuleEditor_ServiceLabel}" Style="{StaticResource RowLabel}"/>
+                            <TextBox x:Name="ServiceBox"
+                                     AutomationProperties.Name="{loc:Loc RuleEditor_ServiceLabel}"/>
+                        </DockPanel>
+                        <TextBlock Text="{loc:Loc RuleEditor_ServiceHint}" Style="{StaticResource RowHint}" Margin="142,-5,0,0"/>
                     </StackPanel>
-                    <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Text="{loc:Loc RuleEditor_ProgramHint}"
-                               Style="{StaticResource FieldHint}"/>
+                </Border>
 
-                    <TextBlock Grid.Row="3" Text="{loc:Loc RuleEditor_ServiceLabel}" Style="{StaticResource FieldLabel}"/>
-                    <TextBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" x:Name="ServiceBox" Margin="0,0,0,8"
-                             AutomationProperties.Name="{loc:Loc RuleEditor_ServiceLabel}"/>
-                    <TextBlock Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Text="{loc:Loc RuleEditor_ServiceHint}"
-                               Style="{StaticResource FieldHint}"/>
-
-                    <TextBlock Grid.Row="5" Text="{loc:Loc RuleEditor_NameLabel}" Style="{StaticResource FieldLabel}"/>
-                    <TextBox Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" x:Name="NameBox" Margin="0,0,0,8"
-                             AutomationProperties.Name="{loc:Loc RuleEditor_NameLabel}"/>
-
-                    <TextBlock Grid.Row="6" Text="{loc:Loc RuleEditor_ActionLabel}" Style="{StaticResource FieldLabel}"/>
-                    <StackPanel Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,8">
-                        <ComboBox x:Name="ActionCombo" Margin="0,0,22,0" MinWidth="180"
-                                  SelectionChanged="OnChoiceChanged"
-                                  AutomationProperties.Name="{loc:Loc RuleEditor_ActionLabel}"/>
-                        <TextBlock Text="{loc:Loc RuleEditor_PriorityLabel}" Style="{StaticResource InlineText}" Margin="0,0,8,0"/>
-                        <ComboBox x:Name="PriorityCombo" MinWidth="120"
-                                  ToolTip="{loc:Loc RuleEditor_PriorityHint}"
-                                  AutomationProperties.Name="{loc:Loc RuleEditor_PriorityLabel}"/>
-                    </StackPanel>
-
-                    <TextBlock Grid.Row="7" Text="{loc:Loc RuleEditor_SpeedLabel}" Style="{StaticResource FieldLabel}"/>
-                    <StackPanel Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,8">
-                        <TextBlock Text="{loc:Loc RuleEditor_DownloadLabel}" Style="{StaticResource InlineText}" Margin="0,0,8,0"/>
-                        <TextBox x:Name="DownloadBox" Width="90"
-                                 AutomationProperties.Name="{loc:Loc RuleEditor_DownloadLabel}"/>
-                        <TextBlock x:Name="DownloadUnitText" Text="{loc:Loc RateUnit_Kbps}" Style="{StaticResource InlineText}" Margin="6,0,22,0"/>
-                        <TextBlock Text="{loc:Loc RuleEditor_UploadLabel}" Style="{StaticResource InlineText}" Margin="0,0,8,0"/>
-                        <TextBox x:Name="UploadBox" Width="90"
-                                 AutomationProperties.Name="{loc:Loc RuleEditor_UploadLabel}"/>
-                        <TextBlock x:Name="UploadUnitText" Text="{loc:Loc RateUnit_Kbps}" Style="{StaticResource InlineText}" Margin="6,0,0,0"/>
-                    </StackPanel>
-                    <TextBlock Grid.Row="8" Grid.Column="1" Grid.ColumnSpan="2" Text="{loc:Loc RuleEditor_ZeroHint}"
-                               Style="{StaticResource FieldHint}"/>
-
-                    <TextBlock Grid.Row="9" Text="{loc:Loc RuleEditor_HoursLabel}" Style="{StaticResource FieldLabel}"/>
-                    <StackPanel Grid.Row="9" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,8">
-                        <TextBox x:Name="StartBox" Width="80"
-                                 AutomationProperties.Name="{loc:Loc RuleEditor_StartTimeAutomation}"/>
-                        <TextBlock Text="{loc:Loc RuleEditor_To}" Style="{StaticResource InlineText}" Margin="10,0"/>
-                        <TextBox x:Name="EndBox" Width="80"
-                                 AutomationProperties.Name="{loc:Loc RuleEditor_EndTimeAutomation}"/>
-                    </StackPanel>
-
-                    <TextBlock Grid.Row="10" Text="{loc:Loc RuleEditor_DaysLabel}" Style="{StaticResource FieldLabel}"/>
-                    <WrapPanel Grid.Row="10" Grid.Column="1" Grid.ColumnSpan="2" x:Name="DaysPanel" Margin="0,0,0,8"/>
-                    <TextBlock Grid.Row="11" Grid.Column="1" Grid.ColumnSpan="2" Text="{loc:Loc RuleEditor_ScheduleHint}"
-                               Style="{StaticResource FieldHint}"/>
-
-                    <TextBlock Grid.Row="12" Text="{loc:Loc RuleEditor_DurationLabel}" Style="{StaticResource FieldLabel}"/>
-                    <ComboBox Grid.Row="12" Grid.Column="1" Grid.ColumnSpan="2" x:Name="DurationCombo" Margin="0,0,0,10"
-                              HorizontalAlignment="Left" MinWidth="220"
-                              AutomationProperties.Name="{loc:Loc RuleEditor_DurationLabel}"/>
-
-                    <TextBlock Grid.Row="13" Text="{loc:Loc RuleEditor_NetworkLabel}" Style="{StaticResource FieldLabel}"/>
-                    <CheckBox Grid.Row="13" Grid.Column="1" Grid.ColumnSpan="2" x:Name="MeteredOnlyCheck" Margin="0,0,0,8"
-                              VerticalAlignment="Center" Content="{loc:Loc RuleEditor_MeteredOnly}"
-                              ToolTip="{loc:Loc RuleEditor_MeteredHint}"/>
-                    <!-- One name per line: a Wi-Fi name can hold a comma, so commas don't split names. -->
-                    <TextBox Grid.Row="14" Grid.Column="1" x:Name="NetworksBox" Margin="0,0,8,8" MinHeight="52"
-                             AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto"
-                             VerticalContentAlignment="Top"
-                             AutomationProperties.Name="{loc:Loc RuleEditor_NetworksLabel}"/>
-                    <Button Grid.Row="14" Grid.Column="2" x:Name="AddNetworkButton" Content="{loc:Loc RuleEditor_AddNetwork}"
-                            Margin="0,0,0,8" MinWidth="86" VerticalAlignment="Top" Click="OnAddNetwork"
-                            ToolTipService.ShowOnDisabled="True"/>
-                    <TextBlock Grid.Row="15" Grid.Column="1" Grid.ColumnSpan="2" Text="{loc:Loc RuleEditor_NetworkHint}"
-                               Style="{StaticResource FieldHint}"/>
-
-                    <TextBlock Grid.Row="16" Text="{loc:Loc RuleEditor_GroupLabel}" Style="{StaticResource FieldLabel}"/>
-                    <TextBox Grid.Row="16" Grid.Column="1" x:Name="GroupBox" Margin="0,0,16,8"
-                             AutomationProperties.Name="{loc:Loc RuleEditor_GroupLabel}"/>
-                    <CheckBox Grid.Row="16" Grid.Column="2" x:Name="EnabledCheck" Margin="0,0,0,8"
-                              VerticalAlignment="Center" Content="{loc:Loc RuleEditor_Enabled}"/>
-
-                    <TextBlock Grid.Row="17" Text="{loc:Loc RuleEditor_ProfileLabel}" Style="{StaticResource FieldLabel}"/>
-                    <ComboBox Grid.Row="17" Grid.Column="1" Grid.ColumnSpan="2" x:Name="ProfileCombo" Margin="0,0,0,8"
-                              HorizontalAlignment="Left" MinWidth="220"
-                              ToolTip="{loc:Loc RuleEditor_ProfileHint}"
-                              AutomationProperties.Name="{loc:Loc RuleEditor_ProfileLabel}"/>
-
-                    <Expander Grid.Row="18" Grid.ColumnSpan="3" x:Name="ConnectionFiltersExpander"
-                              Header="{loc:Loc RuleEditor_ConnectionFilters}"
-                              Foreground="{DynamicResource TextBrush}"
-                              Margin="0,6,0,8"
-                              AutomationProperties.Name="{loc:Loc RuleEditor_ConnectionFilters}">
-                        <Grid Margin="0,10,0,4">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="130"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-
-                            <TextBlock Grid.Row="0" Text="{loc:Loc RuleEditor_RemoteAddressLabel}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox Grid.Row="0" Grid.Column="1" x:Name="RemoteAddressBox" Margin="0,0,0,8"
-                                     ToolTip="{loc:Loc RuleEditor_RemoteAddressHint}"
-                                     AutomationProperties.Name="{loc:Loc RuleEditor_RemoteAddressLabel}"/>
-
-                            <TextBlock Grid.Row="1" Text="{loc:Loc RuleEditor_RemotePortLabel}" Style="{StaticResource FieldLabel}"/>
-                            <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,8">
-                                <TextBox x:Name="RemotePortBox" Width="100"
-                                         AutomationProperties.Name="{loc:Loc RuleEditor_RemotePortLabel}"/>
-                                <TextBlock Text="{loc:Loc RuleEditor_ProtocolLabel}" Style="{StaticResource InlineText}" Margin="18,0,8,0"/>
-                                <ComboBox x:Name="ProtocolCombo" MinWidth="120"
-                                          AutomationProperties.Name="{loc:Loc RuleEditor_ProtocolLabel}"/>
+                <Border Style="{StaticResource DialogCard}" Margin="20,12,20,0">
+                    <StackPanel>
+                        <DockPanel Style="{StaticResource FormRow}">
+                            <TextBlock Text="{loc:Loc RuleEditor_ActionLabel}" Style="{StaticResource RowLabel}"/>
+                            <StackPanel Orientation="Horizontal">
+                                <ComboBox x:Name="ActionCombo" MinWidth="180" SelectionChanged="OnChoiceChanged"
+                                          AutomationProperties.Name="{loc:Loc RuleEditor_ActionLabel}"/>
+                                <!-- A blocked program sends nothing to share out. -->
+                                <StackPanel x:Name="PriorityPanel" Orientation="Horizontal" Margin="14,0,0,0">
+                                    <TextBlock Text="{loc:Loc RuleEditor_PriorityLabel}" Style="{StaticResource InlineText}"/>
+                                    <ComboBox x:Name="PriorityCombo" MinWidth="120"
+                                              ToolTip="{loc:Loc RuleEditor_PriorityHint}"
+                                              AutomationProperties.Name="{loc:Loc RuleEditor_PriorityLabel}"/>
+                                </StackPanel>
                             </StackPanel>
-
-                            <TextBlock Grid.Row="2" Text="{loc:Loc RuleEditor_DomainLabel}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox Grid.Row="2" Grid.Column="1" x:Name="DomainBox" Margin="0,0,0,8"
-                                     ToolTip="{loc:Loc RuleEditor_DomainHint}"
-                                     AutomationProperties.Name="{loc:Loc RuleEditor_DomainLabel}"/>
-
-                            <TextBlock Grid.Row="3" Text="{loc:Loc RuleEditor_CountryLabel}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox Grid.Row="3" Grid.Column="1" x:Name="CountryBox" Margin="0,0,0,8"
-                                     ToolTip="{loc:Loc RuleEditor_CountryHint}"
-                                     AutomationProperties.Name="{loc:Loc RuleEditor_CountryLabel}"/>
-
-                            <TextBlock Grid.Row="4" Text="{loc:Loc RuleEditor_PublisherLabel}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox Grid.Row="4" Grid.Column="1" x:Name="PublisherBox" Margin="0,0,0,4"
-                                     ToolTip="{loc:Loc RuleEditor_PublisherHint}"
-                                     AutomationProperties.Name="{loc:Loc RuleEditor_PublisherLabel}"/>
-
-                            <TextBlock Grid.Row="5" Grid.Column="1" Text="{loc:Loc RuleEditor_ConnectionFiltersHint}"
-                                       Style="{StaticResource FieldHint}"/>
-                        </Grid>
-                    </Expander>
-
-                    <Border Grid.Row="19" Grid.ColumnSpan="3" BorderBrush="{DynamicResource BorderBrush}"
-                            BorderThickness="0,1,0,0" Margin="0,4,0,0"/>
-                    <CheckBox Grid.Row="19" Grid.Column="0" Grid.ColumnSpan="3" x:Name="QuotaCheck" Margin="0,16,0,10"
-                              Content="{loc:Loc RuleEditor_QuotaCheck}" FontWeight="SemiBold"
-                              Checked="OnChoiceChanged" Unchecked="OnChoiceChanged"/>
-
-                    <TextBlock Grid.Row="20" Text="{loc:Loc RuleEditor_QuotaLabel}" Style="{StaticResource FieldLabel}"/>
-                    <StackPanel Grid.Row="20" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,8">
-                        <TextBox x:Name="QuotaBox" Width="110"
-                                 AutomationProperties.Name="{loc:Loc RuleEditor_QuotaLabel}"/>
-                        <TextBlock Text="{loc:Loc RateUnit_MB}" Style="{StaticResource InlineText}" Margin="8,0,12,0"/>
-                        <ComboBox x:Name="PeriodCombo" MinWidth="140"
-                                  AutomationProperties.Name="{loc:Loc RuleEditor_QuotaPeriodAutomation}"/>
-                    </StackPanel>
-
-                    <TextBlock Grid.Row="21" Text="{loc:Loc RuleEditor_WhenUsedUp}" Style="{StaticResource FieldLabel}"
-                               TextWrapping="Wrap"/>
-                    <StackPanel Grid.Row="21" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,8">
-                        <ComboBox x:Name="QuotaActionCombo" MinWidth="180" SelectionChanged="OnChoiceChanged"
-                                  AutomationProperties.Name="{loc:Loc RuleEditor_WhenUsedUp}"/>
-                        <!-- Only a slowdown needs a speed: "Slow it down to 10 KB/s". -->
-                        <StackPanel x:Name="ThrottlePanel" Orientation="Horizontal">
-                            <TextBlock Text="{loc:Loc RuleEditor_To}" Style="{StaticResource InlineText}" Margin="10,0"/>
-                            <TextBox x:Name="ThrottleBox" Width="90"
-                                     AutomationProperties.Name="{loc:Loc RuleEditor_SlowTo}"/>
-                            <TextBlock x:Name="ThrottleUnitText" Text="{loc:Loc RateUnit_Kbps}" Style="{StaticResource InlineText}" Margin="6,0,0,0"/>
+                        </DockPanel>
+                        <StackPanel x:Name="SpeedPanel">
+                            <DockPanel Style="{StaticResource FormRow}">
+                                <TextBlock Text="{loc:Loc RuleEditor_SpeedLabel}" Style="{StaticResource RowLabel}"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{loc:Loc RuleEditor_DownloadLabel}" Style="{StaticResource InlineText}" Margin="0,0,8,0"/>
+                                    <TextBox x:Name="DownloadBox" Width="90"
+                                             AutomationProperties.Name="{loc:Loc RuleEditor_DownloadLabel}"/>
+                                    <TextBlock x:Name="DownloadUnitText" Text="{loc:Loc RateUnit_Kbps}" Style="{StaticResource InlineText}"/>
+                                    <TextBlock Text="{loc:Loc RuleEditor_UploadLabel}" Style="{StaticResource InlineText}" Margin="14,0,8,0"/>
+                                    <TextBox x:Name="UploadBox" Width="90"
+                                             AutomationProperties.Name="{loc:Loc RuleEditor_UploadLabel}"/>
+                                    <TextBlock x:Name="UploadUnitText" Text="{loc:Loc RateUnit_Kbps}" Style="{StaticResource InlineText}"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <TextBlock Text="{loc:Loc RuleEditor_ZeroHint}" Style="{StaticResource RowHint}"/>
                         </StackPanel>
+                        <CheckBox x:Name="EnabledCheck" Margin="142,0,0,0" HorizontalAlignment="Left"
+                                  Content="{loc:Loc RuleEditor_Enabled}"/>
                     </StackPanel>
-                </Grid>
-            </Border>
+                </Border>
+
+                <!-- What most rules leave alone. Each section says what it's set to while it's closed. -->
+                <Border Style="{StaticResource DialogCard}" Margin="20,12,20,16" Padding="0">
+                    <StackPanel>
+                        <Expander x:Name="WhenExpander" Header="{loc:Loc RuleEditor_SectionWhen}" Margin="10,4"
+                                  AutomationProperties.Name="{loc:Loc RuleEditor_SectionWhen}">
+                            <StackPanel Margin="6,8,6,4">
+                                <DockPanel Style="{StaticResource FormRow}">
+                                    <TextBlock Text="{loc:Loc RuleEditor_HoursLabel}" Style="{StaticResource RowLabel}"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBox x:Name="StartBox" Width="80"
+                                                 AutomationProperties.Name="{loc:Loc RuleEditor_StartTimeAutomation}"/>
+                                        <TextBlock Text="{loc:Loc RuleEditor_To}" Style="{StaticResource InlineText}"/>
+                                        <TextBox x:Name="EndBox" Width="80"
+                                                 AutomationProperties.Name="{loc:Loc RuleEditor_EndTimeAutomation}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <DockPanel Style="{StaticResource FormRow}">
+                                    <TextBlock Text="{loc:Loc RuleEditor_DaysLabel}" Style="{StaticResource RowLabel}"/>
+                                    <WrapPanel x:Name="DaysPanel"/>
+                                </DockPanel>
+                                <TextBlock Text="{loc:Loc RuleEditor_ScheduleHint}" Style="{StaticResource RowHint}"/>
+                                <DockPanel Style="{StaticResource FormRow}">
+                                    <TextBlock Text="{loc:Loc RuleEditor_DurationLabel}" Style="{StaticResource RowLabel}"/>
+                                    <ComboBox x:Name="DurationCombo" HorizontalAlignment="Left" MinWidth="220"
+                                              AutomationProperties.Name="{loc:Loc RuleEditor_DurationLabel}"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Expander>
+                        <Border Height="1" Background="{DynamicResource BorderBrush}"/>
+                        <Expander x:Name="NetworksExpander" Header="{loc:Loc RuleEditor_SectionNetworks}" Margin="10,4"
+                                  AutomationProperties.Name="{loc:Loc RuleEditor_SectionNetworks}">
+                            <StackPanel Margin="6,8,6,4">
+                                <CheckBox x:Name="MeteredOnlyCheck" Margin="142,0,0,10" HorizontalAlignment="Left"
+                                          Content="{loc:Loc RuleEditor_MeteredOnly}"
+                                          ToolTip="{loc:Loc RuleEditor_MeteredHint}"/>
+                                <DockPanel Style="{StaticResource FormRow}">
+                                    <TextBlock Text="{loc:Loc RuleEditor_NetworksLabel}" Style="{StaticResource RowLabel}" VerticalAlignment="Top" Margin="0,7,12,0"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <!-- One name per line: a Wi-Fi name can hold a comma, so commas don't split names. -->
+                                        <TextBox x:Name="NetworksBox" MinHeight="56" MaxHeight="120"
+                                                 AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto"
+                                                 VerticalContentAlignment="Top"
+                                                 AutomationProperties.Name="{loc:Loc RuleEditor_NetworksLabel}"/>
+                                        <Button Grid.Column="1" x:Name="AddNetworkButton" Content="{loc:Loc RuleEditor_AddNetwork}"
+                                                Margin="8,0,0,0" VerticalAlignment="Top" Click="OnAddNetwork"
+                                                ToolTipService.ShowOnDisabled="True"/>
+                                    </Grid>
+                                </DockPanel>
+                                <TextBlock Text="{loc:Loc RuleEditor_NetworkHint}" Style="{StaticResource RowHint}"/>
+                            </StackPanel>
+                        </Expander>
+                        <Border Height="1" Background="{DynamicResource BorderBrush}"/>
+                        <Expander x:Name="QuotaExpander" Header="{loc:Loc RuleEditor_QuotaCheck}" Margin="10,4"
+                                  AutomationProperties.Name="{loc:Loc RuleEditor_QuotaCheck}">
+                            <StackPanel Margin="6,8,6,4">
+                                <CheckBox x:Name="QuotaCheck" Margin="142,0,0,10" HorizontalAlignment="Left"
+                                          Content="{loc:Loc RuleEditor_QuotaUse}"
+                                          Checked="OnChoiceChanged" Unchecked="OnChoiceChanged"/>
+                                <DockPanel Style="{StaticResource FormRow}">
+                                    <TextBlock Text="{loc:Loc RuleEditor_QuotaLabel}" Style="{StaticResource RowLabel}"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBox x:Name="QuotaBox" Width="110"
+                                                 AutomationProperties.Name="{loc:Loc RuleEditor_QuotaLabel}"/>
+                                        <TextBlock Text="{loc:Loc RateUnit_MB}" Style="{StaticResource InlineText}"/>
+                                        <ComboBox x:Name="PeriodCombo" MinWidth="140"
+                                                  AutomationProperties.Name="{loc:Loc RuleEditor_QuotaPeriodAutomation}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <DockPanel Style="{StaticResource FormRow}">
+                                    <TextBlock Text="{loc:Loc RuleEditor_WhenUsedUp}" Style="{StaticResource RowLabel}"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <ComboBox x:Name="QuotaActionCombo" MinWidth="180" SelectionChanged="OnChoiceChanged"
+                                                  AutomationProperties.Name="{loc:Loc RuleEditor_WhenUsedUp}"/>
+                                        <!-- Only a slowdown needs a speed: "Slow it down to 10 KB/s". -->
+                                        <StackPanel x:Name="ThrottlePanel" Orientation="Horizontal">
+                                            <TextBlock Text="{loc:Loc RuleEditor_To}" Style="{StaticResource InlineText}"/>
+                                            <TextBox x:Name="ThrottleBox" Width="90"
+                                                     AutomationProperties.Name="{loc:Loc RuleEditor_SlowTo}"/>
+                                            <TextBlock x:Name="ThrottleUnitText" Text="{loc:Loc RateUnit_Kbps}" Style="{StaticResource InlineText}"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </DockPanel>
+                            </StackPanel>
+                        </Expander>
+                        <Border Height="1" Background="{DynamicResource BorderBrush}"/>
+                        <Expander x:Name="ConnectionFiltersExpander" Header="{loc:Loc RuleEditor_ConnectionFilters}" Margin="10,4"
+                                  AutomationProperties.Name="{loc:Loc RuleEditor_ConnectionFilters}">
+                            <StackPanel Margin="6,8,6,4">
+                                <TextBlock Text="{loc:Loc RuleEditor_ConnectionFiltersHint}" Style="{StaticResource FieldHint}" Margin="0,0,0,12"/>
+                                <DockPanel Style="{StaticResource FormRow}">
+                                    <TextBlock Text="{loc:Loc RuleEditor_RemoteAddressLabel}" Style="{StaticResource RowLabel}"/>
+                                    <TextBox x:Name="RemoteAddressBox"
+                                             AutomationProperties.Name="{loc:Loc RuleEditor_RemoteAddressLabel}"/>
+                                </DockPanel>
+                                <TextBlock Text="{loc:Loc RuleEditor_RemoteAddressHint}" Style="{StaticResource RowHint}"/>
+                                <DockPanel Style="{StaticResource FormRow}">
+                                    <TextBlock Text="{loc:Loc RuleEditor_RemotePortLabel}" Style="{StaticResource RowLabel}"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBox x:Name="RemotePortBox" Width="100"
+                                                 AutomationProperties.Name="{loc:Loc RuleEditor_RemotePortLabel}"/>
+                                        <TextBlock Text="{loc:Loc RuleEditor_ProtocolLabel}" Style="{StaticResource InlineText}" Margin="22,0,8,0"/>
+                                        <ComboBox x:Name="ProtocolCombo" MinWidth="120"
+                                                  AutomationProperties.Name="{loc:Loc RuleEditor_ProtocolLabel}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <DockPanel Style="{StaticResource FormRow}">
+                                    <TextBlock Text="{loc:Loc RuleEditor_DomainLabel}" Style="{StaticResource RowLabel}"/>
+                                    <TextBox x:Name="DomainBox"
+                                             AutomationProperties.Name="{loc:Loc RuleEditor_DomainLabel}"/>
+                                </DockPanel>
+                                <TextBlock Text="{loc:Loc RuleEditor_DomainHint}" Style="{StaticResource RowHint}"/>
+                                <DockPanel Style="{StaticResource FormRow}">
+                                    <TextBlock Text="{loc:Loc RuleEditor_CountryLabel}" Style="{StaticResource RowLabel}"/>
+                                    <TextBox x:Name="CountryBox"
+                                             AutomationProperties.Name="{loc:Loc RuleEditor_CountryLabel}"/>
+                                </DockPanel>
+                                <TextBlock Text="{loc:Loc RuleEditor_CountryHint}" Style="{StaticResource RowHint}"/>
+                                <DockPanel Style="{StaticResource FormRow}">
+                                    <TextBlock Text="{loc:Loc RuleEditor_PublisherLabel}" Style="{StaticResource RowLabel}"/>
+                                    <TextBox x:Name="PublisherBox"
+                                             AutomationProperties.Name="{loc:Loc RuleEditor_PublisherLabel}"/>
+                                </DockPanel>
+                                <TextBlock Text="{loc:Loc RuleEditor_PublisherHint}" Style="{StaticResource RowHint}"/>
+                            </StackPanel>
+                        </Expander>
+                        <Border Height="1" Background="{DynamicResource BorderBrush}"/>
+                        <Expander x:Name="OrganizeExpander" Header="{loc:Loc RuleEditor_SectionOrganize}" Margin="10,4"
+                                  AutomationProperties.Name="{loc:Loc RuleEditor_SectionOrganize}">
+                            <StackPanel Margin="6,8,6,4">
+                                <DockPanel Style="{StaticResource FormRow}">
+                                    <TextBlock Text="{loc:Loc RuleEditor_NameShort}" Style="{StaticResource RowLabel}"/>
+                                    <TextBox x:Name="NameBox"
+                                             AutomationProperties.Name="{loc:Loc RuleEditor_NameShort}"/>
+                                </DockPanel>
+                                <DockPanel Style="{StaticResource FormRow}">
+                                    <TextBlock Text="{loc:Loc RuleEditor_GroupLabel}" Style="{StaticResource RowLabel}"/>
+                                    <TextBox x:Name="GroupBox"
+                                             AutomationProperties.Name="{loc:Loc RuleEditor_GroupLabel}"/>
+                                </DockPanel>
+                                <DockPanel Style="{StaticResource FormRow}">
+                                    <TextBlock Text="{loc:Loc RuleEditor_ProfileLabel}" Style="{StaticResource RowLabel}"/>
+                                    <ComboBox x:Name="ProfileCombo" HorizontalAlignment="Left" MinWidth="220"
+                                              AutomationProperties.Name="{loc:Loc RuleEditor_ProfileLabel}"/>
+                                </DockPanel>
+                                <TextBlock Text="{loc:Loc RuleEditor_ProfileHint}" Style="{StaticResource RowHint}"/>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
         </ScrollViewer>
 
         <!-- The error sits by the buttons so it shows however far the form is scrolled. -->
-        <Border Grid.Row="2" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="22,13">
+        <Border Grid.Row="2" Style="{StaticResource DialogFooter}">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock x:Name="ErrorText" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0"
-                           Foreground="{DynamicResource DangerBrush}"
-                           Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive"/>
+                <TextBlock x:Name="ErrorText" Style="{StaticResource DialogError}" Visibility="Collapsed"/>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="{loc:Loc Action_Cancel}" MinWidth="90" Margin="0,0,8,0" IsCancel="True"/>
                     <Button x:Name="SaveButton" Content="{loc:Loc Action_Save}" Style="{StaticResource PrimaryButton}"

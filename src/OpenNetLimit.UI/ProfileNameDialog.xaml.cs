@@ -41,6 +41,7 @@ public partial class ProfileNameDialog : Window
         {
             ErrorText.Text = problem;
             ErrorText.Visibility = Visibility.Visible;
+            Announce.Now(ErrorText);
             NameBox.Focus();
             NameBox.SelectAll();
             return;

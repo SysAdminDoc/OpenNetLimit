@@ -64,17 +64,28 @@ public partial class SetupWizard : Window
 
     private void UpdateStepVisuals()
     {
-        ApplyStepHighlight(StepOne, Pages.SelectedIndex == 0);
-        ApplyStepHighlight(StepTwo, Pages.SelectedIndex == 1);
-        ApplyStepHighlight(StepThree, Pages.SelectedIndex == 2);
+        ShowStep(0, StepOne, StepOneNumber, StepOneCheck, StepOneLabel);
+        ShowStep(1, StepTwo, StepTwoNumber, StepTwoCheck, StepTwoLabel);
+        ShowStep(2, StepThree, StepThreeNumber, StepThreeCheck, StepThreeLabel);
+        // Nothing is left to skip on the last page. A hidden button doesn't answer Escape, so Finish does.
+        var last = Pages.SelectedIndex == Pages.Items.Count - 1;
+        BtnSkip.Visibility = last ? Visibility.Hidden : Visibility.Visible;
+        BtnNext.IsCancel = last;
     }
 
-    private static void ApplyStepHighlight(Border step, bool active)
+    /// <summary>The step you're on is filled in, the ones behind you have a check, and the rest are muted.</summary>
+    private void ShowStep(int index, Border step, TextBlock number, TextBlock check, TextBlock label)
     {
+        var active = Pages.SelectedIndex == index;
+        var done = Pages.SelectedIndex > index;
         if (active)
             step.SetResourceReference(Border.BackgroundProperty, "AccentSoftBrush");
         else
             step.Background = System.Windows.Media.Brushes.Transparent;
+        number.Visibility = done ? Visibility.Collapsed : Visibility.Visible;
+        check.Visibility = done ? Visibility.Visible : Visibility.Collapsed;
+        number.SetResourceReference(TextBlock.ForegroundProperty, active ? "AccentBrush" : "MutedTextBrush");
+        label.SetResourceReference(TextBlock.ForegroundProperty, active || done ? "TextBrush" : "MutedTextBrush");
     }
 
     private void OnSkip(object sender, RoutedEventArgs e)

@@ -31,6 +31,13 @@ public static class Announce
         element.Dispatcher.BeginInvoke(DispatcherPriority.Background, () => Raise(element));
     }
 
+    /// <summary>For text set from code: has a screen reader say what the element says now.</summary>
+    public static void Now(FrameworkElement element)
+    {
+        if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+            element.Dispatcher.BeginInvoke(DispatcherPriority.Background, () => Raise(element));
+    }
+
     private static void Raise(FrameworkElement element)
     {
         if (!element.IsVisible)

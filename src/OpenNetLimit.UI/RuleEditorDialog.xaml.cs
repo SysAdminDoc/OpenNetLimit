@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using OpenNetLimit.Core;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.UI.Services;
@@ -9,6 +11,7 @@ using WpfCheckBox = System.Windows.Controls.CheckBox;
 using WpfComboBox = System.Windows.Controls.ComboBox;
 using WpfComboBoxItem = System.Windows.Controls.ComboBoxItem;
 using WpfControl = System.Windows.Controls.Control;
+using WpfExpander = System.Windows.Controls.Expander;
 using WpfTextBox = System.Windows.Controls.TextBox;
 
 namespace OpenNetLimit.UI;
@@ -64,17 +67,70 @@ public partial class RuleEditorDialog : Window
         ProtocolCombo.Items.Add(new WpfComboBoxItem { Content = "UDP", Tag = "Udp" });
         AddDayChecks();
 
-        var initialDraft = original is null ? RuleDraft.ForNew(_rateUnit) : RuleDraft.From(original, _rateUnit);
-        ShowDraft(initialDraft);
-        ConnectionFiltersExpander.IsExpanded = original?.HasConnectionFilters == true
-            || !string.IsNullOrWhiteSpace(original?.PublisherFilter);
+        ShowDraft(original is null ? RuleDraft.ForNew(_rateUnit) : RuleDraft.From(original, _rateUnit));
         UpdateFieldStates();
         UpdateWildcardButton();
-        // The form is about 1,010 pixels tall at 100%, so on a 1080p screen at 125% it scrolls
-        // instead of cutting off the buttons.
+        UpdateSections();
+        if (original is not null)
+            OpenUsedSections(original);
+        WatchSections();
+        // On a screen too short for the form it scrolls instead of cutting off the buttons.
         MaxHeight = SystemParameters.WorkArea.Height;
-        // A service rule names no program, so start where its target is.
-        Loaded += (_, _) => (original?.ServiceName is null ? ProgramBox : ServiceBox).Focus();
+        Loaded += (_, _) =>
+        {
+            // From here a section opens inside the window. Growing would push the buttons off the screen.
+            Height = ActualHeight;
+            SizeToContent = SizeToContent.Manual;
+            // A service rule names no program, so start where its target is.
+            (original?.ServiceName is null ? ProgramBox : ServiceBox).Focus();
+        };
+    }
+
+    private IEnumerable<WpfExpander> Sections =>
+        [WhenExpander, NetworksExpander, QuotaExpander, ConnectionFiltersExpander, OrganizeExpander];
+
+    /// <summary>What an existing rule already uses is open from the start, so nothing about it is hidden.</summary>
+    private void OpenUsedSections(BandwidthRule rule)
+    {
+        WhenExpander.IsExpanded = rule.Schedule is not null || rule.ActiveUntil is not null;
+        NetworksExpander.IsExpanded = rule.MeteredOnly || rule.NetworkNames is { Length: > 0 };
+        QuotaExpander.IsExpanded = rule.Quota is not null;
+        ConnectionFiltersExpander.IsExpanded = rule.HasConnectionFilters || !string.IsNullOrWhiteSpace(rule.PublisherFilter);
+    }
+
+    private void WatchSections()
+    {
+        RoutedEventHandler update = (_, _) => UpdateSections();
+        AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, _) => UpdateSections()));
+        AddHandler(Selector.SelectionChangedEvent, new SelectionChangedEventHandler((_, _) => UpdateSections()));
+        AddHandler(ToggleButton.CheckedEvent, update);
+        AddHandler(ToggleButton.UncheckedEvent, update);
+        foreach (var section in Sections)
+        {
+            section.Expanded += (_, _) =>
+            {
+                if (IsLoaded)
+                    Dispatcher.BeginInvoke(() => section.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded);
+            };
+        }
+    }
+
+    /// <summary>Puts what each section is set to in its heading, for the eye and for a screen reader.</summary>
+    private void UpdateSections()
+    {
+        var draft = ReadDraft();
+        Show(WhenExpander, RuleSections.When(draft, draft.Duration == RuleDurationPreset.Forever ? null : LabelOf(DurationCombo)));
+        Show(NetworksExpander, RuleSections.Networks(draft));
+        Show(QuotaExpander, RuleSections.DataCap(draft, LabelOf(PeriodCombo)));
+        Show(ConnectionFiltersExpander, RuleSections.Connections(draft));
+        Show(OrganizeExpander, RuleSections.Organize(draft, draft.ProfileName.Length == 0 ? null : LabelOf(ProfileCombo)));
+
+        static string LabelOf(WpfComboBox combo) => (combo.SelectedItem as WpfComboBoxItem)?.Content as string ?? string.Empty;
+        static void Show(WpfExpander section, string summary)
+        {
+            section.Tag = summary;
+            AutomationProperties.SetHelpText(section, summary);
+        }
     }
 
     private void AddDayChecks()
@@ -269,8 +325,10 @@ public partial class RuleEditorDialog : Window
             return;
         var action = EditorChoices.Selected(ActionCombo, RuleAction.Limit);
         DownloadBox.IsEnabled = UploadBox.IsEnabled = action == RuleAction.Limit;
+        SpeedPanel.Visibility = action == RuleAction.Limit ? Visibility.Visible : Visibility.Collapsed;
         // A blocked program sends nothing to share out.
         PriorityCombo.IsEnabled = action != RuleAction.Block;
+        PriorityPanel.Visibility = action != RuleAction.Block ? Visibility.Visible : Visibility.Collapsed;
         var quota = QuotaCheck.IsChecked == true;
         QuotaBox.IsEnabled = PeriodCombo.IsEnabled = QuotaActionCombo.IsEnabled = ThrottleBox.IsEnabled = quota;
         ThrottlePanel.Visibility = EditorChoices.Selected(QuotaActionCombo, QuotaAction.Throttle) == QuotaAction.Throttle
@@ -334,14 +392,21 @@ public partial class RuleEditorDialog : Window
 
     private void ShowError(string message, WpfControl? field)
     {
-        if (field == RemoteAddressBox || field == RemotePortBox || field == CountryBox)
-            ConnectionFiltersExpander.IsExpanded = true;
         ErrorText.Text = message;
         ErrorText.Visibility = Visibility.Visible;
-        if (field is WpfTextBox box)
-            box.SelectAll();
-        field?.Focus();
-        field?.BringIntoView();
+        Announce.Now(ErrorText);
+        if (field is null)
+            return;
+        // A closed section would hide the field, and nothing hidden can take the focus.
+        for (DependencyObject? parent = field; parent is not null; parent = LogicalTreeHelper.GetParent(parent))
+        {
+            if (parent is WpfExpander section)
+                section.IsExpanded = true;
+        }
+        UpdateLayout();
+        (field as WpfTextBox)?.SelectAll();
+        field.Focus();
+        field.BringIntoView();
     }
 }
 

@@ -108,5 +108,6 @@ public partial class PowerWatchDialog : Window
     {
         ErrorText.Text = message;
         ErrorText.Visibility = Visibility.Visible;
+        Announce.Now(ErrorText);
     }
 }

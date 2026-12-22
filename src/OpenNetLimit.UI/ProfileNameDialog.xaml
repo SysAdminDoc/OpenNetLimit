@@ -9,11 +9,14 @@
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize">
     <StackPanel Background="{DynamicResource WindowBackgroundBrush}">
         <Border Style="{StaticResource DialogHeader}">
-            <StackPanel>
-                <TextBlock Text="{loc:Loc Profile_AddTitle}" Style="{StaticResource DialogTitle}"/>
-                <TextBlock Text="{loc:Loc Profile_AddPrompt}" Style="{StaticResource SectionSubtitle}"
-                           TextWrapping="Wrap" Margin="0,3,0,0"/>
-            </StackPanel>
+            <DockPanel>
+                <Image Source="Assets/OpenNetLimit.png" Style="{StaticResource DialogLogo}"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{loc:Loc Profile_AddTitle}" Style="{StaticResource DialogTitle}"/>
+                    <TextBlock Text="{loc:Loc Profile_AddPrompt}" Style="{StaticResource SectionSubtitle}"
+                               TextWrapping="Wrap" Margin="0,2,0,0"/>
+                </StackPanel>
+            </DockPanel>
         </Border>
 
         <StackPanel Margin="20,16,20,18">

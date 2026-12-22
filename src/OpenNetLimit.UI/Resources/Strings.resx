@@ -73,9 +73,8 @@
   <data name="SetLimit_DownloadAutomation" xml:space="preserve"><value>Download limit in KB/s</value></data>
   <data name="SetLimit_DownloadLabel" xml:space="preserve"><value>Download</value></data>
   <data name="SetLimit_InvalidMessage" xml:space="preserve"><value>Enter whole numbers, 0 or higher.</value></data>
-  <data name="SetLimit_ProcessLabel" xml:space="preserve"><value>Limit for {0}</value></data>
-  <data name="SetLimit_ServiceLabel" xml:space="preserve"><value>Limit for the {0} service</value></data>
-  <data name="SetLimit_ServicePick" xml:space="preserve"><value>Pick the service to limit</value></data>
+  <data name="SetLimit_ProcessLabel" xml:space="preserve"><value>How fast {0} can go.</value></data>
+  <data name="SetLimit_ServiceLabel" xml:space="preserve"><value>How fast the {0} service can go.</value></data>
   <data name="SetLimit_ServiceAutomation" xml:space="preserve"><value>Service to limit</value></data>
   <data name="SetLimit_SharedOne" xml:space="preserve"><value>{1} runs in the same process as {0}, so this limit slows it too.</value></data>
   <data name="SetLimit_SharedMany" xml:space="preserve"><value>{1} run in the same process as {0}, so this limit slows them too.</value></data>
@@ -90,7 +89,7 @@
   <data name="Setup_RequirementsAntivirus" xml:space="preserve"><value>Some antivirus programs flag the WinDivert driver. If yours does, add an exception for it.</value></data>
   <data name="Setup_RequirementsPrivileges" xml:space="preserve"><value>Administrator rights, to load the WinDivert network driver.</value></data>
   <data name="Setup_RequirementsService" xml:space="preserve"><value>The OpenNetLimit service, running in the background. It does the measuring and limiting.</value></data>
-  <data name="Setup_RequirementsStorage" xml:space="preserve"><value>Rules, history and logs are saved in %ProgramData%\OpenNetLimit on this PC.</value></data>
+  <data name="Setup_RequirementsStorage" xml:space="preserve"><value>Rules, history and logs are saved on this PC, in:</value></data>
   <data name="Setup_RequirementsTitle" xml:space="preserve"><value>What it needs</value></data>
   <data name="Setup_Title" xml:space="preserve"><value>Set up OpenNetLimit</value></data>
   <data name="Setup_WelcomeBody" xml:space="preserve"><value>OpenNetLimit shows how much bandwidth each app uses and lets you limit or block any of them.</value></data>
@@ -192,8 +191,7 @@
   <data name="Setup_StepTwoOfThree" xml:space="preserve"><value>STEP 2 OF 3</value></data>
   <data name="Setup_StepThreeOfThree" xml:space="preserve"><value>STEP 3 OF 3</value></data>
   <data name="Setup_LocalNote" xml:space="preserve"><value>Rules and traffic history stay on this Windows PC.</value></data>
-  <data name="Setup_WelcomeCardTitle" xml:space="preserve"><value>See what is using your connection</value></data>
-  <data name="SetLimit_Subtitle" xml:space="preserve"><value>The fastest this app can go.</value></data>
+  <data name="Setup_WelcomeCardTitle" xml:space="preserve"><value>See what's using your connection</value></data>
   <data name="Tab_Rules" xml:space="preserve"><value>Rules</value></data>
   <data name="Rules_Title" xml:space="preserve"><value>Rules</value></data>
   <data name="Rules_Subtitle" xml:space="preserve"><value>Every limit, block and schedule the service applies.</value></data>
@@ -283,14 +281,13 @@
   <data name="RuleEditor_HoursLabel" xml:space="preserve"><value>Hours</value></data>
   <data name="RuleEditor_To" xml:space="preserve"><value>to</value></data>
   <data name="RuleEditor_SpeedLabel" xml:space="preserve"><value>Speed</value></data>
-  <data name="RuleEditor_ScheduleHint" xml:space="preserve"><value>24-hour times like 09:00. With no hours it applies all day, and with no days checked it applies every day.</value></data>
+  <data name="RuleEditor_ScheduleHint" xml:space="preserve"><value>24-hour times, like 09:00. No hours means all day, and no days checked means every day.</value></data>
   <data name="RuleEditor_DaysLabel" xml:space="preserve"><value>Days</value></data>
-  <data name="RuleEditor_NetworkLabel" xml:space="preserve"><value>Network</value></data>
   <data name="RuleEditor_MeteredOnly" xml:space="preserve"><value>Only on a metered connection</value></data>
   <data name="RuleEditor_MeteredHint" xml:space="preserve"><value>Metered means "Metered connection" is turned on for the network in Windows Settings, or it's a data plan with a cost, or roaming.</value></data>
   <data name="RuleEditor_NetworksLabel" xml:space="preserve"><value>Only on these networks</value></data>
   <data name="RuleEditor_AddNetwork" xml:space="preserve"><value>Add current network</value></data>
-  <data name="RuleEditor_NetworkHint" xml:space="preserve"><value>The networks it applies on, one name per line as Windows shows it. Leave this empty for any network. Away from them the rule waits, and it's back within seconds of joining one.</value></data>
+  <data name="RuleEditor_NetworkHint" xml:space="preserve"><value>One name per line, as Windows shows it. Leave it empty for any network. Away from these networks the rule waits.</value></data>
   <data name="Column_Network" xml:space="preserve"><value>Network</value></data>
   <data name="Rules_MeteredOnly" xml:space="preserve"><value>Metered only</value></data>
   <data name="Rules_OnNetworks" xml:space="preserve"><value>On {0}</value></data>
@@ -329,8 +326,7 @@
   <data name="PcLimit_WithLan" xml:space="preserve"><value>All traffic, local network included</value></data>
   <data name="PcLimit_Change" xml:space="preserve"><value>Change</value></data>
   <data name="PcLimit_Title" xml:space="preserve"><value>Whole-PC limit</value></data>
-  <data name="PcLimit_Subtitle" xml:space="preserve"><value>One cap that every app on this PC shares.</value></data>
-  <data name="PcLimit_Scope" xml:space="preserve"><value>Apps with their own limit stay under both.</value></data>
+  <data name="PcLimit_Subtitle" xml:space="preserve"><value>One cap that every app on this PC shares. Apps with their own limit stay under both.</value></data>
   <data name="PcLimit_ZeroHint" xml:space="preserve"><value>0 means no cap that way. 0 both ways turns it off.</value></data>
   <data name="PcLimit_IncludeLan" xml:space="preserve"><value>Count local network traffic too</value></data>
   <data name="Limit_Blocked" xml:space="preserve"><value>Blocked</value></data>
@@ -410,7 +406,7 @@
   <data name="Duration_4h" xml:space="preserve"><value>4 hours</value></data>
   <data name="Duration_24h" xml:space="preserve"><value>24 hours</value></data>
   <data name="Duration_KeepUntil" xml:space="preserve"><value>Keep current (until {0})</value></data>
-  <data name="RuleEditor_ConnectionFilters" xml:space="preserve"><value>Only some connections (optional)</value></data>
+  <data name="RuleEditor_ConnectionFilters" xml:space="preserve"><value>Connections</value></data>
   <data name="RuleEditor_RemoteAddressLabel" xml:space="preserve"><value>Remote address</value></data>
   <data name="RuleEditor_RemoteAddressHint" xml:space="preserve"><value>One address or a range, like 192.168.0.0/16 or 2001:db8::/32.</value></data>
   <data name="RuleEditor_RemotePortLabel" xml:space="preserve"><value>Remote port</value></data>
@@ -419,7 +415,7 @@
   <data name="RuleEditor_DomainLabel" xml:space="preserve"><value>Domain</value></data>
   <data name="RuleEditor_DomainHint" xml:space="preserve"><value>A host name, or a pattern like *.example.com.</value></data>
   <data name="RuleEditor_CountryLabel" xml:space="preserve"><value>Countries</value></data>
-  <data name="RuleEditor_CountryHint" xml:space="preserve"><value>Two-letter codes with commas between them, like US, DE.</value></data>
+  <data name="RuleEditor_CountryHint" xml:space="preserve"><value>Two-letter codes separated by commas, like US, DE.</value></data>
   <data name="RuleEditor_ConnectionFiltersHint" xml:space="preserve"><value>Leave these empty to cover everything the program does.</value></data>
   <data name="RuleEditor_BadAddress" xml:space="preserve"><value>Enter an IP address or a range, like 192.168.0.0/16.</value></data>
   <data name="RuleEditor_BadPort" xml:space="preserve"><value>Enter a port from 1 to 65535.</value></data>
@@ -459,7 +455,7 @@
   <data name="ConnLog_Empty" xml:space="preserve"><value>No connections match. Try another search or filter.</value></data>
   <data name="Settings_Button" xml:space="preserve"><value>Settings</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Settings</value></data>
-  <data name="Settings_SectionDisplay" xml:space="preserve"><value>Display units</value></data>
+  <data name="Settings_SectionDisplay" xml:space="preserve"><value>Speed units</value></data>
   <data name="Settings_UnitBytes" xml:space="preserve"><value>Bytes per second (B/s, KB/s, MB/s)</value></data>
   <data name="Settings_UnitBits" xml:space="preserve"><value>Bits per second (bps, Kbps, Mbps)</value></data>
   <data name="Settings_SectionBehavior" xml:space="preserve"><value>Tray and startup</value></data>
@@ -488,12 +484,12 @@
   <data name="Settings_AutoPauseReadOnly" xml:space="preserve"><value>To change this, run OpenNetLimit as administrator with the service connected.</value></data>
   <data name="Ask_WildcardPathAutomation" xml:space="preserve"><value>Keep this rule working after the app updates</value></data>
   <data name="Ask_WildcardPath" xml:space="preserve"><value>Keep after updates ({0})</value></data>
-  <data name="Ask_PublisherVerified" xml:space="preserve"><value>Signed by {0}. The rule only fits programs signed with that name.</value></data>
+  <data name="Ask_PublisherVerified" xml:space="preserve"><value>Signed by {0}, so the rule only fits programs signed with that name.</value></data>
   <data name="Ask_PublisherUnsigned" xml:space="preserve"><value>This program isn't signed, so the rule fits any program in that folder.</value></data>
   <data name="RuleEditor_UseWildcard" xml:space="preserve"><value>Keep after updates</value></data>
   <data name="RuleEditor_UseWildcardHint" xml:space="preserve"><value>Puts a * where the path has the version number, so the rule still fits after the program updates.</value></data>
   <data name="RuleEditor_PublisherLabel" xml:space="preserve"><value>Publisher</value></data>
-  <data name="RuleEditor_PublisherHint" xml:space="preserve"><value>Optional. The name the program is signed with, like Discord Inc. An unsigned program won't match.</value></data>
+  <data name="RuleEditor_PublisherHint" xml:space="preserve"><value>The name the program is signed with, like Discord Inc. An unsigned program won't match.</value></data>
   <data name="Profile_Label" xml:space="preserve"><value>Profile</value></data>
   <data name="Profile_SelectorAutomation" xml:space="preserve"><value>Active rule profile</value></data>
   <data name="Profile_AddHint" xml:space="preserve"><value>Make a new rule profile</value></data>
@@ -509,7 +505,7 @@
   <data name="RuleEditor_ProfileLabel" xml:space="preserve"><value>Profile</value></data>
   <data name="RuleEditor_ProfileHint" xml:space="preserve"><value>All profiles, or only while the one you pick is active.</value></data>
   <data name="Menu_WhenTransferFinishes" xml:space="preserve"><value>When transfer finishes…</value></data>
-  <data name="PowerWatch_DialogTitle" xml:space="preserve"><value>When transfer finishes</value></data>
+  <data name="PowerWatch_DialogTitle" xml:space="preserve"><value>When the transfer finishes</value></data>
   <data name="PowerWatch_DialogSubtitle" xml:space="preserve"><value>Sleep, hibernate or shut down once {0} is done.</value></data>
   <data name="PowerWatch_ActionLabel" xml:space="preserve"><value>Then</value></data>
   <data name="PowerWatch_ActionSleep" xml:space="preserve"><value>Sleep</value></data>
@@ -533,7 +529,7 @@
   <data name="RuleEditor_StartTimeAutomation" xml:space="preserve"><value>Start time</value></data>
   <data name="RuleEditor_EndTimeAutomation" xml:space="preserve"><value>End time</value></data>
   <data name="RuleEditor_QuotaPeriodAutomation" xml:space="preserve"><value>Data cap period</value></data>
-  <data name="RuleEditor_AddNetworkDisabledHint" xml:space="preserve"><value>Connect to the service while online to add the current network.</value></data>
+  <data name="RuleEditor_AddNetworkDisabledHint" xml:space="preserve"><value>The service hasn't said which network this PC is on yet.</value></data>
   <data name="PowerWatch_EditAutomation" xml:space="preserve"><value>Change what happens when the transfer finishes</value></data>
   <data name="PowerWatch_CancelAutomation" xml:space="preserve"><value>Cancel what happens when the transfer finishes</value></data>
   <data name="PowerWatch_CloseWarningTitle" xml:space="preserve"><value>Exit before the transfer finishes?</value></data>
@@ -588,4 +584,14 @@
   <data name="Connections_Failed" xml:space="preserve"><value>Couldn't read this app's connections. Trying again.</value></data>
   <data name="Connections_Reading" xml:space="preserve"><value>Reading its connections…</value></data>
   <data name="Connections_LocalPort" xml:space="preserve"><value>Local port</value></data>
+  <data name="RuleEditor_SectionWhen" xml:space="preserve"><value>When it applies</value></data>
+  <data name="RuleEditor_SectionNetworks" xml:space="preserve"><value>Networks</value></data>
+  <data name="RuleEditor_AnyNetwork" xml:space="preserve"><value>Any network</value></data>
+  <data name="RuleEditor_NoCap" xml:space="preserve"><value>None</value></data>
+  <data name="RuleEditor_QuotaUse" xml:space="preserve"><value>Cap how much it can use</value></data>
+  <data name="RuleEditor_AllConnections" xml:space="preserve"><value>Every connection</value></data>
+  <data name="RuleEditor_SectionOrganize" xml:space="preserve"><value>Name, group and profile</value></data>
+  <data name="RuleEditor_NotSet" xml:space="preserve"><value>Not set</value></data>
+  <data name="RuleEditor_NameShort" xml:space="preserve"><value>Name</value></data>
+  <data name="RuleEditor_PortSummary" xml:space="preserve"><value>port {0}</value></data>
 </root>

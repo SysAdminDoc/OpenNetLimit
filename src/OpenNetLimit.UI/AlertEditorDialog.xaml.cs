@@ -86,6 +86,7 @@ public partial class AlertEditorDialog : Window
     {
         ErrorText.Text = message;
         ErrorText.Visibility = Visibility.Visible;
+        Announce.Now(ErrorText);
         if (field is WpfTextBox box)
             box.SelectAll();
         field?.Focus();

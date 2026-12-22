@@ -831,7 +831,7 @@ public sealed class RuleRow
     /// The days in week order, with three or more days in a row shortened to a range:
     /// "Mon to Fri, Sun" instead of six names.
     /// </summary>
-    private static string DaysOf(DayOfWeek[] days, CultureInfo culture)
+    internal static string DaysOf(DayOfWeek[] days, CultureInfo culture)
     {
         string Name(DayOfWeek day) => culture.DateTimeFormat.GetAbbreviatedDayName(day);
         var week = WeekOrder(culture).ToList();

@@ -258,8 +258,28 @@
 
         <!-- Words between two controls on one line, such as "to" between two times. -->
         <Style x:Key="InlineText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Margin" Value="8,0"/>
+        </Style>
+
+        <!-- One line of a longer form: the label on the left in a column as wide on every line. -->
+        <Style x:Key="FormRow" TargetType="DockPanel">
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+
+        <Style x:Key="RowLabel" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="DockPanel.Dock" Value="Left"/>
+            <Setter Property="Width" Value="130"/>
+            <Setter Property="Margin" Value="0,0,12,0"/>
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+
+        <!-- Sits right under its row and lines up with the field. -->
+        <Style x:Key="RowHint" TargetType="TextBlock" BasedOn="{StaticResource FieldHint}">
+            <Setter Property="Margin" Value="142,-5,0,12"/>
         </Style>
 
         <!-- One line that says what just happened, in red when it didn't work. -->
@@ -406,6 +426,11 @@
                     <Setter Property="BorderBrush" Value="Transparent"/>
                 </Trigger>
             </Style.Triggers>
+        </Style>
+
+        <!-- For what stops an app's traffic or deletes something. The words turn red, the shape stays. -->
+        <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
         </Style>
 
         <Style x:Key="CompactButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
@@ -608,7 +633,7 @@
                             <Border x:Name="Box"
                                     Width="16" Height="16"
                                     CornerRadius="4"
-                                    VerticalAlignment="Center"
+                                    VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                     Background="{DynamicResource InputBackgroundBrush}"
                                     BorderBrush="{DynamicResource InputBorderBrush}"
                                     BorderThickness="1.5">
@@ -637,6 +662,10 @@
                                 <Setter TargetName="Box" Property="Background" Value="{DynamicResource AccentBrush}"/>
                                 <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                 <Setter TargetName="CheckMark" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <!-- Beside text that wraps, the box stays level with the first line. -->
+                            <Trigger Property="VerticalContentAlignment" Value="Top">
+                                <Setter TargetName="Box" Property="Margin" Value="0,1,0,0"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
@@ -710,6 +739,7 @@
             </Setter>
         </Style>
 
+        <!-- Set Tag to a few words on what's inside. They show on the right while it's closed. -->
         <Style TargetType="Expander">
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="Background" Value="Transparent"/>
@@ -733,7 +763,12 @@
                                                 BorderThickness="1"
                                                 CornerRadius="6"
                                                 Padding="{TemplateBinding Padding}">
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
                                                 <TextBlock x:Name="Chevron"
                                                            Text="&#xE76C;"
                                                            FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
@@ -741,13 +776,21 @@
                                                            Foreground="{DynamicResource MutedTextBrush}"
                                                            VerticalAlignment="Center"
                                                            Margin="0,0,8,0"/>
-                                                <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True"/>
-                                            </StackPanel>
+                                                <ContentPresenter Grid.Column="1" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                                                <TextBlock x:Name="Summary" Grid.Column="2"
+                                                           Text="{Binding Tag, RelativeSource={RelativeSource AncestorType=Expander}}"
+                                                           Foreground="{DynamicResource MutedTextBrush}"
+                                                           loc:TrimmedText.ShowInFullOnHover="True"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                           Margin="24,0,0,0"/>
+                                            </Grid>
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsChecked" Value="True">
                                                 <Setter TargetName="Chevron" Property="Text" Value="&#xE70D;"/>
                                                 <Setter TargetName="Chevron" Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                                <Setter TargetName="Summary" Property="Visibility" Value="Collapsed"/>
                                             </Trigger>
                                             <Trigger Property="IsMouseOver" Value="True">
                                                 <Setter TargetName="HeaderRoot" Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>

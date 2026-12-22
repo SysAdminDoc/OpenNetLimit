@@ -73,9 +73,8 @@
   <data name="SetLimit_DownloadAutomation" xml:space="preserve"><value>Límite de descarga en KB/s</value></data>
   <data name="SetLimit_DownloadLabel" xml:space="preserve"><value>Descarga</value></data>
   <data name="SetLimit_InvalidMessage" xml:space="preserve"><value>Escribe números enteros, de 0 en adelante.</value></data>
-  <data name="SetLimit_ProcessLabel" xml:space="preserve"><value>Límite para {0}</value></data>
-  <data name="SetLimit_ServiceLabel" xml:space="preserve"><value>Límite para el servicio {0}</value></data>
-  <data name="SetLimit_ServicePick" xml:space="preserve"><value>Elige el servicio que quieres limitar</value></data>
+  <data name="SetLimit_ProcessLabel" xml:space="preserve"><value>La velocidad máxima de {0}.</value></data>
+  <data name="SetLimit_ServiceLabel" xml:space="preserve"><value>La velocidad máxima del servicio {0}.</value></data>
   <data name="SetLimit_ServiceAutomation" xml:space="preserve"><value>Servicio que se limita</value></data>
   <data name="SetLimit_SharedOne" xml:space="preserve"><value>{1} se ejecuta en el mismo proceso que {0}, así que este límite también lo frena.</value></data>
   <data name="SetLimit_SharedMany" xml:space="preserve"><value>{1} se ejecutan en el mismo proceso que {0}, así que este límite también los frena.</value></data>
@@ -90,7 +89,7 @@
   <data name="Setup_RequirementsAntivirus" xml:space="preserve"><value>Algunos antivirus marcan el controlador WinDivert. Si el tuyo lo hace, agrega una excepción.</value></data>
   <data name="Setup_RequirementsPrivileges" xml:space="preserve"><value>Permisos de administrador, para cargar el controlador de red WinDivert.</value></data>
   <data name="Setup_RequirementsService" xml:space="preserve"><value>El servicio de OpenNetLimit, en segundo plano. Es el que mide y limita.</value></data>
-  <data name="Setup_RequirementsStorage" xml:space="preserve"><value>Las reglas, el historial y los registros se guardan en %ProgramData%\OpenNetLimit, en este PC.</value></data>
+  <data name="Setup_RequirementsStorage" xml:space="preserve"><value>Las reglas, el historial y los registros se guardan en este PC, en:</value></data>
   <data name="Setup_RequirementsTitle" xml:space="preserve"><value>Qué necesita</value></data>
   <data name="Setup_Title" xml:space="preserve"><value>Configurar OpenNetLimit</value></data>
   <data name="Setup_WelcomeBody" xml:space="preserve"><value>OpenNetLimit muestra cuánto ancho de banda usa cada aplicación y te deja limitarlas o bloquearlas.</value></data>
@@ -193,7 +192,6 @@
   <data name="Setup_StepThreeOfThree" xml:space="preserve"><value>PASO 3 DE 3</value></data>
   <data name="Setup_LocalNote" xml:space="preserve"><value>Las reglas y el historial de tráfico permanecen en este PC con Windows.</value></data>
   <data name="Setup_WelcomeCardTitle" xml:space="preserve"><value>Descubre qué usa tu conexión</value></data>
-  <data name="SetLimit_Subtitle" xml:space="preserve"><value>La velocidad máxima de esta aplicación.</value></data>
   <data name="Tab_Rules" xml:space="preserve"><value>Reglas</value></data>
   <data name="Rules_Title" xml:space="preserve"><value>Reglas</value></data>
   <data name="Rules_Subtitle" xml:space="preserve"><value>Tus límites, bloqueos y horarios.</value></data>
@@ -283,14 +281,13 @@
   <data name="RuleEditor_HoursLabel" xml:space="preserve"><value>Horas</value></data>
   <data name="RuleEditor_To" xml:space="preserve"><value>a</value></data>
   <data name="RuleEditor_SpeedLabel" xml:space="preserve"><value>Velocidad</value></data>
-  <data name="RuleEditor_ScheduleHint" xml:space="preserve"><value>Horas en formato de 24 horas, como 09:00. Sin horas se aplica todo el día, y sin días marcados se aplica todos los días.</value></data>
+  <data name="RuleEditor_ScheduleHint" xml:space="preserve"><value>Horas en formato de 24 horas, como 09:00. Sin horas se aplica todo el día, y sin días marcados, todos los días.</value></data>
   <data name="RuleEditor_DaysLabel" xml:space="preserve"><value>Días</value></data>
-  <data name="RuleEditor_NetworkLabel" xml:space="preserve"><value>Red</value></data>
   <data name="RuleEditor_MeteredOnly" xml:space="preserve"><value>Solo con una conexión de uso medido</value></data>
   <data name="RuleEditor_MeteredHint" xml:space="preserve"><value>De uso medido quiere decir que la red tiene activada "Conexión de uso medido" en la Configuración de Windows, o que es un plan de datos con costo, o itinerancia.</value></data>
   <data name="RuleEditor_NetworksLabel" xml:space="preserve"><value>Solo en estas redes</value></data>
   <data name="RuleEditor_AddNetwork" xml:space="preserve"><value>Añadir la red actual</value></data>
-  <data name="RuleEditor_NetworkHint" xml:space="preserve"><value>Las redes en las que se aplica, un nombre por línea, tal como lo muestra Windows. Vacío significa cualquier red. Fuera de ellas la regla espera, y vuelve a aplicarse a los pocos segundos de conectarse a una.</value></data>
+  <data name="RuleEditor_NetworkHint" xml:space="preserve"><value>Un nombre por línea, tal como lo muestra Windows. Déjalo vacío para cualquier red. Fuera de estas redes la regla espera.</value></data>
   <data name="Column_Network" xml:space="preserve"><value>Red</value></data>
   <data name="Rules_MeteredOnly" xml:space="preserve"><value>Solo de uso medido</value></data>
   <data name="Rules_OnNetworks" xml:space="preserve"><value>En {0}</value></data>
@@ -329,8 +326,7 @@
   <data name="PcLimit_WithLan" xml:space="preserve"><value>Todo el tráfico, también la red local</value></data>
   <data name="PcLimit_Change" xml:space="preserve"><value>Cambiar</value></data>
   <data name="PcLimit_Title" xml:space="preserve"><value>Límite de todo el PC</value></data>
-  <data name="PcLimit_Subtitle" xml:space="preserve"><value>Un tope que comparten todas las apps de este PC.</value></data>
-  <data name="PcLimit_Scope" xml:space="preserve"><value>Las apps con su propio límite se quedan por debajo de ambos.</value></data>
+  <data name="PcLimit_Subtitle" xml:space="preserve"><value>Un tope que comparten todas las apps de este PC. Las que tienen su propio límite respetan ambos.</value></data>
   <data name="PcLimit_ZeroHint" xml:space="preserve"><value>0 es sin tope en esa dirección. 0 en ambas lo desactiva.</value></data>
   <data name="PcLimit_IncludeLan" xml:space="preserve"><value>Contar también el tráfico de la red local</value></data>
   <data name="Limit_Blocked" xml:space="preserve"><value>Bloqueada</value></data>
@@ -410,7 +406,7 @@
   <data name="Duration_4h" xml:space="preserve"><value>4 horas</value></data>
   <data name="Duration_24h" xml:space="preserve"><value>24 horas</value></data>
   <data name="Duration_KeepUntil" xml:space="preserve"><value>Mantener actual (hasta {0})</value></data>
-  <data name="RuleEditor_ConnectionFilters" xml:space="preserve"><value>Solo algunas conexiones (opcional)</value></data>
+  <data name="RuleEditor_ConnectionFilters" xml:space="preserve"><value>Conexiones</value></data>
   <data name="RuleEditor_RemoteAddressLabel" xml:space="preserve"><value>Dirección remota</value></data>
   <data name="RuleEditor_RemoteAddressHint" xml:space="preserve"><value>Una dirección o un rango, como 192.168.0.0/16 o 2001:db8::/32.</value></data>
   <data name="RuleEditor_RemotePortLabel" xml:space="preserve"><value>Puerto remoto</value></data>
@@ -488,12 +484,12 @@
   <data name="Settings_AutoPauseReadOnly" xml:space="preserve"><value>Para cambiar esto, ejecuta OpenNetLimit como administrador con el servicio conectado.</value></data>
   <data name="Ask_WildcardPathAutomation" xml:space="preserve"><value>Mantener esta regla cuando la aplicación se actualice</value></data>
   <data name="Ask_WildcardPath" xml:space="preserve"><value>Mantener tras actualizar ({0})</value></data>
-  <data name="Ask_PublisherVerified" xml:space="preserve"><value>Firmado por {0}. La regla solo sirve para programas firmados con ese nombre.</value></data>
+  <data name="Ask_PublisherVerified" xml:space="preserve"><value>Firmado por {0}, así que la regla solo sirve para programas firmados con ese nombre.</value></data>
   <data name="Ask_PublisherUnsigned" xml:space="preserve"><value>Este programa no está firmado, así que la regla sirve para cualquier programa de esa carpeta.</value></data>
   <data name="RuleEditor_UseWildcard" xml:space="preserve"><value>Mantener tras actualizar</value></data>
   <data name="RuleEditor_UseWildcardHint" xml:space="preserve"><value>Pone un * en lugar del número de versión de la ruta, para que la regla siga sirviendo cuando el programa se actualice.</value></data>
   <data name="RuleEditor_PublisherLabel" xml:space="preserve"><value>Editor</value></data>
-  <data name="RuleEditor_PublisherHint" xml:space="preserve"><value>Opcional. El nombre con el que está firmado el programa, como Discord Inc. Un programa sin firma no coincidirá.</value></data>
+  <data name="RuleEditor_PublisherHint" xml:space="preserve"><value>El nombre con el que está firmado el programa, como Discord Inc. Un programa sin firma no coincidirá.</value></data>
   <data name="Profile_Label" xml:space="preserve"><value>Perfil</value></data>
   <data name="Profile_SelectorAutomation" xml:space="preserve"><value>Perfil de reglas activo</value></data>
   <data name="Profile_AddHint" xml:space="preserve"><value>Crea un nuevo perfil de reglas</value></data>
@@ -520,7 +516,7 @@
   <data name="PowerWatch_MinutesUnit" xml:space="preserve"><value>minutos</value></data>
   <data name="PowerWatch_Hint" xml:space="preserve"><value>Primero espera a que la aplicación supere esa velocidad, y vuelve a empezar si la transferencia se reanuda. En los últimos 60 segundos la ventana reaparece para que puedas cancelar.</value></data>
   <data name="PowerWatch_StartButton" xml:space="preserve"><value>Empezar a esperar</value></data>
-  <data name="PowerWatch_BadThreshold" xml:space="preserve"><value>Introduce un número entero entre 1 y 1,048,576 KB/s.</value></data>
+  <data name="PowerWatch_BadThreshold" xml:space="preserve"><value>Introduce un número entero entre 1 y 1.048.576 KB/s.</value></data>
   <data name="PowerWatch_BadMinutes" xml:space="preserve"><value>Introduce un número entero de minutos entre 1 y 240.</value></data>
   <data name="PowerWatch_BannerWaiting" xml:space="preserve"><value>{2} cuando termine {0}. Primero tiene que superar {1}.</value></data>
   <data name="PowerWatch_BannerArmed" xml:space="preserve"><value>{1} cuando termine {0}, tras {2} min por debajo de {3}.</value></data>
@@ -533,7 +529,7 @@
   <data name="RuleEditor_StartTimeAutomation" xml:space="preserve"><value>Hora de inicio</value></data>
   <data name="RuleEditor_EndTimeAutomation" xml:space="preserve"><value>Hora de fin</value></data>
   <data name="RuleEditor_QuotaPeriodAutomation" xml:space="preserve"><value>Período del límite de datos</value></data>
-  <data name="RuleEditor_AddNetworkDisabledHint" xml:space="preserve"><value>Conéctate al servicio mientras estés en línea para agregar la red actual.</value></data>
+  <data name="RuleEditor_AddNetworkDisabledHint" xml:space="preserve"><value>El servicio todavía no ha dicho en qué red está este PC.</value></data>
   <data name="PowerWatch_EditAutomation" xml:space="preserve"><value>Editar acción al terminar</value></data>
   <data name="PowerWatch_CancelAutomation" xml:space="preserve"><value>Cancelar acción al terminar</value></data>
   <data name="PowerWatch_CloseWarningTitle" xml:space="preserve"><value>¿Salir antes de que termine la transferencia?</value></data>
@@ -561,7 +557,7 @@
   <data name="SetLimit_UploadAutomationBits" xml:space="preserve"><value>Límite de subida en Kbps</value></data>
   <data name="RuleEditor_NeedThrottleBits" xml:space="preserve"><value>Escribe la velocidad a la que reducirla, mayor que 0 Kbps.</value></data>
   <data name="AlertEditor_NeedThresholdBits" xml:space="preserve"><value>Escribe una velocidad mayor que 0 Kbps.</value></data>
-  <data name="PowerWatch_BadThresholdBits" xml:space="preserve"><value>Introduce un número entero entre 1 y 8,589,934 Kbps.</value></data>
+  <data name="PowerWatch_BadThresholdBits" xml:space="preserve"><value>Introduce un número entero entre 1 y 8.589.934 Kbps.</value></data>
   <data name="Empty_NotConnected" xml:space="preserve"><value>No hay conexión con el servicio de OpenNetLimit, así que todavía no hay nada que mostrar. Se llenará en cuanto vuelva.</value></data>
   <data name="Edit_NotConnected" xml:space="preserve"><value>No se puede cambiar nada hasta que el servicio de OpenNetLimit esté conectado.</value></data>
   <data name="Metric_Waiting" xml:space="preserve"><value>Esperando al servicio</value></data>
@@ -588,4 +584,14 @@
   <data name="Connections_Failed" xml:space="preserve"><value>No se pudieron leer las conexiones de esta aplicación. Se volverá a intentar.</value></data>
   <data name="Connections_Reading" xml:space="preserve"><value>Leyendo sus conexiones…</value></data>
   <data name="Connections_LocalPort" xml:space="preserve"><value>Puerto local</value></data>
+  <data name="RuleEditor_SectionWhen" xml:space="preserve"><value>Cuándo se aplica</value></data>
+  <data name="RuleEditor_SectionNetworks" xml:space="preserve"><value>Redes</value></data>
+  <data name="RuleEditor_AnyNetwork" xml:space="preserve"><value>Cualquier red</value></data>
+  <data name="RuleEditor_NoCap" xml:space="preserve"><value>Ninguno</value></data>
+  <data name="RuleEditor_QuotaUse" xml:space="preserve"><value>Limitar cuánto puede usar</value></data>
+  <data name="RuleEditor_AllConnections" xml:space="preserve"><value>Todas las conexiones</value></data>
+  <data name="RuleEditor_SectionOrganize" xml:space="preserve"><value>Nombre, grupo y perfil</value></data>
+  <data name="RuleEditor_NotSet" xml:space="preserve"><value>Sin definir</value></data>
+  <data name="RuleEditor_NameShort" xml:space="preserve"><value>Nombre</value></data>
+  <data name="RuleEditor_PortSummary" xml:space="preserve"><value>puerto {0}</value></data>
 </root>

@@ -15,41 +15,44 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Background="{DynamicResource PanelBackgroundBrush}"
-                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="18,14">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <Image Source="Assets/OpenNetLimit.png" Width="34" Height="34" Margin="0,0,12,0" VerticalAlignment="Top"
-                       IsHitTestVisible="False"/>
-                <StackPanel Grid.Column="1">
-                    <TextBlock x:Name="TitleText" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"
+        <Border Style="{StaticResource DialogHeader}">
+            <DockPanel>
+                <Image Source="Assets/OpenNetLimit.png" Style="{StaticResource DialogLogo}" VerticalAlignment="Top"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="TitleText" Style="{StaticResource DialogTitle}" FontSize="16"
+                               TextTrimming="None" TextWrapping="Wrap"
                                AutomationProperties.LiveSetting="Polite"/>
                     <TextBlock x:Name="PathText" Style="{StaticResource SectionSubtitle}" TextWrapping="Wrap"
                                Margin="0,2,0,0"/>
                 </StackPanel>
-            </Grid>
+            </DockPanel>
         </Border>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="18,14,18,6">
+        <StackPanel Margin="20,14,20,16">
             <TextBlock x:Name="DestinationText" TextWrapping="Wrap"/>
             <TextBlock x:Name="HeldText" Style="{StaticResource SectionSubtitle}" Margin="0,4,0,0" TextWrapping="Wrap"/>
 
             <StackPanel x:Name="WildcardPanel" Margin="0,10,0,0" Visibility="Collapsed">
                 <CheckBox x:Name="WildcardPathCheck" Click="OnWildcardCheckClicked"
+                          VerticalContentAlignment="Top"
                           AutomationProperties.Name="{loc:Loc Ask_WildcardPathAutomation}">
                     <TextBlock x:Name="WildcardPathText" TextWrapping="Wrap"/>
                 </CheckBox>
                 <TextBlock x:Name="PublisherHintText" Style="{StaticResource SectionSubtitle}"
-                           Margin="22,2,0,0" TextWrapping="Wrap"/>
+                           Margin="23,2,0,0" TextWrapping="Wrap"/>
             </StackPanel>
 
-            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                <TextBlock Text="{loc:Loc RuleEditor_DurationLabel}" Foreground="{DynamicResource MutedTextBrush}"
-                           VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <!-- Why the buttons under it are greyed out. -->
+            <DockPanel x:Name="AdminNote" Margin="0,12,0,0" Visibility="Collapsed">
+                <TextBlock Text="&#xE7BA;" Style="{StaticResource Glyph}" FontSize="14"
+                           Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Top" Margin="0,1,8,0"/>
+                <TextBlock x:Name="AdminText" Text="{loc:Loc Ask_AdminRequired}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource WarningBrush}"/>
+            </DockPanel>
+
+            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                <TextBlock Text="{loc:Loc RuleEditor_DurationLabel}" Style="{StaticResource InlineText}" Margin="0,0,8,0"/>
                 <ComboBox x:Name="DurationCombo" MinWidth="150"
                           AutomationProperties.Name="{loc:Loc RuleEditor_DurationLabel}"/>
             </StackPanel>
@@ -59,25 +62,24 @@
                         MinWidth="92" Margin="0,0,8,8" Click="OnAllow" ToolTipService.ShowOnDisabled="True"/>
                 <Button x:Name="AllowOnceButton" Content="{loc:Loc Ask_AllowOnce}" MinWidth="92" Margin="0,0,8,8"
                         Click="OnAllowOnce" ToolTip="{loc:Loc Ask_AllowOnceHint}" ToolTipService.ShowOnDisabled="True"/>
-                <Button x:Name="BlockButton" Content="{loc:Loc Ask_Block}" MinWidth="92" Margin="0,0,8,8"
-                        Foreground="{DynamicResource DangerBrush}" Click="OnBlock" ToolTipService.ShowOnDisabled="True"/>
+                <Button x:Name="BlockButton" Content="{loc:Loc Ask_Block}" Style="{StaticResource DangerButton}"
+                        MinWidth="92" Margin="0,0,8,8" Click="OnBlock" ToolTipService.ShowOnDisabled="True"/>
             </WrapPanel>
 
-            <Border Style="{StaticResource CardBorder}" Padding="12,10" Margin="0,4,0,0">
+            <Border Style="{StaticResource CardBorder}" Padding="16,12,16,8" Margin="0,4,0,0">
                 <StackPanel>
-                    <TextBlock Text="{loc:Loc Ask_LimitLabel}" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,8"/>
+                    <TextBlock Text="{loc:Loc Ask_LimitLabel}" Style="{StaticResource FieldLabel}" Margin="0,0,0,8"/>
                     <WrapPanel VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,6">
                             <TextBlock Text="&#x2193;" Foreground="{DynamicResource DownloadBrush}" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                            <TextBox x:Name="DownloadBox" Width="74" MinHeight="30" Padding="6,2"
+                            <TextBox x:Name="DownloadBox" Width="80"
                                      KeyDown="OnLimitInputKeyDown"
                                      AutomationProperties.Name="{loc:Loc Inline_DownloadAutomation}"/>
                             <TextBlock Text="&#x2191;" Foreground="{DynamicResource UploadBrush}" VerticalAlignment="Center" Margin="10,0,4,0"/>
-                            <TextBox x:Name="UploadBox" Width="74" MinHeight="30" Padding="6,2"
+                            <TextBox x:Name="UploadBox" Width="80"
                                      KeyDown="OnLimitInputKeyDown"
                                      AutomationProperties.Name="{loc:Loc Inline_UploadAutomation}"/>
-                            <TextBlock x:Name="RateUnitText" Text="{loc:Loc RateUnit_Kbps}" Foreground="{DynamicResource MutedTextBrush}"
-                                       VerticalAlignment="Center" Margin="6,0,0,0"/>
+                            <TextBlock x:Name="RateUnitText" Text="{loc:Loc RateUnit_Kbps}" Style="{StaticResource InlineText}"/>
                         </StackPanel>
                         <Button x:Name="LimitButton" Content="{loc:Loc Ask_AllowWithLimit}" Click="OnAllowWithLimit"
                                 Margin="0,0,0,6" ToolTipService.ShowOnDisabled="True"/>
@@ -85,33 +87,23 @@
                 </StackPanel>
             </Border>
 
-            <TextBlock x:Name="ErrorText" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
-                       Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive"/>
+            <TextBlock x:Name="ErrorText" Style="{StaticResource DialogError}" Margin="0,10,0,0" Visibility="Collapsed"/>
         </StackPanel>
         </ScrollViewer>
 
-        <Border Grid.Row="2" Background="{DynamicResource PanelBackgroundBrush}"
-                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="18,10">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="PreviousButton" Content="&#xE76B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Style="{StaticResource CompactButton}"
+        <Border Grid.Row="2" Style="{StaticResource DialogFooter}">
+            <DockPanel LastChildFill="False">
+                <!-- Nothing to page through when only one app waits. -->
+                <StackPanel x:Name="Pager" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="PreviousButton" Content="&#xE76B;" Style="{StaticResource IconButton}"
                             Click="OnPrevious" AutomationProperties.Name="{loc:Loc Ask_Previous}" ToolTip="{loc:Loc Ask_Previous}"/>
-                    <TextBlock x:Name="PositionText" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center"
-                               Margin="10,0"/>
-                    <Button x:Name="NextButton" Content="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Style="{StaticResource CompactButton}"
+                    <TextBlock x:Name="PositionText" Style="{StaticResource InlineText}" Margin="10,0"/>
+                    <Button x:Name="NextButton" Content="&#xE76C;" Style="{StaticResource IconButton}"
                             Click="OnNext" AutomationProperties.Name="{loc:Loc Ask_Next}" ToolTip="{loc:Loc Ask_Next}"/>
                 </StackPanel>
-                <TextBlock x:Name="AdminText" Grid.Column="1" Text="{loc:Loc Ask_AdminRequired}" TextWrapping="Wrap"
-                           Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center" Margin="12,0"
-                           Visibility="Collapsed"/>
-                <Button Grid.Column="2" Content="{loc:Loc Ask_Later}" Style="{StaticResource QuietButton}" Click="OnLater"
+                <Button DockPanel.Dock="Right" Content="{loc:Loc Ask_Later}" MinWidth="90" Click="OnLater"
                         IsCancel="True" ToolTip="{loc:Loc Ask_LaterHint}"/>
-            </Grid>
+            </DockPanel>
         </Border>
     </Grid>
 </Window>
