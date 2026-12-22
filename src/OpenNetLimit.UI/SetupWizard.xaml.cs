@@ -73,15 +73,22 @@ public partial class SetupWizard : Window
         BtnNext.IsCancel = last;
     }
 
-    /// <summary>The step you're on is filled in, the ones behind you have a check, and the rest are muted.</summary>
+    /// <summary>The step you're on is filled in and outlined, the ones behind you have a check, and the rest are muted.</summary>
     private void ShowStep(int index, Border step, TextBlock number, TextBlock check, TextBlock label)
     {
         var active = Pages.SelectedIndex == index;
         var done = Pages.SelectedIndex > index;
+        // The outline is what shows in a Windows contrast theme, where a tint is the same as the window.
         if (active)
+        {
             step.SetResourceReference(Border.BackgroundProperty, "AccentSoftBrush");
+            step.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+        }
         else
+        {
             step.Background = System.Windows.Media.Brushes.Transparent;
+            step.BorderBrush = System.Windows.Media.Brushes.Transparent;
+        }
         number.Visibility = done ? Visibility.Collapsed : Visibility.Visible;
         check.Visibility = done ? Visibility.Visible : Visibility.Collapsed;
         number.SetResourceReference(TextBlock.ForegroundProperty, active ? "AccentBrush" : "MutedTextBrush");

@@ -28,7 +28,7 @@
                 <TextBlock DockPanel.Dock="Bottom" Text="{loc:Loc Setup_LocalNote}" Style="{StaticResource FieldHint}"/>
                 <!-- Pulled out by its own padding, so the numbers line up with the text above. -->
                 <StackPanel Margin="-12,0">
-                    <Border x:Name="StepOne" CornerRadius="6" Padding="12,9" Margin="0,0,0,4">
+                    <Border x:Name="StepOne" CornerRadius="6" BorderThickness="1" Padding="11,8" Margin="0,0,0,4">
                         <DockPanel>
                             <Grid Width="26">
                                 <TextBlock x:Name="StepOneNumber" Text="1" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextBrush}"/>
@@ -38,7 +38,7 @@
                             <TextBlock x:Name="StepOneLabel" Text="{loc:Loc Setup_StepWelcome}" FontWeight="SemiBold"/>
                         </DockPanel>
                     </Border>
-                    <Border x:Name="StepTwo" CornerRadius="6" Padding="12,9" Margin="0,0,0,4">
+                    <Border x:Name="StepTwo" CornerRadius="6" BorderThickness="1" Padding="11,8" Margin="0,0,0,4">
                         <DockPanel>
                             <Grid Width="26">
                                 <TextBlock x:Name="StepTwoNumber" Text="2" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextBrush}"/>
@@ -48,7 +48,7 @@
                             <TextBlock x:Name="StepTwoLabel" Text="{loc:Loc Setup_StepRequirements}" FontWeight="SemiBold"/>
                         </DockPanel>
                     </Border>
-                    <Border x:Name="StepThree" CornerRadius="6" Padding="12,9">
+                    <Border x:Name="StepThree" CornerRadius="6" BorderThickness="1" Padding="11,8">
                         <DockPanel>
                             <Grid Width="26">
                                 <TextBlock x:Name="StepThreeNumber" Text="3" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextBrush}"/>
