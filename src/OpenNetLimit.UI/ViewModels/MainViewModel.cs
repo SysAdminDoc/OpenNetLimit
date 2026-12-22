@@ -958,8 +958,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         PermissionDisplay = LocalizationManager.Text("Mode_Administrator");
         _lastTotalDownloadBytes = (long)(18.6 * 1024 * 1024);
         _lastTotalUploadBytes = (long)(2.4 * 1024 * 1024);
-        TotalDownload = "18.6 MB/s";
-        TotalUpload = "2.4 MB/s";
+        TotalDownload = ProcessViewModel.FormatBytes(_lastTotalDownloadBytes);
+        TotalUpload = ProcessViewModel.FormatBytes(_lastTotalUploadBytes);
         ActiveAppCount = 5;
         ActiveRuleCount = 3;
         OnPcLimitChanged(_pcLimitCard.Report(MarketingFixtures.PcLimitFixture));

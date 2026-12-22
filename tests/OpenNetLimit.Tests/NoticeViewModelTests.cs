@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.UI;
@@ -119,6 +120,35 @@ public sealed class NoticeViewModelTests
         Assert.Equal(ProfilesState.MaxProfileNameLength, Assert.IsType<TextBox>(dialog.FindName("NameBox")).MaxLength);
         dialog.Close();
     });
+
+    /// <summary>
+    /// Text that isn't in the window's automation tree is never announced. A tab bar shows a screen reader only
+    /// its tabs, so this fails for a notice drawn in the tab bar's template.
+    /// </summary>
+    [Fact]
+    public void TheNotice_IsWhereAScreenReaderCanFindIt() => WpfApp.Run(() =>
+    {
+        var window = new MainWindow();
+        try
+        {
+            var viewModel = Assert.IsType<MainViewModel>(window.DataContext);
+            viewModel.Notice.Show(new Notice("Limited steam.exe"));
+            var root = Assert.IsType<FrameworkElement>(window.Content, exactMatch: false);
+            root.Measure(new Size(1280, 800));
+            root.Arrange(new Rect(0, 0, 1280, 800));
+            root.UpdateLayout();
+
+            Assert.Contains("Limited steam.exe", NamesUnder(new FrameworkElementAutomationPeer(root)));
+        }
+        finally
+        {
+            window.RequestForceClose();
+            window.Close();
+        }
+    });
+
+    private static IEnumerable<string> NamesUnder(AutomationPeer peer) =>
+        (peer.GetChildren() ?? []).SelectMany(child => NamesUnder(child).Prepend(child.GetName()));
 
     [Fact]
     public void ClosingWarnings_PutEnterOnTheAnswerThatLosesNothing() => WpfApp.Run(() =>

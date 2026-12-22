@@ -30,6 +30,9 @@ public sealed class TrafficChartViewModel : INotifyPropertyChanged
 
     public ISeries[] ChartSeries { get; }
 
+    /// <summary>Nothing measured yet, which is how it stays without the service.</summary>
+    public bool IsEmpty => _downloadPoints.Count == 0;
+
     public Paint? TooltipBackgroundPaint
     {
         get => _tooltipBackgroundPaint;
@@ -103,6 +106,8 @@ public sealed class TrafficChartViewModel : INotifyPropertyChanged
         while (_downloadPoints.Count > MaxPoints) _downloadPoints.RemoveAt(0);
         while (_uploadPoints.Count > MaxPoints) _uploadPoints.RemoveAt(0);
         FitAxes();
+        if (_downloadPoints.Count == 1)
+            OnPropertyChanged(nameof(IsEmpty));
     }
 
     public void LoadSamples(IEnumerable<double> downloadBytesPerSecond, IEnumerable<double> uploadBytesPerSecond)
@@ -114,6 +119,7 @@ public sealed class TrafficChartViewModel : INotifyPropertyChanged
         foreach (var value in uploadBytesPerSecond)
             _uploadPoints.Add(new ObservableValue(value));
         FitAxes();
+        OnPropertyChanged(nameof(IsEmpty));
     }
 
     /// <summary>

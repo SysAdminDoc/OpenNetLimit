@@ -558,7 +558,7 @@
   <data name="SetLimit_UploadAutomationBits" xml:space="preserve"><value>上传限速（Kbps）</value></data>
   <data name="RuleEditor_NeedThrottleBits" xml:space="preserve"><value>请输入降速目标速度（大于 0 Kbps）。</value></data>
   <data name="AlertEditor_NeedThresholdBits" xml:space="preserve"><value>请输入大于 0 Kbps 的速度。</value></data>
-  <data name="PowerWatch_BadThresholdBits" xml:space="preserve"><value>请输入 1 到 8,589,934 之间的整数 Kbps。</value></data>
+  <data name="PowerWatch_BadThresholdBits" xml:space="preserve"><value>请输入 1 到 8,589,934 之间的整数。</value></data>
   <data name="Empty_NotConnected" xml:space="preserve"><value>尚未连接到 OpenNetLimit 服务，暂无内容可显示。服务恢复后会自动填充。</value></data>
   <data name="Edit_NotConnected" xml:space="preserve"><value>连接到 OpenNetLimit 服务后才能更改。</value></data>
   <data name="Metric_Waiting" xml:space="preserve"><value>正在等待服务</value></data>
@@ -595,4 +595,5 @@
   <data name="RuleEditor_NotSet" xml:space="preserve"><value>未设置</value></data>
   <data name="RuleEditor_NameShort" xml:space="preserve"><value>名称</value></data>
   <data name="RuleEditor_PortSummary" xml:space="preserve"><value>端口 {0}</value></data>
+  <data name="Chart_LiveEmpty" xml:space="preserve"><value>这里显示最近一分钟的流量。</value></data>
 </root>

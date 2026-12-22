@@ -40,10 +40,10 @@ public static class WindowFit
     public const double ChartMinHeight = 160;
 
     /// <summary>
-    /// What the Applications card needs for its header (about 70), the column headings (about 39)
-    /// and five apps (about 40.5 each, with their limit boxes and priority list).
+    /// What the Applications card needs for its header (about 60), the column headings (about 37)
+    /// and five apps (about 40 each, with their limit boxes and priority list).
     /// </summary>
-    public const double AppListMinHeight = 315;
+    public const double AppListMinHeight = 300;
 
     /// <summary>
     /// Whether a Real-time tab this tall has room for the live chart as well as five apps in the

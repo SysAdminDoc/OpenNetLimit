@@ -840,6 +840,9 @@ public partial class MainWindow : Window
             (MainTabs.SelectedItem as TabItem)?.Focus();
     }
 
+    /// <summary>The notice starts where the tab headers end, however wide the language makes them.</summary>
+    private void OnTabHeadersSized(object sender, SizeChangedEventArgs e) => NoticeInset.Width = e.NewSize.Width;
+
     private void OnNoticePointerEntered(object sender, System.Windows.Input.MouseEventArgs e) => HoldNotice((UIElement)sender);
 
     private void OnNoticePointerLeft(object sender, System.Windows.Input.MouseEventArgs e) => HoldNotice((UIElement)sender);

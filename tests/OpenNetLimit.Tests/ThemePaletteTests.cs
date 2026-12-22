@@ -32,6 +32,7 @@ public sealed class ThemePaletteTests
                 AssertContrast(palette, text, surface, 4.5);
 
         AssertContrast(palette, "SelectionTextBrush", "SelectionBrush", 4.5);
+        AssertContrast(palette, "HighlightTextBrush", "HighlightBrush", 4.5);
         foreach (var fill in new[] { "AccentBrush", "AccentHoverBrush", "AccentPressedBrush" })
             AssertContrast(palette, "AccentTextBrush", fill, 4.5);
         // Unavailable text is exempt from 4.5:1, but still has to be readable.
@@ -63,6 +64,30 @@ public sealed class ThemePaletteTests
         Assert.Equal(dark, ThemeManager.Palette(AppTheme.Light, highContrast: false).Keys.Order(StringComparer.Ordinal));
         Assert.Equal(dark, ThemeManager.Palette(AppTheme.Dark, highContrast: true).Keys.Order(StringComparer.Ordinal));
     }
+
+    /// <summary>Arrow keys move this through a menu or a drop-down list, and nothing else says where you are.</summary>
+    [Theory]
+    [InlineData(AppTheme.Dark, false)]
+    [InlineData(AppTheme.Light, false)]
+    [InlineData(AppTheme.Dark, true)]
+    public void TheHighlightedMenuItem_LooksDifferentFromTheRest(AppTheme theme, bool highContrast)
+    {
+        var palette = ThemeManager.Palette(theme, highContrast);
+        Assert.NotEqual(palette["SurfaceRaisedBrush"], palette["HighlightBrush"]);
+    }
+
+    [Fact]
+    public void MenusAndLists_UseTheHighlightColors() => WpfApp.Run(() =>
+    {
+        foreach (var type in new[] { typeof(MenuItem), typeof(ComboBoxItem) })
+        {
+            var style = Assert.IsType<Style>(System.Windows.Application.Current.FindResource(type));
+            var template = Assert.IsType<ControlTemplate>(style.Setters.OfType<Setter>().Single(s => s.Property == Control.TemplateProperty).Value);
+            var highlighted = Assert.Single(template.Triggers.OfType<Trigger>(), t => t.Property.Name == "IsHighlighted");
+            var keys = highlighted.Setters.OfType<Setter>().Select(s => ((DynamicResourceExtension)s.Value).ResourceKey).Distinct();
+            Assert.Equal(["HighlightBrush", "HighlightTextBrush"], keys.Order());
+        }
+    });
 
     [Fact]
     public void CutText_ShowsInFullOnHover_AndTextThatFitsShowsNothing() => WpfApp.Run(() =>

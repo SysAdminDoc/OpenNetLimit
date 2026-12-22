@@ -62,6 +62,13 @@ public class WindowFitTests
     }
 
     [Fact]
+    public void ShowsChart_WithAWarningAboveTheTabs_StillKeepsTheChart()
+    {
+        // A strip like "the service isn't installed" leaves the designed window's tab about 576 tall.
+        Assert.True(WindowFit.ShowsChart(576));
+    }
+
+    [Fact]
     public void ShowsChart_OnA1080pScreenAt150Percent_GivesItsRoomToTheAppList()
     {
         // Fitted to 690, the tab is about 400 tall. With the chart in it, the list showed one or two apps.

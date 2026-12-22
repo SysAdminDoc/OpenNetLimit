@@ -25,6 +25,9 @@
         <SolidColorBrush x:Key="GridLineBrush" Color="#1D2B41"/>
         <SolidColorBrush x:Key="SelectionBrush" Color="#123D55"/>
         <SolidColorBrush x:Key="SelectionTextBrush" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="HighlightBrush" Color="#1F304A"/>
+        <SolidColorBrush x:Key="HighlightTextBrush" Color="#F4F7FB"/>
+        <SolidColorBrush x:Key="PlaceholderBrush" Color="#1F304A"/>
         <SolidColorBrush x:Key="DisabledTextBrush" Color="#8192A8"/>
         <SolidColorBrush x:Key="StatusBarBackgroundBrush" Color="#0B1220"/>
         <SolidColorBrush x:Key="AccentBrush" Color="#27C7F3"/>
@@ -139,7 +142,7 @@
                                         <Setter Property="Height" Value="12"/>
                                         <Setter Property="Margin" Value="0,0,0,24"/>
                                         <Setter Property="CornerRadius" Value="4"/>
-                                        <Setter Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                                        <Setter Property="Background" Value="{DynamicResource PlaceholderBrush}"/>
                                     </Style>
                                 </StackPanel.Resources>
                                 <Border Margin="0,0,120,24"/>
@@ -243,6 +246,15 @@
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Margin" Value="0,0,16,0"/>
             <Setter Property="AutomationProperties.LiveSetting" Value="Assertive"/>
+        </Style>
+
+        <!-- Goes in front of a dialog's error, so the color isn't the only thing that says it is one. -->
+        <Style x:Key="DialogErrorMark" TargetType="TextBlock" BasedOn="{StaticResource Glyph}">
+            <Setter Property="Text" Value="&#xE7BA;"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="DockPanel.Dock" Value="Left"/>
         </Style>
 
         <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
@@ -414,6 +426,12 @@
             <Setter Property="loc:ButtonLook.Hover" Value="{DynamicResource AccentHoverBrush}"/>
             <Setter Property="loc:ButtonLook.Pressed" Value="{DynamicResource AccentPressedBrush}"/>
             <Setter Property="loc:ButtonLook.Disabled" Value="{DynamicResource ControlBackgroundBrush}"/>
+            <Style.Triggers>
+                <!-- Without its fill it needs an outline, like the other buttons that are off. -->
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="BorderThickness" Value="1"/>
+                </Trigger>
+            </Style.Triggers>
         </Style>
 
         <Style x:Key="QuietButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
@@ -605,7 +623,8 @@
                                 <Setter Property="FontWeight" Value="SemiBold"/>
                             </Trigger>
                             <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource HighlightBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource HighlightTextBrush}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Foreground" Value="{DynamicResource DisabledTextBrush}"/>
@@ -954,7 +973,9 @@
                                 <Setter TargetName="SubmenuArrow" Property="Visibility" Value="Visible"/>
                             </Trigger>
                             <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource HighlightBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource HighlightTextBrush}"/>
+                                <Setter TargetName="SubmenuArrow" Property="Foreground" Value="{DynamicResource HighlightTextBrush}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Foreground" Value="{DynamicResource DisabledTextBrush}"/>

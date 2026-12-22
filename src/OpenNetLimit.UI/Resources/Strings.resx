@@ -594,4 +594,5 @@
   <data name="RuleEditor_NotSet" xml:space="preserve"><value>Not set</value></data>
   <data name="RuleEditor_NameShort" xml:space="preserve"><value>Name</value></data>
   <data name="RuleEditor_PortSummary" xml:space="preserve"><value>port {0}</value></data>
+  <data name="Chart_LiveEmpty" xml:space="preserve"><value>The last minute of traffic shows up here.</value></data>
 </root>

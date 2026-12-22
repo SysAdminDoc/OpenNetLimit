@@ -46,6 +46,9 @@ public static class ThemeManager
         ["GridLineBrush"] = "#1D2B41",
         ["SelectionBrush"] = "#123D55",
         ["SelectionTextBrush"] = "#FFFFFF",
+        ["HighlightBrush"] = "#1F304A",
+        ["HighlightTextBrush"] = "#F4F7FB",
+        ["PlaceholderBrush"] = "#1F304A",
         ["DisabledTextBrush"] = "#8192A8",
         ["StatusBarBackgroundBrush"] = "#0B1220",
         ["AccentBrush"] = "#27C7F3",
@@ -69,7 +72,7 @@ public static class ThemeManager
         ["ControlHoverBrush"] = "#DFEAF3",
         ["ControlPressedBrush"] = "#D2E0EC",
         ["InputBackgroundBrush"] = "#FFFFFF",
-        ["InputBorderBrush"] = "#71869B",
+        ["InputBorderBrush"] = "#6B8095",
         ["ControlBorderBrush"] = "#A9BBCB",
         ["TextBrush"] = "#142033",
         ["MutedTextBrush"] = "#4F6075",
@@ -80,6 +83,9 @@ public static class ThemeManager
         ["GridLineBrush"] = "#E1E9F0",
         ["SelectionBrush"] = "#D8F2FA",
         ["SelectionTextBrush"] = "#142033",
+        ["HighlightBrush"] = "#DFEAF3",
+        ["HighlightTextBrush"] = "#142033",
+        ["PlaceholderBrush"] = "#DFEAF3",
         ["DisabledTextBrush"] = "#687789",
         ["StatusBarBackgroundBrush"] = "#EAF1F7",
         ["AccentBrush"] = "#00668A",
@@ -162,11 +168,12 @@ public static class ThemeManager
                      "GridHeaderBrush", "GridAltRowBrush", "StatusBarBackgroundBrush", "AccentSoftBrush"
                  })
             colors[key] = System.Windows.SystemColors.WindowColor;
-        foreach (var key in new[] { "AccentBrush", "AccentHoverBrush", "AccentPressedBrush", "SelectionBrush" })
+        foreach (var key in new[] { "AccentBrush", "AccentHoverBrush", "AccentPressedBrush", "SelectionBrush", "HighlightBrush" })
             colors[key] = System.Windows.SystemColors.HighlightColor;
-        colors["AccentTextBrush"] = System.Windows.SystemColors.HighlightTextColor;
-        colors["SelectionTextBrush"] = System.Windows.SystemColors.HighlightTextColor;
-        colors["DisabledTextBrush"] = System.Windows.SystemColors.GrayTextColor;
+        foreach (var key in new[] { "AccentTextBrush", "SelectionTextBrush", "HighlightTextBrush" })
+            colors[key] = System.Windows.SystemColors.HighlightTextColor;
+        foreach (var key in new[] { "DisabledTextBrush", "PlaceholderBrush" })
+            colors[key] = System.Windows.SystemColors.GrayTextColor;
         // The two chart lines need to be told apart.
         colors["DownloadBrush"] = System.Windows.SystemColors.HotTrackColor;
         return colors;

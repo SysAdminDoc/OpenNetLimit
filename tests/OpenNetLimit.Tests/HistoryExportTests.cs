@@ -109,4 +109,14 @@ public sealed class HistoryExportTests
     [InlineData(1024L * 1024 * 1024, "GB")]
     public void TheChartIsDrawnInTheUnitItsTallestPointNeeds(long largest, string unit) =>
         Assert.Equal(unit, HistoryViewModel.ChartUnit(largest).Name);
+
+    [Theory]
+    [InlineData(0, 0.1)]
+    [InlineData(1.82, 0.5)]
+    [InlineData(4, 1)]
+    [InlineData(4.1, 2)]
+    [InlineData(37, 10)]
+    [InlineData(980, 500)]
+    public void TheChart_StepsInRoundNumbers_WithNoMoreThanFourLines(double tallest, double step) =>
+        Assert.Equal(step, HistoryViewModel.AxisStep(tallest), 6);
 }

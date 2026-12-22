@@ -179,88 +179,89 @@
             </Grid>
         </Border>
 
+        <!-- The one line that says how the last thing turned out, beside the tab headers. A long one grows
+             down over the page rather than pushing it, so nothing moves under the pointer. It can't live in
+             the tab bar's own template: screen readers are only shown the tabs there. -->
+        <Grid Grid.Row="3" Panel.ZIndex="1" Margin="24,14,24,0" VerticalAlignment="Top">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border x:Name="NoticeInset"/>
+            <Border Grid.Column="1" x:Name="NoticeCard" HorizontalAlignment="Right"
+                    MouseEnter="OnNoticePointerEntered" MouseLeave="OnNoticePointerLeft"
+                    IsKeyboardFocusWithinChanged="OnNoticeFocusChanged"
+                    Visibility="{Binding Notice.IsVisible, Converter={StaticResource BoolToVisibility}}">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}"/>
+                        <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}"/>
+                        <Setter Property="BorderThickness" Value="1"/>
+                        <Setter Property="CornerRadius" Value="6"/>
+                        <Setter Property="Padding" Value="12,4,4,4"/>
+                        <Setter Property="Margin" Value="12,0,0,0"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Notice.IsError}" Value="True">
+                                <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
+                            </DataTrigger>
+                            <Trigger Property="IsVisible" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1"
+                                                             Duration="{x:Static loc:Motion.Enter}"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Left" Margin="0,0,9,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Glyph}">
+                                <Setter Property="Text" Value="&#xE73E;"/>
+                                <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Notice.IsError}" Value="True">
+                                        <Setter Property="Text" Value="&#xE7BA;"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <Button DockPanel.Dock="Right" Content="&#xE711;" Style="{StaticResource IconButton}"
+                            Background="Transparent" BorderBrush="Transparent"
+                            Margin="6,0,0,0" Width="26" Height="26" MinHeight="26" FontSize="11"
+                            Click="OnDismissNotice" ToolTip="{loc:Loc Notice_Dismiss}"
+                            AutomationProperties.Name="{loc:Loc Notice_Dismiss}"/>
+                    <Button DockPanel.Dock="Right" Content="{Binding Notice.ActionText}" Style="{StaticResource CompactButton}"
+                            Margin="12,0,0,0" Height="26" MinHeight="26" Padding="10,2"
+                            Click="OnNoticeAction"
+                            Visibility="{Binding Notice.HasAction, Converter={StaticResource BoolToVisibility}}"
+                            AutomationProperties.Name="{Binding Notice.ActionText}"/>
+                    <TextBlock x:Name="NoticeText" Text="{Binding Notice.Text}" ToolTip="{Binding Notice.Detail}"
+                               TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12"
+                               loc:Announce.Text="{Binding Notice.Text}"/>
+                </DockPanel>
+            </Border>
+        </Grid>
+
         <TabControl Grid.Row="3" x:Name="MainTabs" Margin="24,14,24,12"
                     SelectionChanged="OnTabChanged">
             <TabControl.Template>
-                <!-- The headers, and beside them the one line that says how the last thing turned out. A long
-                     one grows down over the page rather than pushing it, so nothing moves under the pointer. -->
                 <ControlTemplate TargetType="TabControl">
                     <Grid KeyboardNavigation.TabNavigation="Local">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <TabPanel x:Name="HeaderPanel" IsItemsHost="True" HorizontalAlignment="Left"
+                        <TabPanel IsItemsHost="True" HorizontalAlignment="Left" SizeChanged="OnTabHeadersSized"
                                   KeyboardNavigation.TabIndex="1"/>
-                        <Grid Grid.RowSpan="2" Panel.ZIndex="1" VerticalAlignment="Top"
-                              KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Border Width="{Binding ActualWidth, ElementName=HeaderPanel}"/>
-                            <Border Grid.Column="1" x:Name="NoticeCard" HorizontalAlignment="Right"
-                                    MouseEnter="OnNoticePointerEntered" MouseLeave="OnNoticePointerLeft"
-                                    IsKeyboardFocusWithinChanged="OnNoticeFocusChanged"
-                                    Visibility="{Binding Notice.IsVisible, Converter={StaticResource BoolToVisibility}}">
-                                <Border.Style>
-                                    <Style TargetType="Border">
-                                        <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}"/>
-                                        <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}"/>
-                                        <Setter Property="BorderThickness" Value="1"/>
-                                        <Setter Property="CornerRadius" Value="6"/>
-                                        <Setter Property="Padding" Value="12,4,4,4"/>
-                                        <Setter Property="Margin" Value="12,0,0,0"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding Notice.IsError}" Value="True">
-                                                <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
-                                            </DataTrigger>
-                                            <Trigger Property="IsVisible" Value="True">
-                                                <Trigger.EnterActions>
-                                                    <BeginStoryboard>
-                                                        <Storyboard>
-                                                            <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1"
-                                                                             Duration="{x:Static loc:Motion.Enter}"/>
-                                                        </Storyboard>
-                                                    </BeginStoryboard>
-                                                </Trigger.EnterActions>
-                                            </Trigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Border.Style>
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Margin="0,0,9,0">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock" BasedOn="{StaticResource Glyph}">
-                                                <Setter Property="Text" Value="&#xE73E;"/>
-                                                <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding Notice.IsError}" Value="True">
-                                                        <Setter Property="Text" Value="&#xE7BA;"/>
-                                                        <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                    <Button DockPanel.Dock="Right" Content="&#xE711;" Style="{StaticResource IconButton}"
-                                            Background="Transparent" BorderBrush="Transparent"
-                                            Margin="6,0,0,0" Width="26" Height="26" MinHeight="26" FontSize="11"
-                                            Click="OnDismissNotice" ToolTip="{loc:Loc Notice_Dismiss}"
-                                            AutomationProperties.Name="{loc:Loc Notice_Dismiss}"/>
-                                    <Button DockPanel.Dock="Right" Content="{Binding Notice.ActionText}" Style="{StaticResource CompactButton}"
-                                            Margin="12,0,0,0" Height="26" MinHeight="26" Padding="10,2"
-                                            Click="OnNoticeAction"
-                                            Visibility="{Binding Notice.HasAction, Converter={StaticResource BoolToVisibility}}"
-                                            AutomationProperties.Name="{Binding Notice.ActionText}"/>
-                                    <TextBlock Text="{Binding Notice.Text}" ToolTip="{Binding Notice.Detail}"
-                                               TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12"
-                                               loc:Announce.Text="{Binding Notice.Text}"/>
-                                </DockPanel>
-                            </Border>
-                        </Grid>
                         <ContentPresenter Grid.Row="1" x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"
-                                          KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="3"
+                                          KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2"
                                           KeyboardNavigation.DirectionalNavigation="Contained"/>
                     </Grid>
                 </ControlTemplate>
@@ -425,6 +426,8 @@
                                                 TooltipTextPaint="{Binding ChartTooltipTextPaint}"
                                                 AnimationsSpeed="{x:Static loc:Motion.ChartSpeed}"
                                                 AutomationProperties.Name="{loc:Loc Chart_Automation}"/>
+                            <TextBlock Grid.Row="1" Text="{loc:Loc Chart_LiveEmpty}" Style="{StaticResource EmptyListText}" Margin="24,0"
+                                       Visibility="{Binding Chart.IsEmpty, Converter={StaticResource BoolToVisibility}}"/>
                         </Grid>
                     </Border>
 
@@ -657,6 +660,9 @@
                                                                     <Setter TargetName="Arrow" Property="Text" Value="&#xE70D;"/>
                                                                     <Setter TargetName="Arrow" Property="Foreground" Value="{DynamicResource AccentBrush}"/>
                                                                 </Trigger>
+                                                                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                                                                    <Setter TargetName="Arrow" Property="Foreground" Value="{DynamicResource SelectionTextBrush}"/>
+                                                                </DataTrigger>
                                                                 <Trigger Property="IsMouseOver" Value="True">
                                                                     <Setter TargetName="Back" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
                                                                     <Setter TargetName="Arrow" Property="Foreground" Value="{DynamicResource TextBrush}"/>
@@ -685,12 +691,12 @@
                                                 <Grid>
                                                     <StackPanel x:Name="Editors" Orientation="Horizontal" ToolTip="{Binding LimitHint}"
                                                                 ToolTipService.ShowOnDisabled="True">
-                                                        <TextBlock Text="&#x2193;" Style="{StaticResource RowText}" Foreground="{DynamicResource DownloadBrush}" Margin="0,0,4,0"/>
+                                                        <TextBlock x:Name="DownArrow" Text="&#x2193;" Style="{StaticResource RowText}" Foreground="{DynamicResource DownloadBrush}" Margin="0,0,4,0"/>
                                                         <TextBox Style="{StaticResource RowBox}" Tag="Download"
                                                                  Text="{Binding DownloadLimitText, UpdateSourceTrigger=PropertyChanged}"
                                                                  IsEnabled="{Binding CanEditLimitInline}"
                                                                  AutomationProperties.Name="{Binding DownloadLimitAutomationName}"/>
-                                                        <TextBlock Text="&#x2191;" Style="{StaticResource RowText}" Foreground="{DynamicResource UploadBrush}" Margin="10,0,4,0"/>
+                                                        <TextBlock x:Name="UpArrow" Text="&#x2191;" Style="{StaticResource RowText}" Foreground="{DynamicResource UploadBrush}" Margin="10,0,4,0"/>
                                                         <TextBox Style="{StaticResource RowBox}" Tag="Upload"
                                                                  Text="{Binding UploadLimitText, UpdateSourceTrigger=PropertyChanged}"
                                                                  IsEnabled="{Binding CanEditLimitInline}"
@@ -711,6 +717,8 @@
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
                                                         <Setter TargetName="Fixed" Property="Foreground" Value="{DynamicResource SelectionTextBrush}"/>
+                                                        <Setter TargetName="DownArrow" Property="Foreground" Value="{DynamicResource SelectionTextBrush}"/>
+                                                        <Setter TargetName="UpArrow" Property="Foreground" Value="{DynamicResource SelectionTextBrush}"/>
                                                     </DataTrigger>
                                                 </DataTemplate.Triggers>
                                             </DataTemplate>
@@ -742,7 +750,7 @@
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <Button x:Name="BlockButton" Style="{StaticResource CompactButton}" MinHeight="26" Height="26"
-                                                        Padding="8,1" MinWidth="66"
+                                                        Padding="4,1" MinWidth="66"
                                                         Content="{Binding BlockButtonText}" Click="OnToggleBlock"
                                                         IsEnabled="{Binding CanEditInline}"
                                                         ToolTip="{Binding BlockHint}" ToolTipService.ShowOnDisabled="True"
@@ -970,9 +978,9 @@
 
                     <Grid Grid.Row="1">
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="1.15*" MinHeight="180"/>
+                            <RowDefinition Height="*" MinHeight="180"/>
                             <RowDefinition Height="12"/>
-                            <RowDefinition Height="0.85*" MinHeight="160"/>
+                            <RowDefinition Height="*" MinHeight="160"/>
                         </Grid.RowDefinitions>
 
                         <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="16,12">

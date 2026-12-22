@@ -74,6 +74,21 @@ public sealed class SettingsAndUnitsTests
             TrafficChartViewModel.RateStep(tallest, RateDisplayUnit.BitsPerSecond), RateDisplayUnit.BitsPerSecond));
 
     [Fact]
+    public void TheLiveChart_SaysWhatItsForUntilTheFirstSample() => WpfApp.Run(() =>
+    {
+        var chart = new TrafficChartViewModel();
+        var told = 0;
+        chart.PropertyChanged += (_, e) => told += e.PropertyName == nameof(chart.IsEmpty) ? 1 : 0;
+        Assert.True(chart.IsEmpty);
+
+        chart.AddSample(0, 0);
+        chart.AddSample(1024, 0);
+
+        Assert.False(chart.IsEmpty);
+        Assert.Equal(1, told);
+    });
+
+    [Fact]
     public void TheLiveChart_IsAMinuteWideFromTheFirstSample() => WpfApp.Run(() =>
     {
         var chart = new TrafficChartViewModel();

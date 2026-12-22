@@ -69,7 +69,11 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock x:Name="ErrorText" Style="{StaticResource DialogError}" Visibility="Collapsed"/>
+                <DockPanel>
+                    <TextBlock Style="{StaticResource DialogErrorMark}"
+                               Visibility="{Binding Visibility, ElementName=ErrorText}"/>
+                    <TextBlock x:Name="ErrorText" Style="{StaticResource DialogError}" Visibility="Collapsed"/>
+                </DockPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="{loc:Loc Action_Cancel}" MinWidth="90" Margin="0,0,8,0" IsCancel="True"/>
                     <Button Content="{loc:Loc Action_Ok}" Style="{StaticResource PrimaryButton}" MinWidth="96"

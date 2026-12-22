@@ -74,7 +74,8 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         new Axis
         {
             MinLimit = 0,
-            TextSize = TrafficChartViewModel.AxisTextSize
+            TextSize = TrafficChartViewModel.AxisTextSize,
+            ForceStepToMin = true
         }
     ];
 
@@ -272,14 +273,35 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         _labels.Clear();
         _receivedPoints.Clear();
         _sentPoints.Clear();
-        var (unit, name) = ChartUnit(_shown.Count == 0 ? 0 : _shown.Max(e => Math.Max(e.BytesReceived, e.BytesSent)));
+        var largest = _shown.Count == 0 ? 0 : _shown.Max(e => Math.Max(e.BytesReceived, e.BytesSent));
+        var (unit, name) = ChartUnit(largest);
         foreach (var entry in _shown)
         {
             _labels.Add(FormatLabel(entry.Period, _shownHourly, TimeZoneInfo.Local));
             _receivedPoints.Add(new ObservableValue(entry.BytesReceived / unit));
             _sentPoints.Add(new ObservableValue(entry.BytesSent / unit));
         }
+        // The top grid line sits just over the tallest bar. The chart's own choice leaves a band empty above it.
+        var step = AxisStep(largest / unit);
+        HistoryYAxes[0].MinStep = step;
+        HistoryYAxes[0].MaxLimit = Math.Max(1, Math.Ceiling(largest / unit / step)) * step;
         HistoryYAxes[0].Labeler = value => value.ToString("0.##", CultureInfo.CurrentCulture) + " " + name;
+    }
+
+    /// <summary>
+    /// The gap between two grid lines in the chart's unit: 1, 2 or 5 times a power of ten, as small
+    /// as it can be with no more than four lines above zero.
+    /// </summary>
+    internal static double AxisStep(double tallest)
+    {
+        for (var scale = 0.1; ; scale *= 10)
+        {
+            foreach (var digit in (double[])[1, 2, 5])
+            {
+                if (tallest <= 4 * digit * scale)
+                    return digit * scale;
+            }
+        }
     }
 
     internal static (double Bytes, string Name) ChartUnit(long largest) => largest switch
