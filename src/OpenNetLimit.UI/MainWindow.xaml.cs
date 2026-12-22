@@ -527,6 +527,21 @@ public partial class MainWindow : Window
 
     private async void OnMakeDiagnostics(object sender, RoutedEventArgs e) => await _viewModel.MakeDiagnosticsFileAsync();
 
+    private void OnOpenSettings(object sender, RoutedEventArgs e)
+    {
+        var currentPrefs = UiPreferences.Load();
+        var currentStartup = StartupRegistration.IsEnabled();
+        var dialog = new SettingsDialog(currentPrefs, currentStartup, _viewModel.EngineDiagnostics) { Owner = this };
+        if (dialog.ShowDialog() != true)
+            return;
+
+        UiPreferences.Save(dialog.ResultPreferences);
+        DisplayUnits.SetUseBitsPerSecond(dialog.ResultPreferences.UseBitsPerSecond);
+        if (dialog.ResultStartMinimized != currentStartup)
+            StartupRegistration.SetEnabled(dialog.ResultStartMinimized);
+        UpdateTrayPreferenceItems();
+    }
+
     private void OnOpenReleasePage(object sender, RoutedEventArgs e)
     {
         _viewModel.OpenReleasePage();

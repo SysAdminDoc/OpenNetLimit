@@ -379,6 +379,9 @@ public static partial class DiagnoseBundle
 
                 if (IsSecretKey(key))
                 {
+                    // Boolean status indicators (e.g. apiKeyConfigured: true/false) carry no secret value.
+                    if (child is JsonValue boolVal && boolVal.TryGetValue<bool>(out _))
+                        continue;
                     obj[key] = "[REDACTED]";
                     continue;
                 }

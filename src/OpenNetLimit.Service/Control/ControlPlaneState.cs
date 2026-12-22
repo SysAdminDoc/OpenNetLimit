@@ -56,6 +56,9 @@ public sealed class ControlPlaneState
     /// <summary>Saves or removes the REST API key for <c>onl api-key</c>.</summary>
     public ApiKeySettings? ApiKeys { get; set; }
 
+    /// <summary>Optional hook that stamps non-secret integration status onto <see cref="DiagnosticInfo"/>.</summary>
+    public Action<DiagnosticInfo>? IntegrationStatusStamper { get; set; }
+
     public WholePcLimit GetPcLimit() => PcLimitProvider?.Invoke() ?? WholePcLimit.Off;
 
     public IReadOnlyList<OpenConnection> GetOpenConnections(uint? processId) =>
@@ -63,8 +66,15 @@ public sealed class ControlPlaneState
 
     public AskStatus GetAskStatus() => AskStatusProvider?.Invoke() ?? new AskStatus();
 
+    /// <summary>Stamps non-secret integration status onto <paramref name="diag"/> and returns it.</summary>
+    public DiagnosticInfo Stamp(DiagnosticInfo diag)
+    {
+        IntegrationStatusStamper?.Invoke(diag);
+        return diag;
+    }
+
     public DiagnosticInfo GetDiagnostics() =>
-        DiagnosticProvider?.Invoke() ?? new DiagnosticInfo { Running = false };
+        Stamp(DiagnosticProvider?.Invoke() ?? new DiagnosticInfo { Running = false });
 
     public IReadOnlyList<object> GetConnectionLog() =>
         ConnectionLogProvider?.Invoke() ?? [];

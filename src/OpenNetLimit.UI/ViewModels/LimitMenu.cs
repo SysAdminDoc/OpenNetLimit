@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using OpenNetLimit.Core;
 using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
@@ -6,12 +7,41 @@ using OpenNetLimit.UI.Services;
 namespace OpenNetLimit.UI.ViewModels;
 
 /// <summary>A limit the right-click menu sets in one click, the same both ways.</summary>
-public sealed record LimitPreset(string Label, long BytesPerSecond);
+public sealed class LimitPreset : INotifyPropertyChanged
+{
+    private readonly string _bytesLabel;
+
+    public LimitPreset(string bytesLabel, long bytesPerSecond)
+    {
+        _bytesLabel = bytesLabel;
+        BytesPerSecond = bytesPerSecond;
+    }
+
+    public long BytesPerSecond { get; }
+
+    public string Label => DisplayUnits.UseBitsPerSecond
+        ? ByteFormatting.FormatRate(BytesPerSecond, RateDisplayUnit.BitsPerSecond)
+        : _bytesLabel;
+
+    internal void NotifyUnitChanged() =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Label)));
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
 
 /// <summary>Decides whether the Set/Remove limit menu items work, and what to say when they don't.</summary>
 public static class LimitMenu
 {
-    /// <summary>The limits under Limit to in the right-click menu. Units read the same in every language.</summary>
+    static LimitMenu()
+    {
+        DisplayUnits.UnitChanged += _ =>
+        {
+            foreach (var preset in Presets)
+                preset.NotifyUnitChanged();
+        };
+    }
+
+    /// <summary>The limits under Limit to in the right-click menu. Units follow the active display unit.</summary>
     public static IReadOnlyList<LimitPreset> Presets { get; } =
     [
         new("128 KB/s", 128 * 1024),

@@ -33,6 +33,8 @@ public sealed class ConnectionRow : INotifyPropertyChanged
 
     internal long BytesReceived { get; private set; }
     internal long BytesSent { get; private set; }
+    private long _lastDownloadRate;
+    private long _lastUploadRate;
 
     private string _downloadDisplay = ProcessViewModel.FormatBytes(0);
     public string DownloadDisplay { get => _downloadDisplay; private set => Set(ref _downloadDisplay, value); }
@@ -54,13 +56,21 @@ public sealed class ConnectionRow : INotifyPropertyChanged
     {
         if (seconds is > 0)
         {
-            DownloadDisplay = ProcessViewModel.FormatBytes(RateOf(connection.BytesReceived - BytesReceived, seconds.Value));
-            UploadDisplay = ProcessViewModel.FormatBytes(RateOf(connection.BytesSent - BytesSent, seconds.Value));
+            _lastDownloadRate = RateOf(connection.BytesReceived - BytesReceived, seconds.Value);
+            _lastUploadRate = RateOf(connection.BytesSent - BytesSent, seconds.Value);
+            DownloadDisplay = ProcessViewModel.FormatBytes(_lastDownloadRate);
+            UploadDisplay = ProcessViewModel.FormatBytes(_lastUploadRate);
         }
         BytesReceived = connection.BytesReceived;
         BytesSent = connection.BytesSent;
         ReceivedDisplay = ProcessViewModel.FormatTotalBytes(connection.BytesReceived);
         SentDisplay = ProcessViewModel.FormatTotalBytes(connection.BytesSent);
+    }
+
+    internal void RefreshRateDisplays()
+    {
+        DownloadDisplay = ProcessViewModel.FormatBytes(_lastDownloadRate);
+        UploadDisplay = ProcessViewModel.FormatBytes(_lastUploadRate);
     }
 
     // Counts that went down belong to a connection that closed and opened again on the same ports.

@@ -41,4 +41,11 @@ public class DiagnosticInfo
     public long PacketsSent { get; set; }
     public long PacketsBlocked { get; set; }
     public DateTime StartedAt { get; set; }
+
+    // Non-secret integration status indicators displayed in the UI Settings dialog.
+    public bool VirusTotalConfigured { get; set; }
+    public bool GeoIpEnabled { get; set; }
+    public string? GeoIpSource { get; set; }
+    public bool ApiKeyConfigured { get; set; }
+    public int StatsRetentionDays { get; set; } = 90;
 }

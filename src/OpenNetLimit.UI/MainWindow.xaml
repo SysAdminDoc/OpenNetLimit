@@ -43,6 +43,14 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="SettingsButton"
+                            Content="{loc:Loc Settings_Button}"
+                            Style="{StaticResource CompactButton}"
+                            Margin="0,0,8,0"
+                            MinWidth="76"
+                            VerticalAlignment="Center"
+                            Click="OnOpenSettings"
+                            AutomationProperties.Name="{loc:Loc Settings_Button}"/>
                     <Button x:Name="PauseResumeButton"
                             Content="{Binding PauseResumeDisplay}"
                             Style="{StaticResource CompactButton}"

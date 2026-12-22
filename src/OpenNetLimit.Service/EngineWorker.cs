@@ -223,13 +223,13 @@ public class EngineWorker : BackgroundService
         await ShutdownGracefully();
     }
 
-    internal Task<DiagnosticInfo> PauseAsync(bool stayPaused, CancellationToken cancellationToken) =>
-        _lifecycle.PauseAsync(_prerequisitesMet, stayPaused, cancellationToken, _shutdown.Token);
+    internal async Task<DiagnosticInfo> PauseAsync(bool stayPaused, CancellationToken cancellationToken) =>
+        _controlPlane.Stamp(await _lifecycle.PauseAsync(_prerequisitesMet, stayPaused, cancellationToken, _shutdown.Token));
 
-    internal Task<DiagnosticInfo> ResumeAsync(CancellationToken cancellationToken) =>
-        _lifecycle.ResumeAsync(_prerequisitesMet, cancellationToken, _shutdown.Token);
+    internal async Task<DiagnosticInfo> ResumeAsync(CancellationToken cancellationToken) =>
+        _controlPlane.Stamp(await _lifecycle.ResumeAsync(_prerequisitesMet, cancellationToken, _shutdown.Token));
 
-    internal DiagnosticInfo GetDiagnosticInfo() => _lifecycle.GetDiagnosticInfo();
+    internal DiagnosticInfo GetDiagnosticInfo() => _controlPlane.Stamp(_lifecycle.GetDiagnosticInfo());
 
     internal static string DescribeStartFailure(Exception ex) => EngineLifecycleController.DescribeStartFailure(ex);
 

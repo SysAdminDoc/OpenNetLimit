@@ -39,9 +39,15 @@ public partial class App : System.Windows.Application
 
         LocalizationManager.ApplySavedCulture();
         if (MarketingCapture.IsEnabled)
+        {
+            DisplayUnits.SetUseBitsPerSecond(false);
             ThemeManager.ApplyTheme(MarketingCapture.View == "live-light" ? AppTheme.Light : AppTheme.Dark);
+        }
         else
+        {
+            DisplayUnits.SetUseBitsPerSecond(UiPreferences.Load().UseBitsPerSecond);
             ThemeManager.ApplySavedTheme();
+        }
 
         if (MarketingCapture.IsEnabled)
         {

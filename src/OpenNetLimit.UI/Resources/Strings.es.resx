@@ -473,4 +473,22 @@ Elige Sí para ocultarlo en la bandeja del sistema, No para salir de todos modos
   <data name="ConnLog_Copied" xml:space="preserve"><value>Se copiaron {0} entradas al portapapeles.</value></data>
   <data name="ConnLog_CopyFailed" xml:space="preserve"><value>No se pudo copiar al portapapeles: {0}</value></data>
   <data name="ConnLog_Empty" xml:space="preserve"><value>No hay eventos de conexión que coincidan con el filtro actual.</value></data>
+  <data name="Settings_Button" xml:space="preserve"><value>Configuración</value></data>
+  <data name="Settings_Title" xml:space="preserve"><value>Configuración</value></data>
+  <data name="Settings_SectionDisplay" xml:space="preserve"><value>Unidades de velocidad</value></data>
+  <data name="Settings_UnitBytes" xml:space="preserve"><value>Bytes por segundo (B/s, KB/s, MB/s)</value></data>
+  <data name="Settings_UnitBits" xml:space="preserve"><value>Bits por segundo (bps, Kbps, Mbps)</value></data>
+  <data name="Settings_SectionBehavior" xml:space="preserve"><value>Bandeja e inicio</value></data>
+  <data name="Settings_SectionIntegrations" xml:space="preserve"><value>Servicio e integraciones</value></data>
+  <data name="Settings_VirusTotalLabel" xml:space="preserve"><value>VirusTotal</value></data>
+  <data name="Settings_GeoIpLabel" xml:space="preserve"><value>GeoIP</value></data>
+  <data name="Settings_ApiKeyLabel" xml:space="preserve"><value>Clave de API REST</value></data>
+  <data name="Settings_RetentionLabel" xml:space="preserve"><value>Retención del historial</value></data>
+  <data name="Settings_StatusConfigured" xml:space="preserve"><value>Configurada</value></data>
+  <data name="Settings_StatusNotConfigured" xml:space="preserve"><value>Sin configurar</value></data>
+  <data name="Settings_StatusEnabled" xml:space="preserve"><value>Habilitado</value></data>
+  <data name="Settings_StatusDisabled" xml:space="preserve"><value>Deshabilitado</value></data>
+  <data name="Settings_StatusUnavailable" xml:space="preserve"><value>Servicio desconectado</value></data>
+  <data name="Settings_RetentionDays" xml:space="preserve"><value>{0} días</value></data>
+  <data name="Settings_IntegrationsNote" xml:space="preserve"><value>Las claves e integraciones se configuran en el host del servicio y nunca se muestran aquí.</value></data>
 </root>

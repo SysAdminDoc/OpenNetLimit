@@ -12,6 +12,7 @@ using Brush = System.Windows.Media.Brush;
 using Brushes = System.Windows.Media.Brushes;
 using LiveChartsCore;
 using LiveChartsCore.SkiaSharpView;
+using OpenNetLimit.Core;
 using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.Core.Updates;
@@ -140,7 +141,10 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         set => SetField(ref _statusColor, value);
     }
 
-    private string _totalDownload = "0 B/s";
+    private long _lastTotalDownloadBytes;
+    private long _lastTotalUploadBytes;
+
+    private string _totalDownload = ProcessViewModel.FormatBytes(0);
     public string TotalDownload
     {
         get => _totalDownload;
@@ -153,7 +157,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public string DownloadSpeedName => LocalizationManager.Format("Metric_DownloadAutomation", TotalDownload);
 
-    private string _totalUpload = "0 B/s";
+    private string _totalUpload = ProcessViewModel.FormatBytes(0);
     public string TotalUpload
     {
         get => _totalUpload;
@@ -325,6 +329,9 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     private DiagnosticInfo? _engineStatus;
+
+    /// <summary>Latest non-secret service diagnostics reported by STATUS, or null while disconnected.</summary>
+    public DiagnosticInfo? EngineDiagnostics => _engineStatus;
     private bool _engineCommandRunning;
 
     public bool IsPaused => _engineStatus?.Paused == true;
@@ -522,6 +529,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         _statusTracker.Changed += ApplyStatus;
         ThemeManager.ThemeChanged += OnThemeChanged;
         LocalizationManager.CultureChanged += OnCultureChanged;
+        DisplayUnits.UnitChanged += OnDisplayUnitChanged;
         Chart.ApplyTheme();
         DetectAdmin();
         if (!MarketingCapture.IsEnabled)
@@ -655,8 +663,11 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void ApplyMarketingFixture()
     {
+        DisplayUnits.SetUseBitsPerSecond(false);
         IsAdmin = true;
         PermissionDisplay = LocalizationManager.Text("Mode_Administrator");
+        _lastTotalDownloadBytes = (long)(18.6 * 1024 * 1024);
+        _lastTotalUploadBytes = (long)(2.4 * 1024 * 1024);
         TotalDownload = "18.6 MB/s";
         TotalUpload = "2.4 MB/s";
         ActiveConnectionCount = 5;
@@ -746,8 +757,10 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
                 var snapshot = JsonSerializer.Deserialize<TrafficSnapshot>(snapshotJson, JsonOptions);
                 if (snapshot is null) return;
 
-                TotalDownload = ProcessViewModel.FormatBytes(snapshot.TotalDownloadBytesPerSecond);
-                TotalUpload = ProcessViewModel.FormatBytes(snapshot.TotalUploadBytesPerSecond);
+                _lastTotalDownloadBytes = snapshot.TotalDownloadBytesPerSecond;
+                _lastTotalUploadBytes = snapshot.TotalUploadBytesPerSecond;
+                TotalDownload = ProcessViewModel.FormatBytes(_lastTotalDownloadBytes);
+                TotalUpload = ProcessViewModel.FormatBytes(_lastTotalUploadBytes);
                 Chart.AddSample(snapshot.TotalDownloadBytesPerSecond, snapshot.TotalUploadBytesPerSecond);
 
                 UpdateProcessList(snapshot.Processes, poll);
@@ -1222,6 +1235,17 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         UpdateTrayTooltip();
     }
 
+    private void OnDisplayUnitChanged(RateDisplayUnit _)
+    {
+        TotalDownload = ProcessViewModel.FormatBytes(_lastTotalDownloadBytes);
+        TotalUpload = ProcessViewModel.FormatBytes(_lastTotalUploadBytes);
+        Chart.RefreshAxisLabels();
+        foreach (var row in Processes)
+            row.RefreshRateDisplays();
+        OnPcLimitChanged();
+        RulesViewModel.Relocalize();
+    }
+
     internal void OnDisconnected()
     {
         _pollTimer.Stop();
@@ -1229,8 +1253,10 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         ClearLimitMessage();
         Processes.Clear();
         ActiveConnectionCount = 0;
-        TotalDownload = "0 B/s";
-        TotalUpload = "0 B/s";
+        _lastTotalDownloadBytes = 0;
+        _lastTotalUploadBytes = 0;
+        TotalDownload = ProcessViewModel.FormatBytes(0);
+        TotalUpload = ProcessViewModel.FormatBytes(0);
         HistoryViewModel.Clear();
         ConnectionLogViewModel.Reset();
         _statusTracker.Disconnected();
@@ -1276,6 +1302,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         ThemeManager.ThemeChanged -= OnThemeChanged;
         LocalizationManager.CultureChanged -= OnCultureChanged;
+        DisplayUnits.UnitChanged -= OnDisplayUnitChanged;
         AskMode.PropertyChanged -= OnAskModePropertyChanged;
         _pollTimer.Stop();
         _reconnectTimer.Stop();

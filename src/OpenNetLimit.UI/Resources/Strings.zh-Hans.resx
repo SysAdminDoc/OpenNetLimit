@@ -474,4 +474,22 @@
   <data name="ConnLog_Copied" xml:space="preserve"><value>已将 {0} 条记录复制到剪贴板。</value></data>
   <data name="ConnLog_CopyFailed" xml:space="preserve"><value>无法复制到剪贴板：{0}</value></data>
   <data name="ConnLog_Empty" xml:space="preserve"><value>没有连接事件匹配当前筛选条件。</value></data>
+  <data name="Settings_Button" xml:space="preserve"><value>设置</value></data>
+  <data name="Settings_Title" xml:space="preserve"><value>设置</value></data>
+  <data name="Settings_SectionDisplay" xml:space="preserve"><value>速率单位</value></data>
+  <data name="Settings_UnitBytes" xml:space="preserve"><value>字节每秒（B/s、KB/s、MB/s）</value></data>
+  <data name="Settings_UnitBits" xml:space="preserve"><value>比特每秒（bps、Kbps、Mbps）</value></data>
+  <data name="Settings_SectionBehavior" xml:space="preserve"><value>托盘与启动</value></data>
+  <data name="Settings_SectionIntegrations" xml:space="preserve"><value>服务与集成</value></data>
+  <data name="Settings_VirusTotalLabel" xml:space="preserve"><value>VirusTotal</value></data>
+  <data name="Settings_GeoIpLabel" xml:space="preserve"><value>GeoIP</value></data>
+  <data name="Settings_ApiKeyLabel" xml:space="preserve"><value>REST API 密钥</value></data>
+  <data name="Settings_RetentionLabel" xml:space="preserve"><value>历史数据保留</value></data>
+  <data name="Settings_StatusConfigured" xml:space="preserve"><value>已配置</value></data>
+  <data name="Settings_StatusNotConfigured" xml:space="preserve"><value>未配置</value></data>
+  <data name="Settings_StatusEnabled" xml:space="preserve"><value>已启用</value></data>
+  <data name="Settings_StatusDisabled" xml:space="preserve"><value>已禁用</value></data>
+  <data name="Settings_StatusUnavailable" xml:space="preserve"><value>服务未连接</value></data>
+  <data name="Settings_RetentionDays" xml:space="preserve"><value>{0} 天</value></data>
+  <data name="Settings_IntegrationsNote" xml:space="preserve"><value>密钥与服务集成在服务主机上配置，界面中不会显示任何敏感密钥。</value></data>
 </root>

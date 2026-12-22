@@ -50,9 +50,23 @@ builder.Services.AddSingleton(RestApiOptions.FromEnvironment());
 builder.Services.AddSingleton(VirusTotalOptions.FromEnvironment());
 builder.Services.AddSingleton(GeoIpOptions.FromEnvironment());
 builder.Services.AddSingleton(PluginOptions.FromEnvironment());
-builder.Services.AddSingleton(services => new ControlPlaneState
+builder.Services.AddSingleton(services =>
 {
-    ApiKeys = new ApiKeySettings(services.GetRequiredService<RestApiOptions>())
+    var rest = services.GetRequiredService<RestApiOptions>();
+    var vt = services.GetRequiredService<VirusTotalOptions>();
+    var geo = services.GetRequiredService<GeoIpOptions>();
+    return new ControlPlaneState
+    {
+        ApiKeys = new ApiKeySettings(rest),
+        IntegrationStatusStamper = diag =>
+        {
+            diag.VirusTotalConfigured = vt.Enabled && !string.IsNullOrWhiteSpace(vt.ApiKey);
+            diag.GeoIpEnabled = geo.Enabled;
+            diag.GeoIpSource = geo.Enabled ? "FreeIPAPI" : null;
+            diag.ApiKeyConfigured = !string.IsNullOrWhiteSpace(rest.ApiKey);
+            diag.StatsRetentionDays = 90;
+        }
+    };
 });
 builder.Services.AddSingleton<PipeServer>();
 builder.Services.AddSingleton<RestApiRouter>();

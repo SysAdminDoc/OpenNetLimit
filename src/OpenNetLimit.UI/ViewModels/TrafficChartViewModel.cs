@@ -3,6 +3,7 @@ using LiveChartsCore;
 using LiveChartsCore.Defaults;
 using LiveChartsCore.SkiaSharpView;
 using LiveChartsCore.SkiaSharpView.Painting;
+using OpenNetLimit.Core;
 using OpenNetLimit.UI.Services;
 using SkiaSharp;
 
@@ -64,6 +65,7 @@ public sealed class TrafficChartViewModel
                 LineSmoothness = 0.3
             }
         ];
+        RefreshAxisLabels();
     }
 
     public void AddSample(long downloadBytesPerSecond, long uploadBytesPerSecond)
@@ -109,12 +111,16 @@ public sealed class TrafficChartViewModel
             axis.LabelsPaint = labelPaint;
     }
 
-    internal static string FormatRateAxis(double bytesPerSecond)
+    public void RefreshAxisLabels()
     {
-        if (bytesPerSecond >= 1024 * 1024)
-            return $"{bytesPerSecond / (1024 * 1024):F0} MB/s";
-        if (bytesPerSecond >= 1024)
-            return $"{bytesPerSecond / 1024:F0} KB/s";
-        return $"{bytesPerSecond:F0} B/s";
+        var unit = DisplayUnits.RateUnit;
+        // Allocate a fresh closure capturing the active unit so LiveChartsCore's Axis.Labeler
+        // setter sees a distinct delegate and raises PropertyChanged to redraw tick labels.
+        Func<double, string> labeler = value => ByteFormatting.FormatRateAxis(value, unit);
+        foreach (var axis in ChartYAxes)
+            axis.Labeler = labeler;
     }
+
+    internal static string FormatRateAxis(double bytesPerSecond) =>
+        DisplayUnits.FormatRateAxis(bytesPerSecond);
 }

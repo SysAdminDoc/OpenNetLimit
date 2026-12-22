@@ -4,6 +4,8 @@ using System.IO;
 using System.Text.Json;
 using Microsoft.Win32;
 
+using OpenNetLimit.Core;
+
 namespace OpenNetLimit.UI.Services;
 
 public enum WindowCloseAction
@@ -16,6 +18,37 @@ public enum WindowCloseAction
 public sealed record UiPreferencesData
 {
     public bool CloseToTray { get; init; }
+    public bool UseBitsPerSecond { get; init; }
+}
+
+/// <summary>
+/// Process-wide display unit state (B/s vs bits/s) shared by live speeds, chart axes, and limit labels.
+/// </summary>
+public static class DisplayUnits
+{
+    private static RateDisplayUnit _rateUnit = RateDisplayUnit.BytesPerSecond;
+
+    public static RateDisplayUnit RateUnit => _rateUnit;
+    public static bool UseBitsPerSecond => _rateUnit == RateDisplayUnit.BitsPerSecond;
+
+    public static event Action<RateDisplayUnit>? UnitChanged;
+
+    public static void SetUnit(RateDisplayUnit unit)
+    {
+        if (_rateUnit == unit)
+            return;
+        _rateUnit = unit;
+        UnitChanged?.Invoke(unit);
+    }
+
+    public static void SetUseBitsPerSecond(bool useBits) =>
+        SetUnit(useBits ? RateDisplayUnit.BitsPerSecond : RateDisplayUnit.BytesPerSecond);
+
+    public static string FormatRate(long bytesPerSecond) =>
+        ByteFormatting.FormatRate(bytesPerSecond, _rateUnit);
+
+    public static string FormatRateAxis(double bytesPerSecond) =>
+        ByteFormatting.FormatRateAxis(bytesPerSecond, _rateUnit);
 }
 
 /// <summary>

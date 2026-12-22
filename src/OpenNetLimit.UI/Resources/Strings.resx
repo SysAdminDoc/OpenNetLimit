@@ -473,4 +473,22 @@ Exit OpenNetLimit anyway?</value></data>
   <data name="ConnLog_Copied" xml:space="preserve"><value>Copied {0} entries to the clipboard.</value></data>
   <data name="ConnLog_CopyFailed" xml:space="preserve"><value>Could not copy to the clipboard: {0}</value></data>
   <data name="ConnLog_Empty" xml:space="preserve"><value>No connection events match the current filter.</value></data>
+  <data name="Settings_Button" xml:space="preserve"><value>Settings</value></data>
+  <data name="Settings_Title" xml:space="preserve"><value>Settings</value></data>
+  <data name="Settings_SectionDisplay" xml:space="preserve"><value>Display units</value></data>
+  <data name="Settings_UnitBytes" xml:space="preserve"><value>Bytes per second (B/s, KB/s, MB/s)</value></data>
+  <data name="Settings_UnitBits" xml:space="preserve"><value>Bits per second (bps, Kbps, Mbps)</value></data>
+  <data name="Settings_SectionBehavior" xml:space="preserve"><value>Tray and startup</value></data>
+  <data name="Settings_SectionIntegrations" xml:space="preserve"><value>Service &amp; integrations</value></data>
+  <data name="Settings_VirusTotalLabel" xml:space="preserve"><value>VirusTotal</value></data>
+  <data name="Settings_GeoIpLabel" xml:space="preserve"><value>GeoIP</value></data>
+  <data name="Settings_ApiKeyLabel" xml:space="preserve"><value>REST API key</value></data>
+  <data name="Settings_RetentionLabel" xml:space="preserve"><value>History retention</value></data>
+  <data name="Settings_StatusConfigured" xml:space="preserve"><value>Configured</value></data>
+  <data name="Settings_StatusNotConfigured" xml:space="preserve"><value>Not configured</value></data>
+  <data name="Settings_StatusEnabled" xml:space="preserve"><value>Enabled</value></data>
+  <data name="Settings_StatusDisabled" xml:space="preserve"><value>Disabled</value></data>
+  <data name="Settings_StatusUnavailable" xml:space="preserve"><value>Service disconnected</value></data>
+  <data name="Settings_RetentionDays" xml:space="preserve"><value>{0} days</value></data>
+  <data name="Settings_IntegrationsNote" xml:space="preserve"><value>Keys and service integrations are configured on the service host and are never exposed in the UI.</value></data>
 </root>

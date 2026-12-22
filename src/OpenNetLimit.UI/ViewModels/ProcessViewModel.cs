@@ -52,14 +52,14 @@ public class ProcessViewModel : INotifyPropertyChanged
     public long TotalBytesSent { get; set; }
     public DateTime LastTrafficAt { get; set; } = DateTime.UtcNow;
 
-    private string _downloadDisplay = "0 B/s";
+    private string _downloadDisplay = FormatBytes(0);
     public string DownloadDisplay
     {
         get => _downloadDisplay;
         set => SetField(ref _downloadDisplay, value);
     }
 
-    private string _uploadDisplay = "0 B/s";
+    private string _uploadDisplay = FormatBytes(0);
     public string UploadDisplay
     {
         get => _uploadDisplay;
@@ -285,7 +285,24 @@ public class ProcessViewModel : INotifyPropertyChanged
         return true;
     }
 
-    public static string FormatBytes(long bytes) => ByteFormatting.FormatRate(bytes);
+    internal void RefreshRateDisplays()
+    {
+        DownloadDisplay = FormatBytes(DownloadBytesPerSecond);
+        UploadDisplay = FormatBytes(UploadBytesPerSecond);
+        if (ProtectedReason is null && !IsBlocked)
+        {
+            var parts = new List<string>(2);
+            if (DownloadLimitBytes > 0)
+                parts.Add($"↓{FormatBytes(DownloadLimitBytes)}");
+            if (UploadLimitBytes > 0)
+                parts.Add($"↑{FormatBytes(UploadLimitBytes)}");
+            LimitDisplay = parts.Count > 0 ? string.Join(" ", parts) : LocalizationManager.Text("Limit_None");
+        }
+        foreach (var conn in Connections)
+            conn.RefreshRateDisplays();
+    }
+
+    public static string FormatBytes(long bytes) => DisplayUnits.FormatRate(bytes);
 
     public static string FormatTotalBytes(long bytes) => ByteFormatting.FormatBytes(bytes);
 }
