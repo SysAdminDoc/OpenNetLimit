@@ -305,6 +305,7 @@ public sealed class ConnectionLogViewModel : INotifyPropertyChanged
         _generation++;
         ClearEntries(resetWatermark: true);
         StatusMessage = null;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EmptyMessage)));
     }
 
     public string BuildCopyText(IReadOnlyList<ConnectionLogRow>? selected = null)
@@ -382,11 +383,18 @@ public sealed class ConnectionLogViewModel : INotifyPropertyChanged
         ]);
     }
 
+    public string EmptyMessage => !_isConnected() && !MarketingCapture.IsEnabled
+        ? LocalizationManager.Text("ConnLog_EmptyDisconnected")
+        : LocalizationManager.Text("ConnLog_Empty");
+
     internal void Relocalize()
     {
+        StatusMessage = null;
+        StatusMessageIsError = false;
         foreach (var row in Entries)
             row.Relocalize();
         RefreshFilter();
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EmptyMessage)));
     }
 
     /// <summary>

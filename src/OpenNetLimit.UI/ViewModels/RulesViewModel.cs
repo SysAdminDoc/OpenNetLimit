@@ -78,6 +78,19 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(ShowsAlertsRefused));
     }
 
+    private string _activeProfile = ProfilesState.DefaultProfileName;
+    public string ActiveProfile
+    {
+        get => _activeProfile;
+        set
+        {
+            var normalized = string.IsNullOrWhiteSpace(value) ? ProfilesState.DefaultProfileName : value.Trim();
+            if (!SetField(ref _activeProfile, normalized))
+                return;
+            Rebuild();
+        }
+    }
+
     private RuleRow? _selectedRule;
     public RuleRow? SelectedRule
     {
@@ -87,6 +100,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
             if (!SetField(ref _selectedRule, value)) return;
             OnPropertyChanged(nameof(CanChangeSelectedRule));
             OnPropertyChanged(nameof(ToggleLabel));
+            OnPropertyChanged(nameof(RuleActionHint));
         }
     }
 
@@ -97,7 +111,10 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         set
         {
             if (SetField(ref _selectedAlert, value))
+            {
                 OnPropertyChanged(nameof(CanChangeSelectedAlert));
+                OnPropertyChanged(nameof(AlertActionHint));
+            }
         }
     }
 
@@ -112,6 +129,8 @@ public sealed class RulesViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(CanChangeSelectedRule));
             OnPropertyChanged(nameof(CanChangeSelectedAlert));
             OnPropertyChanged(nameof(CanUndo));
+            OnPropertyChanged(nameof(RuleActionHint));
+            OnPropertyChanged(nameof(AlertActionHint));
         }
     }
 
@@ -120,12 +139,20 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     public string? EditHint
     {
         get => _editHint;
-        set => SetField(ref _editHint, value);
+        set
+        {
+            if (!SetField(ref _editHint, value)) return;
+            OnPropertyChanged(nameof(RuleActionHint));
+            OnPropertyChanged(nameof(AlertActionHint));
+        }
     }
 
     public bool CanChangeSelectedRule => CanEdit && SelectedRule is not null;
     public bool CanChangeSelectedAlert => CanEdit && SelectedAlert is not null;
     public bool CanUndo => CanEdit && _undo is not null;
+    public bool CanExport => Rules.Count > 0;
+    public string? RuleActionHint => EditHint ?? (SelectedRule is null ? LocalizationManager.Text("Rules_SelectRowHint") : null);
+    public string? AlertActionHint => EditHint ?? (SelectedAlert is null ? LocalizationManager.Text("Alerts_SelectRowHint") : null);
 
     public string ToggleLabel => LocalizationManager.Text(SelectedRule is { Rule.Enabled: false } ? "Rules_TurnOn" : "Rules_TurnOff");
 
@@ -426,8 +453,12 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     /// <summary>Rebuilds the rows in the current language.</summary>
     public void Relocalize()
     {
+        Message = string.Empty;
+        MessageIsError = false;
         Rebuild();
         OnPropertyChanged(nameof(ToggleLabel));
+        OnPropertyChanged(nameof(RuleActionHint));
+        OnPropertyChanged(nameof(AlertActionHint));
     }
 
     private void Rebuild()
@@ -439,7 +470,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         foreach (var rule in _rules
                      .OrderBy(r => RuleRow.TargetOf(r), StringComparer.CurrentCultureIgnoreCase)
                      .ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase))
-            Rules.Add(new RuleRow(rule, _quotas.GetValueOrDefault(rule.Id)));
+            Rules.Add(new RuleRow(rule, _quotas.GetValueOrDefault(rule.Id), _activeProfile));
 
         Alerts.Clear();
         foreach (var alert in _alerts.OrderBy(AlertRow.NameOf, StringComparer.CurrentCultureIgnoreCase))
@@ -447,6 +478,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
 
         SelectedRule = Rules.FirstOrDefault(r => r.Rule.Id == selectedRuleId);
         SelectedAlert = Alerts.FirstOrDefault(a => a.Alert.Id == selectedAlertId);
+        OnPropertyChanged(nameof(CanExport));
         OnEmptyListsChanged();
     }
 
@@ -600,7 +632,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
 /// <summary>One line of the rules list, worded in the language the row was built in.</summary>
 public sealed class RuleRow
 {
-    internal RuleRow(BandwidthRule rule, RulesViewModel.QuotaUsage? quota)
+    internal RuleRow(BandwidthRule rule, RulesViewModel.QuotaUsage? quota, string? activeProfile = null)
     {
         Rule = rule;
         Target = TargetOf(rule);
@@ -618,7 +650,11 @@ public sealed class RuleRow
             ? LocalizationManager.Text("Rules_ProfileAll")
             : rule.ProfileName;
         QuotaDisplay = QuotaOf(rule.Quota, quota);
-        StateDisplay = LocalizationManager.Text(rule.Enabled ? "Rules_On" : "Rules_Off");
+        StateDisplay = !rule.Enabled
+            ? LocalizationManager.Text("Rules_Off")
+            : !rule.AppliesInProfile(activeProfile ?? ProfilesState.DefaultProfileName)
+                ? LocalizationManager.Text("Rules_InactiveProfile")
+                : LocalizationManager.Text("Rules_On");
         NetworkDisplay = NetworkOf(rule);
     }
 

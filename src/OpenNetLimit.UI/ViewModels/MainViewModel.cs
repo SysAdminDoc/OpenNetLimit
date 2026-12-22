@@ -352,7 +352,9 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             return LocalizationManager.Text("Engine_ConnectionLost");
         if (RulesViewModel.ErrorOf(reply) is { } err)
             return err;
-        return AutoPauseConfig.TryParseJson(reply, out _, out var parseError) ? null : parseError ?? "Invalid service response";
+        return AutoPauseConfig.TryParseJson(reply, out _, out var parseError)
+            ? null
+            : parseError ?? LocalizationManager.Text("Settings_InvalidServiceResponse");
     }
 
     public ObservableCollection<string> Profiles { get; } = [ProfilesState.DefaultProfileName];
@@ -366,7 +368,9 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             if (SetField(ref _activeProfile, value))
             {
+                RulesViewModel.ActiveProfile = value;
                 OnPropertyChanged(nameof(CanDeleteActiveProfile));
+                OnPropertyChanged(nameof(ProfileDeleteHint));
                 ProfilesChanged?.Invoke();
             }
         }
@@ -375,6 +379,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool CanManageProfiles => EditHint is null && (_client.State == ConnectionState.Connected || MarketingCapture.IsEnabled) && !_profileCommandRunning;
     public bool CanDeleteActiveProfile => CanManageProfiles && !ProfilesState.IsDefaultName(ActiveProfile);
     public string? ProfileHint => EditHint;
+    public string ProfileAddHint => ProfileHint ?? LocalizationManager.Text("Profile_AddHint");
+    public string ProfileDeleteHint => ProfileHint ?? LocalizationManager.Text("Profile_DeleteHint");
     public event Action? ProfilesChanged;
 
     private void OnProfilesAccessChanged()
@@ -382,6 +388,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(CanManageProfiles));
         OnPropertyChanged(nameof(CanDeleteActiveProfile));
         OnPropertyChanged(nameof(ProfileHint));
+        OnPropertyChanged(nameof(ProfileAddHint));
+        OnPropertyChanged(nameof(ProfileDeleteHint));
         ProfilesChanged?.Invoke();
     }
 
@@ -425,8 +433,10 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         _activeProfile = nextActive;
         if (listChanged || activeChanged)
         {
+            RulesViewModel.ActiveProfile = nextActive;
             OnPropertyChanged(nameof(ActiveProfile));
             OnPropertyChanged(nameof(CanDeleteActiveProfile));
+            OnPropertyChanged(nameof(ProfileDeleteHint));
             ProfilesChanged?.Invoke();
         }
         return true;
@@ -459,6 +469,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             if (RulesViewModel.ErrorOf(reply) is { } err)
                 return err;
             ApplyProfilesReply(reply);
+            _ = RulesViewModel.RefreshAsync();
             return null;
         }
         finally

@@ -135,10 +135,10 @@
                     <TextBlock Grid.Row="9" Text="{loc:Loc RuleEditor_HoursLabel}" Style="{StaticResource FieldLabel}"/>
                     <StackPanel Grid.Row="9" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,8">
                         <TextBox x:Name="StartBox" Width="80"
-                                 AutomationProperties.Name="{loc:Loc RuleEditor_HoursLabel}"/>
+                                 AutomationProperties.Name="{loc:Loc RuleEditor_StartTimeAutomation}"/>
                         <TextBlock Text="{loc:Loc RuleEditor_To}" Style="{StaticResource InlineText}" Margin="10,0"/>
                         <TextBox x:Name="EndBox" Width="80"
-                                 AutomationProperties.Name="{loc:Loc RuleEditor_To}"/>
+                                 AutomationProperties.Name="{loc:Loc RuleEditor_EndTimeAutomation}"/>
                     </StackPanel>
 
                     <TextBlock Grid.Row="10" Text="{loc:Loc RuleEditor_DaysLabel}" Style="{StaticResource FieldLabel}"/>
@@ -161,7 +161,8 @@
                              VerticalContentAlignment="Top"
                              AutomationProperties.Name="{loc:Loc RuleEditor_NetworksLabel}"/>
                     <Button Grid.Row="14" Grid.Column="2" x:Name="AddNetworkButton" Content="{loc:Loc RuleEditor_AddNetwork}"
-                            Margin="0,0,0,8" MinWidth="86" VerticalAlignment="Top" Click="OnAddNetwork"/>
+                            Margin="0,0,0,8" MinWidth="86" VerticalAlignment="Top" Click="OnAddNetwork"
+                            ToolTipService.ShowOnDisabled="True"/>
                     <TextBlock Grid.Row="15" Grid.Column="1" Grid.ColumnSpan="2" Text="{loc:Loc RuleEditor_NetworkHint}"
                                Style="{StaticResource FieldHint}"/>
 
@@ -242,7 +243,7 @@
                                  AutomationProperties.Name="{loc:Loc RuleEditor_QuotaLabel}"/>
                         <TextBlock Text="{loc:Loc RateUnit_MB}" Style="{StaticResource InlineText}" Margin="8,0,12,0"/>
                         <ComboBox x:Name="PeriodCombo" MinWidth="140"
-                                  AutomationProperties.Name="{loc:Loc RuleEditor_QuotaLabel}"/>
+                                  AutomationProperties.Name="{loc:Loc RuleEditor_QuotaPeriodAutomation}"/>
                     </StackPanel>
 
                     <TextBlock Grid.Row="21" Text="{loc:Loc RuleEditor_WhenUsedUp}" Style="{StaticResource FieldLabel}"

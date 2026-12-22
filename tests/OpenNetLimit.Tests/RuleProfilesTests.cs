@@ -331,6 +331,25 @@ public sealed class RuleProfilesTests
         });
     }
 
+    [Fact]
+    public void RuleRow_ShowsInactiveProfileState_WhenRuleBelongsToAnotherProfile()
+    {
+        var gamingRule = new BandwidthRule
+        {
+            ProcessName = "steam",
+            ProfileName = "Gaming",
+            Enabled = true,
+            Action = RuleAction.Limit,
+            DownloadBytesPerSecond = 1024 * 1024
+        };
+
+        var underDefault = new RuleRow(gamingRule, quota: null, activeProfile: ProfilesState.DefaultProfileName);
+        Assert.Equal(OpenNetLimit.UI.Services.LocalizationManager.Text("Rules_InactiveProfile"), underDefault.StateDisplay);
+
+        var underGaming = new RuleRow(gamingRule, quota: null, activeProfile: "Gaming");
+        Assert.Equal(OpenNetLimit.UI.Services.LocalizationManager.Text("Rules_On"), underGaming.StateDisplay);
+    }
+
     private static EngineWorker CreateWorker(
         string dataDir,
         RuleEngine rules,

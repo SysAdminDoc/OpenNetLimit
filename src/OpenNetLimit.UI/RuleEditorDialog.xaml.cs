@@ -35,8 +35,9 @@ public partial class RuleEditorDialog : Window
         _currentNetwork = currentNetwork;
         // Nothing to add until the service has said which networks the PC is on.
         AddNetworkButton.IsEnabled = currentNetwork is { NetworkNames.Length: > 0 };
-        if (currentNetwork is { NetworkNames.Length: > 0 })
-            AddNetworkButton.ToolTip = string.Join(", ", currentNetwork.NetworkNames);
+        AddNetworkButton.ToolTip = currentNetwork is { NetworkNames.Length: > 0 }
+            ? string.Join(", ", currentNetwork.NetworkNames)
+            : LocalizationManager.Text("RuleEditor_AddNetworkDisabledHint");
         Title = HeaderTitle.Text = LocalizationManager.Text(original is null ? "RuleEditor_AddTitle" : "RuleEditor_EditTitle");
 
         EditorChoices.Fill(ActionCombo,

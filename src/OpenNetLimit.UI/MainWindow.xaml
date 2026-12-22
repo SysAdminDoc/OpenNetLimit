@@ -65,7 +65,7 @@
                                 VerticalAlignment="Center"
                                 Click="OnAddProfile"
                                 IsEnabled="{Binding CanManageProfiles}"
-                                ToolTip="{loc:Loc Profile_AddHint}"
+                                ToolTip="{Binding ProfileAddHint}"
                                 ToolTipService.ShowOnDisabled="True"
                                 AutomationProperties.Name="{loc:Loc Profile_AddAutomation}"/>
                         <Button x:Name="DeleteProfileButton"
@@ -75,7 +75,7 @@
                                 VerticalAlignment="Center"
                                 Click="OnDeleteProfile"
                                 IsEnabled="{Binding CanDeleteActiveProfile}"
-                                ToolTip="{loc:Loc Profile_DeleteHint}"
+                                ToolTip="{Binding ProfileDeleteHint}"
                                 ToolTipService.ShowOnDisabled="True"
                                 AutomationProperties.Name="{loc:Loc Profile_DeleteAutomation}"/>
                     </StackPanel>
@@ -152,8 +152,7 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="{Binding PowerWatchBannerText}" VerticalAlignment="Center"
-                           TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,12,0"
-                           AutomationProperties.LiveSetting="Polite">
+                           TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,12,0">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                             <Style.Triggers>
@@ -166,9 +165,11 @@
                 </TextBlock>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="{loc:Loc PowerWatch_EditButton}" Style="{StaticResource CompactButton}"
-                            Margin="0,0,8,0" Click="OnEditPowerWatch"/>
+                            Margin="0,0,8,0" Click="OnEditPowerWatch"
+                            AutomationProperties.Name="{loc:Loc PowerWatch_EditAutomation}"/>
                     <Button Content="{loc:Loc PowerWatch_CancelButton}" Style="{StaticResource CompactButton}"
-                            Click="OnCancelPowerWatch"/>
+                            Click="OnCancelPowerWatch"
+                            AutomationProperties.Name="{loc:Loc PowerWatch_CancelAutomation}"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -349,6 +350,7 @@
                                             <TextBox x:Name="ProcessSearchBox"
                                                      Text="{Binding ProcessSearchText, UpdateSourceTrigger=PropertyChanged}"
                                                      MinHeight="28" Height="28" Padding="8,2" FontSize="12"
+                                                     KeyDown="OnSearchBoxKeyDown"
                                                      AutomationProperties.Name="{loc:Loc ProcessList_SearchAutomation}"/>
                                             <TextBlock Text="{loc:Loc ProcessList_SearchPlaceholder}"
                                                        Margin="10,0,8,0" VerticalAlignment="Center" FontSize="12"
@@ -498,7 +500,9 @@
                                                   ToolTip="{Binding LimitMenuHint}"/>
                                         <Separator/>
                                         <MenuItem Header="{loc:Loc Menu_WhenTransferFinishes}" Click="OnConfigurePowerWatch"
-                                                  IsEnabled="{Binding CanStartPowerWatch}"/>
+                                                  IsEnabled="{Binding CanStartPowerWatch}"
+                                                  ToolTipService.ShowOnDisabled="True"
+                                                  ToolTip="{loc:Loc PowerWatch_MenuDisabledHint}"/>
                                     </ContextMenu>
                                 </DataGrid.ContextMenu>
                                 <DataGrid.Columns>
@@ -689,15 +693,16 @@
                                             MinWidth="96" Margin="0,0,8,0" ToolTipService.ShowOnDisabled="True"
                                             IsEnabled="{Binding CanEdit}" ToolTip="{Binding EditHint}"/>
                                     <Button Content="{loc:Loc Rules_Edit}" Style="{StaticResource ToolbarButton}" Click="OnEditRule"
-                                            IsEnabled="{Binding CanChangeSelectedRule}" ToolTip="{Binding EditHint}"/>
+                                            IsEnabled="{Binding CanChangeSelectedRule}" ToolTip="{Binding RuleActionHint}"/>
                                     <Button Content="{Binding ToggleLabel}" Style="{StaticResource ToolbarButton}" Click="OnToggleRule"
-                                            IsEnabled="{Binding CanChangeSelectedRule}" ToolTip="{Binding EditHint}"/>
+                                            IsEnabled="{Binding CanChangeSelectedRule}" ToolTip="{Binding RuleActionHint}"/>
                                     <Button Content="{loc:Loc Rules_Delete}" Style="{StaticResource ToolbarButton}" Click="OnDeleteRule"
-                                            IsEnabled="{Binding CanChangeSelectedRule}" ToolTip="{Binding EditHint}"/>
+                                            IsEnabled="{Binding CanChangeSelectedRule}" ToolTip="{Binding RuleActionHint}"/>
                                     <Border Width="1" Background="{DynamicResource BorderBrush}" Margin="4,6,12,6"/>
                                     <Button Content="{loc:Loc Rules_Import}" Style="{StaticResource ToolbarButton}" Click="OnImportRules"
                                             IsEnabled="{Binding CanEdit}" ToolTip="{Binding EditHint}"/>
-                                    <Button Content="{loc:Loc Rules_Export}" Style="{StaticResource ToolbarButton}" Click="OnExportRules"/>
+                                    <Button Content="{loc:Loc Rules_Export}" Style="{StaticResource ToolbarButton}" Click="OnExportRules"
+                                            IsEnabled="{Binding CanExport}"/>
                                     <Button Content="{loc:Loc Rules_Refresh}" Style="{StaticResource ToolbarButton}" Click="OnRefreshRules"/>
                                 </StackPanel>
                             </Grid>
@@ -706,6 +711,7 @@
                                       SelectedItem="{Binding SelectedRule, Mode=TwoWay}"
                                       loc:DataGridRightClick.SelectRowOnRightClick="True"
                                       MouseDoubleClick="OnRuleDoubleClick"
+                                      PreviewKeyDown="OnRulesGridKeyDown"
                                       Style="{StaticResource DataGridStyle}"
                                       AutomationProperties.Name="{loc:Loc Rules_GridAutomation}">
                                 <DataGrid.ContextMenu>
@@ -781,9 +787,9 @@
                                     <Button Content="{loc:Loc Alerts_Add}" Style="{StaticResource ToolbarButton}" Click="OnAddAlert"
                                             MinWidth="96" IsEnabled="{Binding CanEdit}" ToolTip="{Binding EditHint}"/>
                                     <Button Content="{loc:Loc Rules_Edit}" Style="{StaticResource ToolbarButton}" Click="OnEditAlert"
-                                            IsEnabled="{Binding CanChangeSelectedAlert}" ToolTip="{Binding EditHint}"/>
+                                            IsEnabled="{Binding CanChangeSelectedAlert}" ToolTip="{Binding AlertActionHint}"/>
                                     <Button Content="{loc:Loc Rules_Delete}" Style="{StaticResource ToolbarButton}" Click="OnDeleteAlert"
-                                            IsEnabled="{Binding CanChangeSelectedAlert}" ToolTip="{Binding EditHint}"/>
+                                            IsEnabled="{Binding CanChangeSelectedAlert}" ToolTip="{Binding AlertActionHint}"/>
                                 </StackPanel>
                             </Grid>
 
@@ -791,6 +797,7 @@
                                       SelectedItem="{Binding SelectedAlert, Mode=TwoWay}"
                                       loc:DataGridRightClick.SelectRowOnRightClick="True"
                                       MouseDoubleClick="OnAlertDoubleClick"
+                                      PreviewKeyDown="OnAlertsGridKeyDown"
                                       Style="{StaticResource DataGridStyle}"
                                       AutomationProperties.Name="{loc:Loc Alerts_GridAutomation}">
                                 <DataGrid.ContextMenu>
@@ -864,7 +871,8 @@
                                              Margin="0,0,14,0" GroupName="HistorySpan"/>
                                 <Button Content="{loc:Loc History_Refresh}" Click="OnHistoryRefresh" MinWidth="86"/>
                                 <Button Content="{loc:Loc History_Export}" Click="OnHistoryExport" MinWidth="86" Margin="8,0,0,0"
-                                        IsEnabled="{Binding CanExport}" ToolTip="{loc:Loc History_ExportHint}"/>
+                                        IsEnabled="{Binding CanExport}" ToolTip="{loc:Loc History_ExportHint}"
+                                        ToolTipService.ShowOnDisabled="True"/>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -898,6 +906,22 @@
                                                     TooltipTextPaint="{Binding TooltipTextPaint}"
                                                     AnimationsSpeed="00:00:00.300"
                                                     AutomationProperties.Name="{loc:Loc History_Automation}"/>
+                                <TextBlock Grid.Row="1" Text="{loc:Loc History_ChartEmpty}"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           TextWrapping="Wrap" TextAlignment="Center"
+                                           Margin="24,0" IsHitTestVisible="False">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding CanExport}" Value="False">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                             </Grid>
                         </Border>
 
@@ -981,6 +1005,7 @@
                                     <TextBox x:Name="ConnectionLogSearchBox"
                                              Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
                                              MinHeight="34" Height="34" Padding="10,4" FontSize="12"
+                                             KeyDown="OnSearchBoxKeyDown"
                                              AutomationProperties.Name="{loc:Loc ConnLog_SearchAutomation}"/>
                                     <TextBlock Text="{loc:Loc ConnLog_SearchPlaceholder}"
                                                Margin="10,0,8,0" VerticalAlignment="Center" FontSize="12"
@@ -1005,9 +1030,11 @@
                                              Margin="0,0,14,0" GroupName="ConnLogFilter" VerticalAlignment="Center"/>
                                 <Button Content="{loc:Loc History_Refresh}" Click="OnConnectionLogRefresh" MinWidth="78"/>
                                 <Button Content="{loc:Loc ConnLog_Copy}" Click="OnConnectionLogCopy" MinWidth="70" Margin="8,0,0,0"
-                                        IsEnabled="{Binding CanCopy}"/>
+                                        IsEnabled="{Binding CanCopy}" ToolTip="{loc:Loc ConnLog_CopyHint}"
+                                        ToolTipService.ShowOnDisabled="True"/>
                                 <Button Content="{loc:Loc ConnLog_Clear}" Click="OnConnectionLogClear" MinWidth="70" Margin="8,0,0,0"
-                                        IsEnabled="{Binding CanClear}"/>
+                                        IsEnabled="{Binding CanClear}" ToolTip="{loc:Loc ConnLog_ClearHint}"
+                                        ToolTipService.ShowOnDisabled="True"/>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -1055,7 +1082,7 @@
                                 </DataGrid.Columns>
                             </DataGrid>
                             <TextBlock x:Name="ConnectionLogEmptyText"
-                                       Text="{loc:Loc ConnLog_Empty}"
+                                       Text="{Binding EmptyMessage}"
                                        Foreground="{DynamicResource MutedTextBrush}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"
                                        TextWrapping="Wrap" TextAlignment="Center"

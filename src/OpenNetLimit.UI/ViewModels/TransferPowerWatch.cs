@@ -253,11 +253,11 @@ public sealed class TransferPowerWatch
         {
             case PowerWatchAction.Sleep:
                 if (!SetSuspendState(hibernate: false, forceCritical: false, disableWakeEvent: false))
-                    throw new InvalidOperationException("Windows could not enter Sleep mode.");
+                    throw new InvalidOperationException(LocalizationManager.Text("PowerWatch_SleepFailed"));
                 break;
             case PowerWatchAction.Hibernate:
                 if (!SetSuspendState(hibernate: true, forceCritical: false, disableWakeEvent: false))
-                    throw new InvalidOperationException("Windows could not enter Hibernate mode (hibernation may be disabled).");
+                    throw new InvalidOperationException(LocalizationManager.Text("PowerWatch_HibernateFailed"));
                 break;
             case PowerWatchAction.Shutdown:
                 var shutdownPath = System.IO.Path.Combine(Environment.SystemDirectory, "shutdown.exe");
@@ -268,9 +268,9 @@ public sealed class TransferPowerWatch
                 }))
                 {
                     if (proc is null)
-                        throw new InvalidOperationException("Failed to start Windows shutdown.");
+                        throw new InvalidOperationException(LocalizationManager.Text("PowerWatch_ShutdownStartFailed"));
                     if (proc.WaitForExit(5000) && proc.ExitCode != 0)
-                        throw new InvalidOperationException($"Windows shutdown failed (exit code {proc.ExitCode}).");
+                        throw new InvalidOperationException(LocalizationManager.Format("PowerWatch_ShutdownExitFailed", proc.ExitCode));
                 }
                 break;
         }

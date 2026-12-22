@@ -392,6 +392,31 @@ public sealed class HistoryAndEmptyStateTests
         });
     }
 
+    [Fact]
+    public void HistoryViewModel_UsesLocalizedAllProcessesLabel_AndRelocalizes()
+    {
+        WpfApp.Run(() =>
+        {
+            var previous = LocalizationManager.CurrentCultureCode;
+            try
+            {
+                LocalizationManager.SetCulture("en", save: false);
+                using var vm = new HistoryViewModel(_ => Task.FromResult<string?>(null), () => false);
+                Assert.Equal(LocalizationManager.Text("History_AllProcesses"), vm.SelectedProcess);
+                Assert.Equal(LocalizationManager.Text("History_AllProcesses"), vm.ProcessNames[0]);
+
+                LocalizationManager.SetCulture("es", save: false);
+                vm.Relocalize();
+                Assert.Equal(LocalizationManager.Text("History_AllProcesses"), vm.SelectedProcess);
+                Assert.Equal(LocalizationManager.Text("History_AllProcesses"), vm.ProcessNames[0]);
+            }
+            finally
+            {
+                LocalizationManager.SetCulture(previous, save: false);
+            }
+        });
+    }
+
     private sealed class StubVerifier : IProcessVerifier
     {
         public Task<ProcessVerificationInfo> VerifyFileAsync(string processPath, CancellationToken ct = default) =>

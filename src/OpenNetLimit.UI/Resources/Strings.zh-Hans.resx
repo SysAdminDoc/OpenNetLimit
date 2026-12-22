@@ -99,7 +99,7 @@
   <data name="Setup_RequirementsTitle" xml:space="preserve"><value>环境要求</value></data>
   <data name="Setup_Title" xml:space="preserve"><value>OpenNetLimit：首次运行设置</value></data>
   <data name="Setup_WelcomeBody" xml:space="preserve"><value>OpenNetLimit 可监控并控制 Windows 电脑上每个应用的网络带宽。</value></data>
-  <data name="Setup_WelcomeHint" xml:space="preserve"><value>本向导会帮你完成基本设置，之后随时可以修改。</value></data>
+  <data name="Setup_WelcomeHint" xml:space="preserve"><value>本快速指南介绍运行要求以及基本用法。</value></data>
   <data name="Setup_WelcomeTitle" xml:space="preserve"><value>欢迎使用 OpenNetLimit</value></data>
   <data name="Status_Connected" xml:space="preserve"><value>已连接</value></data>
   <data name="Status_Connecting" xml:space="preserve"><value>连接中…</value></data>
@@ -107,7 +107,7 @@
   <data name="Status_EngineFailed" xml:space="preserve"><value>启动失败</value></data>
   <data name="Status_EngineFailed_Detail" xml:space="preserve"><value>服务正在运行，但无法启动数据包过滤。详情见 C:\ProgramData\OpenNetLimit\last-error.txt。</value></data>
   <data name="Status_Paused" xml:space="preserve"><value>已暂停</value></data>
-  <data name="Status_Paused_Detail" xml:space="preserve"><value>数据包过滤已关闭，WinDivert 驱动已卸载。可从托盘菜单恢复。</value></data>
+  <data name="Status_Paused_Detail" xml:space="preserve"><value>数据包过滤已关闭，WinDivert 驱动已卸载。可点击上方「恢复」或通过托盘菜单恢复。</value></data>
   <data name="Status_ServiceDisconnected" xml:space="preserve"><value>服务已断开</value></data>
   <data name="Status_ServiceNotInstalled" xml:space="preserve"><value>服务未安装</value></data>
   <data name="Status_ServiceNotInstalled_Detail" xml:space="preserve"><value>请用 OpenNetLimit 安装程序安装服务；若使用 ZIP 版，请在该目录以管理员身份打开 PowerShell 运行 Install-Service.ps1。</value></data>
@@ -115,7 +115,7 @@
   <data name="Status_ServiceNotRunning_Detail" xml:space="preserve"><value>服务已安装但已停止。请以管理员身份打开 PowerShell 执行：Start-Service OpenNetLimit</value></data>
   <data name="StatusBar_ActiveRules" xml:space="preserve"><value>生效规则：{0}</value></data>
   <data name="StatusBar_Automation" xml:space="preserve"><value>状态栏</value></data>
-  <data name="StatusBar_Connections" xml:space="preserve"><value>连接数：{0}</value></data>
+  <data name="StatusBar_Connections" xml:space="preserve"><value>活跃应用：{0}</value></data>
   <data name="StatusBar_Mode" xml:space="preserve"><value>模式：{0}</value></data>
   <data name="StatusBar_RecentAlerts" xml:space="preserve"><value>最近告警：{0}</value></data>
   <data name="Theme_Dark" xml:space="preserve"><value>深色</value></data>
@@ -505,8 +505,8 @@
   <data name="Settings_AutoPauseReadOnly" xml:space="preserve"><value>请以管理员身份运行并连接服务以编辑自动暂停列表。</value></data>
   <data name="Ask_WildcardPathAutomation" xml:space="preserve"><value>使用版本路径通配符以适配后续更新</value></data>
   <data name="Ask_WildcardPath" xml:space="preserve"><value>跨更新匹配（{0}）</value></data>
-  <data name="Ask_PublisherVerified" xml:space="preserve"><value>已由 {0} 签名 — 规则将验证此发布者签名。</value></data>
-  <data name="Ask_PublisherUnsigned" xml:space="preserve"><value>未签名的可执行文件 — 通配符将匹配该版本目录中的任意程序。</value></data>
+  <data name="Ask_PublisherVerified" xml:space="preserve"><value>已由 {0} 签名：规则将验证此发布者签名。</value></data>
+  <data name="Ask_PublisherUnsigned" xml:space="preserve"><value>未签名的可执行文件：通配符将匹配该版本目录中的任意程序。</value></data>
   <data name="RuleEditor_UseWildcard" xml:space="preserve"><value>适配更新</value></data>
   <data name="RuleEditor_UseWildcardHint" xml:space="preserve"><value>将版本号目录段替换为 * 通配符，使规则在应用更新后继续生效。</value></data>
   <data name="RuleEditor_PublisherLabel" xml:space="preserve"><value>发布者</value></data>
@@ -541,12 +541,36 @@
   <data name="PowerWatch_StartButton" xml:space="preserve"><value>开始监视</value></data>
   <data name="PowerWatch_BadThreshold" xml:space="preserve"><value>请输入 1 到 1,048,576 之间的整数 KB/s。</value></data>
   <data name="PowerWatch_BadMinutes" xml:space="preserve"><value>请输入 1 到 240 之间的整数分钟。</value></data>
-  <data name="PowerWatch_BannerWaiting" xml:space="preserve"><value>正在监视 {0} — 等待速率高于 {1} 后激活（{2}）。</value></data>
-  <data name="PowerWatch_BannerArmed" xml:space="preserve"><value>正在监视 {0} — 已激活；低于 {3} 持续 {2} 分钟后将{1}。</value></data>
-  <data name="PowerWatch_BannerCountdown" xml:space="preserve"><value>{0} 传输似乎已完成 — 将在 {2} 后{1}。</value></data>
+  <data name="PowerWatch_BannerWaiting" xml:space="preserve"><value>正在监视 {0}：等待速率高于 {1} 后激活（{2}）。</value></data>
+  <data name="PowerWatch_BannerArmed" xml:space="preserve"><value>正在监视 {0}：已激活（低于 {3} 持续 {2} 分钟后{1}）。</value></data>
+  <data name="PowerWatch_BannerCountdown" xml:space="preserve"><value>{0} 传输似乎已完成：将在 {2} 后{1}。</value></data>
   <data name="PowerWatch_EditButton" xml:space="preserve"><value>编辑</value></data>
   <data name="PowerWatch_CancelButton" xml:space="preserve"><value>取消</value></data>
-  <data name="PowerWatch_FinalWarningTitle" xml:space="preserve"><value>传输已完成 — 即将执行电源操作</value></data>
+  <data name="PowerWatch_FinalWarningTitle" xml:space="preserve"><value>传输已完成：即将执行电源操作</value></data>
   <data name="PowerWatch_FinalWarningBody" xml:space="preserve"><value>{0} 已空闲，将在 {2} 后{1}（除非取消）。</value></data>
   <data name="PowerWatch_FailedTitle" xml:space="preserve"><value>电源操作失败</value></data>
+  <data name="RuleEditor_StartTimeAutomation" xml:space="preserve"><value>开始时间</value></data>
+  <data name="RuleEditor_EndTimeAutomation" xml:space="preserve"><value>结束时间</value></data>
+  <data name="RuleEditor_QuotaPeriodAutomation" xml:space="preserve"><value>流量上限周期</value></data>
+  <data name="RuleEditor_AddNetworkDisabledHint" xml:space="preserve"><value>联网并连接到服务后才能添加当前网络。</value></data>
+  <data name="PowerWatch_EditAutomation" xml:space="preserve"><value>编辑传输完成操作</value></data>
+  <data name="PowerWatch_CancelAutomation" xml:space="preserve"><value>取消传输完成操作</value></data>
+  <data name="PowerWatch_CloseWarningTitle" xml:space="preserve"><value>传输完成操作已启用</value></data>
+  <data name="PowerWatch_CloseWarningMessage" xml:space="preserve"><value>当前已启用传输完成电源操作。退出 OpenNetLimit 将取消该操作。
+
+仍要退出吗？</value></data>
+  <data name="PowerWatch_MenuDisabledHint" xml:space="preserve"><value>连接服务后选择单个应用即可监视传输完成。</value></data>
+  <data name="PowerWatch_SleepFailed" xml:space="preserve"><value>Windows 无法进入睡眠模式。</value></data>
+  <data name="PowerWatch_HibernateFailed" xml:space="preserve"><value>Windows 无法进入休眠模式（系统可能未启用休眠）。</value></data>
+  <data name="PowerWatch_ShutdownStartFailed" xml:space="preserve"><value>无法启动 Windows 关机。</value></data>
+  <data name="PowerWatch_ShutdownExitFailed" xml:space="preserve"><value>Windows 关机失败（退出代码 {0}）。</value></data>
+  <data name="Settings_InvalidServiceResponse" xml:space="preserve"><value>服务返回了无效响应。</value></data>
+  <data name="Settings_StartupWriteFailed" xml:space="preserve"><value>无法更新 Windows 登录自启动设置。</value></data>
+  <data name="Rules_InactiveProfile" xml:space="preserve"><value>其他配置</value></data>
+  <data name="Rules_SelectRowHint" xml:space="preserve"><value>请先选择一条规则。</value></data>
+  <data name="Alerts_SelectRowHint" xml:space="preserve"><value>请先选择一条告警。</value></data>
+  <data name="ConnLog_CopyHint" xml:space="preserve"><value>复制已选行；未选择时复制所有可见行</value></data>
+  <data name="ConnLog_ClearHint" xml:space="preserve"><value>清空当前视图中的连接日志条目</value></data>
+  <data name="ConnLog_EmptyDisconnected" xml:space="preserve"><value>未连接到 OpenNetLimit 服务。</value></data>
+  <data name="History_ChartEmpty" xml:space="preserve"><value>当前所选范围内暂无带宽历史记录。</value></data>
 </root>

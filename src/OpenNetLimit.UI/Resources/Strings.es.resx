@@ -98,7 +98,7 @@
   <data name="Setup_RequirementsTitle" xml:space="preserve"><value>Requisitos</value></data>
   <data name="Setup_Title" xml:space="preserve"><value>OpenNetLimit: Configuracion inicial</value></data>
   <data name="Setup_WelcomeBody" xml:space="preserve"><value>OpenNetLimit supervisa y controla el ancho de banda de red por aplicacion en su PC Windows.</value></data>
-  <data name="Setup_WelcomeHint" xml:space="preserve"><value>Este asistente le ayuda a configurar los ajustes esenciales. Puede cambiarlos mas tarde.</value></data>
+  <data name="Setup_WelcomeHint" xml:space="preserve"><value>Esta guia rapida resume los requisitos y muestra como empezar.</value></data>
   <data name="Setup_WelcomeTitle" xml:space="preserve"><value>Bienvenido a OpenNetLimit</value></data>
   <data name="Status_Connected" xml:space="preserve"><value>Conectado</value></data>
   <data name="Status_Connecting" xml:space="preserve"><value>Conectando...</value></data>
@@ -106,7 +106,7 @@
   <data name="Status_EngineFailed" xml:space="preserve"><value>No se pudo iniciar</value></data>
   <data name="Status_EngineFailed_Detail" xml:space="preserve"><value>El servicio se esta ejecutando pero no pudo iniciar el filtrado de paquetes. Los detalles estan en C:\ProgramData\OpenNetLimit\last-error.txt.</value></data>
   <data name="Status_Paused" xml:space="preserve"><value>En pausa</value></data>
-  <data name="Status_Paused_Detail" xml:space="preserve"><value>El filtrado de paquetes está desactivado y el controlador WinDivert está descargado. Reanúdalo desde el menú de la bandeja.</value></data>
+  <data name="Status_Paused_Detail" xml:space="preserve"><value>El filtrado de paquetes está desactivado y el controlador WinDivert está descargado. Haz clic en Reanudar arriba o usa el menú de la bandeja.</value></data>
   <data name="Status_ServiceDisconnected" xml:space="preserve"><value>Servicio desconectado</value></data>
   <data name="Status_ServiceNotInstalled" xml:space="preserve"><value>Servicio no instalado</value></data>
   <data name="Status_ServiceNotInstalled_Detail" xml:space="preserve"><value>Instálalo con el instalador de OpenNetLimit. Si usas el ZIP, ejecuta Install-Service.ps1 desde PowerShell como administrador en esa carpeta.</value></data>
@@ -114,7 +114,7 @@
   <data name="Status_ServiceNotRunning_Detail" xml:space="preserve"><value>El servicio esta instalado pero detenido. Inicialo desde PowerShell como administrador con: Start-Service OpenNetLimit</value></data>
   <data name="StatusBar_ActiveRules" xml:space="preserve"><value>Reglas activas: {0}</value></data>
   <data name="StatusBar_Automation" xml:space="preserve"><value>Barra de estado</value></data>
-  <data name="StatusBar_Connections" xml:space="preserve"><value>Conexiones: {0}</value></data>
+  <data name="StatusBar_Connections" xml:space="preserve"><value>Apps activas: {0}</value></data>
   <data name="StatusBar_Mode" xml:space="preserve"><value>Modo: {0}</value></data>
   <data name="StatusBar_RecentAlerts" xml:space="preserve"><value>Alertas recientes: {0}</value></data>
   <data name="Theme_Dark" xml:space="preserve"><value>Oscuro</value></data>
@@ -484,7 +484,7 @@ Elige Sí para ocultarlo en la bandeja del sistema, No para salir de todos modos
   <data name="Settings_GeoIpLabel" xml:space="preserve"><value>GeoIP</value></data>
   <data name="Settings_ApiKeyLabel" xml:space="preserve"><value>Clave de API REST</value></data>
   <data name="Settings_RetentionLabel" xml:space="preserve"><value>Retención del historial</value></data>
-  <data name="Settings_StatusConfigured" xml:space="preserve"><value>Configurada</value></data>
+  <data name="Settings_StatusConfigured" xml:space="preserve"><value>Configurado</value></data>
   <data name="Settings_StatusNotConfigured" xml:space="preserve"><value>Sin configurar</value></data>
   <data name="Settings_StatusEnabled" xml:space="preserve"><value>Habilitado</value></data>
   <data name="Settings_StatusDisabled" xml:space="preserve"><value>Deshabilitado</value></data>
@@ -548,4 +548,28 @@ Elige Sí para ocultarlo en la bandeja del sistema, No para salir de todos modos
   <data name="PowerWatch_FinalWarningTitle" xml:space="preserve"><value>Transferencia terminada: acción inminente</value></data>
   <data name="PowerWatch_FinalWarningBody" xml:space="preserve"><value>{0} está inactivo. {1} en {2} salvo que canceles.</value></data>
   <data name="PowerWatch_FailedTitle" xml:space="preserve"><value>Error en acción de energía</value></data>
+  <data name="RuleEditor_StartTimeAutomation" xml:space="preserve"><value>Hora de inicio</value></data>
+  <data name="RuleEditor_EndTimeAutomation" xml:space="preserve"><value>Hora de fin</value></data>
+  <data name="RuleEditor_QuotaPeriodAutomation" xml:space="preserve"><value>Período del límite de datos</value></data>
+  <data name="RuleEditor_AddNetworkDisabledHint" xml:space="preserve"><value>Conéctate al servicio mientras estés en línea para agregar la red actual.</value></data>
+  <data name="PowerWatch_EditAutomation" xml:space="preserve"><value>Editar acción al terminar</value></data>
+  <data name="PowerWatch_CancelAutomation" xml:space="preserve"><value>Cancelar acción al terminar</value></data>
+  <data name="PowerWatch_CloseWarningTitle" xml:space="preserve"><value>Acción al terminar activa</value></data>
+  <data name="PowerWatch_CloseWarningMessage" xml:space="preserve"><value>Hay una acción al terminar la transferencia activa. Si cierras OpenNetLimit, se cancelará.
+
+¿Salir de todos modos?</value></data>
+  <data name="PowerWatch_MenuDisabledHint" xml:space="preserve"><value>Selecciona una sola aplicación con el servicio conectado para vigilar su transferencia.</value></data>
+  <data name="PowerWatch_SleepFailed" xml:space="preserve"><value>Windows no pudo entrar en modo de suspensión.</value></data>
+  <data name="PowerWatch_HibernateFailed" xml:space="preserve"><value>Windows no pudo hibernar (la hibernación puede estar desactivada).</value></data>
+  <data name="PowerWatch_ShutdownStartFailed" xml:space="preserve"><value>No se pudo iniciar el apagado de Windows.</value></data>
+  <data name="PowerWatch_ShutdownExitFailed" xml:space="preserve"><value>Falló el apagado de Windows (código de salida {0}).</value></data>
+  <data name="Settings_InvalidServiceResponse" xml:space="preserve"><value>Respuesta no válida del servicio.</value></data>
+  <data name="Settings_StartupWriteFailed" xml:space="preserve"><value>No se pudo actualizar el inicio automático con Windows.</value></data>
+  <data name="Rules_InactiveProfile" xml:space="preserve"><value>Otro perfil</value></data>
+  <data name="Rules_SelectRowHint" xml:space="preserve"><value>Selecciona primero una regla.</value></data>
+  <data name="Alerts_SelectRowHint" xml:space="preserve"><value>Selecciona primero una alerta.</value></data>
+  <data name="ConnLog_CopyHint" xml:space="preserve"><value>Copiar las filas seleccionadas, o todas las visibles si no hay ninguna seleccionada</value></data>
+  <data name="ConnLog_ClearHint" xml:space="preserve"><value>Ocultar las filas actuales del registro en esta vista</value></data>
+  <data name="ConnLog_EmptyDisconnected" xml:space="preserve"><value>No conectado al servicio de OpenNetLimit.</value></data>
+  <data name="History_ChartEmpty" xml:space="preserve"><value>Aún no hay historial de ancho de banda para esta selección.</value></data>
 </root>

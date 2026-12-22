@@ -75,7 +75,7 @@
   <data name="ServiceStatus_Automation" xml:space="preserve"><value>Service status</value></data>
   <data name="SetLimit_DownloadAutomation" xml:space="preserve"><value>Download limit in KB/s</value></data>
   <data name="SetLimit_DownloadLabel" xml:space="preserve"><value>Download:</value></data>
-  <data name="SetLimit_InvalidMessage" xml:space="preserve"><value>Please enter valid non-negative numbers.</value></data>
+  <data name="SetLimit_InvalidMessage" xml:space="preserve"><value>Enter whole numbers (0 or higher).</value></data>
   <data name="SetLimit_InvalidTitle" xml:space="preserve"><value>Invalid Input</value></data>
   <data name="SetLimit_ProcessLabel" xml:space="preserve"><value>Limit bandwidth for: {0}</value></data>
   <data name="SetLimit_ServiceLabel" xml:space="preserve"><value>Limit bandwidth for the {0} service</value></data>
@@ -98,7 +98,7 @@
   <data name="Setup_RequirementsTitle" xml:space="preserve"><value>Requirements</value></data>
   <data name="Setup_Title" xml:space="preserve"><value>OpenNetLimit: First-Run Setup</value></data>
   <data name="Setup_WelcomeBody" xml:space="preserve"><value>OpenNetLimit monitors and controls per-application network bandwidth on your Windows PC.</value></data>
-  <data name="Setup_WelcomeHint" xml:space="preserve"><value>This wizard will help you configure the essential settings. You can change these later at any time.</value></data>
+  <data name="Setup_WelcomeHint" xml:space="preserve"><value>This quick guide covers the requirements and shows you how to get started.</value></data>
   <data name="Setup_WelcomeTitle" xml:space="preserve"><value>Welcome to OpenNetLimit</value></data>
   <data name="Status_Connected" xml:space="preserve"><value>Connected</value></data>
   <data name="Status_Connecting" xml:space="preserve"><value>Connecting...</value></data>
@@ -106,7 +106,7 @@
   <data name="Status_EngineFailed" xml:space="preserve"><value>Failed to start</value></data>
   <data name="Status_EngineFailed_Detail" xml:space="preserve"><value>The service is running but couldn't start packet filtering. Details are in C:\ProgramData\OpenNetLimit\last-error.txt.</value></data>
   <data name="Status_Paused" xml:space="preserve"><value>Paused</value></data>
-  <data name="Status_Paused_Detail" xml:space="preserve"><value>Packet filtering is off and the WinDivert driver is unloaded. Resume from the tray menu.</value></data>
+  <data name="Status_Paused_Detail" xml:space="preserve"><value>Packet filtering is off and the WinDivert driver is unloaded. Click Resume above or use the tray menu.</value></data>
   <data name="Status_ServiceDisconnected" xml:space="preserve"><value>Service disconnected</value></data>
   <data name="Status_ServiceNotInstalled" xml:space="preserve"><value>Service not installed</value></data>
   <data name="Status_ServiceNotInstalled_Detail" xml:space="preserve"><value>Install it with the OpenNetLimit setup. If you use the ZIP, run Install-Service.ps1 from an administrator PowerShell in that folder.</value></data>
@@ -114,7 +114,7 @@
   <data name="Status_ServiceNotRunning_Detail" xml:space="preserve"><value>The service is installed but stopped. Start it from an administrator PowerShell with: Start-Service OpenNetLimit</value></data>
   <data name="StatusBar_ActiveRules" xml:space="preserve"><value>Active Rules: {0}</value></data>
   <data name="StatusBar_Automation" xml:space="preserve"><value>Status bar</value></data>
-  <data name="StatusBar_Connections" xml:space="preserve"><value>Connections: {0}</value></data>
+  <data name="StatusBar_Connections" xml:space="preserve"><value>Active apps: {0}</value></data>
   <data name="StatusBar_Mode" xml:space="preserve"><value>Mode: {0}</value></data>
   <data name="StatusBar_RecentAlerts" xml:space="preserve"><value>Recent Alerts: {0}</value></data>
   <data name="Theme_Dark" xml:space="preserve"><value>Dark</value></data>
@@ -247,7 +247,7 @@
   <data name="Rules_TurnedOn" xml:space="preserve"><value>Turned on the rule for {0}.</value></data>
   <data name="Rules_TurnedOff" xml:space="preserve"><value>Turned off the rule for {0}.</value></data>
   <data name="Rules_Deleted" xml:space="preserve"><value>Deleted the rule for {0}.</value></data>
-  <data name="Rules_Restored" xml:space="preserve"><value>Put back the rule for {0}.</value></data>
+  <data name="Rules_Restored" xml:space="preserve"><value>Restored the rule for {0}.</value></data>
   <data name="Rules_Gone" xml:space="preserve"><value>The rule for {0} was deleted somewhere else, so nothing was changed.</value></data>
   <data name="Rules_Exported" xml:space="preserve"><value>Saved the rules to {1} ({0} in all).</value></data>
   <data name="Rules_Imported" xml:space="preserve"><value>Added the rules from {1} ({0} in all).</value></data>
@@ -270,7 +270,7 @@
   <data name="Alerts_Added" xml:space="preserve"><value>Added the alert {0}.</value></data>
   <data name="Alerts_Saved" xml:space="preserve"><value>Saved the alert {0}.</value></data>
   <data name="Alerts_Deleted" xml:space="preserve"><value>Deleted the alert {0}.</value></data>
-  <data name="Alerts_Restored" xml:space="preserve"><value>Put back the alert {0}.</value></data>
+  <data name="Alerts_Restored" xml:space="preserve"><value>Restored the alert {0}.</value></data>
   <data name="Action_Save" xml:space="preserve"><value>Save</value></data>
   <data name="RateUnit_MB" xml:space="preserve"><value>MB</value></data>
   <data name="RuleEditor_AddTitle" xml:space="preserve"><value>Add a rule</value></data>
@@ -401,7 +401,7 @@
   <data name="Ask_Next" xml:space="preserve"><value>Next app</value></data>
   <data name="Ask_AdminRequired" xml:space="preserve"><value>Run OpenNetLimit as administrator to answer.</value></data>
   <data name="Ask_Later" xml:space="preserve"><value>Later</value></data>
-  <data name="Ask_LaterHint" xml:space="preserve"><value>Closes this for now. The app keeps waiting, and the Applications card shows how many are.</value></data>
+  <data name="Ask_LaterHint" xml:space="preserve"><value>Closes this for now. The app keeps waiting, and the Applications card shows how many are waiting.</value></data>
   <data name="Action_Pause" xml:space="preserve"><value>Pause</value></data>
   <data name="Action_Resume" xml:space="preserve"><value>Resume</value></data>
   <data name="Pause_PauseHint" xml:space="preserve"><value>Pause traffic control and unload the WinDivert driver (for example while playing games with anti-cheat).</value></data>
@@ -479,7 +479,7 @@ Exit OpenNetLimit anyway?</value></data>
   <data name="Settings_UnitBytes" xml:space="preserve"><value>Bytes per second (B/s, KB/s, MB/s)</value></data>
   <data name="Settings_UnitBits" xml:space="preserve"><value>Bits per second (bps, Kbps, Mbps)</value></data>
   <data name="Settings_SectionBehavior" xml:space="preserve"><value>Tray and startup</value></data>
-  <data name="Settings_SectionIntegrations" xml:space="preserve"><value>Service &amp; integrations</value></data>
+  <data name="Settings_SectionIntegrations" xml:space="preserve"><value>Service and integrations</value></data>
   <data name="Settings_VirusTotalLabel" xml:space="preserve"><value>VirusTotal</value></data>
   <data name="Settings_GeoIpLabel" xml:space="preserve"><value>GeoIP</value></data>
   <data name="Settings_ApiKeyLabel" xml:space="preserve"><value>REST API key</value></data>
@@ -504,8 +504,8 @@ Exit OpenNetLimit anyway?</value></data>
   <data name="Settings_AutoPauseReadOnly" xml:space="preserve"><value>Run as Administrator while connected to the service to edit the auto-pause watchlist.</value></data>
   <data name="Ask_WildcardPathAutomation" xml:space="preserve"><value>Match future updates using versioned path wildcard</value></data>
   <data name="Ask_WildcardPath" xml:space="preserve"><value>Match across updates ({0})</value></data>
-  <data name="Ask_PublisherVerified" xml:space="preserve"><value>Signed by {0} — rule will require this verified publisher.</value></data>
-  <data name="Ask_PublisherUnsigned" xml:space="preserve"><value>Unsigned executable — wildcard will match any program in that versioned folder.</value></data>
+  <data name="Ask_PublisherVerified" xml:space="preserve"><value>Signed by {0}: this rule will require this verified publisher.</value></data>
+  <data name="Ask_PublisherUnsigned" xml:space="preserve"><value>Unsigned executable: this wildcard will match any program in that versioned folder.</value></data>
   <data name="RuleEditor_UseWildcard" xml:space="preserve"><value>Match updates</value></data>
   <data name="RuleEditor_UseWildcardHint" xml:space="preserve"><value>Replace the versioned folder segment with a * wildcard so the rule survives updates.</value></data>
   <data name="RuleEditor_PublisherLabel" xml:space="preserve"><value>Publisher</value></data>
@@ -540,12 +540,36 @@ Exit OpenNetLimit anyway?</value></data>
   <data name="PowerWatch_StartButton" xml:space="preserve"><value>Start watch</value></data>
   <data name="PowerWatch_BadThreshold" xml:space="preserve"><value>Enter a whole number between 1 and 1,048,576 KB/s.</value></data>
   <data name="PowerWatch_BadMinutes" xml:space="preserve"><value>Enter a whole number of minutes between 1 and 240.</value></data>
-  <data name="PowerWatch_BannerWaiting" xml:space="preserve"><value>Watching {0} — waiting for traffic above {1} before arming ({2}).</value></data>
-  <data name="PowerWatch_BannerArmed" xml:space="preserve"><value>Watching {0} — armed; will {1} after {2} min below {3}.</value></data>
-  <data name="PowerWatch_BannerCountdown" xml:space="preserve"><value>{0} transfer looks finished — {1} in {2}.</value></data>
+  <data name="PowerWatch_BannerWaiting" xml:space="preserve"><value>Watching {0}: waiting for traffic above {1} before arming ({2}).</value></data>
+  <data name="PowerWatch_BannerArmed" xml:space="preserve"><value>Watching {0}: armed ({1} after {2} min below {3}).</value></data>
+  <data name="PowerWatch_BannerCountdown" xml:space="preserve"><value>{0} transfer looks finished: {1} in {2}.</value></data>
   <data name="PowerWatch_EditButton" xml:space="preserve"><value>Edit</value></data>
   <data name="PowerWatch_CancelButton" xml:space="preserve"><value>Cancel</value></data>
-  <data name="PowerWatch_FinalWarningTitle" xml:space="preserve"><value>Transfer finished — action imminent</value></data>
+  <data name="PowerWatch_FinalWarningTitle" xml:space="preserve"><value>Transfer finished: action imminent</value></data>
   <data name="PowerWatch_FinalWarningBody" xml:space="preserve"><value>{0} is idle. {1} in {2} unless canceled.</value></data>
   <data name="PowerWatch_FailedTitle" xml:space="preserve"><value>Power action failed</value></data>
+  <data name="RuleEditor_StartTimeAutomation" xml:space="preserve"><value>Start time</value></data>
+  <data name="RuleEditor_EndTimeAutomation" xml:space="preserve"><value>End time</value></data>
+  <data name="RuleEditor_QuotaPeriodAutomation" xml:space="preserve"><value>Data cap period</value></data>
+  <data name="RuleEditor_AddNetworkDisabledHint" xml:space="preserve"><value>Connect to the service while online to add the current network.</value></data>
+  <data name="PowerWatch_EditAutomation" xml:space="preserve"><value>Edit power watch</value></data>
+  <data name="PowerWatch_CancelAutomation" xml:space="preserve"><value>Cancel power watch</value></data>
+  <data name="PowerWatch_CloseWarningTitle" xml:space="preserve"><value>Power watch is active</value></data>
+  <data name="PowerWatch_CloseWarningMessage" xml:space="preserve"><value>A transfer power watch is active. Exiting OpenNetLimit will cancel it.
+
+Exit anyway?</value></data>
+  <data name="PowerWatch_MenuDisabledHint" xml:space="preserve"><value>Select a single application while connected to watch its transfer.</value></data>
+  <data name="PowerWatch_SleepFailed" xml:space="preserve"><value>Windows couldn't enter Sleep mode.</value></data>
+  <data name="PowerWatch_HibernateFailed" xml:space="preserve"><value>Windows couldn't enter Hibernate mode (hibernation may be disabled).</value></data>
+  <data name="PowerWatch_ShutdownStartFailed" xml:space="preserve"><value>Couldn't start Windows shutdown.</value></data>
+  <data name="PowerWatch_ShutdownExitFailed" xml:space="preserve"><value>Windows shutdown failed (exit code {0}).</value></data>
+  <data name="Settings_InvalidServiceResponse" xml:space="preserve"><value>Invalid response from the service.</value></data>
+  <data name="Settings_StartupWriteFailed" xml:space="preserve"><value>Couldn't update the Windows sign-in startup setting.</value></data>
+  <data name="Rules_InactiveProfile" xml:space="preserve"><value>Other profile</value></data>
+  <data name="Rules_SelectRowHint" xml:space="preserve"><value>Select a rule first.</value></data>
+  <data name="Alerts_SelectRowHint" xml:space="preserve"><value>Select an alert first.</value></data>
+  <data name="ConnLog_CopyHint" xml:space="preserve"><value>Copy selected rows, or all visible rows when none are selected</value></data>
+  <data name="ConnLog_ClearHint" xml:space="preserve"><value>Hide current connection log rows in this view</value></data>
+  <data name="ConnLog_EmptyDisconnected" xml:space="preserve"><value>Not connected to the OpenNetLimit service.</value></data>
+  <data name="History_ChartEmpty" xml:space="preserve"><value>No bandwidth history recorded for this selection yet.</value></data>
 </root>

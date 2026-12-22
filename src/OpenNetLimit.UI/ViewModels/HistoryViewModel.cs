@@ -84,14 +84,19 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
 
     public bool HasTopApplications => TopApplications.Count > 0;
 
-    private ObservableCollection<string> _processNames = ["ALL"];
+    private static string AllProcessesLabel => LocalizationManager.Text("History_AllProcesses");
+    private bool _isAllSelected = true;
+
+    public bool HasChartData => _shown.Count > 0;
+
+    private ObservableCollection<string> _processNames = [AllProcessesLabel];
     public ObservableCollection<string> ProcessNames
     {
         get => _processNames;
         set => SetField(ref _processNames, value);
     }
 
-    private string _selectedProcess = "ALL";
+    private string _selectedProcess = AllProcessesLabel;
     private bool _updatingProcessList;
     public string SelectedProcess
     {
@@ -100,7 +105,12 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         {
             if (_updatingProcessList)
                 return;
-            var normalized = string.IsNullOrWhiteSpace(value) ? "ALL" : value;
+            var all = AllProcessesLabel;
+            bool isAll = string.IsNullOrWhiteSpace(value)
+                || value.Equals("ALL", StringComparison.OrdinalIgnoreCase)
+                || value.Equals(all, StringComparison.OrdinalIgnoreCase);
+            var normalized = isAll ? all : value;
+            _isAllSelected = isAll;
             if (SetField(ref _selectedProcess, normalized))
                 _ = LoadDataAsync();
         }
@@ -294,6 +304,32 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
             HistorySeries[0].Name = LocalizationManager.Text("History_Received");
             HistorySeries[1].Name = LocalizationManager.Text("History_Sent");
         }
+
+        var allLabel = AllProcessesLabel;
+        _updatingProcessList = true;
+        try
+        {
+            if (ProcessNames.Count > 0)
+                ProcessNames[0] = allLabel;
+            if (_isAllSelected)
+            {
+                _selectedProcess = allLabel;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SelectedProcess)));
+            }
+        }
+        finally
+        {
+            _updatingProcessList = false;
+        }
+
+        ExportMessage = null;
+        ExportMessageIsError = false;
+        if (_shown.Count > 0 && !_shownHourly)
+        {
+            _labels.Clear();
+            foreach (var entry in _shown)
+                _labels.Add(FormatLabel(entry.Period, isHourly: false, TimeZoneInfo.Local));
+        }
     }
 
     internal void ApplyMarketingFixture()
@@ -351,7 +387,7 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         var span = _selectedSpan;
         var hourly = span == HistorySpan.Last24Hours;
         var command = hourly ? "STATS_HOURLY" : "STATS_DAILY";
-        var processFilter = _selectedProcess == "ALL" ? "" : $" {_selectedProcess}";
+        var processFilter = _isAllSelected ? "" : $" {_selectedProcess}";
         var response = await _sendCommand($"{command}{processFilter}");
         if (cts.Token.IsCancellationRequested) return;
 
@@ -455,23 +491,27 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
             TopApplications.Add(row);
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasTopApplications)));
 
-        var names = new ObservableCollection<string> { "ALL" };
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ALL" };
+        var allLabel = AllProcessesLabel;
+        var names = new ObservableCollection<string> { allLabel };
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { allLabel, "ALL" };
         foreach (var row in rows)
         {
             if (!string.IsNullOrWhiteSpace(row.ProcessName) && seen.Add(row.ProcessName))
                 names.Add(row.ProcessName);
         }
 
-        // Keep exact-case parity with ProcessNames so WPF ComboBox doesn't push null -> "ALL"
+        // Keep exact-case parity with ProcessNames so WPF ComboBox doesn't push null
         // when SQLite returns different casing (e.g. "Steam" vs "steam") across spans.
-        string? matched = null;
-        foreach (var name in names)
+        string? matched = _isAllSelected ? allLabel : null;
+        if (matched is null)
         {
-            if (name.Equals(_selectedProcess, StringComparison.OrdinalIgnoreCase))
+            foreach (var name in names)
             {
-                matched = name;
-                break;
+                if (name.Equals(_selectedProcess, StringComparison.OrdinalIgnoreCase))
+                {
+                    matched = name;
+                    break;
+                }
             }
         }
 

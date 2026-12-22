@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     private bool _forceClose;
     private bool _confirmingTrayExit;
     private bool _syncingProfileCombo;
+    private bool _openingSettings;
 
     public MainWindow()
     {
@@ -98,7 +99,11 @@ public partial class MainWindow : Window
         menu.Items.Add(_closeToTrayItem);
         _startMinimizedItem = new Forms.ToolStripMenuItem(LocalizationManager.Text("Tray_StartMinimized"), null, (_, _) =>
         {
-            StartupRegistration.SetEnabled(!StartupRegistration.IsEnabled());
+            if (!StartupRegistration.SetEnabled(!StartupRegistration.IsEnabled()))
+            {
+                _trayIcon?.ShowBalloonTip(4000, LocalizationManager.Text("Settings_Title"),
+                    LocalizationManager.Text("Settings_StartupWriteFailed"), Forms.ToolTipIcon.Warning);
+            }
             UpdateTrayPreferenceItems();
         });
         menu.Items.Add(_startMinimizedItem);
@@ -118,6 +123,8 @@ public partial class MainWindow : Window
             try
             {
                 if (!UiPreferences.ShouldProceedWithTrayExit(_viewModel.AskModeEnabled, ConfirmAskModeTrayExit))
+                    return;
+                if (_viewModel.HasPowerWatch && !ConfirmPowerWatchExit())
                     return;
             }
             finally
@@ -287,6 +294,20 @@ public partial class MainWindow : Window
         {
             e.Cancel = true;
         }
+        else if (!_forceClose && _viewModel.HasPowerWatch && !ConfirmPowerWatchExit())
+        {
+            e.Cancel = true;
+        }
+    }
+
+    private bool ConfirmPowerWatchExit()
+    {
+        var message = LocalizationManager.Text("PowerWatch_CloseWarningMessage");
+        var title = LocalizationManager.Text("PowerWatch_CloseWarningTitle");
+        var result = IsVisible
+            ? System.Windows.MessageBox.Show(this, message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
+            : System.Windows.MessageBox.Show(message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        return result == MessageBoxResult.Yes;
     }
 
     private WindowCloseAction PromptAskModeClose()
@@ -691,7 +712,12 @@ public partial class MainWindow : Window
             return;
         }
         // Switch straight to the newly created profile so the user can configure or test it immediately.
-        _ = await _viewModel.SwitchProfileAsync(name);
+        var switchError = await _viewModel.SwitchProfileAsync(name);
+        if (switchError is not null)
+        {
+            System.Windows.MessageBox.Show(this, switchError, LocalizationManager.Text("Profile_SwitchTitle"),
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private async void OnDeleteProfile(object sender, RoutedEventArgs e)
@@ -802,37 +828,89 @@ public partial class MainWindow : Window
 
     private async void OnOpenSettings(object sender, RoutedEventArgs e)
     {
-        var currentPrefs = UiPreferences.Load();
-        var currentStartup = StartupRegistration.IsEnabled();
-        var autoPause = !MarketingCapture.IsEnabled && _viewModel.EngineDiagnostics is not null
-            ? await _viewModel.GetAutoPauseConfigAsync()
-            : null;
-        bool canEditAutoPause = !MarketingCapture.IsEnabled
-            && _viewModel.IsAdmin
-            && _viewModel.EngineDiagnostics is { ChangesRefused: null }
-            && autoPause is not null;
-
-        var dialog = new SettingsDialog(currentPrefs, currentStartup, _viewModel.EngineDiagnostics, autoPause, canEditAutoPause)
-        {
-            Owner = this
-        };
-        if (dialog.ShowDialog() != true)
+        if (_openingSettings)
             return;
-
-        UiPreferences.Save(dialog.ResultPreferences);
-        DisplayUnits.SetUseBitsPerSecond(dialog.ResultPreferences.UseBitsPerSecond);
-        if (dialog.ResultStartMinimized != currentStartup)
-            StartupRegistration.SetEnabled(dialog.ResultStartMinimized);
-        UpdateTrayPreferenceItems();
-
-        if (dialog.ResultAutoPauseConfig is { } updatedAutoPause && autoPause is not null
-            && (updatedAutoPause.Enabled != autoPause.Enabled
-                || !updatedAutoPause.Processes.SequenceEqual(autoPause.Processes, StringComparer.OrdinalIgnoreCase)))
+        _openingSettings = true;
+        SettingsButton.IsEnabled = false;
+        try
         {
-            var error = await _viewModel.SaveAutoPauseConfigAsync(updatedAutoPause);
-            if (error is not null)
-                System.Windows.MessageBox.Show(this, error, LocalizationManager.Text("Settings_Title"),
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            var currentPrefs = UiPreferences.Load();
+            var currentStartup = StartupRegistration.IsEnabled();
+            var autoPause = !MarketingCapture.IsEnabled && _viewModel.EngineDiagnostics is not null
+                ? await _viewModel.GetAutoPauseConfigAsync()
+                : null;
+            bool canEditAutoPause = !MarketingCapture.IsEnabled
+                && _viewModel.IsAdmin
+                && _viewModel.EngineDiagnostics is { ChangesRefused: null }
+                && autoPause is not null;
+
+            var dialog = new SettingsDialog(currentPrefs, currentStartup, _viewModel.EngineDiagnostics, autoPause, canEditAutoPause)
+            {
+                Owner = this
+            };
+            if (dialog.ShowDialog() != true)
+                return;
+
+            UiPreferences.Save(dialog.ResultPreferences);
+            DisplayUnits.SetUseBitsPerSecond(dialog.ResultPreferences.UseBitsPerSecond);
+            if (dialog.ResultStartMinimized != currentStartup && !StartupRegistration.SetEnabled(dialog.ResultStartMinimized))
+            {
+                System.Windows.MessageBox.Show(this, LocalizationManager.Text("Settings_StartupWriteFailed"),
+                    LocalizationManager.Text("Settings_Title"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            UpdateTrayPreferenceItems();
+
+            if (dialog.ResultAutoPauseConfig is { } updatedAutoPause && autoPause is not null
+                && (updatedAutoPause.Enabled != autoPause.Enabled
+                    || !updatedAutoPause.Processes.SequenceEqual(autoPause.Processes, StringComparer.OrdinalIgnoreCase)))
+            {
+                var error = await _viewModel.SaveAutoPauseConfigAsync(updatedAutoPause);
+                if (error is not null)
+                    System.Windows.MessageBox.Show(this, error, LocalizationManager.Text("Settings_Title"),
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+        finally
+        {
+            SettingsButton.IsEnabled = true;
+            _openingSettings = false;
+        }
+    }
+
+    private void OnSearchBoxKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && sender is System.Windows.Controls.TextBox box && box.Text.Length > 0)
+        {
+            box.Clear();
+            e.Handled = true;
+        }
+    }
+
+    private void OnRulesGridKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && _viewModel.RulesViewModel.CanChangeSelectedRule)
+        {
+            e.Handled = true;
+            OnEditRule(sender, e);
+        }
+        else if (e.Key == Key.Delete && _viewModel.RulesViewModel.CanChangeSelectedRule)
+        {
+            e.Handled = true;
+            OnDeleteRule(sender, e);
+        }
+    }
+
+    private void OnAlertsGridKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && _viewModel.RulesViewModel.CanChangeSelectedAlert)
+        {
+            e.Handled = true;
+            OnEditAlert(sender, e);
+        }
+        else if (e.Key == Key.Delete && _viewModel.RulesViewModel.CanChangeSelectedAlert)
+        {
+            e.Handled = true;
+            OnDeleteAlert(sender, e);
         }
     }
 
