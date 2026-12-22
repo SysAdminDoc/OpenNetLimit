@@ -281,6 +281,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         : [];
 
     public bool CanEditLimits => LimitMenuHint is null;
+    public bool CanStartPowerWatch => _isConnected && Selection.Count == 1;
 
     /// <summary>
     /// Tooltip on the limit menu items saying why they're unavailable, or null when they work.
@@ -295,6 +296,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         OnPropertyChanged(nameof(CanEditLimits));
         OnPropertyChanged(nameof(LimitMenuHint));
+        OnPropertyChanged(nameof(CanStartPowerWatch));
     }
 
     private readonly PcLimitCard _pcLimitCard = new();
@@ -481,6 +483,66 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public event Action? EngineStateChanged;
     public event Action<TrayNotice>? TrayNoticeRaised;
+    public event Action<PowerWatchAction, string, TimeSpan>? PowerWatchRestoreRequested;
+
+    private readonly TransferPowerWatch _powerWatch = new();
+    internal Action<PowerWatchAction> ExecutePowerAction { get; set; } = TransferPowerWatch.ExecuteSystemPowerAction;
+    internal bool IsEditingPowerWatch { get; set; }
+
+    public TransferPowerWatchConfig? PowerWatchConfig => _powerWatch.Config;
+    public bool HasPowerWatch => _powerWatch.IsActive;
+    public bool IsPowerWatchFinalWarning => _powerWatch.IsFinalWarning;
+    public string PowerWatchBannerText => _powerWatch.FormatBannerText();
+
+    public void StartPowerWatch(TransferPowerWatchConfig config)
+    {
+        _powerWatch.Start(config);
+        NotifyPowerWatchChanged();
+    }
+
+    public void UpdatePowerWatch(TransferPowerWatchConfig config)
+    {
+        _powerWatch.Update(config);
+        NotifyPowerWatchChanged();
+    }
+
+    public void CancelPowerWatch()
+    {
+        _powerWatch.Cancel();
+        NotifyPowerWatchChanged();
+    }
+
+    internal void TickPowerWatch(IReadOnlyList<ProcessTrafficInfo> processes)
+    {
+        if (!_powerWatch.IsActive || IsEditingPowerWatch)
+            return;
+
+        var result = _powerWatch.Tick(processes);
+        NotifyPowerWatchChanged();
+
+        if (result.ShouldRestoreFromTray && _powerWatch.Config is { } cfg)
+        {
+            PowerWatchRestoreRequested?.Invoke(result.Action, cfg.ProcessName, _powerWatch.Remaining);
+        }
+        else if (result.ShouldExecuteAction)
+        {
+            try
+            {
+                ExecutePowerAction(result.Action);
+            }
+            catch (Exception ex)
+            {
+                TrayNoticeRaised?.Invoke(new TrayNotice("PowerWatch_FailedTitle", ex.Message, IsWarning: true));
+            }
+        }
+    }
+
+    private void NotifyPowerWatchChanged()
+    {
+        OnPropertyChanged(nameof(HasPowerWatch));
+        OnPropertyChanged(nameof(IsPowerWatchFinalWarning));
+        OnPropertyChanged(nameof(PowerWatchBannerText));
+    }
 
     public Task PauseAsync(bool stayPaused) =>
         RunEngineCommandAsync(EnginePause.PauseCommand(stayPaused),
@@ -903,6 +965,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
                 Chart.AddSample(snapshot.TotalDownloadBytesPerSecond, snapshot.TotalUploadBytesPerSecond);
 
                 UpdateProcessList(snapshot.Processes, poll);
+                TickPowerWatch(snapshot.Processes);
             }
             catch
             {
@@ -1372,6 +1435,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(UpdatesDisplay));
         OnPropertyChanged(nameof(UpdateAvailableDisplay));
         OnProfilesAccessChanged();
+        NotifyPowerWatchChanged();
         PriorityChoice.Relocalize();
         foreach (var row in Processes)
             row.Relocalize();
@@ -1387,6 +1451,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             row.RefreshRateDisplays();
         OnPcLimitChanged();
         RulesViewModel.Relocalize();
+        NotifyPowerWatchChanged();
     }
 
     internal void OnDisconnected()
@@ -1406,6 +1471,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         ApplyEngineStatus(null, announceUnload: false);
         // What the service was asking about went with it. After reconnecting it says again.
         AskMode.Reset();
+        _powerWatch.OnServiceDisconnected();
+        NotifyPowerWatchChanged();
         Profiles.Clear();
         Profiles.Add(ProfilesState.DefaultProfileName);
         ActiveProfile = ProfilesState.DefaultProfileName;
@@ -1428,6 +1495,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             _ => Brushes.Gray
         };
         OnPropertyChanged(nameof(CanControlEngine));
+        OnPropertyChanged(nameof(CanStartPowerWatch));
         OnProfilesAccessChanged();
         NotifyProcessEmptyState();
     }

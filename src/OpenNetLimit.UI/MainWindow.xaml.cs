@@ -44,6 +44,7 @@ public partial class MainWindow : Window
         _viewModel.EngineStateChanged += UpdateTrayPauseState;
         _viewModel.ProfilesChanged += OnProfilesChanged;
         _viewModel.AskPromptsArrived += OnAskPromptsArrived;
+        _viewModel.PowerWatchRestoreRequested += OnPowerWatchRestoreRequested;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         LocalizationManager.CultureChanged += OnCultureChanged;
         if (!MarketingCapture.IsEnabled)
@@ -357,6 +358,7 @@ public partial class MainWindow : Window
         _viewModel.EngineStateChanged -= UpdateTrayPauseState;
         _viewModel.ProfilesChanged -= OnProfilesChanged;
         _viewModel.AskPromptsArrived -= OnAskPromptsArrived;
+        _viewModel.PowerWatchRestoreRequested -= OnPowerWatchRestoreRequested;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         LocalizationManager.CultureChanged -= OnCultureChanged;
         _askWindow?.Close();
@@ -417,6 +419,63 @@ public partial class MainWindow : Window
     }
 
     private async void OnBlockSelected(object sender, RoutedEventArgs e) => await _viewModel.BlockSelectedAsync();
+
+    private void OnConfigurePowerWatch(object sender, RoutedEventArgs e)
+    {
+        if (!_viewModel.CanStartPowerWatch || _viewModel.SelectedProcess is not { } row)
+            return;
+
+        _viewModel.IsEditingPowerWatch = true;
+        try
+        {
+            var existing = _viewModel.PowerWatchConfig is { } cfg
+                && cfg.ProcessName.Equals(row.ProcessName, StringComparison.OrdinalIgnoreCase)
+                    ? cfg
+                    : null;
+            var dialog = new PowerWatchDialog(row.ProcessName, existing) { Owner = this };
+            if (dialog.ShowDialog() == true && dialog.ResultConfig is { } result)
+                _viewModel.UpdatePowerWatch(result);
+        }
+        finally
+        {
+            _viewModel.IsEditingPowerWatch = false;
+        }
+    }
+
+    private void OnEditPowerWatch(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.PowerWatchConfig is not { } current)
+            return;
+
+        _viewModel.IsEditingPowerWatch = true;
+        try
+        {
+            var dialog = new PowerWatchDialog(current.ProcessName, current) { Owner = this };
+            if (dialog.ShowDialog() == true && dialog.ResultConfig is { } result)
+                _viewModel.UpdatePowerWatch(result);
+        }
+        finally
+        {
+            _viewModel.IsEditingPowerWatch = false;
+        }
+    }
+
+    private void OnCancelPowerWatch(object sender, RoutedEventArgs e) => _viewModel.CancelPowerWatch();
+
+    private void OnPowerWatchRestoreRequested(PowerWatchAction action, string processName, TimeSpan remaining)
+    {
+        if (MarketingCapture.IsEnabled)
+            return;
+        RestoreFromTray();
+        _trayIcon?.ShowBalloonTip(
+            5000,
+            LocalizationManager.Text("PowerWatch_FinalWarningTitle"),
+            LocalizationManager.Format("PowerWatch_FinalWarningBody",
+                processName,
+                TransferPowerWatch.ActionDisplayName(action),
+                TransferPowerWatch.FormatCountdown(remaining)),
+            Forms.ToolTipIcon.Warning);
+    }
 
     private async void OnSetLimit(object sender, RoutedEventArgs e)
     {

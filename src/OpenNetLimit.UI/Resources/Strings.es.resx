@@ -526,4 +526,26 @@ Elige Sí para ocultarlo en la bandeja del sistema, No para salir de todos modos
   <data name="Rules_ProfileAll" xml:space="preserve"><value>Todos los perfiles</value></data>
   <data name="RuleEditor_ProfileLabel" xml:space="preserve"><value>Perfil</value></data>
   <data name="RuleEditor_ProfileHint" xml:space="preserve"><value>Aplicar en todos los perfiles o solo mientras el perfil elegido esté activo.</value></data>
+  <data name="Menu_WhenTransferFinishes" xml:space="preserve"><value>Al terminar la transferencia…</value></data>
+  <data name="PowerWatch_DialogTitle" xml:space="preserve"><value>Al terminar la transferencia</value></data>
+  <data name="PowerWatch_DialogSubtitle" xml:space="preserve"><value>Ejecutar una acción de energía única cuando {0} termine de transferir.</value></data>
+  <data name="PowerWatch_ActionLabel" xml:space="preserve"><value>Acción de energía</value></data>
+  <data name="PowerWatch_ActionSleep" xml:space="preserve"><value>Suspender</value></data>
+  <data name="PowerWatch_ActionHibernate" xml:space="preserve"><value>Hibernar</value></data>
+  <data name="PowerWatch_ActionShutdown" xml:space="preserve"><value>Apagar</value></data>
+  <data name="PowerWatch_ThresholdLabel" xml:space="preserve"><value>Umbral inactivo</value></data>
+  <data name="PowerWatch_QuietMinutesLabel" xml:space="preserve"><value>Mantener debajo por</value></data>
+  <data name="PowerWatch_MinutesUnit" xml:space="preserve"><value>minutos</value></data>
+  <data name="PowerWatch_Hint" xml:space="preserve"><value>Solo se arma cuando el tráfico supera el umbral, se reinicia si la transferencia se reanuda y restaura la ventana en los últimos 60 segundos para cancelar.</value></data>
+  <data name="PowerWatch_StartButton" xml:space="preserve"><value>Iniciar vigilancia</value></data>
+  <data name="PowerWatch_BadThreshold" xml:space="preserve"><value>Introduce un número entero entre 1 y 1,048,576 KB/s.</value></data>
+  <data name="PowerWatch_BadMinutes" xml:space="preserve"><value>Introduce un número entero de minutos entre 1 y 240.</value></data>
+  <data name="PowerWatch_BannerWaiting" xml:space="preserve"><value>Vigilando {0}: esperando tráfico superior a {1} para armar ({2}).</value></data>
+  <data name="PowerWatch_BannerArmed" xml:space="preserve"><value>Vigilando {0}: armado; ejecutará {1} tras {2} min por debajo de {3}.</value></data>
+  <data name="PowerWatch_BannerCountdown" xml:space="preserve"><value>{0} parece haber terminado: {1} en {2}.</value></data>
+  <data name="PowerWatch_EditButton" xml:space="preserve"><value>Editar</value></data>
+  <data name="PowerWatch_CancelButton" xml:space="preserve"><value>Cancelar</value></data>
+  <data name="PowerWatch_FinalWarningTitle" xml:space="preserve"><value>Transferencia terminada: acción inminente</value></data>
+  <data name="PowerWatch_FinalWarningBody" xml:space="preserve"><value>{0} está inactivo. {1} en {2} salvo que canceles.</value></data>
+  <data name="PowerWatch_FailedTitle" xml:space="preserve"><value>Error en acción de energía</value></data>
 </root>

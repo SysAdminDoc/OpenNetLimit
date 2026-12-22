@@ -16,6 +16,7 @@
     <Grid Background="{DynamicResource WindowBackgroundBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -129,7 +130,49 @@
             </Grid>
         </Border>
 
-        <TabControl Grid.Row="1" x:Name="MainTabs" Margin="24,14,24,12"
+        <Border Grid.Row="1"
+                x:Name="PowerWatchBanner"
+                Visibility="{Binding HasPowerWatch, Converter={StaticResource BoolToVisibility}}"
+                Margin="24,12,24,0" Padding="14,10" CornerRadius="8" BorderThickness="1">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsPowerWatchFinalWarning}" Value="True">
+                            <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding PowerWatchBannerText}" VerticalAlignment="Center"
+                           TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,12,0"
+                           AutomationProperties.LiveSetting="Polite">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsPowerWatchFinalWarning}" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="{loc:Loc PowerWatch_EditButton}" Style="{StaticResource CompactButton}"
+                            Margin="0,0,8,0" Click="OnEditPowerWatch"/>
+                    <Button Content="{loc:Loc PowerWatch_CancelButton}" Style="{StaticResource CompactButton}"
+                            Click="OnCancelPowerWatch"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <TabControl Grid.Row="2" x:Name="MainTabs" Margin="24,14,24,12"
                     SelectionChanged="OnTabChanged">
             <TabItem Header="{loc:Loc Tab_Realtime}">
                 <Grid Margin="0,12,0,0" SizeChanged="OnRealtimeSizeChanged">
@@ -441,6 +484,9 @@
                                         <MenuItem Header="{loc:Loc Menu_RemoveLimit}" Click="OnRemoveLimit" IsEnabled="{Binding CanEditLimits}"
                                                   ToolTipService.ShowOnDisabled="True"
                                                   ToolTip="{Binding LimitMenuHint}"/>
+                                        <Separator/>
+                                        <MenuItem Header="{loc:Loc Menu_WhenTransferFinishes}" Click="OnConfigurePowerWatch"
+                                                  IsEnabled="{Binding CanStartPowerWatch}"/>
                                     </ContextMenu>
                                 </DataGrid.ContextMenu>
                                 <DataGrid.Columns>
@@ -1010,7 +1056,7 @@
             </TabItem>
         </TabControl>
 
-        <Border Grid.Row="2" Background="{DynamicResource StatusBarBackgroundBrush}"
+        <Border Grid.Row="3" Background="{DynamicResource StatusBarBackgroundBrush}"
                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
                 Padding="16,7" AutomationProperties.Name="{loc:Loc StatusBar_Automation}">
             <Grid>

@@ -526,4 +526,26 @@ Exit OpenNetLimit anyway?</value></data>
   <data name="Rules_ProfileAll" xml:space="preserve"><value>All profiles</value></data>
   <data name="RuleEditor_ProfileLabel" xml:space="preserve"><value>Profile</value></data>
   <data name="RuleEditor_ProfileHint" xml:space="preserve"><value>Apply in all profiles, or only while the chosen profile is active.</value></data>
+  <data name="Menu_WhenTransferFinishes" xml:space="preserve"><value>When transfer finishes…</value></data>
+  <data name="PowerWatch_DialogTitle" xml:space="preserve"><value>When transfer finishes</value></data>
+  <data name="PowerWatch_DialogSubtitle" xml:space="preserve"><value>Run a one-shot power action after {0} finishes transferring.</value></data>
+  <data name="PowerWatch_ActionLabel" xml:space="preserve"><value>Power action</value></data>
+  <data name="PowerWatch_ActionSleep" xml:space="preserve"><value>Sleep</value></data>
+  <data name="PowerWatch_ActionHibernate" xml:space="preserve"><value>Hibernate</value></data>
+  <data name="PowerWatch_ActionShutdown" xml:space="preserve"><value>Shut down</value></data>
+  <data name="PowerWatch_ThresholdLabel" xml:space="preserve"><value>Idle threshold</value></data>
+  <data name="PowerWatch_QuietMinutesLabel" xml:space="preserve"><value>Stay below for</value></data>
+  <data name="PowerWatch_MinutesUnit" xml:space="preserve"><value>minutes</value></data>
+  <data name="PowerWatch_Hint" xml:space="preserve"><value>Arms only after traffic rises above the threshold, resets if transfer resumes, and restores the window during the final 60 seconds so you can cancel.</value></data>
+  <data name="PowerWatch_StartButton" xml:space="preserve"><value>Start watch</value></data>
+  <data name="PowerWatch_BadThreshold" xml:space="preserve"><value>Enter a whole number between 1 and 1,048,576 KB/s.</value></data>
+  <data name="PowerWatch_BadMinutes" xml:space="preserve"><value>Enter a whole number of minutes between 1 and 240.</value></data>
+  <data name="PowerWatch_BannerWaiting" xml:space="preserve"><value>Watching {0} — waiting for traffic above {1} before arming ({2}).</value></data>
+  <data name="PowerWatch_BannerArmed" xml:space="preserve"><value>Watching {0} — armed; will {1} after {2} min below {3}.</value></data>
+  <data name="PowerWatch_BannerCountdown" xml:space="preserve"><value>{0} transfer looks finished — {1} in {2}.</value></data>
+  <data name="PowerWatch_EditButton" xml:space="preserve"><value>Edit</value></data>
+  <data name="PowerWatch_CancelButton" xml:space="preserve"><value>Cancel</value></data>
+  <data name="PowerWatch_FinalWarningTitle" xml:space="preserve"><value>Transfer finished — action imminent</value></data>
+  <data name="PowerWatch_FinalWarningBody" xml:space="preserve"><value>{0} is idle. {1} in {2} unless canceled.</value></data>
+  <data name="PowerWatch_FailedTitle" xml:space="preserve"><value>Power action failed</value></data>
 </root>

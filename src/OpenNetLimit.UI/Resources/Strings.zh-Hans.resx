@@ -527,4 +527,26 @@
   <data name="Rules_ProfileAll" xml:space="preserve"><value>全部配置</value></data>
   <data name="RuleEditor_ProfileLabel" xml:space="preserve"><value>配置文件</value></data>
   <data name="RuleEditor_ProfileHint" xml:space="preserve"><value>选择在所有配置文件中生效，或仅在指定配置文件启用时生效。</value></data>
+  <data name="Menu_WhenTransferFinishes" xml:space="preserve"><value>传输完成后…</value></data>
+  <data name="PowerWatch_DialogTitle" xml:space="preserve"><value>传输完成后执行</value></data>
+  <data name="PowerWatch_DialogSubtitle" xml:space="preserve"><value>当 {0} 完成数据传输后执行一次性电源操作。</value></data>
+  <data name="PowerWatch_ActionLabel" xml:space="preserve"><value>电源操作</value></data>
+  <data name="PowerWatch_ActionSleep" xml:space="preserve"><value>睡眠</value></data>
+  <data name="PowerWatch_ActionHibernate" xml:space="preserve"><value>休眠</value></data>
+  <data name="PowerWatch_ActionShutdown" xml:space="preserve"><value>关机</value></data>
+  <data name="PowerWatch_ThresholdLabel" xml:space="preserve"><value>空闲阈值</value></data>
+  <data name="PowerWatch_QuietMinutesLabel" xml:space="preserve"><value>持续低于时长</value></data>
+  <data name="PowerWatch_MinutesUnit" xml:space="preserve"><value>分钟</value></data>
+  <data name="PowerWatch_Hint" xml:space="preserve"><value>仅在速率超过阈值后才激活，传输恢复时自动重置倒计时，并在最后 60 秒自动恢复窗口以便取消。</value></data>
+  <data name="PowerWatch_StartButton" xml:space="preserve"><value>开始监视</value></data>
+  <data name="PowerWatch_BadThreshold" xml:space="preserve"><value>请输入 1 到 1,048,576 之间的整数 KB/s。</value></data>
+  <data name="PowerWatch_BadMinutes" xml:space="preserve"><value>请输入 1 到 240 之间的整数分钟。</value></data>
+  <data name="PowerWatch_BannerWaiting" xml:space="preserve"><value>正在监视 {0} — 等待速率高于 {1} 后激活（{2}）。</value></data>
+  <data name="PowerWatch_BannerArmed" xml:space="preserve"><value>正在监视 {0} — 已激活；低于 {3} 持续 {2} 分钟后将{1}。</value></data>
+  <data name="PowerWatch_BannerCountdown" xml:space="preserve"><value>{0} 传输似乎已完成 — 将在 {2} 后{1}。</value></data>
+  <data name="PowerWatch_EditButton" xml:space="preserve"><value>编辑</value></data>
+  <data name="PowerWatch_CancelButton" xml:space="preserve"><value>取消</value></data>
+  <data name="PowerWatch_FinalWarningTitle" xml:space="preserve"><value>传输已完成 — 即将执行电源操作</value></data>
+  <data name="PowerWatch_FinalWarningBody" xml:space="preserve"><value>{0} 已空闲，将在 {2} 后{1}（除非取消）。</value></data>
+  <data name="PowerWatch_FailedTitle" xml:space="preserve"><value>电源操作失败</value></data>
 </root>

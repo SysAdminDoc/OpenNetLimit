@@ -1,0 +1,83 @@
+<Window x:Class="OpenNetLimit.UI.PowerWatchDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:OpenNetLimit.UI.Services"
+        Title="{loc:Loc PowerWatch_DialogTitle}"
+        Icon="Assets/OpenNetLimit.ico"
+        Width="440" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
+        WindowStyle="SingleBorderWindow">
+    <Grid Background="{DynamicResource WindowBackgroundBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Background="{DynamicResource PanelBackgroundBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="20,14">
+            <StackPanel>
+                <TextBlock Text="{loc:Loc PowerWatch_DialogTitle}" FontSize="17" FontWeight="SemiBold"/>
+                <TextBlock x:Name="ProcessSubtitle" Style="{StaticResource SectionSubtitle}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="20,16" Padding="16">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="150"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Row="0" Text="{loc:Loc PowerWatch_ActionLabel}" VerticalAlignment="Center"
+                           Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,10"/>
+                <ComboBox Grid.Row="0" Grid.Column="1" x:Name="ActionCombo" Margin="0,0,0,10"
+                          AutomationProperties.Name="{loc:Loc PowerWatch_ActionLabel}"/>
+
+                <TextBlock Grid.Row="1" Text="{loc:Loc PowerWatch_ThresholdLabel}" VerticalAlignment="Center"
+                           Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,10"/>
+                <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,10">
+                    <TextBox x:Name="ThresholdBox" Width="96"
+                             AutomationProperties.Name="{loc:Loc PowerWatch_ThresholdLabel}"/>
+                    <TextBlock Text="{loc:Loc RateUnit_Kbps}" VerticalAlignment="Center"
+                               Foreground="{DynamicResource MutedTextBrush}" Margin="8,0,0,0"/>
+                </StackPanel>
+
+                <TextBlock Grid.Row="2" Text="{loc:Loc PowerWatch_QuietMinutesLabel}" VerticalAlignment="Center"
+                           Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,10"/>
+                <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,10">
+                    <TextBox x:Name="QuietMinutesBox" Width="96"
+                             AutomationProperties.Name="{loc:Loc PowerWatch_QuietMinutesLabel}"/>
+                    <TextBlock Text="{loc:Loc PowerWatch_MinutesUnit}" VerticalAlignment="Center"
+                               Foreground="{DynamicResource MutedTextBrush}" Margin="8,0,0,0"/>
+                </StackPanel>
+
+                <TextBlock Grid.Row="3" Grid.ColumnSpan="2" Text="{loc:Loc PowerWatch_Hint}"
+                           Style="{StaticResource SectionSubtitle}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="2" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="20,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="ErrorText" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap"
+                           VerticalAlignment="Center" Margin="0,0,12,0" Visibility="Collapsed"
+                           AutomationProperties.LiveSetting="Assertive"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="{loc:Loc Action_Cancel}" Width="88" Margin="0,0,8,0" IsCancel="True"/>
+                    <Button x:Name="StartButton" Content="{loc:Loc PowerWatch_StartButton}"
+                            Style="{StaticResource PrimaryButton}" MinWidth="96" IsDefault="True" Click="OnStart"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>
