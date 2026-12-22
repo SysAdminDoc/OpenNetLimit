@@ -722,31 +722,44 @@ public partial class MainWindow : Window
     {
         var input = new System.Windows.Controls.TextBox
         {
-            Margin = new Thickness(0, 8, 0, 14),
+            Margin = new Thickness(0, 8, 0, 6),
             MinWidth = 260,
             MaxLength = ProfilesState.MaxProfileNameLength
+        };
+        System.Windows.Automation.AutomationProperties.SetName(input, LocalizationManager.Text("Profile_AddTitle"));
+
+        var errorText = new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 10),
+            Visibility = Visibility.Collapsed
+        };
+        errorText.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(
+            errorText, System.Windows.Automation.AutomationLiveSetting.Assertive);
+
+        var cancelButton = new System.Windows.Controls.Button
+        {
+            Content = LocalizationManager.Text("Action_Cancel"),
+            MinWidth = 90,
+            IsCancel = true,
+            Margin = new Thickness(0, 0, 8, 0)
         };
         var okButton = new System.Windows.Controls.Button
         {
             Content = LocalizationManager.Text("Action_Save"),
             Style = (Style)FindResource("PrimaryButton"),
-            MinWidth = 84,
-            IsDefault = true,
-            Margin = new Thickness(0, 0, 8, 0)
-        };
-        var cancelButton = new System.Windows.Controls.Button
-        {
-            Content = LocalizationManager.Text("Action_Cancel"),
-            MinWidth = 84,
-            IsCancel = true
+            MinWidth = 96,
+            IsDefault = true
         };
         var buttons = new StackPanel
         {
             Orientation = System.Windows.Controls.Orientation.Horizontal,
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Right
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+            Margin = new Thickness(0, 6, 0, 0)
         };
-        buttons.Children.Add(okButton);
         buttons.Children.Add(cancelButton);
+        buttons.Children.Add(okButton);
 
         var body = new StackPanel { Margin = new Thickness(18) };
         body.Children.Add(new TextBlock
@@ -755,20 +768,34 @@ public partial class MainWindow : Window
             TextWrapping = TextWrapping.Wrap
         });
         body.Children.Add(input);
+        body.Children.Add(errorText);
         body.Children.Add(buttons);
 
         var dialog = new Window
         {
             Title = LocalizationManager.Text("Profile_AddTitle"),
+            Icon = Icon,
             Owner = this,
-            Width = 360,
+            Width = 380,
             SizeToContent = SizeToContent.Height,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             ResizeMode = ResizeMode.NoResize,
-            Background = (System.Windows.Media.Brush)FindResource("WindowBackgroundBrush"),
             Content = body
         };
-        okButton.Click += (_, _) => dialog.DialogResult = true;
+        dialog.SetResourceReference(BackgroundProperty, "WindowBackgroundBrush");
+        input.TextChanged += (_, _) => errorText.Visibility = Visibility.Collapsed;
+        okButton.Click += (_, _) =>
+        {
+            if (!ProfilesState.TryNormalizeName(input.Text, out _, out var err))
+            {
+                errorText.Text = err ?? LocalizationManager.Text("Profile_AddPrompt");
+                errorText.Visibility = Visibility.Visible;
+                input.Focus();
+                input.SelectAll();
+                return;
+            }
+            dialog.DialogResult = true;
+        };
         dialog.Loaded += (_, _) => input.Focus();
         return dialog.ShowDialog() == true ? input.Text.Trim() : null;
     }

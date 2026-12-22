@@ -28,6 +28,15 @@ public partial class App : System.Windows.Application
     {
         HookExceptionHandlers();
 
+        EventManager.RegisterClassHandler(
+            typeof(Window),
+            FrameworkElement.LoadedEvent,
+            new RoutedEventHandler((s, _) =>
+            {
+                if (s is Window w)
+                    ThemeManager.ApplyWindowTitleBar(w);
+            }));
+
         if (!MarketingCapture.IsEnabled && !TryAcquireSingleInstance())
         {
             Shutdown(0);

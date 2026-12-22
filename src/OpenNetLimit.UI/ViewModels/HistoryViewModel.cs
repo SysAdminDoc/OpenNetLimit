@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using LiveChartsCore;
 using LiveChartsCore.Defaults;
+using LiveChartsCore.Painting;
 using LiveChartsCore.SkiaSharpView;
 using LiveChartsCore.SkiaSharpView.Painting;
 using OpenNetLimit.Core;
@@ -53,11 +54,25 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
 
     public ISeries[] HistorySeries { get; }
 
+    private Paint? _tooltipBackgroundPaint;
+    private Paint? _tooltipTextPaint;
+
+    public Paint? TooltipBackgroundPaint
+    {
+        get => _tooltipBackgroundPaint;
+        private set => SetField(ref _tooltipBackgroundPaint, value);
+    }
+
+    public Paint? TooltipTextPaint
+    {
+        get => _tooltipTextPaint;
+        private set => SetField(ref _tooltipTextPaint, value);
+    }
+
     public Axis[] HistoryYAxes { get; } =
     [
         new Axis
         {
-            Name = LocalizationManager.Text("History_Bytes"),
             MinLimit = 0,
             Labeler = v => FormatMB(v)
         }
@@ -274,8 +289,6 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
 
     internal void Relocalize()
     {
-        if (HistoryYAxes.Length > 0)
-            HistoryYAxes[0].Name = LocalizationManager.Text("History_Bytes");
         if (HistorySeries.Length >= 2)
         {
             HistorySeries[0].Name = LocalizationManager.Text("History_Received");
@@ -625,6 +638,17 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         var colors = ThemeManager.GetChartColors();
         var labelPaint = new SolidColorPaint(new SKColor(colors.LabelR, colors.LabelG, colors.LabelB));
         var gridPaint = new SolidColorPaint(new SKColor(colors.GridR, colors.GridG, colors.GridB)) { StrokeThickness = 1 };
+
+        if (HistorySeries.Length >= 2)
+        {
+            if (HistorySeries[0] is ColumnSeries<ObservableValue> recv)
+                recv.Fill = new SolidColorPaint(new SKColor(colors.DownloadR, colors.DownloadG, colors.DownloadB, 0xE6));
+            if (HistorySeries[1] is ColumnSeries<ObservableValue> sent)
+                sent.Fill = new SolidColorPaint(new SKColor(colors.UploadR, colors.UploadG, colors.UploadB, 0xD8));
+        }
+
+        TooltipBackgroundPaint = new SolidColorPaint(new SKColor(colors.TooltipBgR, colors.TooltipBgG, colors.TooltipBgB));
+        TooltipTextPaint = new SolidColorPaint(new SKColor(colors.TooltipTextR, colors.TooltipTextG, colors.TooltipTextB));
 
         foreach (var axis in HistoryYAxes)
         {

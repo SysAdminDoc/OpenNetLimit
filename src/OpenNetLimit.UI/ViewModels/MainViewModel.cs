@@ -134,7 +134,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         set => SetField(ref _statusDetail, value);
     }
 
-    private Brush _statusColor = Brushes.Gray;
+    private Brush _statusColor = ThemeManager.GetBrush("MutedTextBrush");
     public Brush StatusColor
     {
         get => _statusColor;
@@ -372,7 +372,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public bool CanManageProfiles => EditHint is null && _client.State == ConnectionState.Connected && !_profileCommandRunning;
+    public bool CanManageProfiles => EditHint is null && (_client.State == ConnectionState.Connected || MarketingCapture.IsEnabled) && !_profileCommandRunning;
     public bool CanDeleteActiveProfile => CanManageProfiles && !ProfilesState.IsDefaultName(ActiveProfile);
     public string? ProfileHint => EditHint;
     public event Action? ProfilesChanged;
@@ -475,7 +475,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     /// <summary>The network the service last said the PC is on. Null until it has said.</summary>
     public NetworkState? CurrentNetwork => _engineStatus?.Network;
-    public bool CanControlEngine => IsAdmin && _client.State == ConnectionState.Connected && !_engineCommandRunning;
+    public bool CanControlEngine => IsAdmin && (_client.State == ConnectionState.Connected || MarketingCapture.IsEnabled) && !_engineCommandRunning;
     public string PauseResumeDisplay => LocalizationManager.Text(IsPaused ? "Action_Resume" : "Action_Pause");
     public string PauseResumeTooltip => IsAdmin
         ? LocalizationManager.Text(IsPaused ? "Pause_ResumeHint" : "Pause_PauseHint")
@@ -870,7 +870,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         ActiveRuleCount = 3;
         OnPcLimitChanged(_pcLimitCard.Report(MarketingFixtures.PcLimitFixture));
         RecentAlertCount = 1;
-        _statusTracker.StatusReceived(null);
+        _statusTracker.StatusReceived(new DiagnosticInfo { Running = true });
+        ApplyEngineStatus(new DiagnosticInfo { Running = true }, announceUnload: false);
 
         MarketingFixtures.PopulateMainView(Chart, Processes);
         _order.Apply(Processes);
@@ -1393,10 +1394,16 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public void ToggleLanguage() => LocalizationManager.ToggleCulture();
 
+    public LiveChartsCore.Painting.Paint? ChartTooltipBackgroundPaint => Chart.TooltipBackgroundPaint;
+    public LiveChartsCore.Painting.Paint? ChartTooltipTextPaint => Chart.TooltipTextPaint;
+
     private void OnThemeChanged(AppTheme _)
     {
         OnPropertyChanged(nameof(ThemeDisplay));
         Chart.ApplyTheme();
+        OnPropertyChanged(nameof(ChartTooltipBackgroundPaint));
+        OnPropertyChanged(nameof(ChartTooltipTextPaint));
+        ApplyStatus(_statusTracker.Current);
     }
 
     private void OnCultureChanged() => RefreshLocalizedStrings();
@@ -1487,13 +1494,15 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         _isConnected = status.State == ConnectionState.Connected;
         StatusText = status.ResolveText();
         StatusDetail = status.ResolveDetail();
-        StatusColor = status.Paused ? Brushes.Orange : status.State switch
-        {
-            ConnectionState.Connected => Brushes.LimeGreen,
-            ConnectionState.Connecting => Brushes.Orange,
-            ConnectionState.Error => Brushes.Red,
-            _ => Brushes.Gray
-        };
+        StatusColor = status.Paused
+            ? ThemeManager.GetBrush("WarningBrush")
+            : status.State switch
+            {
+                ConnectionState.Connected => ThemeManager.GetBrush("SuccessBrush"),
+                ConnectionState.Connecting => ThemeManager.GetBrush("WarningBrush"),
+                ConnectionState.Error => ThemeManager.GetBrush("DangerBrush"),
+                _ => ThemeManager.GetBrush("MutedTextBrush")
+            };
         OnPropertyChanged(nameof(CanControlEngine));
         OnPropertyChanged(nameof(CanStartPowerWatch));
         OnProfilesAccessChanged();

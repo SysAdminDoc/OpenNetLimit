@@ -20,6 +20,7 @@ public partial class SettingsDialog : Window
         bool canEditAutoPause = false)
     {
         InitializeComponent();
+        MaxHeight = Math.Max(420, SystemParameters.WorkArea.Height - 40);
 
         ResultPreferences = preferences;
         ResultStartMinimized = startMinimized;
@@ -35,8 +36,17 @@ public partial class SettingsDialog : Window
         AutoPauseProcessesBox.Text = AutoPauseConfig.FormatProcessList(autoPause.Processes);
         AutoPauseEnabledCheck.IsEnabled = canEditAutoPause;
         AutoPauseProcessesBox.IsEnabled = canEditAutoPause;
-        if (!canEditAutoPause)
-            AutoPauseHintText.Text = LocalizationManager.Text("Settings_AutoPauseReadOnly");
+        if (canEditAutoPause)
+        {
+            AutoPauseEnabledCheck.ToolTip = LocalizationManager.Text("Settings_AutoPauseHint");
+        }
+        else
+        {
+            var readOnly = LocalizationManager.Text("Settings_AutoPauseReadOnly");
+            AutoPauseHintText.Text = readOnly;
+            AutoPauseEnabledCheck.ToolTip = readOnly;
+            AutoPauseProcessesBox.ToolTip = readOnly;
+        }
 
         PopulateIntegrationStatus(diagnostics);
     }

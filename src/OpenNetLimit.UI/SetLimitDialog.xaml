@@ -4,6 +4,7 @@
         xmlns:loc="clr-namespace:OpenNetLimit.UI.Services"
         Title="{loc:Loc SetLimit_Title}"
         Icon="Assets/OpenNetLimit.ico"
+        Style="{StaticResource AppWindowStyle}"
         MinHeight="350" SizeToContent="Height" Width="500"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
         WindowStyle="SingleBorderWindow">
@@ -29,7 +30,8 @@
             </Grid>
         </Border>
 
-        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="22,18" Padding="18">
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <Border Style="{StaticResource CardBorder}" Margin="22,18" Padding="18">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -55,7 +57,7 @@
                 </StackPanel>
 
                 <TextBlock Grid.Row="1" Grid.Column="0" Text="{loc:Loc SetLimit_DownloadLabel}"
-                           VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}"/>
+                           VerticalAlignment="Center" Margin="0,0,0,8" Foreground="{DynamicResource MutedTextBrush}"/>
                 <TextBox Grid.Row="1" Grid.Column="1" x:Name="DownloadBox" Text="0" Margin="0,0,8,8"
                          AutomationProperties.Name="{loc:Loc SetLimit_DownloadAutomation}"
                          TextChanged="OnInputChanged"/>
@@ -86,12 +88,13 @@
                                Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive"/>
                 </StackPanel>
             </Grid>
-        </Border>
+            </Border>
+        </ScrollViewer>
 
         <Border Grid.Row="2" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="22,13">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button Content="{loc:Loc Action_Cancel}" Width="90" Margin="0,0,8,0" IsCancel="True"/>
-                <Button Content="{loc:Loc Action_Ok}" Style="{StaticResource PrimaryButton}" Width="96"
+                <Button Content="{loc:Loc Action_Cancel}" MinWidth="90" Margin="0,0,8,0" IsCancel="True"/>
+                <Button Content="{loc:Loc Action_Ok}" Style="{StaticResource PrimaryButton}" MinWidth="96"
                         IsDefault="True" Click="OnOk"/>
             </StackPanel>
         </Border>

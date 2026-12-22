@@ -16,6 +16,7 @@ public partial class AlertEditorDialog : Window
     public AlertEditorDialog(BandwidthAlertRule? original, Func<BandwidthAlertRule, Task<string?>> save)
     {
         InitializeComponent();
+        MaxHeight = Math.Max(420, SystemParameters.WorkArea.Height - 40);
         _original = original;
         _save = save;
         Title = HeaderTitle.Text = LocalizationManager.Text(original is null ? "AlertEditor_AddTitle" : "AlertEditor_EditTitle");

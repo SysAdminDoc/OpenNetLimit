@@ -14,8 +14,11 @@ public partial class PowerWatchDialog : Window
     public PowerWatchDialog(string processName, TransferPowerWatchConfig? existing = null)
     {
         InitializeComponent();
+        MaxHeight = Math.Max(360, SystemParameters.WorkArea.Height - 40);
         _processName = processName.Trim();
         ProcessSubtitle.Text = LocalizationManager.Format("PowerWatch_DialogSubtitle", _processName);
+        if (existing is not null)
+            StartButton.Content = LocalizationManager.Text("Action_Save");
 
         EditorChoices.Fill(ActionCombo,
             (PowerWatchAction.Sleep, "PowerWatch_ActionSleep"),
@@ -32,6 +35,8 @@ public partial class PowerWatchDialog : Window
 
         ThresholdBox.Text = initialKbps.ToString(CultureInfo.InvariantCulture);
         QuietMinutesBox.Text = initialMinutes.ToString(CultureInfo.InvariantCulture);
+        ThresholdBox.TextChanged += (_, _) => ErrorText.Visibility = Visibility.Collapsed;
+        QuietMinutesBox.TextChanged += (_, _) => ErrorText.Visibility = Visibility.Collapsed;
 
         Loaded += (_, _) => ActionCombo.Focus();
     }
@@ -55,6 +60,9 @@ public partial class PowerWatchDialog : Window
         if (!TransferPowerWatchConfig.TryValidate(kbps, minutes, out var errorKey))
         {
             ShowError(LocalizationManager.Text(errorKey!));
+            var offending = errorKey == "PowerWatch_BadMinutes" ? QuietMinutesBox : ThresholdBox;
+            offending.Focus();
+            offending.SelectAll();
             return;
         }
 

@@ -1,6 +1,9 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using LiveChartsCore;
 using LiveChartsCore.Defaults;
+using LiveChartsCore.Painting;
 using LiveChartsCore.SkiaSharpView;
 using LiveChartsCore.SkiaSharpView.Painting;
 using OpenNetLimit.Core;
@@ -13,14 +16,38 @@ namespace OpenNetLimit.UI.ViewModels;
 /// Owns the live download/upload rate time series, chart axes, theme styling, and axis formatting
 /// displayed on the Applications tab.
 /// </summary>
-public sealed class TrafficChartViewModel
+public sealed class TrafficChartViewModel : INotifyPropertyChanged
 {
     public const int MaxPoints = 60;
 
     private readonly ObservableCollection<ObservableValue> _downloadPoints = [];
     private readonly ObservableCollection<ObservableValue> _uploadPoints = [];
+    private Paint? _tooltipBackgroundPaint;
+    private Paint? _tooltipTextPaint;
 
     public ISeries[] ChartSeries { get; }
+
+    public Paint? TooltipBackgroundPaint
+    {
+        get => _tooltipBackgroundPaint;
+        private set
+        {
+            if (Equals(_tooltipBackgroundPaint, value)) return;
+            _tooltipBackgroundPaint = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public Paint? TooltipTextPaint
+    {
+        get => _tooltipTextPaint;
+        private set
+        {
+            if (Equals(_tooltipTextPaint, value)) return;
+            _tooltipTextPaint = value;
+            OnPropertyChanged();
+        }
+    }
 
     public Axis[] ChartYAxes { get; } =
     [
@@ -66,6 +93,7 @@ public sealed class TrafficChartViewModel
             }
         ];
         RefreshAxisLabels();
+        ApplyTheme();
     }
 
     public void AddSample(long downloadBytesPerSecond, long uploadBytesPerSecond)
@@ -100,6 +128,20 @@ public sealed class TrafficChartViewModel
         var labelPaint = new SolidColorPaint(new SKColor(colors.LabelR, colors.LabelG, colors.LabelB));
         var gridPaint = new SolidColorPaint(new SKColor(colors.GridR, colors.GridG, colors.GridB)) { StrokeThickness = 1 };
 
+        if (ChartSeries[0] is LineSeries<ObservableValue> downloadSeries)
+        {
+            downloadSeries.Stroke = new SolidColorPaint(new SKColor(colors.DownloadR, colors.DownloadG, colors.DownloadB)) { StrokeThickness = 3 };
+            downloadSeries.Fill = new SolidColorPaint(new SKColor(colors.DownloadR, colors.DownloadG, colors.DownloadB, 0x28));
+        }
+        if (ChartSeries[1] is LineSeries<ObservableValue> uploadSeries)
+        {
+            uploadSeries.Stroke = new SolidColorPaint(new SKColor(colors.UploadR, colors.UploadG, colors.UploadB)) { StrokeThickness = 3 };
+            uploadSeries.Fill = new SolidColorPaint(new SKColor(colors.UploadR, colors.UploadG, colors.UploadB, 0x24));
+        }
+
+        TooltipBackgroundPaint = new SolidColorPaint(new SKColor(colors.TooltipBgR, colors.TooltipBgG, colors.TooltipBgB));
+        TooltipTextPaint = new SolidColorPaint(new SKColor(colors.TooltipTextR, colors.TooltipTextG, colors.TooltipTextB));
+
         foreach (var axis in ChartYAxes)
         {
             axis.LabelsPaint = labelPaint;
@@ -110,6 +152,11 @@ public sealed class TrafficChartViewModel
         foreach (var axis in ChartXAxes)
             axis.LabelsPaint = labelPaint;
     }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 
     public void RefreshAxisLabels()
     {

@@ -4,14 +4,14 @@
         xmlns:loc="clr-namespace:OpenNetLimit.UI.Services"
         Title="{loc:Loc Ask_WindowTitle}"
         Icon="Assets/OpenNetLimit.ico"
-        Width="460" SizeToContent="Height"
+        Style="{StaticResource AppWindowStyle}"
+        Width="480" SizeToContent="Height"
         WindowStartupLocation="Manual" ResizeMode="NoResize"
-        Topmost="True" ShowActivated="False" ShowInTaskbar="True"
-        Background="{DynamicResource WindowBackgroundBrush}">
+        Topmost="True" ShowActivated="False" ShowInTaskbar="True">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
@@ -22,7 +22,8 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <Image Source="Assets/OpenNetLimit.png" Width="34" Height="34" Margin="0,0,12,0" VerticalAlignment="Top"/>
+                <Image Source="Assets/OpenNetLimit.png" Width="34" Height="34" Margin="0,0,12,0" VerticalAlignment="Top"
+                       IsHitTestVisible="False"/>
                 <StackPanel Grid.Column="1">
                     <TextBlock x:Name="TitleText" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"
                                AutomationProperties.LiveSetting="Polite"/>
@@ -32,7 +33,8 @@
             </Grid>
         </Border>
 
-        <StackPanel Grid.Row="1" Margin="18,14,18,6">
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="18,14,18,6">
             <TextBlock x:Name="DestinationText" TextWrapping="Wrap"/>
             <TextBlock x:Name="HeldText" Style="{StaticResource SectionSubtitle}" Margin="0,4,0,0" TextWrapping="Wrap"/>
 
@@ -64,24 +66,29 @@
             <Border Style="{StaticResource CardBorder}" Padding="12,10" Margin="0,4,0,0">
                 <StackPanel>
                     <TextBlock Text="{loc:Loc Ask_LimitLabel}" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,8"/>
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#x2193;" Foreground="{DynamicResource DownloadBrush}" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                        <TextBox x:Name="DownloadBox" Width="74" MinHeight="30" Padding="6,2"
-                                 AutomationProperties.Name="{loc:Loc Inline_DownloadAutomation}"/>
-                        <TextBlock Text="&#x2191;" Foreground="{DynamicResource UploadBrush}" VerticalAlignment="Center" Margin="12,0,4,0"/>
-                        <TextBox x:Name="UploadBox" Width="74" MinHeight="30" Padding="6,2"
-                                 AutomationProperties.Name="{loc:Loc Inline_UploadAutomation}"/>
-                        <TextBlock Text="{loc:Loc RateUnit_Kbps}" Foreground="{DynamicResource MutedTextBrush}"
-                                   VerticalAlignment="Center" Margin="6,0,12,0"/>
+                    <WrapPanel VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,6">
+                            <TextBlock Text="&#x2193;" Foreground="{DynamicResource DownloadBrush}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                            <TextBox x:Name="DownloadBox" Width="74" MinHeight="30" Padding="6,2"
+                                     KeyDown="OnLimitInputKeyDown"
+                                     AutomationProperties.Name="{loc:Loc Inline_DownloadAutomation}"/>
+                            <TextBlock Text="&#x2191;" Foreground="{DynamicResource UploadBrush}" VerticalAlignment="Center" Margin="10,0,4,0"/>
+                            <TextBox x:Name="UploadBox" Width="74" MinHeight="30" Padding="6,2"
+                                     KeyDown="OnLimitInputKeyDown"
+                                     AutomationProperties.Name="{loc:Loc Inline_UploadAutomation}"/>
+                            <TextBlock Text="{loc:Loc RateUnit_Kbps}" Foreground="{DynamicResource MutedTextBrush}"
+                                       VerticalAlignment="Center" Margin="6,0,0,0"/>
+                        </StackPanel>
                         <Button x:Name="LimitButton" Content="{loc:Loc Ask_AllowWithLimit}" Click="OnAllowWithLimit"
-                                ToolTipService.ShowOnDisabled="True"/>
-                    </StackPanel>
+                                Margin="0,0,0,6" ToolTipService.ShowOnDisabled="True"/>
+                    </WrapPanel>
                 </StackPanel>
             </Border>
 
             <TextBlock x:Name="ErrorText" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
                        Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive"/>
         </StackPanel>
+        </ScrollViewer>
 
         <Border Grid.Row="2" Background="{DynamicResource PanelBackgroundBrush}"
                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="18,10">
@@ -103,7 +110,7 @@
                            Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center" Margin="12,0"
                            Visibility="Collapsed"/>
                 <Button Grid.Column="2" Content="{loc:Loc Ask_Later}" Style="{StaticResource QuietButton}" Click="OnLater"
-                        ToolTip="{loc:Loc Ask_LaterHint}"/>
+                        IsCancel="True" ToolTip="{loc:Loc Ask_LaterHint}"/>
             </Grid>
         </Border>
     </Grid>

@@ -63,11 +63,17 @@ public partial class SetupWizard : Window
 
     private void UpdateStepVisuals()
     {
-        var active = (System.Windows.Media.Brush)FindResource("AccentSoftBrush");
-        var inactive = System.Windows.Media.Brushes.Transparent;
-        StepOne.Background = Pages.SelectedIndex == 0 ? active : inactive;
-        StepTwo.Background = Pages.SelectedIndex == 1 ? active : inactive;
-        StepThree.Background = Pages.SelectedIndex == 2 ? active : inactive;
+        ApplyStepHighlight(StepOne, Pages.SelectedIndex == 0);
+        ApplyStepHighlight(StepTwo, Pages.SelectedIndex == 1);
+        ApplyStepHighlight(StepThree, Pages.SelectedIndex == 2);
+    }
+
+    private static void ApplyStepHighlight(Border step, bool active)
+    {
+        if (active)
+            step.SetResourceReference(Border.BackgroundProperty, "AccentSoftBrush");
+        else
+            step.Background = System.Windows.Media.Brushes.Transparent;
     }
 
     private void OnSkip(object sender, RoutedEventArgs e)

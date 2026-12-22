@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="clr-namespace:OpenNetLimit.UI.Services"
         Icon="Assets/OpenNetLimit.ico"
+        Style="{StaticResource AppWindowStyle}"
         Width="660" SizeToContent="Height"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
         WindowStyle="SingleBorderWindow">
@@ -157,6 +158,7 @@
                     <!-- One name per line: a Wi-Fi name can hold a comma, so commas don't split names. -->
                     <TextBox Grid.Row="14" Grid.Column="1" x:Name="NetworksBox" Margin="0,0,8,8" MinHeight="52"
                              AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto"
+                             VerticalContentAlignment="Top"
                              AutomationProperties.Name="{loc:Loc RuleEditor_NetworksLabel}"/>
                     <Button Grid.Row="14" Grid.Column="2" x:Name="AddNetworkButton" Content="{loc:Loc RuleEditor_AddNetwork}"
                             Margin="0,0,0,8" MinWidth="86" VerticalAlignment="Top" Click="OnAddNetwork"/>
@@ -271,9 +273,9 @@
                            Foreground="{DynamicResource DangerBrush}"
                            Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive"/>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="{loc:Loc Action_Cancel}" Width="90" Margin="0,0,8,0" IsCancel="True"/>
+                    <Button Content="{loc:Loc Action_Cancel}" MinWidth="90" Margin="0,0,8,0" IsCancel="True"/>
                     <Button x:Name="SaveButton" Content="{loc:Loc Action_Save}" Style="{StaticResource PrimaryButton}"
-                            Width="96" IsDefault="True" Click="OnSave"/>
+                            MinWidth="96" IsDefault="True" Click="OnSave"/>
                 </StackPanel>
             </Grid>
         </Border>

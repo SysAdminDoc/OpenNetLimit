@@ -3,114 +3,139 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="clr-namespace:OpenNetLimit.UI.Services"
         Title="{loc:Loc Settings_Title}"
-        Width="480" SizeToContent="Height" MaxHeight="680"
+        Icon="Assets/OpenNetLimit.ico"
+        Style="{StaticResource AppWindowStyle}"
+        Width="500" SizeToContent="Height"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
-        Background="{DynamicResource WindowBackgroundBrush}"
-        Foreground="{DynamicResource TextBrush}">
-    <Grid Margin="20">
+        WindowStyle="SingleBorderWindow">
+    <Grid Background="{DynamicResource WindowBackgroundBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- Display units -->
-        <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="14,12" Margin="0,0,0,12">
-            <StackPanel>
-                <TextBlock Text="{loc:Loc Settings_SectionDisplay}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
-                <RadioButton x:Name="BytesPerSecondRadio"
-                             Content="{loc:Loc Settings_UnitBytes}"
-                             GroupName="RateDisplayUnit"
-                             Margin="0,0,0,6"
-                             AutomationProperties.Name="{loc:Loc Settings_UnitBytes}"/>
-                <RadioButton x:Name="BitsPerSecondRadio"
-                             Content="{loc:Loc Settings_UnitBits}"
-                             GroupName="RateDisplayUnit"
-                             AutomationProperties.Name="{loc:Loc Settings_UnitBits}"/>
-            </StackPanel>
+        <Border Grid.Row="0" Background="{DynamicResource PanelBackgroundBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="22,14">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Image Source="Assets/OpenNetLimit.png" Width="36" Height="36" Margin="0,0,12,0"
+                       IsHitTestVisible="False"/>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{loc:Loc Settings_Title}" FontSize="19" FontWeight="SemiBold"/>
+                </StackPanel>
+            </Grid>
         </Border>
 
-        <!-- Tray & Startup -->
-        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="14,12" Margin="0,0,0,12">
-            <StackPanel>
-                <TextBlock Text="{loc:Loc Settings_SectionBehavior}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
-                <CheckBox x:Name="CloseToTrayCheck"
-                          Content="{loc:Loc Tray_CloseToTray}"
-                          Margin="0,0,0,6"
-                          AutomationProperties.Name="{loc:Loc Tray_CloseToTray}"/>
-                <CheckBox x:Name="StartMinimizedCheck"
-                          Content="{loc:Loc Tray_StartMinimized}"
-                          AutomationProperties.Name="{loc:Loc Tray_StartMinimized}"/>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="20,16">
+                <!-- Display units -->
+                <Border Style="{StaticResource CardBorder}" Padding="14,12" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Loc Settings_SectionDisplay}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
+                        <RadioButton x:Name="BytesPerSecondRadio"
+                                     Content="{loc:Loc Settings_UnitBytes}"
+                                     GroupName="RateDisplayUnit"
+                                     Margin="0,0,0,6"
+                                     AutomationProperties.Name="{loc:Loc Settings_UnitBytes}"/>
+                        <RadioButton x:Name="BitsPerSecondRadio"
+                                     Content="{loc:Loc Settings_UnitBits}"
+                                     GroupName="RateDisplayUnit"
+                                     AutomationProperties.Name="{loc:Loc Settings_UnitBits}"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Tray & Startup -->
+                <Border Style="{StaticResource CardBorder}" Padding="14,12" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Loc Settings_SectionBehavior}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
+                        <CheckBox x:Name="CloseToTrayCheck"
+                                  Content="{loc:Loc Tray_CloseToTray}"
+                                  Margin="0,0,0,6"
+                                  AutomationProperties.Name="{loc:Loc Tray_CloseToTray}"/>
+                        <CheckBox x:Name="StartMinimizedCheck"
+                                  Content="{loc:Loc Tray_StartMinimized}"
+                                  AutomationProperties.Name="{loc:Loc Tray_StartMinimized}"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Anti-cheat Auto-Pause Watchlist -->
+                <Border Style="{StaticResource CardBorder}" Padding="14,12" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Loc Settings_SectionAutoPause}" Style="{StaticResource SectionTitle}" Margin="0,0,0,6"/>
+                        <CheckBox x:Name="AutoPauseEnabledCheck"
+                                  Content="{loc:Loc Settings_AutoPauseEnabled}"
+                                  Margin="0,0,0,8"
+                                  ToolTipService.ShowOnDisabled="True"
+                                  ToolTip="{loc:Loc Settings_AutoPauseReadOnly}"
+                                  AutomationProperties.Name="{loc:Loc Settings_AutoPauseEnabled}"/>
+                        <TextBlock Text="{loc:Loc Settings_AutoPauseListLabel}"
+                                   Foreground="{DynamicResource MutedTextBrush}" FontSize="12" Margin="0,0,0,4"
+                                   TextWrapping="Wrap"/>
+                        <TextBox x:Name="AutoPauseProcessesBox"
+                                 AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                                 VerticalContentAlignment="Top"
+                                 Height="68" Padding="8,6" FontSize="12"
+                                 ToolTip="{loc:Loc Settings_AutoPauseHint}"
+                                 ToolTipService.ShowOnDisabled="True"
+                                 AutomationProperties.Name="{loc:Loc Settings_AutoPauseListLabel}"/>
+                        <TextBlock x:Name="AutoPauseHintText"
+                                   Text="{loc:Loc Settings_AutoPauseHint}"
+                                   Foreground="{DynamicResource MutedTextBrush}"
+                                   FontSize="11.5" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Service & Integrations (read-only status, no secrets) -->
+                <Border Style="{StaticResource CardBorder}" Padding="14,12">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Loc Settings_SectionIntegrations}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="160"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="{loc:Loc Settings_VirusTotalLabel}"
+                                       Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,6"/>
+                            <TextBlock Grid.Row="0" Grid.Column="1" x:Name="VirusTotalStatusText" FontWeight="SemiBold" Margin="0,0,0,6"/>
+
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="{loc:Loc Settings_GeoIpLabel}"
+                                       Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,6"/>
+                            <TextBlock Grid.Row="1" Grid.Column="1" x:Name="GeoIpStatusText" FontWeight="SemiBold" Margin="0,0,0,6"/>
+
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="{loc:Loc Settings_ApiKeyLabel}"
+                                       Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,6"/>
+                            <TextBlock Grid.Row="2" Grid.Column="1" x:Name="ApiKeyStatusText" FontWeight="SemiBold" Margin="0,0,0,6"/>
+
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="{loc:Loc Settings_RetentionLabel}"
+                                       Foreground="{DynamicResource MutedTextBrush}"/>
+                            <TextBlock Grid.Row="3" Grid.Column="1" x:Name="RetentionStatusText" FontWeight="SemiBold"/>
+                        </Grid>
+                        <TextBlock Text="{loc:Loc Settings_IntegrationsNote}"
+                                   Foreground="{DynamicResource MutedTextBrush}"
+                                   FontSize="11.5" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Actions pinned below ScrollViewer so Save/Cancel never clip on short screens -->
+        <Border Grid.Row="2" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="20,12">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="CancelButton" Content="{loc:Loc Action_Cancel}" IsCancel="True" MinWidth="90" Margin="0,0,8,0"/>
+                <Button x:Name="SaveButton" Content="{loc:Loc Action_Save}" Style="{StaticResource PrimaryButton}"
+                        IsDefault="True" MinWidth="96" Click="OnSaveClick"/>
             </StackPanel>
         </Border>
-
-        <!-- Anti-cheat Auto-Pause Watchlist -->
-        <Border Grid.Row="2" Style="{StaticResource CardBorder}" Padding="14,12" Margin="0,0,0,12">
-            <StackPanel>
-                <TextBlock Text="{loc:Loc Settings_SectionAutoPause}" Style="{StaticResource SectionTitle}" Margin="0,0,0,6"/>
-                <CheckBox x:Name="AutoPauseEnabledCheck"
-                          Content="{loc:Loc Settings_AutoPauseEnabled}"
-                          Margin="0,0,0,8"
-                          AutomationProperties.Name="{loc:Loc Settings_AutoPauseEnabled}"/>
-                <TextBlock Text="{loc:Loc Settings_AutoPauseListLabel}"
-                           Foreground="{DynamicResource MutedTextBrush}" FontSize="12" Margin="0,0,0,4"/>
-                <TextBox x:Name="AutoPauseProcessesBox"
-                         AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
-                         Height="68" Padding="8,6" FontSize="12"
-                         ToolTip="{loc:Loc Settings_AutoPauseHint}"
-                         AutomationProperties.Name="{loc:Loc Settings_AutoPauseListLabel}"/>
-                <TextBlock x:Name="AutoPauseHintText"
-                           Text="{loc:Loc Settings_AutoPauseHint}"
-                           Foreground="{DynamicResource MutedTextBrush}"
-                           FontSize="11.5" TextWrapping="Wrap" Margin="0,6,0,0"/>
-            </StackPanel>
-        </Border>
-
-        <!-- Service & Integrations (read-only status, no secrets) -->
-        <Border Grid.Row="3" Style="{StaticResource CardBorder}" Padding="14,12" Margin="0,0,0,16">
-            <StackPanel>
-                <TextBlock Text="{loc:Loc Settings_SectionIntegrations}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="160"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{loc:Loc Settings_VirusTotalLabel}"
-                               Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,6"/>
-                    <TextBlock Grid.Row="0" Grid.Column="1" x:Name="VirusTotalStatusText" FontWeight="SemiBold" Margin="0,0,0,6"/>
-
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{loc:Loc Settings_GeoIpLabel}"
-                               Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,6"/>
-                    <TextBlock Grid.Row="1" Grid.Column="1" x:Name="GeoIpStatusText" FontWeight="SemiBold" Margin="0,0,0,6"/>
-
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{loc:Loc Settings_ApiKeyLabel}"
-                               Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,6"/>
-                    <TextBlock Grid.Row="2" Grid.Column="1" x:Name="ApiKeyStatusText" FontWeight="SemiBold" Margin="0,0,0,6"/>
-
-                    <TextBlock Grid.Row="3" Grid.Column="0" Text="{loc:Loc Settings_RetentionLabel}"
-                               Foreground="{DynamicResource MutedTextBrush}"/>
-                    <TextBlock Grid.Row="3" Grid.Column="1" x:Name="RetentionStatusText" FontWeight="SemiBold"/>
-                </Grid>
-                <TextBlock Text="{loc:Loc Settings_IntegrationsNote}"
-                           Foreground="{DynamicResource MutedTextBrush}"
-                           FontSize="11.5" TextWrapping="Wrap" Margin="0,10,0,0"/>
-            </StackPanel>
-        </Border>
-
-        <!-- Actions -->
-        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button x:Name="CancelButton" Content="{loc:Loc Action_Cancel}" IsCancel="True" MinWidth="84" Margin="0,0,8,0"/>
-            <Button x:Name="SaveButton" Content="{loc:Loc Action_Save}" Style="{StaticResource PrimaryButton}"
-                    IsDefault="True" MinWidth="84" Click="OnSaveClick"/>
-        </StackPanel>
     </Grid>
 </Window>

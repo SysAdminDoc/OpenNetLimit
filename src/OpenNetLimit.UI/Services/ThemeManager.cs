@@ -1,5 +1,9 @@
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media;
+using MediaBrush = System.Windows.Media.Brush;
 using MediaColor = System.Windows.Media.Color;
 using MediaColorConverter = System.Windows.Media.ColorConverter;
 
@@ -13,6 +17,12 @@ public enum AppTheme
 
 public static class ThemeManager
 {
+    private const int DwmwaUseImmersiveDarkMode = 20;
+    private const int DwmwaUseImmersiveDarkModeLegacy = 19;
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
     private static readonly string ThemePath = UiPaths.SettingsFile("theme.txt");
 
     private static readonly IReadOnlyDictionary<string, string> DarkPalette = new Dictionary<string, string>
@@ -34,7 +44,7 @@ public static class ThemeManager
         ["GridLineBrush"] = "#1D2B41",
         ["SelectionBrush"] = "#123D55",
         ["SelectionTextBrush"] = "#FFFFFF",
-        ["DisabledTextBrush"] = "#627086",
+        ["DisabledTextBrush"] = "#8192A8",
         ["StatusBarBackgroundBrush"] = "#0B1220",
         ["AccentBrush"] = "#27C7F3",
         ["AccentHoverBrush"] = "#4CD4F7",
@@ -57,9 +67,9 @@ public static class ThemeManager
         ["ControlHoverBrush"] = "#DFEAF3",
         ["ControlPressedBrush"] = "#D2E0EC",
         ["InputBackgroundBrush"] = "#FFFFFF",
-        ["InputBorderBrush"] = "#AFC0D0",
+        ["InputBorderBrush"] = "#9EB2C4",
         ["TextBrush"] = "#142033",
-        ["MutedTextBrush"] = "#5E6F84",
+        ["MutedTextBrush"] = "#4F6075",
         ["BorderBrush"] = "#D5E0EA",
         ["GridBackgroundBrush"] = "#FFFFFF",
         ["GridHeaderBrush"] = "#F0F5F9",
@@ -67,17 +77,17 @@ public static class ThemeManager
         ["GridLineBrush"] = "#E1E9F0",
         ["SelectionBrush"] = "#D8F2FA",
         ["SelectionTextBrush"] = "#142033",
-        ["DisabledTextBrush"] = "#8594A6",
+        ["DisabledTextBrush"] = "#687789",
         ["StatusBarBackgroundBrush"] = "#EAF1F7",
         ["AccentBrush"] = "#006B8F",
         ["AccentHoverBrush"] = "#005A7A",
         ["AccentPressedBrush"] = "#004A66",
         ["AccentTextBrush"] = "#FFFFFF",
         ["AccentSoftBrush"] = "#DDF3F8",
-        ["DownloadBrush"] = "#008FC2",
-        ["UploadBrush"] = "#168A5E",
-        ["SuccessBrush"] = "#168A5E",
-        ["WarningBrush"] = "#A66A05",
+        ["DownloadBrush"] = "#0074A0",
+        ["UploadBrush"] = "#12764F",
+        ["SuccessBrush"] = "#12764F",
+        ["WarningBrush"] = "#8F5900",
         ["DangerBrush"] = "#B53A4A"
     };
 
@@ -100,21 +110,66 @@ public static class ThemeManager
         ApplyTheme(theme, save: true);
     }
 
+    public static MediaBrush GetBrush(string key)
+    {
+        if (System.Windows.Application.Current?.TryFindResource(key) is MediaBrush brush)
+            return brush;
+        var palette = CurrentTheme == AppTheme.Dark ? DarkPalette : LightPalette;
+        return palette.TryGetValue(key, out var hex)
+            ? CreateBrush(hex)
+            : System.Windows.Media.Brushes.Gray;
+    }
+
     public static SkiaThemeColors GetChartColors()
     {
         return CurrentTheme == AppTheme.Dark
-            ? new SkiaThemeColors(0x93, 0xA4, 0xBC, 0x1D, 0x2B, 0x41)
-            : new SkiaThemeColors(0x5E, 0x6F, 0x84, 0xE1, 0xE9, 0xF0);
+            ? new SkiaThemeColors(
+                LabelR: 0x93, LabelG: 0xA4, LabelB: 0xBC,
+                GridR: 0x1D, GridG: 0x2B, GridB: 0x41,
+                DownloadR: 0x2C, DownloadG: 0xCA, DownloadB: 0xF6,
+                UploadR: 0x4B, UploadG: 0xE5, UploadB: 0xA2,
+                TooltipBgR: 0x13, TooltipBgG: 0x1E, TooltipBgB: 0x30,
+                TooltipTextR: 0xF4, TooltipTextG: 0xF7, TooltipTextB: 0xFB)
+            : new SkiaThemeColors(
+                LabelR: 0x4F, LabelG: 0x60, LabelB: 0x75,
+                GridR: 0xE1, GridG: 0xE9, GridB: 0xF0,
+                DownloadR: 0x00, DownloadG: 0x74, DownloadB: 0xA0,
+                UploadR: 0x12, UploadG: 0x76, UploadB: 0x4F,
+                TooltipBgR: 0xFF, TooltipBgG: 0xFF, TooltipBgB: 0xFF,
+                TooltipTextR: 0x14, TooltipTextG: 0x20, TooltipTextB: 0x33);
+    }
+
+    public static void ApplyWindowTitleBar(Window window)
+    {
+        try
+        {
+            var hwnd = new WindowInteropHelper(window).Handle;
+            if (hwnd == IntPtr.Zero)
+                return;
+            int dark = CurrentTheme == AppTheme.Dark ? 1 : 0;
+            if (DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkMode, ref dark, sizeof(int)) != 0)
+                _ = DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkModeLegacy, ref dark, sizeof(int));
+        }
+        catch
+        {
+            // Best-effort on older Windows builds or headless test hosts.
+        }
     }
 
     internal static void ApplyTheme(AppTheme theme, bool save)
     {
         CurrentTheme = theme;
         var palette = theme == AppTheme.Dark ? DarkPalette : LightPalette;
-        var resources = System.Windows.Application.Current.Resources;
+        var app = System.Windows.Application.Current;
+        if (app is not null)
+        {
+            var resources = app.Resources;
+            foreach (var (key, value) in palette)
+                resources[key] = CreateBrush(value);
 
-        foreach (var (key, value) in palette)
-            resources[key] = CreateBrush(value);
+            foreach (Window openWindow in app.Windows)
+                ApplyWindowTitleBar(openWindow);
+        }
 
         if (save)
             SaveTheme(theme);
@@ -163,4 +218,10 @@ public static class ThemeManager
     }
 }
 
-public readonly record struct SkiaThemeColors(byte LabelR, byte LabelG, byte LabelB, byte GridR, byte GridG, byte GridB);
+public readonly record struct SkiaThemeColors(
+    byte LabelR, byte LabelG, byte LabelB,
+    byte GridR, byte GridG, byte GridB,
+    byte DownloadR, byte DownloadG, byte DownloadB,
+    byte UploadR, byte UploadG, byte UploadB,
+    byte TooltipBgR, byte TooltipBgG, byte TooltipBgB,
+    byte TooltipTextR, byte TooltipTextG, byte TooltipTextB);

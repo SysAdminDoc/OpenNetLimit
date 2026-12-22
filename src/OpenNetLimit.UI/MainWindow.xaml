@@ -8,7 +8,7 @@
         Icon="Assets/OpenNetLimit.ico"
         Height="860" Width="1120" MinHeight="680" MinWidth="980"
         WindowStartupLocation="CenterScreen"
-        Background="{DynamicResource WindowBackgroundBrush}"
+        Style="{StaticResource AppWindowStyle}"
         KeyboardNavigation.TabNavigation="Cycle">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
@@ -38,9 +38,9 @@
                        VerticalAlignment="Center"
                        AutomationProperties.Name="{loc:Loc Setup_LogoAutomation}"/>
 
-                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock Text="{loc:Loc Main_Title}" FontSize="22" FontWeight="Bold"/>
-                    <TextBlock Text="{loc:Loc Main_Subtitle}" Style="{StaticResource SectionSubtitle}" Margin="0,3,0,0"/>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="{loc:Loc Main_Title}" FontSize="22" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{loc:Loc Main_Subtitle}" Style="{StaticResource SectionSubtitle}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
@@ -51,6 +51,7 @@
                                   ItemsSource="{Binding Profiles}"
                                   SelectedItem="{Binding ActiveProfile, Mode=OneWay}"
                                   MinWidth="110" MaxWidth="150"
+                                  MinHeight="28" Height="28" Padding="8,2" FontSize="12"
                                   VerticalAlignment="Center"
                                   IsEnabled="{Binding CanManageProfiles}"
                                   ToolTip="{Binding ProfileHint}"
@@ -102,9 +103,9 @@
                             ToolTip="{Binding StatusDetail}"
                             AutomationProperties.Name="{loc:Loc ServiceStatus_Automation}">
                         <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="9" Height="9" Margin="0,0,9,0"
+                            <Ellipse Width="9" Height="9" Margin="0,3,9,0"
                                      Fill="{Binding StatusColor}" VerticalAlignment="Top"
-                                     AutomationProperties.Name="{Binding StatusText}"/>
+                                     IsHitTestVisible="False"/>
                             <StackPanel>
                                 <TextBlock Text="{loc:Loc Service_Label}" Style="{StaticResource EyebrowText}"/>
                                 <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold"
@@ -238,7 +239,7 @@
                             </StackPanel>
                         </Border>
 
-                        <Border Grid.Column="6" Style="{StaticResource CardBorder}" Padding="16,11"
+                        <Border Grid.Column="6" Style="{StaticResource CardBorder}" Padding="16,8"
                                 AutomationProperties.Name="{loc:Loc Metric_PcLimit}">
                             <Grid>
                                 <Grid.RowDefinitions>
@@ -247,10 +248,10 @@
                                     <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
                                 <TextBlock Text="{loc:Loc Metric_PcLimit}" Style="{StaticResource EyebrowText}"/>
-                                <TextBlock Grid.Row="1" Text="{Binding PcLimitDisplay}" FontSize="19" FontWeight="SemiBold"
+                                <TextBlock Grid.Row="1" Text="{Binding PcLimitDisplay}" FontSize="18" FontWeight="SemiBold"
                                            TextTrimming="CharacterEllipsis" ToolTip="{Binding PcLimitDisplay}"
                                            AutomationProperties.LiveSetting="Polite"/>
-                                <Grid Grid.Row="2" Margin="0,2,0,0">
+                                <Grid Grid.Row="2" Margin="0,1,0,0">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
@@ -306,6 +307,8 @@
                                                 Series="{Binding ChartSeries}"
                                                 YAxes="{Binding ChartYAxes}"
                                                 XAxes="{Binding ChartXAxes}"
+                                                TooltipBackgroundPaint="{Binding ChartTooltipBackgroundPaint}"
+                                                TooltipTextPaint="{Binding ChartTooltipTextPaint}"
                                                 AnimationsSpeed="00:00:00.200"
                                                 AutomationProperties.Name="{loc:Loc Chart_Automation}"/>
                         </Grid>
@@ -413,6 +416,15 @@
                                     <Style TargetType="DataGridRow">
                                         <Setter Property="DetailsVisibility"
                                                 Value="{Binding IsExpanded, Converter={StaticResource BoolToVisibility}}"/>
+                                        <Style.Triggers>
+                                            <MultiTrigger>
+                                                <MultiTrigger.Conditions>
+                                                    <Condition Property="IsMouseOver" Value="True"/>
+                                                    <Condition Property="IsSelected" Value="False"/>
+                                                </MultiTrigger.Conditions>
+                                                <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
+                                            </MultiTrigger>
+                                        </Style.Triggers>
                                     </Style>
                                 </DataGrid.RowStyle>
                                 <DataGrid.RowDetailsTemplate>
@@ -500,7 +512,8 @@
                                                               AutomationProperties.Name="{loc:Loc Connections_Expand}">
                                                     <ToggleButton.Template>
                                                         <ControlTemplate TargetType="ToggleButton">
-                                                            <Border Background="Transparent">
+                                                            <Border x:Name="BtnBorder" Background="Transparent" BorderBrush="Transparent"
+                                                                    BorderThickness="1" CornerRadius="4">
                                                                 <TextBlock x:Name="Glyph" Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                                            FontSize="11" Foreground="{DynamicResource MutedTextBrush}"
                                                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -512,6 +525,9 @@
                                                                 </Trigger>
                                                                 <Trigger Property="IsMouseOver" Value="True">
                                                                     <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                                                                </Trigger>
+                                                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                                                    <Setter TargetName="BtnBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                                                 </Trigger>
                                                             </ControlTemplate.Triggers>
                                                         </ControlTemplate>
@@ -555,6 +571,9 @@
                                                         <Setter TargetName="Editors" Property="Visibility" Value="Collapsed"/>
                                                         <Setter TargetName="Fixed" Property="Visibility" Value="Visible"/>
                                                         <Setter TargetName="Fixed" Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                                                        <Setter TargetName="Fixed" Property="Foreground" Value="{DynamicResource SelectionTextBrush}"/>
                                                     </DataTrigger>
                                                 </DataTemplate.Triggers>
                                             </DataTemplate>
@@ -815,9 +834,9 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="{loc:Loc History_Title}" Style="{StaticResource SectionTitle}"/>
-                                <TextBlock Text="{loc:Loc History_Subtitle}" Style="{StaticResource SectionSubtitle}"/>
+                            <StackPanel Margin="0,0,12,0">
+                                <TextBlock Text="{loc:Loc History_Title}" Style="{StaticResource SectionTitle}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{loc:Loc History_Subtitle}" Style="{StaticResource SectionSubtitle}" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock Text="{Binding ExportMessage}" TextWrapping="Wrap" Margin="0,4,0,0"
                                            Visibility="{Binding HasExportMessage, Converter={StaticResource BoolToVisibility}}"
                                            AutomationProperties.LiveSetting="Polite">
@@ -875,6 +894,8 @@
                                                     Series="{Binding HistorySeries}"
                                                     YAxes="{Binding HistoryYAxes}"
                                                     XAxes="{Binding HistoryXAxes}"
+                                                    TooltipBackgroundPaint="{Binding TooltipBackgroundPaint}"
+                                                    TooltipTextPaint="{Binding TooltipTextPaint}"
                                                     AnimationsSpeed="00:00:00.300"
                                                     AutomationProperties.Name="{loc:Loc History_Automation}"/>
                             </Grid>
@@ -937,9 +958,9 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="{loc:Loc ConnLog_Title}" Style="{StaticResource SectionTitle}"/>
-                                <TextBlock Text="{loc:Loc ConnLog_Subtitle}" Style="{StaticResource SectionSubtitle}"/>
+                            <StackPanel Margin="0,0,12,0">
+                                <TextBlock Text="{loc:Loc ConnLog_Title}" Style="{StaticResource SectionTitle}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{loc:Loc ConnLog_Subtitle}" Style="{StaticResource SectionSubtitle}" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" Margin="0,4,0,0"
                                            Visibility="{Binding HasStatusMessage, Converter={StaticResource BoolToVisibility}}"
                                            AutomationProperties.LiveSetting="Polite">
@@ -959,7 +980,7 @@
                                 <Grid Width="190" Margin="0,0,12,0">
                                     <TextBox x:Name="ConnectionLogSearchBox"
                                              Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                                             MinHeight="28" Height="28" Padding="8,2" FontSize="12"
+                                             MinHeight="34" Height="34" Padding="10,4" FontSize="12"
                                              AutomationProperties.Name="{loc:Loc ConnLog_SearchAutomation}"/>
                                     <TextBlock Text="{loc:Loc ConnLog_SearchPlaceholder}"
                                                Margin="10,0,8,0" VerticalAlignment="Center" FontSize="12"
@@ -1065,12 +1086,12 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding ConnectionsDisplay}" Foreground="{DynamicResource MutedTextBrush}"/>
-                    <Border Width="1" Height="14" Background="{DynamicResource BorderBrush}" Margin="12,0"/>
-                    <TextBlock Text="{Binding ActiveRulesDisplay}" Foreground="{DynamicResource MutedTextBrush}"/>
-                    <Border Width="1" Height="14" Background="{DynamicResource BorderBrush}" Margin="12,0"/>
-                    <TextBlock Text="{Binding RecentAlertsDisplay}" Foreground="{DynamicResource MutedTextBrush}"/>
-                    <Border Width="1" Height="14" Background="{DynamicResource BorderBrush}" Margin="12,0"/>
+                    <TextBlock Text="{Binding ConnectionsDisplay}" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center"/>
+                    <Border Width="1" Height="14" Background="{DynamicResource BorderBrush}" Margin="12,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding ActiveRulesDisplay}" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center"/>
+                    <Border Width="1" Height="14" Background="{DynamicResource BorderBrush}" Margin="12,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding RecentAlertsDisplay}" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center"/>
+                    <Border Width="1" Height="14" Background="{DynamicResource BorderBrush}" Margin="12,0" VerticalAlignment="Center"/>
                     <TextBlock Text="{Binding PermissionModeDisplay}" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center"/>
                     <Button x:Name="ElevateButton" Content="{loc:Loc Action_RestartAsAdmin}"
                             Style="{StaticResource CompactButton}" Margin="10,0,0,0"
@@ -1078,9 +1099,10 @@
                             Visibility="{Binding CanElevate, Converter={StaticResource BoolToVisibility}}"
                             ToolTip="{loc:Loc Action_RestartAsAdminHint}"
                             AutomationProperties.Name="{loc:Loc Action_RestartAsAdmin}"/>
-                    <Border Width="1" Height="14" Background="{DynamicResource BorderBrush}" Margin="12,0"
+                    <Border Width="1" Height="14" Background="{DynamicResource BorderBrush}" Margin="12,0" VerticalAlignment="Center"
                             Visibility="{Binding HasDiagnosticsMessage, Converter={StaticResource BoolToVisibility}}"/>
                     <TextBlock Text="{Binding DiagnosticsMessage}" MaxWidth="460" TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center"
                                ToolTip="{Binding DiagnosticsDetail}"
                                Visibility="{Binding HasDiagnosticsMessage, Converter={StaticResource BoolToVisibility}}"
                                AutomationProperties.LiveSetting="Polite">

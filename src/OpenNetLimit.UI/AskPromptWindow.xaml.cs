@@ -21,6 +21,7 @@ public partial class AskPromptWindow : Window
     public AskPromptWindow(MainViewModel viewModel)
     {
         InitializeComponent();
+        MaxHeight = Math.Max(360, SystemParameters.WorkArea.Height - 40);
         _viewModel = viewModel;
         FillDurationChoices();
         _viewModel.PropertyChanged += OnViewModelChanged;
@@ -40,8 +41,8 @@ public partial class AskPromptWindow : Window
     private void PlaceInCorner()
     {
         var area = SystemParameters.WorkArea;
-        Left = area.Right - ActualWidth - 16;
-        Top = area.Bottom - ActualHeight - 16;
+        Left = Math.Max(area.Left + 8, area.Right - ActualWidth - 16);
+        Top = Math.Max(area.Top + 8, area.Bottom - ActualHeight - 16);
     }
 
     private void OnCultureChanged()
@@ -135,6 +136,12 @@ public partial class AskPromptWindow : Window
 
         bool canAnswer = _viewModel.IsAdmin && !_answering;
         AllowButton.IsEnabled = AllowOnceButton.IsEnabled = BlockButton.IsEnabled = LimitButton.IsEnabled = canAnswer;
+        DownloadBox.IsEnabled = UploadBox.IsEnabled = DurationCombo.IsEnabled = WildcardPathCheck.IsEnabled = canAnswer;
+        var disabledTip = _viewModel.IsAdmin ? null : LocalizationManager.Text("Ask_AdminRequired");
+        AllowButton.ToolTip = disabledTip;
+        BlockButton.ToolTip = disabledTip;
+        LimitButton.ToolTip = disabledTip;
+        AllowOnceButton.ToolTip = disabledTip ?? LocalizationManager.Text("Ask_AllowOnceHint");
         AdminText.Visibility = _viewModel.IsAdmin ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -164,11 +171,24 @@ public partial class AskPromptWindow : Window
         if (answer is null)
         {
             ShowError(LocalizationManager.Text(errorKey!));
-            (string.IsNullOrWhiteSpace(DownloadBox.Text) ? DownloadBox : UploadBox).Focus();
+            bool downloadInvalid = !string.IsNullOrWhiteSpace(DownloadBox.Text)
+                && !SetLimitDialog.TryParseKBps(DownloadBox.Text, out _);
+            var target = downloadInvalid || string.IsNullOrWhiteSpace(DownloadBox.Text) ? DownloadBox : UploadBox;
+            target.Focus();
+            target.SelectAll();
             return;
         }
         ApplyWildcardSelection(prompt, answer);
         await SendAsync(answer);
+    }
+
+    private void OnLimitInputKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter && LimitButton.IsEnabled)
+        {
+            e.Handled = true;
+            OnAllowWithLimit(sender, e);
+        }
     }
 
     private Task AnswerAsync(AskChoice choice)

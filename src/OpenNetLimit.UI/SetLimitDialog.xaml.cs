@@ -5,8 +5,7 @@ using System.Runtime.CompilerServices;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.UI.Services;
 using OpenNetLimit.UI.ViewModels;
-using WpfBrush = System.Windows.Media.Brush;
-using WpfColor = System.Windows.Media.Color;
+using WpfControl = System.Windows.Controls.Control;
 using WpfTextBox = System.Windows.Controls.TextBox;
 
 namespace OpenNetLimit.UI;
@@ -14,8 +13,6 @@ namespace OpenNetLimit.UI;
 public partial class SetLimitDialog : Window, INotifyPropertyChanged
 {
     private string _processName = string.Empty;
-    private static readonly WpfBrush ErrorBorderBrush = new System.Windows.Media.SolidColorBrush(WpfColor.FromRgb(0xE5, 0x39, 0x35));
-    private WpfBrush? _defaultBorderBrush;
 
     public string ProcessName
     {
@@ -69,7 +66,6 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
         dialog.IncludeLanBox.Visibility = Visibility.Visible;
         dialog.DurationLabel.Visibility = Visibility.Collapsed;
         dialog.DurationCombo.Visibility = Visibility.Collapsed;
-        dialog.Height += 34;
         dialog._shownIncludeLan = current.IncludeLan;
         dialog._trackEdits = true;
         return dialog;
@@ -122,8 +118,8 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
     public SetLimitDialog()
     {
         InitializeComponent();
+        MaxHeight = Math.Max(380, SystemParameters.WorkArea.Height - 40);
         DataContext = this;
-        ErrorBorderBrush.Freeze();
         EditorChoices.Fill(DurationCombo,
             (RuleDurationPreset.Forever, "Duration_Forever"),
             (RuleDurationPreset.Minutes15, "Duration_15m"),
@@ -136,18 +132,31 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
             DownloadBox.Text = "8192";
             UploadBox.Text = "1024";
         }
+        Loaded += (_, _) =>
+        {
+            DownloadBox.Focus();
+            DownloadBox.SelectAll();
+        };
     }
 
     private void OnInputChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
     {
         if (sender is not WpfTextBox box) return;
-        _defaultBorderBrush ??= box.BorderBrush;
         if (_trackEdits && ReferenceEquals(box, DownloadBox))
             DownloadEdited = true;
         else if (_trackEdits && ReferenceEquals(box, UploadBox))
             UploadEdited = true;
 
-        box.BorderBrush = TryParseKBps(box.Text, out _) ? _defaultBorderBrush : ErrorBorderBrush;
+        if (TryParseKBps(box.Text, out _))
+        {
+            box.ClearValue(WpfControl.BorderBrushProperty);
+            if (TryParseKBps(DownloadBox.Text, out _) && TryParseKBps(UploadBox.Text, out _))
+                ErrorText.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            box.SetResourceReference(WpfControl.BorderBrushProperty, "DangerBrush");
+        }
     }
 
     private void OnOk(object sender, RoutedEventArgs e)
@@ -163,10 +172,15 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
             // Show inline error instead of a blocking MessageBox
             ErrorText.Visibility = Visibility.Visible;
 
-            if (!TryParseKBps(DownloadBox.Text, out _))
-                DownloadBox.BorderBrush = ErrorBorderBrush;
-            if (!TryParseKBps(UploadBox.Text, out _))
-                UploadBox.BorderBrush = ErrorBorderBrush;
+            bool downValid = TryParseKBps(DownloadBox.Text, out _);
+            bool upValid = TryParseKBps(UploadBox.Text, out _);
+            if (!downValid)
+                DownloadBox.SetResourceReference(WpfControl.BorderBrushProperty, "DangerBrush");
+            if (!upValid)
+                UploadBox.SetResourceReference(WpfControl.BorderBrushProperty, "DangerBrush");
+            WpfTextBox invalidBox = !downValid ? DownloadBox : UploadBox;
+            invalidBox.Focus();
+            invalidBox.SelectAll();
         }
     }
 

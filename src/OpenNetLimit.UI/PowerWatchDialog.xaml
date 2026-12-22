@@ -4,7 +4,8 @@
         xmlns:loc="clr-namespace:OpenNetLimit.UI.Services"
         Title="{loc:Loc PowerWatch_DialogTitle}"
         Icon="Assets/OpenNetLimit.ico"
-        Width="440" SizeToContent="Height"
+        Style="{StaticResource AppWindowStyle}"
+        Width="460" SizeToContent="Height"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
         WindowStyle="SingleBorderWindow">
     <Grid Background="{DynamicResource WindowBackgroundBrush}">
@@ -16,13 +17,22 @@
 
         <Border Grid.Row="0" Background="{DynamicResource PanelBackgroundBrush}"
                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="20,14">
-            <StackPanel>
-                <TextBlock Text="{loc:Loc PowerWatch_DialogTitle}" FontSize="17" FontWeight="SemiBold"/>
-                <TextBlock x:Name="ProcessSubtitle" Style="{StaticResource SectionSubtitle}" Margin="0,3,0,0" TextWrapping="Wrap"/>
-            </StackPanel>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Image Source="Assets/OpenNetLimit.png" Width="36" Height="36" Margin="0,0,12,0"
+                       IsHitTestVisible="False"/>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{loc:Loc PowerWatch_DialogTitle}" FontSize="19" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="ProcessSubtitle" Style="{StaticResource SectionSubtitle}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Grid>
         </Border>
 
-        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="20,16" Padding="16">
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <Border Style="{StaticResource CardBorder}" Margin="20,16" Padding="16">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -61,7 +71,8 @@
                 <TextBlock Grid.Row="3" Grid.ColumnSpan="2" Text="{loc:Loc PowerWatch_Hint}"
                            Style="{StaticResource SectionSubtitle}" TextWrapping="Wrap" Margin="0,4,0,0"/>
             </Grid>
-        </Border>
+            </Border>
+        </ScrollViewer>
 
         <Border Grid.Row="2" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="20,12">
             <Grid>
@@ -73,7 +84,7 @@
                            VerticalAlignment="Center" Margin="0,0,12,0" Visibility="Collapsed"
                            AutomationProperties.LiveSetting="Assertive"/>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="{loc:Loc Action_Cancel}" Width="88" Margin="0,0,8,0" IsCancel="True"/>
+                    <Button Content="{loc:Loc Action_Cancel}" MinWidth="90" Margin="0,0,8,0" IsCancel="True"/>
                     <Button x:Name="StartButton" Content="{loc:Loc PowerWatch_StartButton}"
                             Style="{StaticResource PrimaryButton}" MinWidth="96" IsDefault="True" Click="OnStart"/>
                 </StackPanel>
