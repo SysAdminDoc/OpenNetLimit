@@ -115,7 +115,8 @@ Invoke-RestMethod http://127.0.0.1:47719/api/v1/rules -Headers $headers
 | `OPENNETLIMIT_API_DISABLED=1` | Turns off the HTTP listener. |
 | `OPENNETLIMIT_VIRUSTOTAL_API_KEY` | Enables hash-only VirusTotal lookups. Files are not uploaded. |
 | `OPENNETLIMIT_VIRUSTOTAL_CACHE_HOURS` | VirusTotal cache duration. The default is 12 hours. |
-| `OPENNETLIMIT_GEOIP_ENABLED=1` | Enables lookups for public remote IP addresses. |
+| `OPENNETLIMIT_GEOIP_DB` | Path to a local MaxMind DB / DB-IP Country Lite (`.mmdb`) file for offline IPv4/IPv6 country filtering with zero outbound HTTP calls. Takes precedence over `OPENNETLIMIT_GEOIP_ENABLED`. Placing `dbip-country-lite.mmdb` in `%ProgramData%\OpenNetLimit\` enables offline lookup automatically. |
+| `OPENNETLIMIT_GEOIP_ENABLED=1` | Enables online lookups for public remote IP addresses when no local MMDB database is configured. |
 | `OPENNETLIMIT_GEOIP_ENDPOINT` | GeoIP provider base URL. |
 | `OPENNETLIMIT_GEOIP_CACHE_HOURS` | GeoIP cache duration. The default is 24 hours. |
 | `OPENNETLIMIT_PLUGINS_ENABLED=1` | Enables declarative webhook plugins. |

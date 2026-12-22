@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Offline local-first GeoIP support via MaxMind DB / DB-IP Country Lite (`.mmdb`) databases: set `OPENNETLIMIT_GEOIP_DB` or place `dbip-country-lite.mmdb` in `%ProgramData%\OpenNetLimit\` to resolve IPv4/IPv6 country codes offline with zero outbound HTTP calls, taking precedence over `freeipapi.com`.
 - In-app **Settings** dialog in the main window header to toggle `B/s` (`KB/s`, `MB/s`) vs `bits/s` (`Kbps`, `Mbps`) across live speeds, chart axes, and limit labels, manage tray/startup preferences, and view non-secret service integration status (VirusTotal, GeoIP, REST API key, and history retention).
 - Filterable **Connection Log** tab showing recent `Blocked`, `Waiting`, and `Established` events with timestamp, process, remote endpoint/domain, action, and rule name, plus quick action filters (`All` / `Blocked` / `Waiting`), search, Copy, and Clear.
 - Sortable **Top applications** summary table (process, downloaded, uploaded, total, share %) on the History tab synced with 24h / 7d / 30d span controls, localized empty states on the Real-time application list (disconnected, zero-match filter, and waiting), and screen-reader naming for the History application picker.

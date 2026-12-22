@@ -61,8 +61,17 @@ builder.Services.AddSingleton(services =>
         IntegrationStatusStamper = diag =>
         {
             diag.VirusTotalConfigured = vt.Enabled && !string.IsNullOrWhiteSpace(vt.ApiKey);
-            diag.GeoIpEnabled = geo.Enabled;
-            diag.GeoIpSource = geo.Enabled ? "FreeIPAPI" : null;
+            var geoResolver = services.GetRequiredService<IGeoIpResolver>();
+            if (geoResolver is LocalMmdbGeoIpResolver mmdb)
+            {
+                diag.GeoIpEnabled = mmdb.IsLoaded;
+                diag.GeoIpSource = mmdb.IsLoaded ? "Offline (MMDB)" : "Offline (MMDB error)";
+            }
+            else
+            {
+                diag.GeoIpEnabled = geo.Enabled;
+                diag.GeoIpSource = geo.Enabled ? "FreeIPAPI" : null;
+            }
             diag.ApiKeyConfigured = !string.IsNullOrWhiteSpace(rest.ApiKey);
             diag.StatsRetentionDays = 90;
         }
@@ -71,7 +80,10 @@ builder.Services.AddSingleton(services =>
 builder.Services.AddSingleton<PipeServer>();
 builder.Services.AddSingleton<RestApiRouter>();
 builder.Services.AddSingleton<IProcessVerifier, VirusTotalVerifier>();
-builder.Services.AddSingleton<IGeoIpResolver, FreeIpApiGeoIpResolver>();
+builder.Services.AddSingleton<IGeoIpResolver>(services =>
+    GeoIpOptions.CreateResolver(
+        services.GetRequiredService<GeoIpOptions>(),
+        services.GetRequiredService<ILoggerFactory>()));
 builder.Services.AddSingleton<PluginManager>();
 // EngineWorker must stay first: it loads the saved rules in StartAsync, and the host starts
 // the REST API only after that returns.
