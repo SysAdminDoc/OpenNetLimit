@@ -5,7 +5,7 @@
 <p align="center"><strong>See which apps use your connection. Set the limits that matter.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/SysAdminDoc/OpenNetLimit/releases/latest"><img alt="Version 1.1.0" src="https://img.shields.io/badge/version-1.1.0-27C7F3?style=flat-square"></a>
+  <a href="https://github.com/SysAdminDoc/OpenNetLimit/releases/latest"><img alt="Version 1.2.0" src="https://img.shields.io/badge/version-1.2.0-27C7F3?style=flat-square"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-4BE5A2?style=flat-square"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0A84FF?style=flat-square">
   <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10.0-6D4AFF?style=flat-square">
@@ -62,9 +62,9 @@ Use it when a download is wrecking a call or when a background app is chewing th
 
 ## Download
 
-Most people want the installer, `OpenNetLimit-v1.1.0-setup-win-x64.exe`. It sets up the service and a Start menu entry. The ZIP holds the same build for running from a folder you pick. Both are self-contained Windows x64 builds, so you don't need to install .NET. They don't run on Arm PCs, since WinDivert has no Arm driver, and the installer says so.
+Most people want the installer, `OpenNetLimit-v1.2.0-setup-win-x64.exe`. It sets up the service and a Start menu entry. The ZIP holds the same build for running from a folder you pick. Both are self-contained Windows x64 builds, so you don't need to install .NET. They don't run on Arm PCs, since WinDivert has no Arm driver, and the installer says so.
 
-[Download OpenNetLimit 1.1.0](https://github.com/SysAdminDoc/OpenNetLimit/releases/latest)
+[Download OpenNetLimit 1.2.0](https://github.com/SysAdminDoc/OpenNetLimit/releases/latest)
 
 Every download has a SHA-256 checksum file beside it. Check the file against it if you got it anywhere other than this repository.
 

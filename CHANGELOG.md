@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (2026-12-21)
 
 ### Added
 - "When transfer finishes…" one-shot power watch on the application right-click menu: choose Sleep, Hibernate, or Shut down once a process's transfer rate stays below a configurable KB/s threshold for N minutes, arming only after active traffic, displaying a top countdown banner with Edit/Cancel, and restoring the window from tray during the final 60 seconds.
@@ -36,6 +36,7 @@
 - A data cap on a rule like that counts only what was used while the rule applied, so use at home can't spend a metered-only cap. Diagnostics files leave network names out, even with `--include-apps`
 
 ### Changed
+- Windows title bars now match the Dark and Light app theme automatically, and tooltips, checkboxes, radio buttons, text inputs, context menus, expanders, dropdowns, and sortable column headers all use cohesive dark and light styling with WCAG AA contrast.
 - Replaced the unmaintained `SharpDivert` NuGet wrapper with direct source-generated `[LibraryImport]` P/Invoke bindings to `WinDivert.dll` in `OpenNetLimit.Engine`, and added `ARM64` project configuration support alongside `x64` in projects, CI, and `scripts/build-release.ps1`.
 - Upgraded `LiveChartsCore.SkiaSharpView.WPF` from `2.0.5` to `2.2.0` and `xunit.v3` to `4.0.4` (`xunit.v3.mtp-off` + `xunit.runner.visualstudio` `4.0.2` to preserve VSTest `--filter` and CI compatibility), and retargeted the UI probe harness to `net10.0-windows`.
 - Driver startup errors 1275 and 577 now mention the Windows 11 Build 26300+ driver-signing policy alongside HVCI and antivirus, and `onl diagnose` records whether `WinDivert64.sys` is present along with its Authenticode signer and expiry date.
@@ -48,6 +49,8 @@
 - The app list keeps one order, fastest download first, across refreshes. Clicking a column header picks another order, and that one stays
 
 ### Security
+- Closed `\??\GLOBALROOT\` and `\??\Volume{GUID}\` NTFS junction path-validation bypasses in local file verification (`VirusTotalVerifier`, `MmdbReader`, and `AuthenticodeSignerCache`) by routing all three through a shared top-down `LocalDrivePathValidator`.
+- Diagnostics bundles now redact `autoPausedByProcess` inside `service-status.json` unless `--include-apps` is passed.
 - Updated the .NET 10 runtime and packages to 10.0.16 (SDK 10.0.405) and SQLite to 3.55.0, covering six .NET 10 runtime security fixes (including QUIC RCE) and two SQLite fixes
 - The API key can be kept where only the service can read it. `onl api-key set` takes it piped in or at a prompt that doesn't show it (`--generate` makes one and prints it once), and `onl api-key clear` removes it. Both need an administrator, and the API uses the new key right away. The guide used to say to put the key in the service's registry environment, which any local user can read. A key still found there gets a warning in the service log and the Application event log at start, and a saved key wins over it
 - Windows protection now also checks who a process runs as. Someone starting the real `svchost.exe` or `lsass.exe` from System32 under their own account no longer gets past every rule and Ask mode
@@ -64,6 +67,12 @@
 - The service warns in its log and in the Windows Application event log when the API listens on plain http beyond this PC, where the key crosses the network unencrypted. The API guide shows how to use HTTPS or an SSH tunnel instead. `http://[::1]` now counts as this PC, like `127.0.0.1`
 
 ### Fixed
+- Publisher-constrained rules now re-reconcile as soon as background Authenticode verification finishes, and new publisher-filtered data caps record accurate baselines on their first update.
+- Malformed null or blank entries in `CountryFilter` are rejected on rule validation and guarded during packet matching so they can't drop traffic.
+- Data cap percentage math no longer overflows into negative numbers when usage far exceeds a small cap, and CLI `--download`/`--upload` KB/s values are checked against 64-bit overflow.
+- Stats queries during service shutdown now return cleanly instead of racing with database disposal.
+- Exited processes now clear their rate-limiter buckets and reconciler tracking automatically, blocked UDP/QUIC floods no longer spam per-packet rows into the Connection Log, and the packet loop skips GeoIP lookups when no country rules are active.
+- Fixed Dark-mode unreadable tooltips, Light-mode chart and status-dot contrast, `SetLimitDialog` initialization order, short-screen scrolling across Settings and editor dialogs, History's unlocalized `"ALL"` picker label, inactive-profile status in the Rules tab, keyboard shortcuts (`Escape` to clear search, `Enter`/`Delete` on Rules and Alerts), and PowerWatch exit warnings.
 - The setup wizard sidebar and primary buttons now follow the Light theme with readable contrast, and dropdown/expand/Ask-prompt icons fall back to Segoe MDL2 Assets on Windows 10 instead of showing missing-glyph boxes.
 - Limit and Allow rules scoped to an IP, port, protocol, domain, or country now enforce their own speed cap (or exempt matching connections from a lower-priority process-wide limit) instead of being skipped during packet rate limiting.
 - Set limit and Remove limit in the app list now tell you what happened. If the service turns the change down (a limit on a networking service, say, or the service isn't running), the Applications card shows why in red, where before it looked like the change went through. When it works, the card says what changed, like "Removed the limits on BITS (service), DoSvc (service)."
