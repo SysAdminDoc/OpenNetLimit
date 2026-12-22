@@ -271,14 +271,12 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
             {
                 Values = _receivedPoints,
                 Name = LocalizationManager.Text("History_Received"),
-                Fill = new SolidColorPaint(new SKColor(0x2C, 0xCA, 0xF6, 0xE6)),
                 MaxBarWidth = 20
             },
             new ColumnSeries<ObservableValue>
             {
                 Values = _sentPoints,
                 Name = LocalizationManager.Text("History_Sent"),
-                Fill = new SolidColorPaint(new SKColor(0x4B, 0xE5, 0xA2, 0xD8)),
                 MaxBarWidth = 20
             }
         ];
@@ -675,20 +673,19 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
 
     private void ApplyChartTheme()
     {
-        var colors = ThemeManager.GetChartColors();
-        var labelPaint = new SolidColorPaint(new SKColor(colors.LabelR, colors.LabelG, colors.LabelB));
-        var gridPaint = new SolidColorPaint(new SKColor(colors.GridR, colors.GridG, colors.GridB)) { StrokeThickness = 1 };
+        var labelPaint = new SolidColorPaint(ThemeManager.GetChartColor("MutedTextBrush"));
+        var gridPaint = new SolidColorPaint(ThemeManager.GetChartColor("GridLineBrush")) { StrokeThickness = 1 };
 
         if (HistorySeries.Length >= 2)
         {
             if (HistorySeries[0] is ColumnSeries<ObservableValue> recv)
-                recv.Fill = new SolidColorPaint(new SKColor(colors.DownloadR, colors.DownloadG, colors.DownloadB, 0xE6));
+                recv.Fill = new SolidColorPaint(ThemeManager.GetChartColor("DownloadBrush", 0xE6));
             if (HistorySeries[1] is ColumnSeries<ObservableValue> sent)
-                sent.Fill = new SolidColorPaint(new SKColor(colors.UploadR, colors.UploadG, colors.UploadB, 0xD8));
+                sent.Fill = new SolidColorPaint(ThemeManager.GetChartColor("UploadBrush", 0xE6));
         }
 
-        TooltipBackgroundPaint = new SolidColorPaint(new SKColor(colors.TooltipBgR, colors.TooltipBgG, colors.TooltipBgB));
-        TooltipTextPaint = new SolidColorPaint(new SKColor(colors.TooltipTextR, colors.TooltipTextG, colors.TooltipTextB));
+        TooltipBackgroundPaint = new SolidColorPaint(ThemeManager.GetChartColor("SurfaceRaisedBrush"));
+        TooltipTextPaint = new SolidColorPaint(ThemeManager.GetChartColor("TextBrush"));
 
         foreach (var axis in HistoryYAxes)
         {

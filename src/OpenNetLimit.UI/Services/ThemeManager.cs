@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using SkiaSharp;
 using MediaBrush = System.Windows.Media.Brush;
 using MediaColor = System.Windows.Media.Color;
 using MediaColorConverter = System.Windows.Media.ColorConverter;
@@ -34,7 +35,8 @@ public static class ThemeManager
         ["ControlHoverBrush"] = "#1F304A",
         ["ControlPressedBrush"] = "#263A58",
         ["InputBackgroundBrush"] = "#0B1220",
-        ["InputBorderBrush"] = "#2B3D58",
+        ["InputBorderBrush"] = "#667D9E",
+        ["ControlBorderBrush"] = "#2F4361",
         ["TextBrush"] = "#F4F7FB",
         ["MutedTextBrush"] = "#93A4BC",
         ["BorderBrush"] = "#22324A",
@@ -55,7 +57,7 @@ public static class ThemeManager
         ["UploadBrush"] = "#4BE5A2",
         ["SuccessBrush"] = "#4BE5A2",
         ["WarningBrush"] = "#F2C66D",
-        ["DangerBrush"] = "#F27887"
+        ["DangerBrush"] = "#F58795"
     };
 
     private static readonly IReadOnlyDictionary<string, string> LightPalette = new Dictionary<string, string>
@@ -67,7 +69,8 @@ public static class ThemeManager
         ["ControlHoverBrush"] = "#DFEAF3",
         ["ControlPressedBrush"] = "#D2E0EC",
         ["InputBackgroundBrush"] = "#FFFFFF",
-        ["InputBorderBrush"] = "#9EB2C4",
+        ["InputBorderBrush"] = "#71869B",
+        ["ControlBorderBrush"] = "#A9BBCB",
         ["TextBrush"] = "#142033",
         ["MutedTextBrush"] = "#4F6075",
         ["BorderBrush"] = "#D5E0EA",
@@ -79,16 +82,16 @@ public static class ThemeManager
         ["SelectionTextBrush"] = "#142033",
         ["DisabledTextBrush"] = "#687789",
         ["StatusBarBackgroundBrush"] = "#EAF1F7",
-        ["AccentBrush"] = "#006B8F",
+        ["AccentBrush"] = "#00668A",
         ["AccentHoverBrush"] = "#005A7A",
         ["AccentPressedBrush"] = "#004A66",
         ["AccentTextBrush"] = "#FFFFFF",
         ["AccentSoftBrush"] = "#DDF3F8",
-        ["DownloadBrush"] = "#0074A0",
-        ["UploadBrush"] = "#12764F",
-        ["SuccessBrush"] = "#12764F",
-        ["WarningBrush"] = "#8F5900",
-        ["DangerBrush"] = "#B53A4A"
+        ["DownloadBrush"] = "#006890",
+        ["UploadBrush"] = "#0E6B47",
+        ["SuccessBrush"] = "#0E6B47",
+        ["WarningBrush"] = "#855200",
+        ["DangerBrush"] = "#AB3142"
     };
 
     public static AppTheme CurrentTheme { get; private set; } = AppTheme.Dark;
@@ -110,33 +113,63 @@ public static class ThemeManager
         ApplyTheme(theme, save: true);
     }
 
+    /// <summary>True while a Windows contrast theme is on. Its colors then replace the app's own.</summary>
+    public static bool IsHighContrast => SystemParameters.HighContrast;
+
     public static MediaBrush GetBrush(string key)
     {
         if (System.Windows.Application.Current?.TryFindResource(key) is MediaBrush brush)
             return brush;
-        var palette = CurrentTheme == AppTheme.Dark ? DarkPalette : LightPalette;
-        return palette.TryGetValue(key, out var hex)
-            ? CreateBrush(hex)
+        return Palette(CurrentTheme).TryGetValue(key, out var color)
+            ? CreateBrush(color)
             : System.Windows.Media.Brushes.Gray;
     }
 
-    public static SkiaThemeColors GetChartColors()
+    /// <summary>A palette color for the charts, which draw with Skia and can't use the brushes.</summary>
+    public static SKColor GetChartColor(string key, byte alpha = 0xFF)
     {
-        return CurrentTheme == AppTheme.Dark
-            ? new SkiaThemeColors(
-                LabelR: 0x93, LabelG: 0xA4, LabelB: 0xBC,
-                GridR: 0x1D, GridG: 0x2B, GridB: 0x41,
-                DownloadR: 0x2C, DownloadG: 0xCA, DownloadB: 0xF6,
-                UploadR: 0x4B, UploadG: 0xE5, UploadB: 0xA2,
-                TooltipBgR: 0x13, TooltipBgG: 0x1E, TooltipBgB: 0x30,
-                TooltipTextR: 0xF4, TooltipTextG: 0xF7, TooltipTextB: 0xFB)
-            : new SkiaThemeColors(
-                LabelR: 0x4F, LabelG: 0x60, LabelB: 0x75,
-                GridR: 0xE1, GridG: 0xE9, GridB: 0xF0,
-                DownloadR: 0x00, DownloadG: 0x74, DownloadB: 0xA0,
-                UploadR: 0x12, UploadG: 0x76, UploadB: 0x4F,
-                TooltipBgR: 0xFF, TooltipBgG: 0xFF, TooltipBgB: 0xFF,
-                TooltipTextR: 0x14, TooltipTextG: 0x20, TooltipTextB: 0x33);
+        var color = Palette(CurrentTheme)[key];
+        return new SKColor(color.R, color.G, color.B, alpha);
+    }
+
+    /// <summary>Re-applies the theme when a Windows contrast theme is switched on or off.</summary>
+    public static void FollowHighContrast()
+    {
+        SystemParameters.StaticPropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SystemParameters.HighContrast))
+                ApplyTheme(CurrentTheme, save: false);
+        };
+    }
+
+    /// <summary>Every color the app uses in <paramref name="theme"/>, or the Windows contrast theme's while one is on.</summary>
+    internal static IReadOnlyDictionary<string, MediaColor> Palette(AppTheme theme, bool? highContrast = null)
+    {
+        if (highContrast ?? IsHighContrast)
+            return HighContrastPalette();
+        return (theme == AppTheme.Dark ? DarkPalette : LightPalette).ToDictionary(
+            entry => entry.Key, entry => (MediaColor)MediaColorConverter.ConvertFromString(entry.Value));
+    }
+
+    private static Dictionary<string, MediaColor> HighContrastPalette()
+    {
+        // Pairs Windows guarantees to be readable: window with window text, highlight with highlight text.
+        var colors = DarkPalette.Keys.ToDictionary(key => key, _ => System.Windows.SystemColors.WindowTextColor);
+        foreach (var key in new[]
+                 {
+                     "WindowBackgroundBrush", "PanelBackgroundBrush", "SurfaceRaisedBrush", "ControlBackgroundBrush",
+                     "ControlHoverBrush", "ControlPressedBrush", "InputBackgroundBrush", "GridBackgroundBrush",
+                     "GridHeaderBrush", "GridAltRowBrush", "StatusBarBackgroundBrush", "AccentSoftBrush"
+                 })
+            colors[key] = System.Windows.SystemColors.WindowColor;
+        foreach (var key in new[] { "AccentBrush", "AccentHoverBrush", "AccentPressedBrush", "SelectionBrush" })
+            colors[key] = System.Windows.SystemColors.HighlightColor;
+        colors["AccentTextBrush"] = System.Windows.SystemColors.HighlightTextColor;
+        colors["SelectionTextBrush"] = System.Windows.SystemColors.HighlightTextColor;
+        colors["DisabledTextBrush"] = System.Windows.SystemColors.GrayTextColor;
+        // The two chart lines need to be told apart.
+        colors["DownloadBrush"] = System.Windows.SystemColors.HotTrackColor;
+        return colors;
     }
 
     public static void ApplyWindowTitleBar(Window window)
@@ -146,7 +179,8 @@ public static class ThemeManager
             var hwnd = new WindowInteropHelper(window).Handle;
             if (hwnd == IntPtr.Zero)
                 return;
-            int dark = CurrentTheme == AppTheme.Dark ? 1 : 0;
+            var background = Palette(CurrentTheme)["WindowBackgroundBrush"];
+            int dark = background.R + background.G + background.B < 3 * 128 ? 1 : 0;
             if (DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkMode, ref dark, sizeof(int)) != 0)
                 _ = DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkModeLegacy, ref dark, sizeof(int));
         }
@@ -159,12 +193,11 @@ public static class ThemeManager
     internal static void ApplyTheme(AppTheme theme, bool save)
     {
         CurrentTheme = theme;
-        var palette = theme == AppTheme.Dark ? DarkPalette : LightPalette;
         var app = System.Windows.Application.Current;
         if (app is not null)
         {
             var resources = app.Resources;
-            foreach (var (key, value) in palette)
+            foreach (var (key, value) in Palette(theme))
                 resources[key] = CreateBrush(value);
 
             foreach (Window openWindow in app.Windows)
@@ -210,18 +243,10 @@ public static class ThemeManager
         }
     }
 
-    private static SolidColorBrush CreateBrush(string hex)
+    private static SolidColorBrush CreateBrush(MediaColor color)
     {
-        var brush = new SolidColorBrush((MediaColor)MediaColorConverter.ConvertFromString(hex));
+        var brush = new SolidColorBrush(color);
         brush.Freeze();
         return brush;
     }
 }
-
-public readonly record struct SkiaThemeColors(
-    byte LabelR, byte LabelG, byte LabelB,
-    byte GridR, byte GridG, byte GridB,
-    byte DownloadR, byte DownloadG, byte DownloadB,
-    byte UploadR, byte UploadG, byte UploadB,
-    byte TooltipBgR, byte TooltipBgG, byte TooltipBgB,
-    byte TooltipTextR, byte TooltipTextG, byte TooltipTextB);

@@ -42,6 +42,7 @@ public partial class App : System.Windows.Application
             }));
 
         LocalizationManager.CultureChanged += ApplyFlowDirectionToOpenWindows;
+        ThemeManager.FollowHighContrast();
 
         if (!MarketingCapture.IsEnabled && !TryAcquireSingleInstance())
         {

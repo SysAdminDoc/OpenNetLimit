@@ -96,15 +96,11 @@ public sealed class SetupWizardTests
             // The implicit app TextBlock style must not hijack PrimaryButton's foreground.
             Assert.Equal(expectedAccentFg, renderedNextFg);
 
-            // PrimaryButton's ControlTemplate must bind hover/pressed to AccentHoverBrush/AccentPressedBrush.
-            var templateSetters = wizard.BtnNext.Template.Triggers
-                .OfType<Trigger>()
-                .SelectMany(t => t.Setters.OfType<Setter>())
-                .ToList();
-            Assert.Contains(templateSetters, s => s.Property == Border.BackgroundProperty
-                && s.Value is DynamicResourceExtension dr && Equals(dr.ResourceKey, "AccentHoverBrush"));
-            Assert.Contains(templateSetters, s => s.Property == Border.BackgroundProperty
-                && s.Value is DynamicResourceExtension dr && Equals(dr.ResourceKey, "AccentPressedBrush"));
+            // Hovering and pressing fade in these fills, so the label has to read on them too.
+            var shownHover = Assert.IsType<System.Windows.Media.SolidColorBrush>(ButtonLook.GetHover(wizard.BtnNext)).Color;
+            var shownPressed = Assert.IsType<System.Windows.Media.SolidColorBrush>(ButtonLook.GetPressed(wizard.BtnNext)).Color;
+            Assert.Equal(accentHoverBg, shownHover);
+            Assert.Equal(accentPressedBg, shownPressed);
 
             Assert.True(ContrastRatio(sidebarBg, textFg) >= 4.5,
                 $"Sidebar text contrast too low in {theme}: {ContrastRatio(sidebarBg, textFg):F2}");

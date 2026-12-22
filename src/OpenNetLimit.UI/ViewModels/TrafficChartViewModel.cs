@@ -20,6 +20,9 @@ public sealed class TrafficChartViewModel : INotifyPropertyChanged
 {
     public const int MaxPoints = 60;
 
+    /// <summary>Axis labels match the app's small text. The library's own 16 crowds a chart this short.</summary>
+    internal const double AxisTextSize = 11;
+
     private readonly ObservableCollection<ObservableValue> _downloadPoints = [];
     private readonly ObservableCollection<ObservableValue> _uploadPoints = [];
     private Paint? _tooltipBackgroundPaint;
@@ -55,6 +58,7 @@ public sealed class TrafficChartViewModel : INotifyPropertyChanged
         {
             MinLimit = 0,
             Labeler = FormatRateAxis,
+            TextSize = AxisTextSize,
             // The default floor of 3 splits the step finer on a short chart until the labels pile up.
             MinSeparators = 2
         }
@@ -78,8 +82,6 @@ public sealed class TrafficChartViewModel : INotifyPropertyChanged
                 Values = _downloadPoints,
                 Name = LocalizationManager.Text("Chart_Download"),
                 GeometrySize = 0,
-                Stroke = new SolidColorPaint(new SKColor(0x2C, 0xCA, 0xF6)) { StrokeThickness = 3 },
-                Fill = new SolidColorPaint(new SKColor(0x2C, 0xCA, 0xF6, 0x28)),
                 LineSmoothness = 0.3
             },
             new LineSeries<ObservableValue>
@@ -87,8 +89,6 @@ public sealed class TrafficChartViewModel : INotifyPropertyChanged
                 Values = _uploadPoints,
                 Name = LocalizationManager.Text("Chart_Upload"),
                 GeometrySize = 0,
-                Stroke = new SolidColorPaint(new SKColor(0x4B, 0xE5, 0xA2)) { StrokeThickness = 3 },
-                Fill = new SolidColorPaint(new SKColor(0x4B, 0xE5, 0xA2, 0x24)),
                 LineSmoothness = 0.3
             }
         ];
@@ -124,23 +124,22 @@ public sealed class TrafficChartViewModel : INotifyPropertyChanged
 
     public void ApplyTheme()
     {
-        var colors = ThemeManager.GetChartColors();
-        var labelPaint = new SolidColorPaint(new SKColor(colors.LabelR, colors.LabelG, colors.LabelB));
-        var gridPaint = new SolidColorPaint(new SKColor(colors.GridR, colors.GridG, colors.GridB)) { StrokeThickness = 1 };
+        var labelPaint = new SolidColorPaint(ThemeManager.GetChartColor("MutedTextBrush"));
+        var gridPaint = new SolidColorPaint(ThemeManager.GetChartColor("GridLineBrush")) { StrokeThickness = 1 };
 
         if (ChartSeries[0] is LineSeries<ObservableValue> downloadSeries)
         {
-            downloadSeries.Stroke = new SolidColorPaint(new SKColor(colors.DownloadR, colors.DownloadG, colors.DownloadB)) { StrokeThickness = 3 };
-            downloadSeries.Fill = new SolidColorPaint(new SKColor(colors.DownloadR, colors.DownloadG, colors.DownloadB, 0x28));
+            downloadSeries.Stroke = new SolidColorPaint(ThemeManager.GetChartColor("DownloadBrush")) { StrokeThickness = 2.5f };
+            downloadSeries.Fill = new SolidColorPaint(ThemeManager.GetChartColor("DownloadBrush", 0x28));
         }
         if (ChartSeries[1] is LineSeries<ObservableValue> uploadSeries)
         {
-            uploadSeries.Stroke = new SolidColorPaint(new SKColor(colors.UploadR, colors.UploadG, colors.UploadB)) { StrokeThickness = 3 };
-            uploadSeries.Fill = new SolidColorPaint(new SKColor(colors.UploadR, colors.UploadG, colors.UploadB, 0x24));
+            uploadSeries.Stroke = new SolidColorPaint(ThemeManager.GetChartColor("UploadBrush")) { StrokeThickness = 2.5f };
+            uploadSeries.Fill = new SolidColorPaint(ThemeManager.GetChartColor("UploadBrush", 0x24));
         }
 
-        TooltipBackgroundPaint = new SolidColorPaint(new SKColor(colors.TooltipBgR, colors.TooltipBgG, colors.TooltipBgB));
-        TooltipTextPaint = new SolidColorPaint(new SKColor(colors.TooltipTextR, colors.TooltipTextG, colors.TooltipTextB));
+        TooltipBackgroundPaint = new SolidColorPaint(ThemeManager.GetChartColor("SurfaceRaisedBrush"));
+        TooltipTextPaint = new SolidColorPaint(ThemeManager.GetChartColor("TextBrush"));
 
         foreach (var axis in ChartYAxes)
         {
