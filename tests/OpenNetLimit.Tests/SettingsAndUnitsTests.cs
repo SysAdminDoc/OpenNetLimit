@@ -270,4 +270,209 @@ public sealed class SettingsAndUnitsTests
             }
         });
     }
+
+    [Fact]
+    public void BitsPerSecondMode_ConvertsSpeedInputsAndPreservesUntouchedByteValues()
+    {
+        // RuleDraft: 1 Kbps = 125 bytes/s; untouched byte-exact limits survive round-trip.
+        var existingRule = new BandwidthRule
+        {
+            ProcessName = "steam",
+            DownloadBytesPerSecond = 1024 * 1024, // 1 MiB/s -> 8389 Kbps rounded up
+            UploadBytesPerSecond = 125_000,       // 1000 Kbps exact
+            Quota = new QuotaConfig
+            {
+                LimitBytes = 500 * RuleDraft.BytesPerMegabyte,
+                OnExceeded = QuotaAction.Throttle,
+                ThrottleBytesPerSecond = 10 * 1024
+            }
+        };
+        var draft = RuleDraft.From(existingRule, RateDisplayUnit.BitsPerSecond);
+        Assert.Equal("8389", draft.DownloadKbps);
+        Assert.Equal("1000", draft.UploadKbps);
+        Assert.Equal("82", draft.ThrottleKbps);
+
+        var untouched = draft.Build(existingRule);
+        Assert.Null(untouched.ErrorKey);
+        Assert.Equal(1024 * 1024, untouched.Rule!.DownloadBytesPerSecond);
+        Assert.Equal(10 * 1024, untouched.Rule.Quota!.ThrottleBytesPerSecond);
+
+        draft.DownloadKbps = "8000"; // 8 Mbps = 1,000,000 B/s
+        draft.ThrottleKbps = "0";
+        var badThrottle = draft.Build(existingRule);
+        Assert.Equal("RuleEditor_NeedThrottleBits", badThrottle.ErrorKey);
+
+        draft.ThrottleKbps = "400"; // 50,000 B/s
+        var edited = draft.Build(existingRule);
+        Assert.Null(edited.ErrorKey);
+        Assert.Equal(1_000_000, edited.Rule!.DownloadBytesPerSecond);
+        Assert.Equal(50_000, edited.Rule.Quota!.ThrottleBytesPerSecond);
+
+        // AlertDraft
+        var alert = new BandwidthAlertRule { ThresholdBytesPerSecond = 1_000_000, CooldownSeconds = 300 };
+        var alertDraft = AlertDraft.From(alert, RateDisplayUnit.BitsPerSecond);
+        Assert.Equal("8000", alertDraft.ThresholdKbps);
+        alertDraft.ThresholdKbps = "0";
+        Assert.Equal("AlertEditor_NeedThresholdBits", alertDraft.Build(alert).ErrorKey);
+        alertDraft.ThresholdKbps = "2000";
+        Assert.Equal(250_000, alertDraft.Build(alert).Alert!.ThresholdBytesPerSecond);
+
+        // AskPromptText & PcLimitText
+        var id = Guid.NewGuid();
+        Assert.Equal("Inline_BadNumberBits", AskPromptText.LimitAnswer(id, "nope", "", null, RateDisplayUnit.BitsPerSecond).ErrorKey);
+        var (askAnswer, askErr) = AskPromptText.LimitAnswer(id, "1600", "400", null, RateDisplayUnit.BitsPerSecond);
+        Assert.Null(askErr);
+        Assert.Equal(200_000, askAnswer!.DownloadBytesPerSecond);
+        Assert.Equal(50_000, askAnswer.UploadBytesPerSecond);
+
+        Assert.Equal(8000, PcLimitText.InputUnits(1_000_000, RateDisplayUnit.BitsPerSecond));
+        var pcChange = PcLimitText.FromDialog(8000, 1000, includeLan: false, RateDisplayUnit.BitsPerSecond);
+        Assert.Equal(1_000_000, pcChange.DownloadBytesPerSecond);
+        Assert.Equal(125_000, pcChange.UploadBytesPerSecond);
+
+        // TransferPowerWatchConfig validation in Kbps
+        Assert.True(TransferPowerWatchConfig.TryValidate(TransferPowerWatchConfig.MaxThresholdKilobits, 5, RateDisplayUnit.BitsPerSecond, out _));
+        Assert.False(TransferPowerWatchConfig.TryValidate(TransferPowerWatchConfig.MaxThresholdKilobits + 1, 5, RateDisplayUnit.BitsPerSecond, out var pwErr));
+        Assert.Equal("PowerWatch_BadThresholdBits", pwErr);
+
+        // Regression checks from diff review:
+        // 1. New quota with "82" Kbps stores exact 82 * 125 = 10,250 B/s (not 10,240 B/s default);
+        //    existing quota-less rule opened in BitsPerSecond defaults ThrottleKbps to "80".
+        var noQuotaRule = new BandwidthRule { ProcessName = "app", DownloadBytesPerSecond = 125_000 };
+        var fromNoQuota = RuleDraft.From(noQuotaRule, RateDisplayUnit.BitsPerSecond);
+        Assert.Equal("80", fromNoQuota.ThrottleKbps);
+        fromNoQuota.HasQuota = true;
+        fromNoQuota.QuotaMegabytes = "100";
+        fromNoQuota.QuotaAction = QuotaAction.Throttle;
+        fromNoQuota.ThrottleKbps = "82";
+        Assert.Equal(82 * 125L, fromNoQuota.Build(noQuotaRule).Rule!.Quota!.ThrottleBytesPerSecond);
+
+        // 2. Near-long.MaxValue byte limit set in BitsPerSecond doesn't overflow UnitsValue in BytesPerSecond
+        //    and preserves originalBytes when untouched.
+        long nearMaxBytes = (long.MaxValue / DisplayUnits.BytesPerKilobit) * DisplayUnits.BytesPerKilobit;
+        var displayedKb = RuleDraft.Units(nearMaxBytes, RuleDraft.BytesPerKilobyte);
+        Assert.False(displayedKb.StartsWith('-'));
+        Assert.True(RuleDraft.TryBytes(displayedKb, RuleDraft.BytesPerKilobyte, nearMaxBytes, out var preserved));
+        Assert.Equal(nearMaxBytes, preserved);
+    }
+
+    [Fact]
+    public void BitsPerSecondMode_UpdatesDialogUnitLabelsAndInlineControlsLive()
+    {
+        WpfApp.Run(() =>
+        {
+            var previous = DisplayUnits.RateUnit;
+            try
+            {
+                DisplayUnits.SetUnit(RateDisplayUnit.BitsPerSecond);
+
+                var row = new ProcessViewModel { ProcessId = 9, ProcessName = "chrome" };
+                row.ShowLimits(250_000, 62_500);
+                Assert.Equal("2000", row.DownloadLimitText);
+                Assert.Equal("500", row.UploadLimitText);
+                Assert.Equal(LocalizationManager.Text("Inline_LimitHintBits"), row.LimitHint);
+                Assert.Equal(LocalizationManager.Text("Inline_DownloadAutomationBits"), row.DownloadLimitAutomationName);
+
+                // Switching back respects active user edits.
+                row.IsEditingLimit = true;
+                row.DownloadLimitText = "999";
+                DisplayUnits.SetUnit(RateDisplayUnit.BytesPerSecond);
+                row.RefreshRateDisplays();
+                Assert.Equal("999", row.DownloadLimitText);
+
+                row.IsEditingLimit = false;
+                row.RefreshRateDisplays();
+                Assert.Equal(RuleDraft.Units(250_000, RuleDraft.BytesPerKilobyte), row.DownloadLimitText);
+                Assert.Equal(LocalizationManager.Text("Inline_LimitHint"), row.LimitHint);
+
+                DisplayUnits.SetUnit(RateDisplayUnit.BitsPerSecond);
+
+                var main = new MainWindow();
+                try
+                {
+                    var limitCol = Assert.IsType<System.Windows.Controls.DataGridTemplateColumn>(main.FindName("LimitColumn"));
+                    Assert.Equal(LocalizationManager.Text("Column_LimitKilobits"), limitCol.Header);
+                    DisplayUnits.SetUnit(RateDisplayUnit.BytesPerSecond);
+                    Assert.Equal(LocalizationManager.Text("Column_LimitKbps"), limitCol.Header);
+                    DisplayUnits.SetUnit(RateDisplayUnit.BitsPerSecond);
+                    Assert.Equal(LocalizationManager.Text("Column_LimitKilobits"), limitCol.Header);
+                }
+                finally
+                {
+                    main.RequestForceClose();
+                    main.Close();
+                }
+
+                var setLimit = new SetLimitDialog { ProcessName = "steam" };
+                try
+                {
+                    Assert.Equal("Kbps", setLimit.DownloadUnitText.Text);
+                    Assert.Equal("Kbps", setLimit.UploadUnitText.Text);
+                }
+                finally { setLimit.Close(); }
+
+                var pcLimit = SetLimitDialog.ForWholePc(new WholePcLimit { DownloadBytesPerSecond = 1_000_000, UploadBytesPerSecond = 125_000 });
+                try
+                {
+                    Assert.Equal("8000", pcLimit.DownloadBox.Text);
+                    Assert.Equal("1000", pcLimit.UploadBox.Text);
+                    Assert.Equal("Kbps", pcLimit.DownloadUnitText.Text);
+                }
+                finally { pcLimit.Close(); }
+
+                var ruleDlg = new RuleEditorDialog(null, _ => Task.FromResult<string?>(null));
+                try
+                {
+                    Assert.Equal("Kbps", ruleDlg.DownloadUnitText.Text);
+                    Assert.Equal("Kbps", ruleDlg.UploadUnitText.Text);
+                    Assert.Equal("Kbps", ruleDlg.ThrottleUnitText.Text);
+                    Assert.Equal("80", ruleDlg.ThrottleBox.Text);
+                }
+                finally { ruleDlg.Close(); }
+
+                var alertDlg = new AlertEditorDialog(null, _ => Task.FromResult<string?>(null));
+                try
+                {
+                    Assert.Equal("Kbps", alertDlg.ThresholdUnitText.Text);
+                    Assert.Equal("8000", alertDlg.ThresholdBox.Text);
+                }
+                finally { alertDlg.Close(); }
+
+                var powerDlg = new PowerWatchDialog("steam");
+                try
+                {
+                    Assert.Equal("Kbps", powerDlg.ThresholdUnitText.Text);
+                    Assert.Equal("512", powerDlg.ThresholdBox.Text);
+                }
+                finally { powerDlg.Close(); }
+
+                // Existing max-KB/s watch (1,073,741,824 B/s -> 8,589,935 Kbps ceiling) can be edited without
+                // rejecting the untouched threshold.
+                var maxExisting = new TransferPowerWatchConfig(
+                    "steam",
+                    PowerWatchAction.Sleep,
+                    TransferPowerWatchConfig.MaxThresholdKbps * DisplayUnits.BytesPerKilobyte,
+                    TimeSpan.FromMinutes(3));
+                var editMaxPower = new PowerWatchDialog("steam", maxExisting);
+                try
+                {
+                    Assert.Equal("8589935", editMaxPower.ThresholdBox.Text);
+                    editMaxPower.QuietMinutesBox.Text = "5";
+                    Assert.True(editMaxPower.TryBuildConfig(out var savedCfg, out var errKey, out _));
+                    Assert.Null(errKey);
+                    Assert.Equal(maxExisting.ThresholdBytesPerSecond, savedCfg!.ThresholdBytesPerSecond);
+                    Assert.Equal(TimeSpan.FromMinutes(5), savedCfg.QuietDuration);
+
+                    editMaxPower.ThresholdBox.Text = "8589936";
+                    Assert.False(editMaxPower.TryBuildConfig(out _, out var overErr, out _));
+                    Assert.Equal("PowerWatch_BadThresholdBits", overErr);
+                }
+                finally { editMaxPower.Close(); }
+            }
+            finally
+            {
+                DisplayUnits.SetUnit(previous);
+            }
+        });
+    }
 }

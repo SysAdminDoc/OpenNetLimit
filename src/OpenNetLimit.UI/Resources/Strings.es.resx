@@ -572,4 +572,15 @@ Elige Sí para ocultarlo en la bandeja del sistema, No para salir de todos modos
   <data name="ConnLog_ClearHint" xml:space="preserve"><value>Ocultar las filas actuales del registro en esta vista</value></data>
   <data name="ConnLog_EmptyDisconnected" xml:space="preserve"><value>No conectado al servicio de OpenNetLimit.</value></data>
   <data name="History_ChartEmpty" xml:space="preserve"><value>Aún no hay historial de ancho de banda para esta selección.</value></data>
+  <data name="RateUnit_KilobitsPerSecond" xml:space="preserve"><value>Kbps</value></data>
+  <data name="Column_LimitKilobits" xml:space="preserve"><value>Límite (Kbps)</value></data>
+  <data name="Inline_LimitHintBits" xml:space="preserve"><value>Kbps en cada sentido. Deja la casilla vacía para no limitar y pulsa Intro.</value></data>
+  <data name="Inline_BadNumberBits" xml:space="preserve"><value>Escribe un número entero de Kbps, o deja la casilla vacía para no limitar.</value></data>
+  <data name="Inline_DownloadAutomationBits" xml:space="preserve"><value>Límite de descarga en Kbps</value></data>
+  <data name="Inline_UploadAutomationBits" xml:space="preserve"><value>Límite de subida en Kbps</value></data>
+  <data name="SetLimit_DownloadAutomationBits" xml:space="preserve"><value>Límite de descarga en Kbps</value></data>
+  <data name="SetLimit_UploadAutomationBits" xml:space="preserve"><value>Límite de subida en Kbps</value></data>
+  <data name="RuleEditor_NeedThrottleBits" xml:space="preserve"><value>Escribe la velocidad a la que reducirla, mayor que 0 Kbps.</value></data>
+  <data name="AlertEditor_NeedThresholdBits" xml:space="preserve"><value>Escribe una velocidad mayor que 0 Kbps.</value></data>
+  <data name="PowerWatch_BadThresholdBits" xml:space="preserve"><value>Introduce un número entero entre 1 y 8,589,934 Kbps.</value></data>
 </root>

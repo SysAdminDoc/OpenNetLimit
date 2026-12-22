@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using OpenNetLimit.Core;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.UI.Services;
 using OpenNetLimit.UI.ViewModels;
@@ -30,8 +32,15 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
 
     public string ProcessLabel => _label ?? LocalizationManager.Format("SetLimit_ProcessLabel", ProcessName);
 
-    public long DownloadKBps { get; private set; }
-    public long UploadKBps { get; private set; }
+    private readonly RateDisplayUnit _rateUnit;
+
+    public RateDisplayUnit RateUnit => _rateUnit;
+    public long DownloadUnits { get; private set; }
+    public long UploadUnits { get; private set; }
+    public long DownloadKBps => DownloadUnits;
+    public long UploadKBps => UploadUnits;
+    public long DownloadBytesPerSecond => DownloadUnits * DisplayUnits.InputUnitBytes(_rateUnit);
+    public long UploadBytesPerSecond => UploadUnits * DisplayUnits.InputUnitBytes(_rateUnit);
     public RuleDurationPreset DurationPreset => EditorChoices.Selected(DurationCombo, RuleDurationPreset.Forever);
     public DateTime? ComputeActiveUntil(DateTime? utcNow = null) =>
         RuleDurationPresets.ResolveActiveUntil(DurationPreset, existingActiveUntil: null, utcNow);
@@ -60,8 +69,8 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
         dialog.Title = dialog.HeaderTitle.Text = LocalizationManager.Text("PcLimit_Title");
         dialog.HeaderSubtitle.Text = LocalizationManager.Text("PcLimit_Subtitle");
         dialog.ZeroHintText.Text = LocalizationManager.Text("PcLimit_ZeroHint");
-        dialog.DownloadBox.Text = PcLimitText.Kilobytes(current.DownloadBytesPerSecond).ToString(CultureInfo.InvariantCulture);
-        dialog.UploadBox.Text = PcLimitText.Kilobytes(current.UploadBytesPerSecond).ToString(CultureInfo.InvariantCulture);
+        dialog.DownloadBox.Text = PcLimitText.InputUnits(current.DownloadBytesPerSecond, dialog.RateUnit).ToString(CultureInfo.InvariantCulture);
+        dialog.UploadBox.Text = PcLimitText.InputUnits(current.UploadBytesPerSecond, dialog.RateUnit).ToString(CultureInfo.InvariantCulture);
         dialog.IncludeLanBox.IsChecked = current.IncludeLan;
         dialog.IncludeLanBox.Visibility = Visibility.Visible;
         dialog.DurationLabel.Visibility = Visibility.Collapsed;
@@ -110,16 +119,30 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
         SharedNoteText.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    /// <summary>A whole number of input units (KB/s or Kbps), 0 or more, that still fits once converted to bytes/s.</summary>
+    internal static bool TryParseRate(string text, RateDisplayUnit unit, out long value)
+    {
+        var unitBytes = DisplayUnits.InputUnitBytes(unit);
+        return long.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out value)
+            && value <= long.MaxValue / unitBytes;
+    }
+
     /// <summary>A whole number of KB/s, 0 or more, that still fits once it's turned into bytes.</summary>
     internal static bool TryParseKBps(string text, out long kilobytes) =>
-        long.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out kilobytes)
-        && kilobytes <= long.MaxValue / 1024;
+        TryParseRate(text, RateDisplayUnit.BytesPerSecond, out kilobytes);
 
     public SetLimitDialog()
     {
+        _rateUnit = DisplayUnits.RateUnit;
         InitializeComponent();
         MaxHeight = Math.Max(380, SystemParameters.WorkArea.Height - 40);
         DataContext = this;
+        var unitLabel = DisplayUnits.InputUnitLabel(_rateUnit);
+        DownloadUnitText.Text = unitLabel;
+        UploadUnitText.Text = unitLabel;
+        bool useBits = _rateUnit == RateDisplayUnit.BitsPerSecond;
+        AutomationProperties.SetName(DownloadBox, LocalizationManager.Text(useBits ? "SetLimit_DownloadAutomationBits" : "SetLimit_DownloadAutomation"));
+        AutomationProperties.SetName(UploadBox, LocalizationManager.Text(useBits ? "SetLimit_UploadAutomationBits" : "SetLimit_UploadAutomation"));
         EditorChoices.Fill(DurationCombo,
             (RuleDurationPreset.Forever, "Duration_Forever"),
             (RuleDurationPreset.Minutes15, "Duration_15m"),
@@ -147,11 +170,11 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
         else if (_trackEdits && ReferenceEquals(box, UploadBox))
             UploadEdited = true;
 
-        if (TryParseKBps(box.Text, out _))
+        if (TryParseRate(box.Text, _rateUnit, out _))
         {
             box.ClearValue(WpfControl.BorderBrushProperty);
             if (DownloadBox is not null && UploadBox is not null && ErrorText is not null
-                && TryParseKBps(DownloadBox.Text, out _) && TryParseKBps(UploadBox.Text, out _))
+                && TryParseRate(DownloadBox.Text, _rateUnit, out _) && TryParseRate(UploadBox.Text, _rateUnit, out _))
                 ErrorText.Visibility = Visibility.Collapsed;
         }
         else
@@ -162,10 +185,10 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
 
     private void OnOk(object sender, RoutedEventArgs e)
     {
-        if (TryParseKBps(DownloadBox.Text, out var down) && TryParseKBps(UploadBox.Text, out var up))
+        if (TryParseRate(DownloadBox.Text, _rateUnit, out var down) && TryParseRate(UploadBox.Text, _rateUnit, out var up))
         {
-            DownloadKBps = down;
-            UploadKBps = up;
+            DownloadUnits = down;
+            UploadUnits = up;
             DialogResult = true;
         }
         else
@@ -173,8 +196,8 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
             // Show inline error instead of a blocking MessageBox
             ErrorText.Visibility = Visibility.Visible;
 
-            bool downValid = TryParseKBps(DownloadBox.Text, out _);
-            bool upValid = TryParseKBps(UploadBox.Text, out _);
+            bool downValid = TryParseRate(DownloadBox.Text, _rateUnit, out _);
+            bool upValid = TryParseRate(UploadBox.Text, _rateUnit, out _);
             if (!downValid)
                 DownloadBox.SetResourceReference(WpfControl.BorderBrushProperty, "DangerBrush");
             if (!upValid)

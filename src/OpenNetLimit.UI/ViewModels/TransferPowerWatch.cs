@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using OpenNetLimit.Core;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.UI.Services;
 
@@ -28,15 +29,21 @@ public sealed record TransferPowerWatchConfig(
     TimeSpan QuietDuration)
 {
     public const long DefaultThresholdKbps = 64;
+    public const long DefaultThresholdKilobits = 512;
     public const long MaxThresholdKbps = 1_048_576;
+    public const long MaxThresholdKilobits = (MaxThresholdKbps * DisplayUnits.BytesPerKilobyte) / DisplayUnits.BytesPerKilobit;
     public const int DefaultQuietMinutes = 3;
     public const int MaxQuietMinutes = 240;
 
-    public static bool TryValidate(long thresholdKbps, int quietMinutes, out string? errorKey)
+    public static bool TryValidate(long thresholdKbps, int quietMinutes, out string? errorKey) =>
+        TryValidate(thresholdKbps, quietMinutes, RateDisplayUnit.BytesPerSecond, out errorKey);
+
+    public static bool TryValidate(long thresholdUnits, int quietMinutes, RateDisplayUnit rateUnit, out string? errorKey)
     {
-        if (thresholdKbps < 1 || thresholdKbps > MaxThresholdKbps)
+        long maxThreshold = rateUnit == RateDisplayUnit.BitsPerSecond ? MaxThresholdKilobits : MaxThresholdKbps;
+        if (thresholdUnits < 1 || thresholdUnits > maxThreshold)
         {
-            errorKey = "PowerWatch_BadThreshold";
+            errorKey = rateUnit == RateDisplayUnit.BitsPerSecond ? "PowerWatch_BadThresholdBits" : "PowerWatch_BadThreshold";
             return false;
         }
         if (quietMinutes < 1 || quietMinutes > MaxQuietMinutes)

@@ -124,7 +124,15 @@ public class ProcessViewModel : INotifyPropertyChanged
 
     /// <summary>The tooltip on the limit boxes and the priority list.</summary>
     public string LimitHint => InlineHint
-        ?? LocalizationManager.Text(IsBlocked ? "Inline_BlockedHint" : "Inline_LimitHint");
+        ?? LocalizationManager.Text(IsBlocked
+            ? "Inline_BlockedHint"
+            : DisplayUnits.UseBitsPerSecond ? "Inline_LimitHintBits" : "Inline_LimitHint");
+
+    public string DownloadLimitAutomationName => LocalizationManager.Text(
+        DisplayUnits.UseBitsPerSecond ? "Inline_DownloadAutomationBits" : "Inline_DownloadAutomation");
+
+    public string UploadLimitAutomationName => LocalizationManager.Text(
+        DisplayUnits.UseBitsPerSecond ? "Inline_UploadAutomationBits" : "Inline_UploadAutomation");
 
     public string BlockHint => InlineHint
         ?? LocalizationManager.Text(IsBlocked ? "Inline_UnblockHint" : "Inline_BlockHint");
@@ -143,6 +151,8 @@ public class ProcessViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(BlockButtonText));
         OnPropertyChanged(nameof(LimitHint));
         OnPropertyChanged(nameof(BlockHint));
+        OnPropertyChanged(nameof(DownloadLimitAutomationName));
+        OnPropertyChanged(nameof(UploadLimitAutomationName));
     }
 
     private TrafficPriority _priority = TrafficPriority.Normal;
@@ -226,13 +236,16 @@ public class ProcessViewModel : INotifyPropertyChanged
 
     internal void RevertLimitText()
     {
-        DownloadLimitText = KilobytesText(DownloadLimitBytes);
-        UploadLimitText = KilobytesText(UploadLimitBytes);
+        DownloadLimitText = InputRateText(DownloadLimitBytes, DisplayUnits.RateUnit);
+        UploadLimitText = InputRateText(UploadLimitBytes, DisplayUnits.RateUnit);
     }
 
     /// <summary>Whole KB/s, rounded up so a limit set in bytes never shows as none. Empty for none.</summary>
-    public static string KilobytesText(long bytes) =>
-        bytes > 0 ? RuleDraft.Units(bytes, RuleDraft.BytesPerKilobyte) : string.Empty;
+    public static string KilobytesText(long bytes) => InputRateText(bytes, RateDisplayUnit.BytesPerSecond);
+
+    /// <summary>Whole input units (KB/s or Kbps), rounded up so a limit set in bytes never shows as none. Empty for none.</summary>
+    public static string InputRateText(long bytes, RateDisplayUnit unit) =>
+        bytes > 0 ? RuleDraft.Units(bytes, DisplayUnits.InputUnitBytes(unit)) : string.Empty;
 
     /// <summary>A change from the row is on its way, so the service's last numbers are out of date.</summary>
     internal bool IsBusy { get; set; }
@@ -298,6 +311,11 @@ public class ProcessViewModel : INotifyPropertyChanged
                 parts.Add($"↑{FormatBytes(UploadLimitBytes)}");
             LimitDisplay = parts.Count > 0 ? string.Join(" ", parts) : LocalizationManager.Text("Limit_None");
         }
+        OnPropertyChanged(nameof(LimitHint));
+        OnPropertyChanged(nameof(DownloadLimitAutomationName));
+        OnPropertyChanged(nameof(UploadLimitAutomationName));
+        if (!IsEditingLimit)
+            RevertLimitText();
         foreach (var conn in Connections)
             conn.RefreshRateDisplays();
     }

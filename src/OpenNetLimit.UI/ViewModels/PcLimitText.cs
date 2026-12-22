@@ -1,3 +1,4 @@
+using OpenNetLimit.Core;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.UI.Services;
 
@@ -27,7 +28,14 @@ internal static class PcLimitText
 
     /// <summary>A rate in the dialog's KB/s. Anything above 0 shows as at least 1.</summary>
     public static long Kilobytes(long bytesPerSecond) =>
-        bytesPerSecond <= 0 ? 0 : Math.Max(1, bytesPerSecond / 1024);
+        InputUnits(bytesPerSecond, RateDisplayUnit.BytesPerSecond);
+
+    /// <summary>A rate in the dialog's active input unit (KB/s or Kbps). Anything above 0 shows as at least 1.</summary>
+    public static long InputUnits(long bytesPerSecond, RateDisplayUnit unit)
+    {
+        var unitBytes = DisplayUnits.InputUnitBytes(unit);
+        return bytesPerSecond <= 0 ? 0 : Math.Max(1, bytesPerSecond / unitBytes);
+    }
 
     /// <summary>
     /// The change to send once the dialog closes with OK. Null is a box left alone, which the
@@ -36,10 +44,17 @@ internal static class PcLimitText
     /// over, and a change made from the CLI while the dialog was open isn't undone, even one the
     /// app hasn't read yet. A box typed in is what it says, even when that's the number it showed.
     /// </summary>
-    public static WholePcLimitChange FromDialog(long? downloadKBps, long? uploadKBps, bool? includeLan) => new()
+    public static WholePcLimitChange FromDialog(long? downloadKBps, long? uploadKBps, bool? includeLan) =>
+        FromDialog(downloadKBps, uploadKBps, includeLan, RateDisplayUnit.BytesPerSecond);
+
+    public static WholePcLimitChange FromDialog(long? downloadUnits, long? uploadUnits, bool? includeLan, RateDisplayUnit unit)
     {
-        DownloadBytesPerSecond = downloadKBps * 1024,
-        UploadBytesPerSecond = uploadKBps * 1024,
-        IncludeLan = includeLan
-    };
+        var unitBytes = DisplayUnits.InputUnitBytes(unit);
+        return new WholePcLimitChange
+        {
+            DownloadBytesPerSecond = downloadUnits * unitBytes,
+            UploadBytesPerSecond = uploadUnits * unitBytes,
+            IncludeLan = includeLan
+        };
+    }
 }

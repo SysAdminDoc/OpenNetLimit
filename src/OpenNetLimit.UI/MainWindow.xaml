@@ -546,7 +546,7 @@
                                     <DataGridTextColumn Header="{loc:Loc Column_UploadPerSecond}" Binding="{Binding UploadDisplay}" SortMemberPath="UploadBytesPerSecond" Width="0.85*"/>
                                     <DataGridTextColumn Header="{loc:Loc Column_TotalDown}" Binding="{Binding TotalDownDisplay}" SortMemberPath="TotalBytesReceived" Width="0.8*" MinWidth="120"/>
                                     <DataGridTextColumn Header="{loc:Loc Column_TotalUp}" Binding="{Binding TotalUpDisplay}" SortMemberPath="TotalBytesSent" Width="0.8*"/>
-                                    <DataGridTemplateColumn Header="{loc:Loc Column_LimitKbps}" Width="1.65*" MinWidth="184">
+                                    <DataGridTemplateColumn x:Name="LimitColumn" Header="{loc:Loc Column_LimitKbps}" Width="1.65*" MinWidth="184">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <Grid>
@@ -556,12 +556,12 @@
                                                         <TextBox Style="{StaticResource RowBox}" Tag="Download"
                                                                  Text="{Binding DownloadLimitText, UpdateSourceTrigger=PropertyChanged}"
                                                                  IsEnabled="{Binding CanEditLimitInline}"
-                                                                 AutomationProperties.Name="{loc:Loc Inline_DownloadAutomation}"/>
+                                                                 AutomationProperties.Name="{Binding DownloadLimitAutomationName}"/>
                                                         <TextBlock Text="&#x2191;" Style="{StaticResource RowText}" Foreground="{DynamicResource UploadBrush}" Margin="10,0,4,0"/>
                                                         <TextBox Style="{StaticResource RowBox}" Tag="Upload"
                                                                  Text="{Binding UploadLimitText, UpdateSourceTrigger=PropertyChanged}"
                                                                  IsEnabled="{Binding CanEditLimitInline}"
-                                                                 AutomationProperties.Name="{loc:Loc Inline_UploadAutomation}"/>
+                                                                 AutomationProperties.Name="{Binding UploadLimitAutomationName}"/>
                                                     </StackPanel>
                                                     <TextBlock x:Name="Fixed" Text="{Binding LimitDisplay}" Style="{StaticResource RowText}"
                                                                ToolTip="{Binding InlineHint}" Visibility="Collapsed"/>

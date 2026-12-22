@@ -49,6 +49,8 @@ public partial class MainWindow : Window
         _viewModel.PowerWatchRestoreRequested += OnPowerWatchRestoreRequested;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         LocalizationManager.CultureChanged += OnCultureChanged;
+        DisplayUnits.UnitChanged += OnDisplayUnitChanged;
+        UpdateLimitColumnHeader();
         if (!MarketingCapture.IsEnabled)
             InitializeTrayIcon();
         StateChanged += OnStateChanged;
@@ -385,6 +387,7 @@ public partial class MainWindow : Window
         _viewModel.PowerWatchRestoreRequested -= OnPowerWatchRestoreRequested;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         LocalizationManager.CultureChanged -= OnCultureChanged;
+        DisplayUnits.UnitChanged -= OnDisplayUnitChanged;
         _askWindow?.Close();
         DisposeTrayResources();
         _viewModel.Dispose();
@@ -527,7 +530,7 @@ public partial class MainWindow : Window
                 Owner = this
             };
             if (many.ShowDialog() == true)
-                await _viewModel.LimitSelectedAsync(many.DownloadKBps * 1024, many.UploadKBps * 1024,
+                await _viewModel.LimitSelectedAsync(many.DownloadBytesPerSecond, many.UploadBytesPerSecond,
                     setActiveUntil: true, activeUntil: many.ComputeActiveUntil());
             return;
         }
@@ -541,9 +544,7 @@ public partial class MainWindow : Window
 
         if (dialog.ShowDialog() == true)
         {
-            var downBytes = dialog.DownloadKBps * 1024;
-            var upBytes = dialog.UploadKBps * 1024;
-            await _viewModel.SetLimitAsync(process.ProcessName, downBytes, upBytes, dialog.ServiceName, process.ProcessPath,
+            await _viewModel.SetLimitAsync(process.ProcessName, dialog.DownloadBytesPerSecond, dialog.UploadBytesPerSecond, dialog.ServiceName, process.ProcessPath,
                 setActiveUntil: true, activeUntil: dialog.ComputeActiveUntil());
         }
     }
@@ -556,9 +557,10 @@ public partial class MainWindow : Window
             return;
         // Only what was typed in. The service keeps the rest as it is when the change arrives.
         await _viewModel.ChangePcLimitAsync(PcLimitText.FromDialog(
-            dialog.DownloadEdited ? dialog.DownloadKBps : null,
-            dialog.UploadEdited ? dialog.UploadKBps : null,
-            dialog.IncludeLanChanged ? dialog.IncludeLan : null));
+            dialog.DownloadEdited ? dialog.DownloadUnits : null,
+            dialog.UploadEdited ? dialog.UploadUnits : null,
+            dialog.IncludeLanChanged ? dialog.IncludeLan : null,
+            dialog.RateUnit));
     }
 
     private async void OnRemoveLimit(object sender, RoutedEventArgs e) => await _viewModel.RemoveSelectedLimitsAsync();
@@ -1090,7 +1092,22 @@ public partial class MainWindow : Window
         UpdateTrayPauseState();
         UpdateTrayProfileMenu();
         UpdateTrayPreferenceItems();
+        UpdateLimitColumnHeader();
         ApplyFlowDirection();
+    }
+
+    private void OnDisplayUnitChanged(OpenNetLimit.Core.RateDisplayUnit _)
+    {
+        if (Dispatcher.CheckAccess())
+            UpdateLimitColumnHeader();
+        else
+            Dispatcher.BeginInvoke(UpdateLimitColumnHeader);
+    }
+
+    private void UpdateLimitColumnHeader()
+    {
+        if (LimitColumn is not null)
+            LimitColumn.Header = LocalizationManager.Text(DisplayUnits.UseBitsPerSecond ? "Column_LimitKilobits" : "Column_LimitKbps");
     }
 
     private void ApplyFlowDirection()

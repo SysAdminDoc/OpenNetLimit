@@ -61,7 +61,7 @@
                 <TextBox Grid.Row="1" Grid.Column="1" x:Name="DownloadBox" Text="0" Margin="0,0,8,8"
                          AutomationProperties.Name="{loc:Loc SetLimit_DownloadAutomation}"
                          TextChanged="OnInputChanged"/>
-                <TextBlock Grid.Row="1" Grid.Column="2" Text="{loc:Loc RateUnit_Kbps}"
+                <TextBlock Grid.Row="1" Grid.Column="2" x:Name="DownloadUnitText" Text="{loc:Loc RateUnit_Kbps}"
                            VerticalAlignment="Center" Margin="0,0,0,8" Foreground="{DynamicResource MutedTextBrush}"/>
 
                 <TextBlock Grid.Row="2" Grid.Column="0" Text="{loc:Loc SetLimit_UploadLabel}"
@@ -69,7 +69,7 @@
                 <TextBox Grid.Row="2" Grid.Column="1" x:Name="UploadBox" Text="0" Margin="0,0,8,0"
                          AutomationProperties.Name="{loc:Loc SetLimit_UploadAutomation}"
                          TextChanged="OnInputChanged"/>
-                <TextBlock Grid.Row="2" Grid.Column="2" Text="{loc:Loc RateUnit_Kbps}"
+                <TextBlock Grid.Row="2" Grid.Column="2" x:Name="UploadUnitText" Text="{loc:Loc RateUnit_Kbps}"
                            VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}"/>
 
                 <TextBlock Grid.Row="3" Grid.Column="0" x:Name="DurationLabel" Text="{loc:Loc RuleEditor_DurationLabel}"

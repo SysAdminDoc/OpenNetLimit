@@ -23,6 +23,7 @@ public partial class RuleEditorDialog : Window
     private readonly Func<BandwidthRule, Task<string?>> _save;
     private readonly WpfCheckBox[] _dayChecks = new WpfCheckBox[7];
     private readonly NetworkState? _currentNetwork;
+    private readonly RateDisplayUnit _rateUnit;
 
     /// <param name="currentNetwork">The network the service last said the PC is on, for "Add current network".</param>
     /// <param name="availableProfiles">Named rule profiles configured on the service.</param>
@@ -33,6 +34,11 @@ public partial class RuleEditorDialog : Window
         _original = original;
         _save = save;
         _currentNetwork = currentNetwork;
+        _rateUnit = DisplayUnits.RateUnit;
+        var unitLabel = DisplayUnits.InputUnitLabel(_rateUnit);
+        DownloadUnitText.Text = unitLabel;
+        UploadUnitText.Text = unitLabel;
+        ThrottleUnitText.Text = unitLabel;
         // Nothing to add until the service has said which networks the PC is on.
         AddNetworkButton.IsEnabled = currentNetwork is { NetworkNames.Length: > 0 };
         AddNetworkButton.ToolTip = currentNetwork is { NetworkNames.Length: > 0 }
@@ -57,7 +63,7 @@ public partial class RuleEditorDialog : Window
         ProtocolCombo.Items.Add(new WpfComboBoxItem { Content = "UDP", Tag = "Udp" });
         AddDayChecks();
 
-        var initialDraft = original is null ? new RuleDraft() : RuleDraft.From(original);
+        var initialDraft = original is null ? RuleDraft.ForNew(_rateUnit) : RuleDraft.From(original, _rateUnit);
         ShowDraft(initialDraft);
         ConnectionFiltersExpander.IsExpanded = original?.HasConnectionFilters == true
             || !string.IsNullOrWhiteSpace(original?.PublisherFilter);
@@ -206,6 +212,7 @@ public partial class RuleEditorDialog : Window
             Name = NameBox.Text,
             Action = EditorChoices.Selected(ActionCombo, RuleAction.Limit),
             TrafficPriority = EditorChoices.Selected(PriorityCombo, TrafficPriority.Normal),
+            RateUnit = _rateUnit,
             DownloadKbps = DownloadBox.Text,
             UploadKbps = UploadBox.Text,
             ScheduleStart = StartBox.Text,

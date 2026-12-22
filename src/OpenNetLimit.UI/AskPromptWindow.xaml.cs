@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Automation;
+using OpenNetLimit.Core;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.UI.Services;
 using OpenNetLimit.UI.ViewModels;
@@ -26,14 +28,17 @@ public partial class AskPromptWindow : Window
         FillDurationChoices();
         _viewModel.PropertyChanged += OnViewModelChanged;
         LocalizationManager.CultureChanged += OnCultureChanged;
+        DisplayUnits.UnitChanged += OnDisplayUnitChanged;
         Closed += (_, _) =>
         {
             _viewModel.PropertyChanged -= OnViewModelChanged;
             LocalizationManager.CultureChanged -= OnCultureChanged;
+            DisplayUnits.UnitChanged -= OnDisplayUnitChanged;
         };
         SizeChanged += (_, _) => PlaceInCorner();
         Left = SystemParameters.WorkArea.Right - Width - 16;
         Top = SystemParameters.WorkArea.Bottom - 340;
+        UpdateRateUnitUi();
         Refresh();
     }
 
@@ -52,7 +57,25 @@ public partial class AskPromptWindow : Window
         var selected = EditorChoices.Selected(DurationCombo, RuleDurationPreset.Forever);
         FillDurationChoices();
         EditorChoices.Select(DurationCombo, selected);
+        UpdateRateUnitUi();
         Refresh();
+    }
+
+    private void OnDisplayUnitChanged(RateDisplayUnit _)
+    {
+        if (Dispatcher.CheckAccess())
+            UpdateRateUnitUi();
+        else
+            Dispatcher.BeginInvoke(UpdateRateUnitUi);
+    }
+
+    private void UpdateRateUnitUi()
+    {
+        var unit = DisplayUnits.RateUnit;
+        RateUnitText.Text = DisplayUnits.InputUnitLabel(unit);
+        bool useBits = unit == RateDisplayUnit.BitsPerSecond;
+        AutomationProperties.SetName(DownloadBox, LocalizationManager.Text(useBits ? "Inline_DownloadAutomationBits" : "Inline_DownloadAutomation"));
+        AutomationProperties.SetName(UploadBox, LocalizationManager.Text(useBits ? "Inline_UploadAutomationBits" : "Inline_UploadAutomation"));
     }
 
     private void FillDurationChoices()
@@ -167,11 +190,12 @@ public partial class AskPromptWindow : Window
     {
         if (Shown is not { } prompt)
             return;
-        var (answer, errorKey) = AskPromptText.LimitAnswer(prompt.Id, DownloadBox.Text, UploadBox.Text, SelectedActiveUntil());
+        var unit = DisplayUnits.RateUnit;
+        var (answer, errorKey) = AskPromptText.LimitAnswer(prompt.Id, DownloadBox.Text, UploadBox.Text, SelectedActiveUntil(), unit);
         if (answer is null)
         {
             ShowError(LocalizationManager.Text(errorKey!));
-            var target = InvalidLimitBox(DownloadBox.Text, UploadBox.Text) == 1 ? UploadBox : DownloadBox;
+            var target = InvalidLimitBox(DownloadBox.Text, UploadBox.Text, unit) == 1 ? UploadBox : DownloadBox;
             target.Focus();
             target.SelectAll();
             return;
@@ -181,14 +205,14 @@ public partial class AskPromptWindow : Window
     }
 
     /// <summary>Returns 1 when only UploadBox holds invalid text, else 0 (DownloadBox).</summary>
-    internal static int InvalidLimitBox(string downloadText, string uploadText)
+    internal static int InvalidLimitBox(string downloadText, string uploadText, RateDisplayUnit unit = RateDisplayUnit.BytesPerSecond)
     {
         bool downloadInvalid = !string.IsNullOrWhiteSpace(downloadText)
-            && !SetLimitDialog.TryParseKBps(downloadText, out _);
+            && !SetLimitDialog.TryParseRate(downloadText, unit, out _);
         if (downloadInvalid)
             return 0;
         bool uploadInvalid = !string.IsNullOrWhiteSpace(uploadText)
-            && !SetLimitDialog.TryParseKBps(uploadText, out _);
+            && !SetLimitDialog.TryParseRate(uploadText, unit, out _);
         return uploadInvalid ? 1 : 0;
     }
 

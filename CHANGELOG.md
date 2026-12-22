@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Speed input boxes across the inline app list, Set Limit, Whole-PC Limit, Rule Editor (limits and quota throttle), Alert Editor, Power Watch, and Ask mode prompts now accept and display `Kbps` (`1 Kbps = 1,000 bits/s`) when `bits/s` display units are enabled in Settings, updating live on unit changes while preserving untouched byte-exact values on edit.
+
 ## 1.2.0 (2026-12-21)
 
 ### Added

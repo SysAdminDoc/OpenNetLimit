@@ -76,7 +76,7 @@
                             <TextBox x:Name="UploadBox" Width="74" MinHeight="30" Padding="6,2"
                                      KeyDown="OnLimitInputKeyDown"
                                      AutomationProperties.Name="{loc:Loc Inline_UploadAutomation}"/>
-                            <TextBlock Text="{loc:Loc RateUnit_Kbps}" Foreground="{DynamicResource MutedTextBrush}"
+                            <TextBlock x:Name="RateUnitText" Text="{loc:Loc RateUnit_Kbps}" Foreground="{DynamicResource MutedTextBrush}"
                                        VerticalAlignment="Center" Margin="6,0,0,0"/>
                         </StackPanel>
                         <Button x:Name="LimitButton" Content="{loc:Loc Ask_AllowWithLimit}" Click="OnAllowWithLimit"

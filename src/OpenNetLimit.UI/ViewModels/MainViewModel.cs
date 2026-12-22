@@ -1328,10 +1328,14 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             row.RevertLimitText();
             return;
         }
-        if (!RuleDraft.TryBytes(row.DownloadLimitText, RuleDraft.BytesPerKilobyte, row.DownloadLimitBytes, out var down)
-            || !RuleDraft.TryBytes(row.UploadLimitText, RuleDraft.BytesPerKilobyte, row.UploadLimitBytes, out var up))
+        var unit = DisplayUnits.RateUnit;
+        var unitBytes = DisplayUnits.InputUnitBytes(unit);
+        if (!RuleDraft.TryBytes(row.DownloadLimitText, unitBytes, row.DownloadLimitBytes, out var down)
+            || !RuleDraft.TryBytes(row.UploadLimitText, unitBytes, row.UploadLimitBytes, out var up))
         {
-            ShowLimitOutcome(new LimitOutcome(LocalizationManager.Text("Inline_BadNumber"), IsError: true));
+            ShowLimitOutcome(new LimitOutcome(
+                LocalizationManager.Text(unit == RateDisplayUnit.BitsPerSecond ? "Inline_BadNumberBits" : "Inline_BadNumber"),
+                IsError: true));
             row.RevertLimitText();
             return;
         }

@@ -55,7 +55,7 @@
                 <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,10">
                     <TextBox x:Name="ThresholdBox" Width="96"
                              AutomationProperties.Name="{loc:Loc PowerWatch_ThresholdLabel}"/>
-                    <TextBlock Text="{loc:Loc RateUnit_Kbps}" VerticalAlignment="Center"
+                    <TextBlock x:Name="ThresholdUnitText" Text="{loc:Loc RateUnit_Kbps}" VerticalAlignment="Center"
                                Foreground="{DynamicResource MutedTextBrush}" Margin="8,0,0,0"/>
                 </StackPanel>
 

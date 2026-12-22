@@ -26,6 +26,12 @@ public sealed record UiPreferencesData
 /// </summary>
 public static class DisplayUnits
 {
+    /// <summary>Bytes per second represented by 1 KB/s.</summary>
+    public const long BytesPerKilobyte = 1024;
+
+    /// <summary>Bytes per second represented by 1 Kbps (1,000 bits/s ÷ 8).</summary>
+    public const long BytesPerKilobit = 125;
+
     private static RateDisplayUnit _rateUnit = RateDisplayUnit.BytesPerSecond;
 
     public static RateDisplayUnit RateUnit => _rateUnit;
@@ -43,6 +49,16 @@ public static class DisplayUnits
 
     public static void SetUseBitsPerSecond(bool useBits) =>
         SetUnit(useBits ? RateDisplayUnit.BitsPerSecond : RateDisplayUnit.BytesPerSecond);
+
+    public static long InputUnitBytes(RateDisplayUnit unit) =>
+        unit == RateDisplayUnit.BitsPerSecond ? BytesPerKilobit : BytesPerKilobyte;
+
+    public static long InputUnitBytes() => InputUnitBytes(_rateUnit);
+
+    public static string InputUnitLabel(RateDisplayUnit unit) =>
+        LocalizationManager.Text(unit == RateDisplayUnit.BitsPerSecond ? "RateUnit_KilobitsPerSecond" : "RateUnit_Kbps");
+
+    public static string InputUnitLabel() => InputUnitLabel(_rateUnit);
 
     public static string FormatRate(long bytesPerSecond) =>
         ByteFormatting.FormatRate(bytesPerSecond, _rateUnit);

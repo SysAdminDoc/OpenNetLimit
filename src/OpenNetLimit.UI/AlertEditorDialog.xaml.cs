@@ -1,4 +1,5 @@
 using System.Windows;
+using OpenNetLimit.Core;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.UI.Services;
 using OpenNetLimit.UI.ViewModels;
@@ -12,6 +13,7 @@ public partial class AlertEditorDialog : Window
 {
     private readonly BandwidthAlertRule? _original;
     private readonly Func<BandwidthAlertRule, Task<string?>> _save;
+    private readonly RateDisplayUnit _rateUnit;
 
     public AlertEditorDialog(BandwidthAlertRule? original, Func<BandwidthAlertRule, Task<string?>> save)
     {
@@ -19,12 +21,14 @@ public partial class AlertEditorDialog : Window
         MaxHeight = Math.Max(420, SystemParameters.WorkArea.Height - 40);
         _original = original;
         _save = save;
+        _rateUnit = DisplayUnits.RateUnit;
+        ThresholdUnitText.Text = DisplayUnits.InputUnitLabel(_rateUnit);
         Title = HeaderTitle.Text = LocalizationManager.Text(original is null ? "AlertEditor_AddTitle" : "AlertEditor_EditTitle");
 
         EditorChoices.Fill(DirectionCombo,
             (RuleDirection.Download, "Alerts_Download"), (RuleDirection.Upload, "Alerts_Upload"), (RuleDirection.Both, "Alerts_Both"));
 
-        var draft = original is null ? new AlertDraft() : AlertDraft.From(original);
+        var draft = original is null ? AlertDraft.ForNew(_rateUnit) : AlertDraft.From(original, _rateUnit);
         ProgramBox.Text = draft.ProcessName;
         PathBox.Text = draft.ProcessPath;
         NameBox.Text = draft.Name;
@@ -52,13 +56,15 @@ public partial class AlertEditorDialog : Window
             ProcessPath = PathBox.Text,
             Name = NameBox.Text,
             Direction = EditorChoices.Selected(DirectionCombo, RuleDirection.Both),
+            RateUnit = _rateUnit,
             ThresholdKbps = ThresholdBox.Text,
             CooldownMinutes = CooldownBox.Text,
             Enabled = EnabledCheck.IsChecked == true
         }.Build(_original);
         if (result.ErrorKey is { } key)
         {
-            ShowError(LocalizationManager.Text(key), key == "AlertEditor_NeedThreshold" ? ThresholdBox : CooldownBox);
+            ShowError(LocalizationManager.Text(key),
+                key is "AlertEditor_NeedThreshold" or "AlertEditor_NeedThresholdBits" ? ThresholdBox : CooldownBox);
             return;
         }
 

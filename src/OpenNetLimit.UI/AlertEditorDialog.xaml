@@ -83,7 +83,7 @@
                 <TextBlock Grid.Row="5" Text="{loc:Loc AlertEditor_ThresholdLabel}" Style="{StaticResource FieldLabel}"/>
                 <TextBox Grid.Row="5" Grid.Column="1" x:Name="ThresholdBox" Margin="0,0,8,8"
                          AutomationProperties.Name="{loc:Loc AlertEditor_ThresholdLabel}"/>
-                <TextBlock Grid.Row="5" Grid.Column="2" Text="{loc:Loc RateUnit_Kbps}" Style="{StaticResource FieldLabel}"/>
+                <TextBlock Grid.Row="5" Grid.Column="2" x:Name="ThresholdUnitText" Text="{loc:Loc RateUnit_Kbps}" Style="{StaticResource FieldLabel}"/>
 
                 <TextBlock Grid.Row="6" Text="{loc:Loc AlertEditor_CooldownLabel}" Style="{StaticResource FieldLabel}"/>
                 <TextBox Grid.Row="6" Grid.Column="1" x:Name="CooldownBox" Margin="0,0,8,8"

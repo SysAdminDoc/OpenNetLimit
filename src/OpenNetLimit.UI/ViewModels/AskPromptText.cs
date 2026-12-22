@@ -1,4 +1,5 @@
 using System.Globalization;
+using OpenNetLimit.Core;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.UI.Services;
 
@@ -26,15 +27,16 @@ public static class AskPromptText
     public static string Position(int index, int count) => LocalizationManager.Format("Ask_PromptPosition", index + 1, count);
 
     /// <summary>
-    /// The answer for Allow with limit, from the two KB/s boxes, or the resource key saying what to
+    /// The answer for Allow with limit, from the two speed boxes (KB/s or Kbps), or the resource key saying what to
     /// fix. An empty box means no limit that way, and at least one has to have one.
     /// </summary>
     public static (AskAnswer? Answer, string? ErrorKey) LimitAnswer(Guid id, string downloadKbps, string uploadKbps,
-        DateTime? activeUntil = null)
+        DateTime? activeUntil = null, RateDisplayUnit rateUnit = RateDisplayUnit.BytesPerSecond)
     {
-        if (!RuleDraft.TryBytes(downloadKbps, RuleDraft.BytesPerKilobyte, 0, out var down)
-            || !RuleDraft.TryBytes(uploadKbps, RuleDraft.BytesPerKilobyte, 0, out var up))
-            return (null, "Inline_BadNumber");
+        var unitBytes = DisplayUnits.InputUnitBytes(rateUnit);
+        if (!RuleDraft.TryBytes(downloadKbps, unitBytes, 0, out var down)
+            || !RuleDraft.TryBytes(uploadKbps, unitBytes, 0, out var up))
+            return (null, rateUnit == RateDisplayUnit.BitsPerSecond ? "Inline_BadNumberBits" : "Inline_BadNumber");
         if (down == 0 && up == 0)
             return (null, "Ask_PromptNeedLimit");
         return (new AskAnswer

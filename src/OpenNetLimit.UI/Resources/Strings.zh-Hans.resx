@@ -573,4 +573,15 @@
   <data name="ConnLog_ClearHint" xml:space="preserve"><value>清空当前视图中的连接日志条目</value></data>
   <data name="ConnLog_EmptyDisconnected" xml:space="preserve"><value>未连接到 OpenNetLimit 服务。</value></data>
   <data name="History_ChartEmpty" xml:space="preserve"><value>当前所选范围内暂无带宽历史记录。</value></data>
+  <data name="RateUnit_KilobitsPerSecond" xml:space="preserve"><value>Kbps</value></data>
+  <data name="Column_LimitKilobits" xml:space="preserve"><value>限速 (Kbps)</value></data>
+  <data name="Inline_LimitHintBits" xml:space="preserve"><value>单位 Kbps，上下行分别填写。留空表示不限速，然后按 Enter。</value></data>
+  <data name="Inline_BadNumberBits" xml:space="preserve"><value>请输入以 Kbps 为单位的整数，或留空表示不限速。</value></data>
+  <data name="Inline_DownloadAutomationBits" xml:space="preserve"><value>下载限速（Kbps）</value></data>
+  <data name="Inline_UploadAutomationBits" xml:space="preserve"><value>上传限速（Kbps）</value></data>
+  <data name="SetLimit_DownloadAutomationBits" xml:space="preserve"><value>下载限速（Kbps）</value></data>
+  <data name="SetLimit_UploadAutomationBits" xml:space="preserve"><value>上传限速（Kbps）</value></data>
+  <data name="RuleEditor_NeedThrottleBits" xml:space="preserve"><value>请输入降速目标速度（大于 0 Kbps）。</value></data>
+  <data name="AlertEditor_NeedThresholdBits" xml:space="preserve"><value>请输入大于 0 Kbps 的速度。</value></data>
+  <data name="PowerWatch_BadThresholdBits" xml:space="preserve"><value>请输入 1 到 8,589,934 之间的整数 Kbps。</value></data>
 </root>

@@ -572,4 +572,15 @@ Exit anyway?</value></data>
   <data name="ConnLog_ClearHint" xml:space="preserve"><value>Hide current connection log rows in this view</value></data>
   <data name="ConnLog_EmptyDisconnected" xml:space="preserve"><value>Not connected to the OpenNetLimit service.</value></data>
   <data name="History_ChartEmpty" xml:space="preserve"><value>No bandwidth history recorded for this selection yet.</value></data>
+  <data name="RateUnit_KilobitsPerSecond" xml:space="preserve"><value>Kbps</value></data>
+  <data name="Column_LimitKilobits" xml:space="preserve"><value>Limit (Kbps)</value></data>
+  <data name="Inline_LimitHintBits" xml:space="preserve"><value>Kbps each way. Leave a box empty for no limit, then press Enter.</value></data>
+  <data name="Inline_BadNumberBits" xml:space="preserve"><value>Type a whole number of Kbps, or leave the box empty for no limit.</value></data>
+  <data name="Inline_DownloadAutomationBits" xml:space="preserve"><value>Download limit in Kbps</value></data>
+  <data name="Inline_UploadAutomationBits" xml:space="preserve"><value>Upload limit in Kbps</value></data>
+  <data name="SetLimit_DownloadAutomationBits" xml:space="preserve"><value>Download limit in Kbps</value></data>
+  <data name="SetLimit_UploadAutomationBits" xml:space="preserve"><value>Upload limit in Kbps</value></data>
+  <data name="RuleEditor_NeedThrottleBits" xml:space="preserve"><value>Enter the speed to slow it to, above 0 Kbps.</value></data>
+  <data name="AlertEditor_NeedThresholdBits" xml:space="preserve"><value>Enter a speed above 0 Kbps.</value></data>
+  <data name="PowerWatch_BadThresholdBits" xml:space="preserve"><value>Enter a whole number between 1 and 8,589,934 Kbps.</value></data>
 </root>

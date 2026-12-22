@@ -1,6 +1,7 @@
 using System.Globalization;
 using OpenNetLimit.Core;
 using OpenNetLimit.Core.Models;
+using OpenNetLimit.UI.Services;
 
 namespace OpenNetLimit.UI.ViewModels;
 
@@ -66,6 +67,7 @@ public sealed class RuleDraft
 
     /// <summary>How the program shares the whole-PC limit. Not for a Block rule.</summary>
     public TrafficPriority TrafficPriority { get; set; } = TrafficPriority.Normal;
+    public RateDisplayUnit RateUnit { get; set; } = RateDisplayUnit.BytesPerSecond;
     public string DownloadKbps { get; set; } = "0";
     public string UploadKbps { get; set; } = "0";
     public string ScheduleStart { get; set; } = string.Empty;
@@ -96,8 +98,15 @@ public sealed class RuleDraft
     public QuotaAction QuotaAction { get; set; } = QuotaAction.Throttle;
     public string ThrottleKbps { get; set; } = "10";
 
-    public static RuleDraft From(BandwidthRule rule)
+    public static RuleDraft ForNew(RateDisplayUnit rateUnit) => new()
     {
+        RateUnit = rateUnit,
+        ThrottleKbps = rateUnit == RateDisplayUnit.BitsPerSecond ? "80" : "10"
+    };
+
+    public static RuleDraft From(BandwidthRule rule, RateDisplayUnit rateUnit = RateDisplayUnit.BytesPerSecond)
+    {
+        var speedUnit = DisplayUnits.InputUnitBytes(rateUnit);
         var draft = new RuleDraft
         {
             Name = rule.Name,
@@ -106,9 +115,10 @@ public sealed class RuleDraft
             ServiceName = rule.ServiceName ?? string.Empty,
             Action = rule.Action,
             TrafficPriority = rule.TrafficPriority,
+            RateUnit = rateUnit,
             // Show what the engine applies: a direction the rule leaves out isn't limited.
-            DownloadKbps = Units(rule.Direction is RuleDirection.Upload ? 0 : rule.DownloadBytesPerSecond, BytesPerKilobyte),
-            UploadKbps = Units(rule.Direction is RuleDirection.Download ? 0 : rule.UploadBytesPerSecond, BytesPerKilobyte),
+            DownloadKbps = Units(rule.Direction is RuleDirection.Upload ? 0 : rule.DownloadBytesPerSecond, speedUnit),
+            UploadKbps = Units(rule.Direction is RuleDirection.Download ? 0 : rule.UploadBytesPerSecond, speedUnit),
             ScheduleStart = rule.Schedule?.StartTime is { } start ? FormatTime(start) : string.Empty,
             ScheduleEnd = rule.Schedule?.EndTime is { } end ? FormatTime(end) : string.Empty,
             MeteredOnly = rule.MeteredOnly,
@@ -123,7 +133,8 @@ public sealed class RuleDraft
             DnsDomainFilter = rule.DnsDomainFilter ?? string.Empty,
             CountryFilter = rule.CountryFilter is { Length: > 0 } ? string.Join(", ", rule.CountryFilter) : string.Empty,
             PublisherFilter = rule.PublisherFilter ?? string.Empty,
-            HasQuota = rule.Quota is not null
+            HasQuota = rule.Quota is not null,
+            ThrottleKbps = rateUnit == RateDisplayUnit.BitsPerSecond ? "80" : "10"
         };
         foreach (var day in rule.Schedule?.ActiveDays ?? [])
             draft.Days[(int)day] = true;
@@ -132,7 +143,7 @@ public sealed class RuleDraft
             draft.QuotaMegabytes = Units(quota.LimitBytes, BytesPerMegabyte);
             draft.QuotaPeriod = quota.Period;
             draft.QuotaAction = quota.OnExceeded;
-            draft.ThrottleKbps = Units(quota.ThrottleBytesPerSecond, BytesPerKilobyte);
+            draft.ThrottleKbps = Units(quota.ThrottleBytesPerSecond, speedUnit);
         }
         return draft;
     }
@@ -203,13 +214,14 @@ public sealed class RuleDraft
         var publisherText = PublisherFilter.Trim();
         rule.PublisherFilter = publisherText.Length == 0 ? null : publisherText;
 
+        var speedUnit = DisplayUnits.InputUnitBytes(RateUnit);
         if (Action == RuleAction.Limit)
         {
             var originalDown = original is { Direction: not RuleDirection.Upload } ? original.DownloadBytesPerSecond : 0;
             var originalUp = original is { Direction: not RuleDirection.Download } ? original.UploadBytesPerSecond : 0;
-            if (!TryBytes(DownloadKbps, BytesPerKilobyte, originalDown, out var down))
+            if (!TryBytes(DownloadKbps, speedUnit, originalDown, out var down))
                 return Fail("RuleEditor_BadNumber", DraftField.Download);
-            if (!TryBytes(UploadKbps, BytesPerKilobyte, originalUp, out var up))
+            if (!TryBytes(UploadKbps, speedUnit, originalUp, out var up))
                 return Fail("RuleEditor_BadNumber", DraftField.Upload);
             // With a data cap, no speed limit is fine: the rule only acts once the cap runs out.
             if (down == 0 && up == 0 && !HasQuota)
@@ -243,10 +255,11 @@ public sealed class RuleDraft
         var oldQuota = original?.Quota;
         if (!TryBytes(QuotaMegabytes, BytesPerMegabyte, oldQuota?.LimitBytes ?? 0, out var quotaBytes) || quotaBytes == 0)
             return Fail("RuleEditor_NeedQuota", DraftField.Quota);
+        var originalThrottle = oldQuota?.ThrottleBytesPerSecond ?? 0;
         var throttle = oldQuota?.ThrottleBytesPerSecond ?? DefaultThrottleBytesPerSecond;
         if (QuotaAction == QuotaAction.Throttle &&
-            (!TryBytes(ThrottleKbps, BytesPerKilobyte, throttle, out throttle) || throttle == 0))
-            return Fail("RuleEditor_NeedThrottle", DraftField.Throttle);
+            (!TryBytes(ThrottleKbps, speedUnit, originalThrottle, out throttle) || throttle == 0))
+            return Fail(RateUnit == RateDisplayUnit.BitsPerSecond ? "RuleEditor_NeedThrottleBits" : "RuleEditor_NeedThrottle", DraftField.Throttle);
         rule.Quota = new QuotaConfig
         {
             LimitBytes = quotaBytes,
@@ -282,8 +295,12 @@ public sealed class RuleDraft
         time.ToString(time.Second == 0 && time.Millisecond == 0 ? "HH:mm" : "HH:mm:ss", CultureInfo.InvariantCulture);
 
     /// <summary>Whole units, rounded up so a rule set in bytes never shows as 0.</summary>
+    internal static long UnitsValue(long bytes, long unit) =>
+        bytes <= 0 ? 0 : ((bytes - 1) / unit) + 1;
+
+    /// <summary>Whole units, rounded up so a rule set in bytes never shows as 0.</summary>
     internal static string Units(long bytes, long unit) =>
-        (bytes <= 0 ? 0 : (bytes + unit - 1) / unit).ToString(CultureInfo.InvariantCulture);
+        UnitsValue(bytes, unit).ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Reads a whole number of units. Text that still reads as <paramref name="originalBytes"/>
@@ -295,10 +312,16 @@ public sealed class RuleDraft
         var trimmed = text.Trim();
         if (trimmed.Length == 0)
             return true;
-        if (!long.TryParse(trimmed, NumberStyles.None, CultureInfo.InvariantCulture, out var value) ||
-            value > long.MaxValue / unit)
+        if (!long.TryParse(trimmed, NumberStyles.None, CultureInfo.InvariantCulture, out var value))
             return false;
-        bytes = trimmed == Units(originalBytes, unit) && originalBytes > 0 ? originalBytes : value * unit;
+        if (originalBytes > 0 && trimmed == Units(originalBytes, unit))
+        {
+            bytes = originalBytes;
+            return true;
+        }
+        if (value > long.MaxValue / unit)
+            return false;
+        bytes = value * unit;
         return true;
     }
 
@@ -334,26 +357,35 @@ public sealed class AlertDraft
     public string ProcessName { get; set; } = string.Empty;
     public string ProcessPath { get; set; } = string.Empty;
     public RuleDirection Direction { get; set; } = RuleDirection.Both;
+    public RateDisplayUnit RateUnit { get; set; } = RateDisplayUnit.BytesPerSecond;
     public string ThresholdKbps { get; set; } = "1024";
     public string CooldownMinutes { get; set; } = "5";
     public bool Enabled { get; set; } = true;
 
-    public static AlertDraft From(BandwidthAlertRule alert) => new()
+    public static AlertDraft ForNew(RateDisplayUnit rateUnit) => new()
+    {
+        RateUnit = rateUnit,
+        ThresholdKbps = rateUnit == RateDisplayUnit.BitsPerSecond ? "8000" : "1024"
+    };
+
+    public static AlertDraft From(BandwidthAlertRule alert, RateDisplayUnit rateUnit = RateDisplayUnit.BytesPerSecond) => new()
     {
         Name = alert.Name,
         ProcessName = alert.ProcessName ?? string.Empty,
         ProcessPath = alert.ProcessPath ?? string.Empty,
         Direction = alert.Direction,
-        ThresholdKbps = RuleDraft.Units(alert.ThresholdBytesPerSecond, RuleDraft.BytesPerKilobyte),
+        RateUnit = rateUnit,
+        ThresholdKbps = RuleDraft.Units(alert.ThresholdBytesPerSecond, DisplayUnits.InputUnitBytes(rateUnit)),
         CooldownMinutes = RuleDraft.Units(alert.CooldownSeconds, 60),
         Enabled = alert.Enabled
     };
 
     public AlertDraftResult Build(BandwidthAlertRule? original)
     {
-        if (!RuleDraft.TryBytes(ThresholdKbps, RuleDraft.BytesPerKilobyte, original?.ThresholdBytesPerSecond ?? 0, out var threshold) ||
+        var speedUnit = DisplayUnits.InputUnitBytes(RateUnit);
+        if (!RuleDraft.TryBytes(ThresholdKbps, speedUnit, original?.ThresholdBytesPerSecond ?? 0, out var threshold) ||
             threshold == 0)
-            return new AlertDraftResult(null, "AlertEditor_NeedThreshold");
+            return new AlertDraftResult(null, RateUnit == RateDisplayUnit.BitsPerSecond ? "AlertEditor_NeedThresholdBits" : "AlertEditor_NeedThreshold");
         if (!RuleDraft.TryBytes(CooldownMinutes, 60, original?.CooldownSeconds ?? 0, out var cooldown) || cooldown > int.MaxValue)
             return new AlertDraftResult(null, "RuleEditor_BadNumber");
 
