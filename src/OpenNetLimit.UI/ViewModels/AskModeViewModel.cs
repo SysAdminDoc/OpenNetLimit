@@ -87,8 +87,8 @@ public sealed class AskModeViewModel : INotifyPropertyChanged
         _seenAskIds.Clear();
         _seenAskIds.UnionWith(status.Pending.Select(p => p.Id));
         if (arrived || status.Pending.Count != AskPending.Count
-            || !status.Pending.Select(p => (p.Id, p.HeldPackets, p.ProcessIds.Length))
-                .SequenceEqual(AskPending.Select(p => (p.Id, p.HeldPackets, p.ProcessIds.Length))))
+            || !status.Pending.Select(p => (p.Id, p.HeldPackets, p.ProcessIds.Length, p.SuggestedWildcardPath, p.VerifiedPublisher))
+                .SequenceEqual(AskPending.Select(p => (p.Id, p.HeldPackets, p.ProcessIds.Length, p.SuggestedWildcardPath, p.VerifiedPublisher))))
             AskPending = status.Pending;
         if (arrived)
             AskPromptsArrived?.Invoke();

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
+using OpenNetLimit.Core;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.UI.Services;
 using OpenNetLimit.UI.ViewModels;
@@ -55,8 +56,10 @@ public partial class RuleEditorDialog : Window
 
         var initialDraft = original is null ? new RuleDraft() : RuleDraft.From(original);
         ShowDraft(initialDraft);
-        ConnectionFiltersExpander.IsExpanded = original?.HasConnectionFilters == true;
+        ConnectionFiltersExpander.IsExpanded = original?.HasConnectionFilters == true
+            || !string.IsNullOrWhiteSpace(original?.PublisherFilter);
         UpdateFieldStates();
+        UpdateWildcardButton();
         // The form is about 1,010 pixels tall at 100%, so on a 1080p screen at 125% it scrolls
         // instead of cutting off the buttons.
         MaxHeight = SystemParameters.WorkArea.Height;
@@ -124,6 +127,7 @@ public partial class RuleEditorDialog : Window
         SelectProtocol(draft.ProtocolFilter);
         DomainBox.Text = draft.DnsDomainFilter;
         CountryBox.Text = draft.CountryFilter;
+        PublisherBox.Text = draft.PublisherFilter;
         QuotaCheck.IsChecked = draft.HasQuota;
         QuotaBox.Text = draft.QuotaMegabytes;
         EditorChoices.Select(PeriodCombo, draft.QuotaPeriod);
@@ -176,6 +180,7 @@ public partial class RuleEditorDialog : Window
             ProtocolFilter = ProtocolCombo.SelectedItem is WpfComboBoxItem { Tag: string p } ? p : string.Empty,
             DnsDomainFilter = DomainBox.Text,
             CountryFilter = CountryBox.Text,
+            PublisherFilter = PublisherBox.Text,
             HasQuota = QuotaCheck.IsChecked == true,
             QuotaMegabytes = QuotaBox.Text,
             QuotaPeriod = EditorChoices.Selected(PeriodCombo, QuotaPeriod.Daily),
@@ -188,6 +193,24 @@ public partial class RuleEditorDialog : Window
     }
 
     private void OnChoiceChanged(object sender, RoutedEventArgs e) => UpdateFieldStates();
+
+    private void OnPathTextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) => UpdateWildcardButton();
+
+    private void UpdateWildcardButton()
+    {
+        if (WildcardPathButton is null || PathBox is null)
+            return;
+        var suggested = VersionedPathWildcards.SuggestWildcardPath(PathBox.Text);
+        WildcardPathButton.Visibility = suggested is not null ? Visibility.Visible : Visibility.Collapsed;
+        if (suggested is not null)
+            WildcardPathButton.Tag = suggested;
+    }
+
+    private void OnUseVersionWildcard(object sender, RoutedEventArgs e)
+    {
+        if (WildcardPathButton.Tag is string suggested && !string.IsNullOrWhiteSpace(suggested))
+            PathBox.Text = suggested;
+    }
 
     /// <summary>Speeds only apply to Limit, and the data cap fields only when the cap is on.</summary>
     private void UpdateFieldStates()

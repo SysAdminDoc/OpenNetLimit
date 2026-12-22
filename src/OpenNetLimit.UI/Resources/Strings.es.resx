@@ -502,4 +502,12 @@ Elige Sí para ocultarlo en la bandeja del sistema, No para salir de todos modos
   <data name="Settings_AutoPauseListLabel" xml:space="preserve"><value>Procesos vigilados (uno por línea, p. ej. VALORANT-Win64-Shipping, cod)</value></data>
   <data name="Settings_AutoPauseHint" xml:space="preserve"><value>Descarga WinDivert automáticamente al iniciar cualquiera de estos procesos y reanuda al cerrarse todos (salvo si se activó Mantener en pausa).</value></data>
   <data name="Settings_AutoPauseReadOnly" xml:space="preserve"><value>Ejecuta como administrador con el servicio conectado para editar la lista de pausa automática.</value></data>
+  <data name="Ask_WildcardPathAutomation" xml:space="preserve"><value>Coincidir con futuras actualizaciones usando comodín de ruta</value></data>
+  <data name="Ask_WildcardPath" xml:space="preserve"><value>Coincidir tras actualizaciones ({0})</value></data>
+  <data name="Ask_PublisherVerified" xml:space="preserve"><value>Firmado por {0}: la regla exigirá este editor verificado.</value></data>
+  <data name="Ask_PublisherUnsigned" xml:space="preserve"><value>Ejecutable sin firma: el comodín coincidirá con cualquier programa en esa carpeta versionada.</value></data>
+  <data name="RuleEditor_UseWildcard" xml:space="preserve"><value>Comodín de versión</value></data>
+  <data name="RuleEditor_UseWildcardHint" xml:space="preserve"><value>Reemplaza el segmento de carpeta con versión por un comodín * para que la regla sobreviva a actualizaciones.</value></data>
+  <data name="RuleEditor_PublisherLabel" xml:space="preserve"><value>Editor</value></data>
+  <data name="RuleEditor_PublisherHint" xml:space="preserve"><value>Nombre opcional de firmante Authenticode verificado (por ejemplo Discord Inc.). Los binarios sin firma no coincidirán.</value></data>
 </root>

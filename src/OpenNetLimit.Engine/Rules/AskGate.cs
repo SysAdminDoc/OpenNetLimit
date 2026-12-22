@@ -1,4 +1,5 @@
 using System.Net;
+using OpenNetLimit.Core;
 using OpenNetLimit.Core.Interfaces;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.Engine.Interception;
@@ -24,6 +25,7 @@ public sealed class AskGate
     private readonly HashSet<uint> _allowedOnce = new();
     private readonly Func<DateTime> _utcNow;
     private readonly string? _ownFolder;
+    private readonly Func<string, string?>? _publisherResolver;
     private volatile bool _enabled;
 
     /// <summary>Counts answers that added a rule, so a check whose rule lookup one overlapped can tell. Under <see cref="_lock"/>.</summary>
@@ -31,16 +33,20 @@ public sealed class AskGate
 
     /// <param name="flows">A process that exits loses what Allow once gave it, before its ID goes to another.</param>
     /// <param name="ownFolder">Programs from this folder (the app's own) are never held.</param>
-    public AskGate(IFlowTracker? flows = null, Func<DateTime>? utcNow = null, string? ownFolder = null)
+    /// <param name="publisherResolver">Optional cached Authenticode signer lookup for Ask prompts.</param>
+    public AskGate(IFlowTracker? flows = null, Func<DateTime>? utcNow = null, string? ownFolder = null,
+        Func<string, string?>? publisherResolver = null)
     {
         _utcNow = utcNow ?? (() => DateTime.UtcNow);
         _ownFolder = ownFolder is null ? null : Path.TrimEndingDirectorySeparator(Path.GetFullPath(ownFolder));
+        _publisherResolver = publisherResolver;
         if (flows is not null)
             flows.ForgettingProcess += (processId, _, _) => ForgetProcess(processId);
     }
 
     /// <summary>For the service: its own programs (the window and onl) are never held.</summary>
-    public static AskGate ForService(IFlowTracker flows) => new(flows, ownFolder: AppContext.BaseDirectory);
+    public static AskGate ForService(IFlowTracker flows, Func<string, string?>? publisherResolver = null) =>
+        new(flows, ownFolder: AppContext.BaseDirectory, publisherResolver: publisherResolver);
 
     public bool Enabled => _enabled;
 
@@ -92,6 +98,10 @@ public sealed class AskGate
         if (hasRule())
             return Verdict.Pass;
 
+        // Resolve cached/background publisher outside _lock so packet/IPC threads never stall.
+        var suggestedWildcard = VersionedPathWildcards.SuggestWildcardPath(processPath);
+        var verifiedPublisher = !string.IsNullOrWhiteSpace(processPath) ? _publisherResolver?.Invoke(processPath) : null;
+
         lock (_lock)
         {
             if (!_enabled || _allowedOnce.Contains(processId))
@@ -102,6 +112,8 @@ public sealed class AskGate
             {
                 prompt.LastAttemptAt = now;
                 prompt.HeldPackets++;
+                if (prompt.VerifiedPublisher is null && verifiedPublisher is not null)
+                    prompt.VerifiedPublisher = verifiedPublisher;
                 if (!prompt.ProcessIds.Contains(processId))
                     prompt.ProcessIds = [.. prompt.ProcessIds, processId];
                 return Verdict.Hold;
@@ -119,6 +131,8 @@ public sealed class AskGate
             {
                 ProcessName = processName,
                 ProcessPath = processPath,
+                SuggestedWildcardPath = suggestedWildcard,
+                VerifiedPublisher = verifiedPublisher,
                 ProcessIds = [processId],
                 Protocol = protocol,
                 RemoteAddress = remoteAddress.ToString(),
@@ -165,11 +179,21 @@ public sealed class AskGate
     /// <summary>What's waiting for an answer, oldest first.</summary>
     public IReadOnlyList<AskPrompt> Pending()
     {
+        List<AskPrompt> copies;
         lock (_lock)
         {
             DropExpired(_utcNow());
-            return _pending.Values.OrderBy(p => p.FirstAttemptAt).Select(p => p.Copy()).ToList();
+            copies = _pending.Values.OrderBy(p => p.FirstAttemptAt).Select(p => p.Copy()).ToList();
         }
+        if (_publisherResolver is not null)
+        {
+            foreach (var p in copies)
+            {
+                if (p.VerifiedPublisher is null && !string.IsNullOrWhiteSpace(p.ProcessPath))
+                    p.VerifiedPublisher = _publisherResolver(p.ProcessPath);
+            }
+        }
+        return copies;
     }
 
     public AskStatus Status() => new() { Enabled = _enabled, Pending = Pending() };
@@ -177,8 +201,15 @@ public sealed class AskGate
     /// <summary>The prompt with this ID, if it's still waiting.</summary>
     public AskPrompt? Find(Guid id)
     {
+        AskPrompt? copy;
         lock (_lock)
-            return _pending.Values.FirstOrDefault(p => p.Id == id)?.Copy();
+            copy = _pending.Values.FirstOrDefault(p => p.Id == id)?.Copy();
+        if (copy is not null && copy.VerifiedPublisher is null && _publisherResolver is not null
+            && !string.IsNullOrWhiteSpace(copy.ProcessPath))
+        {
+            copy.VerifiedPublisher = _publisherResolver(copy.ProcessPath);
+        }
+        return copy;
     }
 
     /// <summary>

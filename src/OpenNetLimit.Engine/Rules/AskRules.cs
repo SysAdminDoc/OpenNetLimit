@@ -11,11 +11,20 @@ public static class AskRules
     /// </summary>
     public static BandwidthRule RuleFor(AskPrompt prompt, AskAnswer answer)
     {
+        var useWildcard = answer.UseWildcardPath && !string.IsNullOrWhiteSpace(prompt.SuggestedWildcardPath);
+        var targetPath = useWildcard
+            ? prompt.SuggestedWildcardPath
+            : (string.IsNullOrWhiteSpace(prompt.ProcessPath) ? null : prompt.ProcessPath);
+        var publisherFilter = !string.IsNullOrWhiteSpace(answer.PublisherFilter)
+            ? answer.PublisherFilter.Trim()
+            : (useWildcard && !string.IsNullOrWhiteSpace(prompt.VerifiedPublisher) ? prompt.VerifiedPublisher.Trim() : null);
+
         var rule = new BandwidthRule
         {
             Name = prompt.ProcessName,
             ProcessName = prompt.ProcessName,
-            ProcessPath = string.IsNullOrWhiteSpace(prompt.ProcessPath) ? null : prompt.ProcessPath,
+            ProcessPath = targetPath,
+            PublisherFilter = publisherFilter,
             Direction = RuleDirection.Both,
             ActiveUntil = answer.ActiveUntil is { } until
                 ? (until.Kind == DateTimeKind.Local ? until.ToUniversalTime() : DateTime.SpecifyKind(until, DateTimeKind.Utc))

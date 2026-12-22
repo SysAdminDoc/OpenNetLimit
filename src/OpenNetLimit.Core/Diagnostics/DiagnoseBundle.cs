@@ -60,7 +60,7 @@ public static partial class DiagnoseBundle
 
     private static readonly HashSet<string> AppIdentityKeys = new(StringComparer.OrdinalIgnoreCase)
     {
-        "processName", "processPath", "serviceName", "services", "appxPackage", "name", "ruleName", "autoPausedByProcess"
+        "processName", "processPath", "serviceName", "services", "appxPackage", "name", "ruleName", "autoPausedByProcess", "publisherFilter"
     };
 
     /// <summary>

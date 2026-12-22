@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Versioned-path smart wildcards (`...\Discord\app-*\Discord.exe`) with single-segment wildcard isolation and optional verified Authenticode publisher matching (`PublisherFilter`, `--publisher`, and cached `WinVerifyTrust` signer verification), plus automatic wildcard suggestions in Ask mode prompts and the Rule Editor.
 - Anti-cheat safe auto-pause process watchlist: configure watched processes in Settings, `onl auto-pause`, or `/api/v1/auto-pause` so WinDivert automatically pauses and unloads whenever a listed game/anti-cheat starts, notifies the tray/status bar with the trigger process name, and resumes automatically once all listed processes exit (respecting Stay-paused).
 - Offline local-first GeoIP support via MaxMind DB / DB-IP Country Lite (`.mmdb`) databases: set `OPENNETLIMIT_GEOIP_DB` or place `dbip-country-lite.mmdb` in `%ProgramData%\OpenNetLimit\` to resolve IPv4/IPv6 country codes offline with zero outbound HTTP calls, taking precedence over `freeipapi.com`.
 - In-app **Settings** dialog in the main window header to toggle `B/s` (`KB/s`, `MB/s`) vs `bits/s` (`Kbps`, `Mbps`) across live speeds, chart axes, and limit labels, manage tray/startup preferences, and view non-secret service integration status (VirusTotal, GeoIP, REST API key, and history retention).

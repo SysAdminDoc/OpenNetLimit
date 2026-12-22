@@ -616,6 +616,17 @@ public static class Program
         var protocol = GetArg(args, "--protocol", null);
         if (protocol is not null) body["protocolFilter"] = protocol;
 
+        if (TryOption(args, "--publisher", out var publisher))
+        {
+            var trimmed = publisher?.Trim() ?? string.Empty;
+            if (trimmed.Length == 0)
+            {
+                error.WriteLine("Error: --publisher needs a verified Authenticode publisher name (for example \"Discord Inc.\")");
+                return null;
+            }
+            body["publisherFilter"] = trimmed;
+        }
+
         var ip = GetArg(args, "--ip", null);
         if (ip is not null) body["remoteAddressFilter"] = ip;
 
@@ -856,6 +867,7 @@ public static class Program
                 [--port <port>]                 Remote port filter
                 [--domain <pattern>]            DNS domain filter (e.g. *.example.com)
                 [--country <codes>]             Comma-separated 2-letter country codes (e.g. US,DE)
+                [--publisher <name>]            Require verified Authenticode publisher name
                 [--duration <span>]             Temporary expiry from now (e.g. 15m, 1h, 4h, 2d)
                 [--metered-only]                Apply only while the connection is metered
                 [--network <name>]              Apply only on this network, by the name

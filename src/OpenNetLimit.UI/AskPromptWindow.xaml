@@ -36,6 +36,15 @@
             <TextBlock x:Name="DestinationText" TextWrapping="Wrap"/>
             <TextBlock x:Name="HeldText" Style="{StaticResource SectionSubtitle}" Margin="0,4,0,0" TextWrapping="Wrap"/>
 
+            <StackPanel x:Name="WildcardPanel" Margin="0,10,0,0" Visibility="Collapsed">
+                <CheckBox x:Name="WildcardPathCheck" Click="OnWildcardCheckClicked"
+                          AutomationProperties.Name="{loc:Loc Ask_WildcardPathAutomation}">
+                    <TextBlock x:Name="WildcardPathText" TextWrapping="Wrap"/>
+                </CheckBox>
+                <TextBlock x:Name="PublisherHintText" Style="{StaticResource SectionSubtitle}"
+                           Margin="22,2,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
+
             <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                 <TextBlock Text="{loc:Loc RuleEditor_DurationLabel}" Foreground="{DynamicResource MutedTextBrush}"
                            VerticalAlignment="Center" Margin="0,0,8,0"/>

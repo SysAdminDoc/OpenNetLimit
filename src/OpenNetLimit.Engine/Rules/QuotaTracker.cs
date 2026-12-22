@@ -136,6 +136,7 @@ public class QuotaTracker
                     ProcessName = state.ProcessName,
                     ProcessPath = state.ProcessPath,
                     ServiceName = state.ServiceName,
+                    PublisherFilter = state.PublisherFilter,
                     Period = state.Period,
                     PeriodStart = state.PeriodStart,
                     UsedBytes = state.UsedBytes,
@@ -362,6 +363,7 @@ public class QuotaTracker
             ProcessName = saved.ProcessName,
             ProcessPath = saved.ProcessPath,
             ServiceName = saved.ServiceName,
+            PublisherFilter = saved.PublisherFilter,
             BaselineBytes = -saved.UsedBytes,
             Period = saved.Period,
             PeriodStart = saved.PeriodStart,
@@ -409,10 +411,13 @@ public class QuotaTracker
     /// What the processes the rule covers sent and received. A service shares its svchost's
     /// traffic with whatever else runs in it, so a quota on one counts all of it.
     /// </summary>
-    private static long UsageOf(BandwidthRule rule, IReadOnlyList<ProcessTrafficInfo> processes) =>
-        processes
-            .Where(p => rule.MatchesProcess(p.ProcessName, p.ProcessPath, p.Services))
+    private long UsageOf(BandwidthRule rule, IReadOnlyList<ProcessTrafficInfo> processes)
+    {
+        var publisherResolver = (_ruleEngine as RuleEngine)?.PublisherResolver;
+        return processes
+            .Where(p => rule.MatchesProcess(p.ProcessName, p.ProcessPath, p.Services, publisherResolver))
             .Sum(p => p.TotalBytesReceived + p.TotalBytesSent);
+    }
 
     private static string DisplayName(BandwidthRule rule) =>
         rule.ServiceName ?? rule.ProcessName ?? rule.ProcessPath ?? string.Empty;
@@ -423,6 +428,7 @@ public class QuotaTracker
         ProcessName = DisplayName(rule),
         ProcessPath = rule.ProcessPath,
         ServiceName = rule.ServiceName,
+        PublisherFilter = rule.PublisherFilter,
         BaselineBytes = baselineBytes,
         Period = rule.Quota!.Period,
         PeriodStart = PeriodStartOf(rule.Quota.Period, now),
@@ -446,6 +452,7 @@ public class QuotaTracker
         ProcessName = s.ProcessName,
         ProcessPath = s.ProcessPath,
         ServiceName = s.ServiceName,
+        PublisherFilter = s.PublisherFilter,
         LimitBytes = s.LimitBytes,
         UsedBytes = s.UsedBytes,
         BaselineBytes = s.BaselineBytes,
@@ -509,6 +516,7 @@ public class QuotaState
 
     /// <summary>The service the rule is on, when it's on one.</summary>
     public string? ServiceName { get; set; }
+    public string? PublisherFilter { get; set; }
     public long LimitBytes { get; set; }
     public long UsedBytes { get; set; }
     public long BaselineBytes { get; set; }
@@ -542,7 +550,8 @@ public class QuotaState
     internal bool IsFor(BandwidthRule rule) =>
         ProcessName.Equals(rule.ServiceName ?? rule.ProcessName ?? rule.ProcessPath ?? string.Empty, StringComparison.OrdinalIgnoreCase)
         && string.Equals(ProcessPath, rule.ProcessPath, StringComparison.OrdinalIgnoreCase)
-        && string.Equals(ServiceName, rule.ServiceName, StringComparison.OrdinalIgnoreCase);
+        && string.Equals(ServiceName, rule.ServiceName, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(PublisherFilter, rule.PublisherFilter, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>A quota's use in its period, kept in <c>quotas.json</c> across a restart of the service.</summary>
@@ -554,6 +563,7 @@ public sealed record SavedQuota
     public string? ProcessName { get; init; }
     public string? ProcessPath { get; init; }
     public string? ServiceName { get; init; }
+    public string? PublisherFilter { get; init; }
     public QuotaPeriod Period { get; init; }
 
     /// <summary>The first day of the period <see cref="UsedBytes"/> was used in.</summary>

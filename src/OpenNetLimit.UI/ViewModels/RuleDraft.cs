@@ -88,6 +88,7 @@ public sealed class RuleDraft
     public string ProtocolFilter { get; set; } = string.Empty;
     public string DnsDomainFilter { get; set; } = string.Empty;
     public string CountryFilter { get; set; } = string.Empty;
+    public string PublisherFilter { get; set; } = string.Empty;
     public bool HasQuota { get; set; }
     public string QuotaMegabytes { get; set; } = "1024";
     public QuotaPeriod QuotaPeriod { get; set; } = QuotaPeriod.Daily;
@@ -119,6 +120,7 @@ public sealed class RuleDraft
             ProtocolFilter = rule.ProtocolFilter ?? string.Empty,
             DnsDomainFilter = rule.DnsDomainFilter ?? string.Empty,
             CountryFilter = rule.CountryFilter is { Length: > 0 } ? string.Join(", ", rule.CountryFilter) : string.Empty,
+            PublisherFilter = rule.PublisherFilter ?? string.Empty,
             HasQuota = rule.Quota is not null
         };
         foreach (var day in rule.Schedule?.ActiveDays ?? [])
@@ -194,6 +196,9 @@ public sealed class RuleDraft
         if (!RuleDuration.TryParseCountryCodes(CountryFilter, out var countryCodes))
             return Fail("RuleEditor_BadCountry", DraftField.Country);
         rule.CountryFilter = countryCodes;
+
+        var publisherText = PublisherFilter.Trim();
+        rule.PublisherFilter = publisherText.Length == 0 ? null : publisherText;
 
         if (Action == RuleAction.Limit)
         {

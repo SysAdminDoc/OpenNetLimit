@@ -82,9 +82,16 @@
 
                     <TextBlock Grid.Row="1" Text="{loc:Loc RuleEditor_PathLabel}" Style="{StaticResource FieldLabel}"/>
                     <TextBox Grid.Row="1" Grid.Column="1" x:Name="PathBox" Margin="0,0,8,8"
+                             TextChanged="OnPathTextChanged"
                              AutomationProperties.Name="{loc:Loc RuleEditor_PathLabel}"/>
-                    <Button Grid.Row="1" Grid.Column="2" Content="{loc:Loc RuleEditor_Browse}" Margin="0,0,0,8"
-                            MinWidth="86" Click="OnBrowse"/>
+                    <StackPanel Grid.Row="1" Grid.Column="2" Orientation="Horizontal" Margin="0,0,0,8">
+                        <Button x:Name="WildcardPathButton" Content="{loc:Loc RuleEditor_UseWildcard}"
+                                Style="{StaticResource CompactButton}" Margin="0,0,6,0"
+                                Visibility="Collapsed" Click="OnUseVersionWildcard"
+                                ToolTip="{loc:Loc RuleEditor_UseWildcardHint}"
+                                AutomationProperties.Name="{loc:Loc RuleEditor_UseWildcard}"/>
+                        <Button Content="{loc:Loc RuleEditor_Browse}" MinWidth="86" Click="OnBrowse"/>
+                    </StackPanel>
                     <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Text="{loc:Loc RuleEditor_ProgramHint}"
                                Style="{StaticResource FieldHint}"/>
 
@@ -173,6 +180,7 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="130"/>
@@ -199,11 +207,16 @@
                                      AutomationProperties.Name="{loc:Loc RuleEditor_DomainLabel}"/>
 
                             <TextBlock Grid.Row="3" Text="{loc:Loc RuleEditor_CountryLabel}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox Grid.Row="3" Grid.Column="1" x:Name="CountryBox" Margin="0,0,0,4"
+                            <TextBox Grid.Row="3" Grid.Column="1" x:Name="CountryBox" Margin="0,0,0,8"
                                      ToolTip="{loc:Loc RuleEditor_CountryHint}"
                                      AutomationProperties.Name="{loc:Loc RuleEditor_CountryLabel}"/>
 
-                            <TextBlock Grid.Row="4" Grid.Column="1" Text="{loc:Loc RuleEditor_ConnectionFiltersHint}"
+                            <TextBlock Grid.Row="4" Text="{loc:Loc RuleEditor_PublisherLabel}" Style="{StaticResource FieldLabel}"/>
+                            <TextBox Grid.Row="4" Grid.Column="1" x:Name="PublisherBox" Margin="0,0,0,4"
+                                     ToolTip="{loc:Loc RuleEditor_PublisherHint}"
+                                     AutomationProperties.Name="{loc:Loc RuleEditor_PublisherLabel}"/>
+
+                            <TextBlock Grid.Row="5" Grid.Column="1" Text="{loc:Loc RuleEditor_ConnectionFiltersHint}"
                                        Style="{StaticResource FieldHint}"/>
                         </Grid>
                     </Expander>

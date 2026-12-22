@@ -32,10 +32,18 @@ builder.Services.AddSingleton<INetworkWatcher, NetworkWatcher>();
 builder.Services.AddSingleton<ITrafficMonitor>(services => TrafficMonitor.ForService(
     services.GetRequiredService<IRateLimiter>(), services.GetRequiredService<IServiceHosts>(),
     services.GetRequiredService<IFlowTracker>(), services.GetRequiredService<IRuleEngine>()));
-builder.Services.AddSingleton<IRuleEngine, RuleEngine>();
+builder.Services.AddSingleton<AuthenticodeSignerCache>();
+builder.Services.AddSingleton<IRuleEngine>(services =>
+{
+    var signers = services.GetRequiredService<AuthenticodeSignerCache>();
+    OpenNetLimit.Core.Models.BandwidthRule.DefaultPublisherResolver = signers.GetCachedPublisher;
+    return new RuleEngine { PublisherResolver = signers.GetCachedPublisher };
+});
 builder.Services.AddSingleton<IDriverService, WindowsDriverService>();
 builder.Services.AddSingleton(services => new DriverUnloader(services.GetRequiredService<IDriverService>()));
-builder.Services.AddSingleton(services => AskGate.ForService(services.GetRequiredService<IFlowTracker>()));
+builder.Services.AddSingleton(services => AskGate.ForService(
+    services.GetRequiredService<IFlowTracker>(),
+    services.GetRequiredService<AuthenticodeSignerCache>().GetCachedPublisher));
 builder.Services.AddSingleton<IPacketInterceptor>(services => new WinDivertInterceptor(
     services.GetRequiredService<IFlowTracker>(),
     services.GetRequiredService<IRateLimiter>(),

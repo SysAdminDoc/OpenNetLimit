@@ -503,4 +503,12 @@
   <data name="Settings_AutoPauseListLabel" xml:space="preserve"><value>监视的进程名（每行一个，如 VALORANT-Win64-Shipping、cod）</value></data>
   <data name="Settings_AutoPauseHint" xml:space="preserve"><value>当列表中任意进程启动时自动卸载 WinDivert，全部退出后自动恢复（除非已选择保持暂停）。</value></data>
   <data name="Settings_AutoPauseReadOnly" xml:space="preserve"><value>请以管理员身份运行并连接服务以编辑自动暂停列表。</value></data>
+  <data name="Ask_WildcardPathAutomation" xml:space="preserve"><value>使用版本路径通配符以适配后续更新</value></data>
+  <data name="Ask_WildcardPath" xml:space="preserve"><value>跨更新匹配（{0}）</value></data>
+  <data name="Ask_PublisherVerified" xml:space="preserve"><value>已由 {0} 签名 — 规则将验证此发布者签名。</value></data>
+  <data name="Ask_PublisherUnsigned" xml:space="preserve"><value>未签名的可执行文件 — 通配符将匹配该版本目录中的任意程序。</value></data>
+  <data name="RuleEditor_UseWildcard" xml:space="preserve"><value>适配更新</value></data>
+  <data name="RuleEditor_UseWildcardHint" xml:space="preserve"><value>将版本号目录段替换为 * 通配符，使规则在应用更新后继续生效。</value></data>
+  <data name="RuleEditor_PublisherLabel" xml:space="preserve"><value>发布者</value></data>
+  <data name="RuleEditor_PublisherHint" xml:space="preserve"><value>可选的已验证 Authenticode 签名发布者名称（如 Discord Inc.）。未签名程序将不会匹配。</value></data>
 </root>

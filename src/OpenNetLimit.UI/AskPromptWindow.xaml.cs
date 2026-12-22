@@ -16,6 +16,7 @@ public partial class AskPromptWindow : Window
     private readonly MainViewModel _viewModel;
     private Guid? _shownId;
     private bool _answering;
+    private bool _wildcardCheckboxTouched;
 
     public AskPromptWindow(MainViewModel viewModel)
     {
@@ -45,6 +46,8 @@ public partial class AskPromptWindow : Window
 
     private void OnCultureChanged()
     {
+        if (!Dispatcher.CheckAccess() || !IsLoaded)
+            return;
         var selected = EditorChoices.Selected(DurationCombo, RuleDurationPreset.Forever);
         FillDurationChoices();
         EditorChoices.Select(DurationCombo, selected);
@@ -94,13 +97,36 @@ public partial class AskPromptWindow : Window
         {
             DownloadBox.Text = UploadBox.Text = string.Empty;
             EditorChoices.Select(DurationCombo, RuleDurationPreset.Forever);
+            _wildcardCheckboxTouched = false;
+            WildcardPathCheck.IsChecked = !string.IsNullOrWhiteSpace(prompt.SuggestedWildcardPath)
+                && !string.IsNullOrWhiteSpace(prompt.VerifiedPublisher);
             ShowError(null);
+        }
+        else if (!_wildcardCheckboxTouched
+            && !string.IsNullOrWhiteSpace(prompt.SuggestedWildcardPath)
+            && !string.IsNullOrWhiteSpace(prompt.VerifiedPublisher))
+        {
+            WildcardPathCheck.IsChecked = true;
         }
         _shownId = prompt.Id;
 
         TitleText.Text = AskPromptText.Title(prompt);
         PathText.Text = prompt.ProcessPath ?? string.Empty;
         PathText.Visibility = string.IsNullOrEmpty(prompt.ProcessPath) ? Visibility.Collapsed : Visibility.Visible;
+        if (!string.IsNullOrWhiteSpace(prompt.SuggestedWildcardPath))
+        {
+            WildcardPanel.Visibility = Visibility.Visible;
+            WildcardPathText.Text = LocalizationManager.Format("Ask_WildcardPath", prompt.SuggestedWildcardPath);
+            PublisherHintText.Text = !string.IsNullOrWhiteSpace(prompt.VerifiedPublisher)
+                ? LocalizationManager.Format("Ask_PublisherVerified", prompt.VerifiedPublisher)
+                : LocalizationManager.Text("Ask_PublisherUnsigned");
+        }
+        else
+        {
+            WildcardPanel.Visibility = Visibility.Collapsed;
+            WildcardPathText.Text = string.Empty;
+            PublisherHintText.Text = string.Empty;
+        }
         DestinationText.Text = AskPromptText.Destination(prompt);
         HeldText.Text = AskPromptText.Held(prompt);
         PositionText.Text = AskPromptText.Position(index, pending.Count);
@@ -141,18 +167,35 @@ public partial class AskPromptWindow : Window
             (string.IsNullOrWhiteSpace(DownloadBox.Text) ? DownloadBox : UploadBox).Focus();
             return;
         }
+        ApplyWildcardSelection(prompt, answer);
         await SendAsync(answer);
     }
 
-    private Task AnswerAsync(AskChoice choice) =>
-        Shown is { } prompt
-            ? SendAsync(new AskAnswer
-            {
-                Id = prompt.Id,
-                Choice = choice,
-                ActiveUntil = choice == AskChoice.AllowOnce ? null : SelectedActiveUntil()
-            })
-            : Task.CompletedTask;
+    private Task AnswerAsync(AskChoice choice)
+    {
+        if (Shown is not { } prompt)
+            return Task.CompletedTask;
+        var answer = new AskAnswer
+        {
+            Id = prompt.Id,
+            Choice = choice,
+            ActiveUntil = choice == AskChoice.AllowOnce ? null : SelectedActiveUntil()
+        };
+        if (choice != AskChoice.AllowOnce)
+            ApplyWildcardSelection(prompt, answer);
+        return SendAsync(answer);
+    }
+
+    private void ApplyWildcardSelection(AskPrompt prompt, AskAnswer answer)
+    {
+        if (WildcardPanel.Visibility == Visibility.Visible && WildcardPathCheck.IsChecked == true
+            && !string.IsNullOrWhiteSpace(prompt.SuggestedWildcardPath))
+        {
+            answer.UseWildcardPath = true;
+            if (!string.IsNullOrWhiteSpace(prompt.VerifiedPublisher))
+                answer.PublisherFilter = prompt.VerifiedPublisher;
+        }
+    }
 
     private async Task SendAsync(AskAnswer answer)
     {
@@ -178,6 +221,8 @@ public partial class AskPromptWindow : Window
         ErrorText.Text = error ?? string.Empty;
         ErrorText.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
     }
+
+    private void OnWildcardCheckClicked(object sender, RoutedEventArgs e) => _wildcardCheckboxTouched = true;
 
     private void OnLater(object sender, RoutedEventArgs e) => Close();
 }

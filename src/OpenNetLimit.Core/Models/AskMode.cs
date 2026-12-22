@@ -26,6 +26,12 @@ public sealed class AskPrompt
     public string ProcessName { get; init; } = string.Empty;
     public string? ProcessPath { get; init; }
 
+    /// <summary>Suggested segment-wildcard path when a versioned folder is detected (e.g. app-*).</summary>
+    public string? SuggestedWildcardPath { get; init; }
+
+    /// <summary>Verified Authenticode publisher name of the executable, if validly signed.</summary>
+    public string? VerifiedPublisher { get; set; }
+
     /// <summary>Every running copy of the program that's been held, so Allow once covers them all.</summary>
     public uint[] ProcessIds { get; set; } = [];
 
@@ -48,6 +54,8 @@ public sealed class AskPrompt
         Id = Id,
         ProcessName = ProcessName,
         ProcessPath = ProcessPath,
+        SuggestedWildcardPath = SuggestedWildcardPath,
+        VerifiedPublisher = VerifiedPublisher,
         ProcessIds = ProcessIds.ToArray(),
         Protocol = Protocol,
         RemoteAddress = RemoteAddress,
@@ -71,6 +79,12 @@ public sealed class AskAnswer
 
     /// <summary>Optional UTC expiration for the rule created by Allow, Block, or Limit.</summary>
     public DateTime? ActiveUntil { get; set; }
+
+    /// <summary>Use <see cref="AskPrompt.SuggestedWildcardPath"/> when creating the rule.</summary>
+    public bool UseWildcardPath { get; set; }
+
+    /// <summary>Optional verified Authenticode publisher constraint to attach to the created rule.</summary>
+    public string? PublisherFilter { get; set; }
 }
 
 /// <summary>Whether Ask mode is on, and what's waiting for an answer.</summary>

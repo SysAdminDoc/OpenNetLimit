@@ -225,9 +225,10 @@ public class RuleReconciler
         if (ProtectedProcesses.Of(processName, services, processPath, tokenCheck) != ProcessProtection.None)
             return null;
         var policy = RuleLimitFor(processName, processPath, services);
+        var publisherResolver = (_ruleEngine as RuleEngine)?.PublisherResolver;
         foreach (var rule in _usedUpQuotas)
         {
-            if (!rule.MatchesProcess(processName, processPath, services))
+            if (!rule.MatchesProcess(processName, processPath, services, publisherResolver))
                 continue;
             if (rule.Quota!.OnExceeded == QuotaAction.Block)
                 return Policy.Blocked;

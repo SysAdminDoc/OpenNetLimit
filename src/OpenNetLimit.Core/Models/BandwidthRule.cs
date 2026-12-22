@@ -121,6 +121,12 @@ public class BandwidthRule
     public string[]? CountryFilter { get; set; }
     public string? DnsDomainFilter { get; set; }
 
+    /// <summary>
+    /// Optional verified Authenticode publisher name (e.g. <c>Discord Inc.</c>) required when matching
+    /// path rules so wildcard patterns cannot be abused by unsigned or third-party lookalikes.
+    /// </summary>
+    public string? PublisherFilter { get; set; }
+
     public DateTime? ActiveFrom { get; set; }
     public DateTime? ActiveUntil { get; set; }
 
@@ -173,11 +179,67 @@ public class BandwidthRule
 
     public int Priority { get; set; }
 
+    /// <summary>
+    /// Optional non-blocking cached Authenticode publisher lookup configured by the service host so
+    /// 2/3-argument <see cref="MatchesProcess"/> callers (such as <c>TrafficMonitor.BlockedByRule</c>)
+    /// evaluate <see cref="PublisherFilter"/> without disk I/O. Null by default (fail-closed).
+    /// </summary>
+    public static Func<string, string?>? DefaultPublisherResolver { get; set; }
+
     public bool MatchesProcess(string processName, string? processPath) =>
-        MatchesProcess(processName, processPath, services: null);
+        MatchesProcess(processName, processPath, services: null, publisherResolver: DefaultPublisherResolver);
 
     /// <param name="services">The services running in the process, null when there are none or they aren't known.</param>
-    public bool MatchesProcess(string processName, string? processPath, IReadOnlyList<string>? services)
+    public bool MatchesProcess(string processName, string? processPath, IReadOnlyList<string>? services) =>
+        MatchesProcess(processName, processPath, services, publisherResolver: DefaultPublisherResolver);
+
+    /// <summary>
+    /// Matches process/path/service identity without evaluating <see cref="PublisherFilter"/>, for
+    /// desktop UI rule-lookup helpers that do not verify Authenticode signatures locally.
+    /// </summary>
+    public bool MatchesProcessIgnoringPublisher(string processName, string? processPath, IReadOnlyList<string>? services = null) =>
+        MatchesProcessIdentity(processName, processPath, services);
+
+    /// <summary>
+    /// Evaluates process/path/service identity plus any optional <see cref="PublisherFilter"/>.
+    /// When <see cref="PublisherFilter"/> is set, matching fails closed unless
+    /// <paramref name="verifiedPublisher"/> matches it case-insensitively.
+    /// </summary>
+    public bool MatchesProcess(string processName, string? processPath, IReadOnlyList<string>? services, string? verifiedPublisher)
+    {
+        if (!MatchesProcessIdentity(processName, processPath, services))
+            return false;
+
+        return MatchesPublisher(verifiedPublisher);
+    }
+
+    /// <summary>
+    /// Evaluates process/path/service identity and resolves the verified Authenticode publisher
+    /// lazily via <paramref name="publisherResolver"/> only when <see cref="PublisherFilter"/> is set.
+    /// </summary>
+    public bool MatchesProcess(string processName, string? processPath, IReadOnlyList<string>? services,
+        Func<string, string?>? publisherResolver)
+    {
+        if (!MatchesProcessIdentity(processName, processPath, services))
+            return false;
+
+        if (string.IsNullOrWhiteSpace(PublisherFilter))
+            return true;
+
+        var verified = !string.IsNullOrWhiteSpace(processPath) ? publisherResolver?.Invoke(processPath) : null;
+        return MatchesPublisher(verified);
+    }
+
+    public bool MatchesPublisher(string? verifiedPublisher)
+    {
+        if (string.IsNullOrWhiteSpace(PublisherFilter))
+            return true;
+        if (string.IsNullOrWhiteSpace(verifiedPublisher))
+            return false;
+        return verifiedPublisher.Trim().Equals(PublisherFilter.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool MatchesProcessIdentity(string processName, string? processPath, IReadOnlyList<string>? services)
     {
         if (ServiceName is not null)
         {
@@ -199,7 +261,7 @@ public class BandwidthRule
         if (ProcessPath is not null && processPath is not null)
         {
             if (ProcessPath.Contains('*') || ProcessPath.Contains('?'))
-                return WildcardMatcher.IsMatch(processPath, ProcessPath);
+                return WildcardMatcher.IsPathMatch(processPath, ProcessPath);
             return processPath.Equals(ProcessPath, StringComparison.OrdinalIgnoreCase);
         }
 
@@ -412,6 +474,7 @@ public class BandwidthRule
         ProtocolFilter = ProtocolFilter,
         CountryFilter = CountryFilter?.ToArray(),
         DnsDomainFilter = DnsDomainFilter,
+        PublisherFilter = PublisherFilter,
         ActiveFrom = ActiveFrom,
         ActiveUntil = ActiveUntil,
         Schedule = Schedule is null ? null : new RuleSchedule

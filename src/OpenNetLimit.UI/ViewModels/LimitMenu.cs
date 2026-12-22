@@ -133,7 +133,7 @@ public static class LimitMenu
     {
         var program = ProcessNames.Normalize(processName) ?? processName;
         return rules.FirstOrDefault(r => !r.HasConnectionFilters && InForce(r, status)
-            && r.MatchesProcess(program, processPath, services));
+            && r.MatchesProcessIgnoringPublisher(program, processPath, services));
     }
 
     /// <summary>
@@ -151,7 +151,7 @@ public static class LimitMenu
         IReadOnlyList<string>? services = null)
     {
         var program = ProcessNames.Normalize(processName) ?? processName;
-        var reaching = rules.Where(r => r.MatchesProcess(program, processPath, services)).ToList();
+        var reaching = rules.Where(r => r.MatchesProcessIgnoringPublisher(program, processPath, services)).ToList();
         return reaching.Count == 0 ? 0 : reaching.Max(r => r.Priority) + 1;
     }
 
@@ -181,5 +181,5 @@ public static class LimitMenu
         && (string.Equals(rule.ProcessName, program, StringComparison.OrdinalIgnoreCase)
             || string.IsNullOrEmpty(rule.ProcessName) && processPath is not null
                 && string.Equals(rule.ProcessPath, processPath, StringComparison.OrdinalIgnoreCase))
-        && rule.MatchesProcess(program, processPath);
+        && rule.MatchesProcessIgnoringPublisher(program, processPath);
 }

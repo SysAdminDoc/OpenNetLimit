@@ -195,7 +195,7 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
         var rest = rules.Except(ownBlocks).ToList();
         var deciding = LimitMenu.Deciding(rest, processName, processPath, status: Status);
         bool stillHeld = deciding is { Action: RuleAction.Block }
-            || askMode && !rest.Any(r => r.Enabled && !r.IsExpired() && r.MatchesProcess(program, processPath));
+            || askMode && !rest.Any(r => r.Enabled && !r.IsExpired() && r.MatchesProcessIgnoringPublisher(program, processPath));
         if (ownBlocks.Count == 0 && !stillHeld)
         {
             // Nothing but a used-up data cap cuts it off, and that lifts only when the cap resets.
@@ -272,7 +272,7 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
         {
             var program = ProcessNames.Normalize(processName) ?? processName;
             // The service asks about a program no turned-on, non-expired rule names, filtered ones included.
-            if (!rules.Any(r => r.Enabled && !r.IsExpired() && r.MatchesProcess(program, processPath)))
+            if (!rules.Any(r => r.Enabled && !r.IsExpired() && r.MatchesProcessIgnoringPublisher(program, processPath)))
                 return Failed(LocalizationManager.Format("AppLimit_PriorityAskFirst", processName));
         }
 

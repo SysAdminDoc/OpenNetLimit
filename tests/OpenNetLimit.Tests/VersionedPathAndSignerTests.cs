@@ -1,0 +1,361 @@
+using System.Net;
+using OpenNetLimit.Core;
+using OpenNetLimit.Core.Models;
+using OpenNetLimit.Engine.Monitoring;
+using OpenNetLimit.Engine.Rules;
+using OpenNetLimit.UI;
+using OpenNetLimit.UI.ViewModels;
+using Xunit;
+using Cli = OpenNetLimit.CLI.Program;
+
+namespace OpenNetLimit.Tests;
+
+[Collection(CultureSwitchingCollection.Name)]
+public sealed class VersionedPathAndSignerTests
+{
+    [Theory]
+    [InlineData(@"C:\Users\me\AppData\Local\Discord\app-1.0.9165\Discord.exe", @"C:\Users\me\AppData\Local\Discord\app-*\Discord.exe")]
+    [InlineData(@"C:\Users\me\AppData\Local\slack\app-4.41.97\slack.exe", @"C:\Users\me\AppData\Local\slack\app-*\slack.exe")]
+    [InlineData(@"C:\Program Files\Google\Chrome\Application\131.0.6778.205\chrome.exe", @"C:\Program Files\Google\Chrome\Application\*\chrome.exe")]
+    [InlineData(@"C:\Tools\mytool\v2.3.4\tool.exe", @"C:\Tools\mytool\v*\tool.exe")]
+    [InlineData(@"C:\Program Files\WindowsApps\Microsoft.WindowsTerminal_1.21.3231.0_x64__8wekyb3d8bbwe\WindowsTerminal.exe", @"C:\Program Files\WindowsApps\Microsoft.WindowsTerminal_*__8wekyb3d8bbwe\WindowsTerminal.exe")]
+    public void SuggestWildcardPath_ConvertsVersionedDirectorySegments(string input, string expected)
+    {
+        Assert.Equal(expected, VersionedPathWildcards.SuggestWildcardPath(input));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(@"C:\Program Files\Mozilla Firefox\firefox.exe")]
+    [InlineData(@"C:\Users\me\AppData\Local\Discord\app-*\Discord.exe")]
+    [InlineData(@"C:\app-1.2.3.exe")] // filename itself must never be wildcarded
+    public void SuggestWildcardPath_ReturnsNullWhenNoVersionedDirectorySegmentExists(string? input)
+    {
+        Assert.Null(VersionedPathWildcards.SuggestWildcardPath(input));
+    }
+
+    [Fact]
+    public void IsPathMatch_EnforcesSingleSegmentForInteriorWildcards_WhilePreservingFolderRules()
+    {
+        var pattern = @"C:\Users\me\AppData\Local\Discord\app-*\Discord.exe";
+        Assert.True(WildcardMatcher.IsPathMatch(@"C:\Users\me\AppData\Local\Discord\app-1.0.9165\Discord.exe", pattern));
+        Assert.True(WildcardMatcher.IsPathMatch(@"C:\Users\me\AppData\Local\Discord\app-1.0.9200\Discord.exe", pattern));
+        // Interior segment wildcard must NOT cross directory separators.
+        Assert.False(WildcardMatcher.IsPathMatch(@"C:\Users\me\AppData\Local\Discord\app-1.0.9165\evil\Discord.exe", pattern));
+        Assert.False(WildcardMatcher.IsPathMatch(@"C:\Users\me\AppData\Local\Discord\other\Discord.exe", pattern));
+
+        // Existing recursive folder and prefix wildcard semantics remain intact.
+        Assert.True(WildcardMatcher.IsPathMatch(@"C:\Games\Steam\bin\steam.exe", @"C:\Games\*"));
+        Assert.True(WildcardMatcher.IsPathMatch(@"C:\Program Files\Google\Chrome\chrome.exe", @"*\chrome.exe"));
+        Assert.True(WildcardMatcher.IsPathMatch(@"C:\Games\app-1\foo\", @"C:\Games\app-*\foo\*"));
+        Assert.True(WildcardMatcher.IsPathMatch(@"C:\Games\app-1\foo\\bar.exe", @"C:\Games\app-*\foo\*"));
+    }
+
+    [Fact]
+    public async Task AuthenticodeSignerCache_GetCachedPublisher_WarmsAsynchronouslyWithoutBlocking()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"onl-async-sig-{Guid.NewGuid():N}.bin");
+        File.WriteAllText(file, "signed-body");
+        try
+        {
+            var gate = new TaskCompletionSource<string?>();
+            var cache = new AuthenticodeSignerCache(_ => gate.Task.GetAwaiter().GetResult());
+
+            // Cache miss returns null immediately (non-blocking) and schedules background verification.
+            Assert.Null(cache.GetCachedPublisher(file));
+
+            gate.SetResult("Discord Inc.");
+            // Poll briefly for background Task.Run to populate cache.
+            string? resolved = null;
+            for (int i = 0; i < 40 && resolved is null; i++)
+            {
+                await Task.Delay(25);
+                resolved = cache.GetCachedPublisher(file);
+            }
+            Assert.Equal("Discord Inc.", resolved);
+
+            // Drive-relative paths like C:app.exe are rejected without invoking verifier.
+            Assert.Null(cache.GetVerifiedPublisher("C:app.exe"));
+
+            // Deleting the file clears the cached positive publisher on re-verification.
+            File.Delete(file);
+            Assert.Null(cache.GetVerifiedPublisher(file));
+            Assert.Null(cache.GetCachedPublisher(file));
+        }
+        finally
+        {
+            try { File.Delete(file); } catch { }
+        }
+    }
+
+    [Fact]
+    public void LimitMenu_MatchesPublisherConstrainedRules_AndQuotaStateResetsOnPublisherChange()
+    {
+        var path = @"C:\Users\me\AppData\Local\Discord\app-1.0.9165\Discord.exe";
+        var rule = new BandwidthRule
+        {
+            Name = "Discord",
+            ProcessName = "Discord",
+            ProcessPath = @"C:\Users\me\AppData\Local\Discord\app-*\Discord.exe",
+            PublisherFilter = "Discord Inc.",
+            Action = RuleAction.Block,
+            Quota = new QuotaConfig { LimitBytes = 1024 * 1024, Period = QuotaPeriod.Daily, OnExceeded = QuotaAction.Block }
+        };
+
+        Assert.Same(rule, LimitMenu.Deciding([rule], "Discord", path));
+        Assert.True(LimitMenu.IsOwn(rule, "Discord", path));
+        Assert.Equal(1, LimitMenu.OrderAbove([rule], "Discord", path));
+
+        var state = new QuotaState
+        {
+            RuleId = rule.Id,
+            ProcessName = "Discord",
+            ProcessPath = rule.ProcessPath,
+            PublisherFilter = "Discord Inc."
+        };
+        Assert.True(state.IsFor(rule));
+        rule.PublisherFilter = "Other Corp";
+        Assert.False(state.IsFor(rule));
+    }
+
+    [Fact]
+    public void PublisherFilter_MatchesSignedPublisherAndFailsClosedOnUnsignedOrSpoofedLookalike()
+    {
+        var publishers = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+        {
+            [@"C:\Users\me\AppData\Local\Discord\app-1.0.9165\Discord.exe"] = "Discord Inc.",
+            [@"C:\Users\me\AppData\Local\Discord\app-1.0.9999\Discord.exe"] = null, // unsigned lookalike
+            [@"C:\Users\me\AppData\Local\Discord\app-1.0.8888\Discord.exe"] = "Shady Corp"
+        };
+
+        var rule = new BandwidthRule
+        {
+            Name = "Discord",
+            ProcessPath = @"C:\Users\me\AppData\Local\Discord\app-*\Discord.exe",
+            PublisherFilter = "Discord Inc.",
+            Action = RuleAction.Limit,
+            DownloadBytesPerSecond = 256 * 1024
+        };
+
+        var engine = new RuleEngine { PublisherResolver = path => publishers.TryGetValue(path, out var p) ? p : null };
+        engine.AddRule(rule);
+
+        // Verified publisher matches.
+        var matched = engine.FindMatchingRule("Discord", @"C:\Users\me\AppData\Local\Discord\app-1.0.9165\Discord.exe");
+        Assert.NotNull(matched);
+        Assert.Equal("Discord Inc.", matched.PublisherFilter);
+        Assert.True(engine.HasRuleFor("Discord", @"C:\Users\me\AppData\Local\Discord\app-1.0.9165\Discord.exe"));
+
+        // Unsigned binary at matching wildcard path fails closed.
+        Assert.Null(engine.FindMatchingRule("Discord", @"C:\Users\me\AppData\Local\Discord\app-1.0.9999\Discord.exe"));
+        Assert.False(engine.HasRuleFor("Discord", @"C:\Users\me\AppData\Local\Discord\app-1.0.9999\Discord.exe"));
+
+        // Wrong publisher fails closed.
+        Assert.Null(engine.FindMatchingRule("Discord", @"C:\Users\me\AppData\Local\Discord\app-1.0.8888\Discord.exe"));
+    }
+
+    [Fact]
+    public void AuthenticodeSignerCache_CachesByFileIdentityAndInvalidatesOnModification()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"onl-sig-{Guid.NewGuid():N}.bin");
+        File.WriteAllText(file, "v1");
+        try
+        {
+            int calls = 0;
+            string? currentSigner = "Discord Inc.";
+            var cache = new AuthenticodeSignerCache(_ =>
+            {
+                calls++;
+                return currentSigner;
+            });
+
+            Assert.Equal("Discord Inc.", cache.GetVerifiedPublisher(file));
+            Assert.Equal("Discord Inc.", cache.GetVerifiedPublisher(file));
+            Assert.Equal(1, calls);
+
+            // Modifying file size/mtime invalidates cache immediately (prevents binary swap bypass).
+            currentSigner = null;
+            File.WriteAllText(file, "v2-tampered-unsigned");
+            Assert.Null(cache.GetVerifiedPublisher(file));
+            Assert.Equal(2, calls);
+
+            // UNC and non-existent paths return null without invoking verifier.
+            Assert.Null(cache.GetVerifiedPublisher(@"\\server\share\app.exe"));
+            Assert.Null(cache.GetVerifiedPublisher(Path.Combine(Path.GetTempPath(), "nonexistent.exe")));
+            Assert.Equal(2, calls);
+        }
+        finally
+        {
+            try { File.Delete(file); } catch { }
+        }
+    }
+
+    [Fact]
+    public void AskGateAndAskRules_SuggestWildcardAndAttachVerifiedPublisher()
+    {
+        var path = @"C:\Users\me\AppData\Local\Discord\app-1.0.9165\Discord.exe";
+        var gate = new AskGate(publisherResolver: p => p.Equals(path, StringComparison.OrdinalIgnoreCase) ? "Discord Inc." : null);
+        gate.SetEnabled(true);
+
+        var verdict = gate.Check(1234, "Discord", path, ProcessProtection.None, loopback: false,
+            IPAddress.Parse("162.159.135.233"), 443, "TCP", "discord.com", () => false);
+        Assert.Equal(AskGate.Verdict.HoldAndAsk, verdict);
+
+        var prompt = Assert.Single(gate.Status().Pending);
+        Assert.Equal(@"C:\Users\me\AppData\Local\Discord\app-*\Discord.exe", prompt.SuggestedWildcardPath);
+        Assert.Equal("Discord Inc.", prompt.VerifiedPublisher);
+
+        var rule = AskRules.RuleFor(prompt, new AskAnswer
+        {
+            Id = prompt.Id,
+            Choice = AskChoice.Allow,
+            UseWildcardPath = true
+        });
+        Assert.Equal(@"C:\Users\me\AppData\Local\Discord\app-*\Discord.exe", rule.ProcessPath);
+        Assert.Equal("Discord Inc.", rule.PublisherFilter);
+
+        // When UseWildcardPath is false, exact path is used with no forced publisher constraint.
+        var exactRule = AskRules.RuleFor(prompt, new AskAnswer
+        {
+            Id = prompt.Id,
+            Choice = AskChoice.Allow,
+            UseWildcardPath = false
+        });
+        Assert.Equal(path, exactRule.ProcessPath);
+        Assert.Null(exactRule.PublisherFilter);
+    }
+
+    [Fact]
+    public void RuleDraftAndCli_RoundTripPublisherFilter_AndRuleEditorShowsWildcardButton()
+    {
+        var original = new BandwidthRule
+        {
+            Name = "Discord",
+            ProcessPath = @"C:\Users\me\AppData\Local\Discord\app-*\Discord.exe",
+            PublisherFilter = "Discord Inc.",
+            Action = RuleAction.Limit,
+            DownloadBytesPerSecond = 512 * 1024
+        };
+        var draft = RuleDraft.From(original);
+        Assert.Equal("Discord Inc.", draft.PublisherFilter);
+        var built = draft.Build(original);
+        Assert.Null(built.ErrorKey);
+        Assert.Equal("Discord Inc.", built.Rule!.PublisherFilter);
+
+        var err = new StringWriter();
+        var body = Cli.BuildAddRuleBody(["--process", "Discord", "--download", "512", "--publisher", "Discord Inc."], err);
+        Assert.NotNull(body);
+        Assert.Equal("Discord Inc.", body!["publisherFilter"]);
+
+        WpfApp.Run(() =>
+        {
+            var dialog = new RuleEditorDialog(null, _ => Task.FromResult<string?>(null));
+            try
+            {
+                dialog.PathBox.Text = @"C:\Users\me\AppData\Local\Discord\app-1.0.9165\Discord.exe";
+                Assert.Equal(System.Windows.Visibility.Visible, dialog.WildcardPathButton.Visibility);
+                dialog.WildcardPathButton.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                Assert.Equal(@"C:\Users\me\AppData\Local\Discord\app-*\Discord.exe", dialog.PathBox.Text);
+                Assert.Equal(System.Windows.Visibility.Collapsed, dialog.WildcardPathButton.Visibility);
+            }
+            finally
+            {
+                dialog.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void AskModeViewModel_UpdatesAskPending_WhenVerifiedPublisherArrivesLater()
+    {
+        var vm = new AskModeViewModel(_ => Task.FromResult<string?>(null), () => true, () => null);
+        var promptId = Guid.NewGuid();
+        int changedCount = 0;
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(AskModeViewModel.AskPending))
+                changedCount++;
+        };
+
+        var initialJson = System.Text.Json.JsonSerializer.Serialize(new AskStatus
+        {
+            Enabled = true,
+            Pending =
+            [
+                new AskPrompt
+                {
+                    Id = promptId,
+                    ProcessName = "Discord",
+                    ProcessPath = @"C:\Users\me\AppData\Local\Discord\app-1.0.9165\Discord.exe",
+                    SuggestedWildcardPath = @"C:\Users\me\AppData\Local\Discord\app-*\Discord.exe",
+                    VerifiedPublisher = null,
+                    HeldPackets = 1,
+                    ProcessIds = [42]
+                }
+            ]
+        }, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase });
+
+        var enrichedJson = System.Text.Json.JsonSerializer.Serialize(new AskStatus
+        {
+            Enabled = true,
+            Pending =
+            [
+                new AskPrompt
+                {
+                    Id = promptId,
+                    ProcessName = "Discord",
+                    ProcessPath = @"C:\Users\me\AppData\Local\Discord\app-1.0.9165\Discord.exe",
+                    SuggestedWildcardPath = @"C:\Users\me\AppData\Local\Discord\app-*\Discord.exe",
+                    VerifiedPublisher = "Discord Inc.",
+                    HeldPackets = 1,
+                    ProcessIds = [42]
+                }
+            ]
+        }, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase });
+
+        vm.ApplyStatusReply(initialJson);
+        Assert.Equal(1, changedCount);
+        Assert.Null(Assert.Single(vm.AskPending).VerifiedPublisher);
+
+        vm.ApplyStatusReply(enrichedJson);
+        Assert.Equal(2, changedCount);
+        Assert.Equal("Discord Inc.", Assert.Single(vm.AskPending).VerifiedPublisher);
+    }
+
+    [Fact]
+    public async Task SignerCache_OlderConcurrentVerification_DoesNotOverwriteNewerNegativeEntry()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"onl-race-{Guid.NewGuid():N}.exe");
+        await File.WriteAllTextAsync(tempFile, "binary-v1");
+        try
+        {
+            using var enteredVerify = new ManualResetEventSlim(false);
+            using var releaseVerify = new ManualResetEventSlim(false);
+            var cache = new AuthenticodeSignerCache(_ =>
+            {
+                enteredVerify.Set();
+                releaseVerify.Wait(TimeSpan.FromSeconds(5));
+                return "Stale Publisher";
+            });
+
+            var slowTask = Task.Run(() => cache.GetVerifiedPublisher(tempFile));
+            Assert.True(enteredVerify.Wait(TimeSpan.FromSeconds(5)));
+
+            // Delete the file while the older verification is still in-flight, and record a newer check.
+            File.Delete(tempFile);
+            Assert.Null(cache.GetVerifiedPublisher(tempFile));
+
+            releaseVerify.Set();
+            await slowTask;
+
+            // The newer negative entry must win over the older in-flight positive result.
+            Assert.Null(cache.GetCachedPublisher(tempFile));
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+                File.Delete(tempFile);
+        }
+    }
+}

@@ -42,6 +42,9 @@ public class RuleEngine : IRuleEngine
 
     /// <summary>The clock removals are stamped with. Tests set it.</summary>
     internal Func<DateTime> UtcNow { get; init; } = () => DateTime.UtcNow;
+
+    /// <summary>Optional cached Authenticode signer lookup used when a rule specifies <see cref="BandwidthRule.PublisherFilter"/>.</summary>
+    public Func<string, string?>? PublisherResolver { get; set; }
     private long _nextOrder;
     private long _removals;
 
@@ -260,7 +263,7 @@ public class RuleEngine : IRuleEngine
         for (int i = 0; i < rules.Length; i++)
         {
             var r = rules[i];
-            if (r.IsActiveNow(network) && r.MatchesProcess(processName, processPath, services))
+            if (r.IsActiveNow(network) && r.MatchesProcess(processName, processPath, services, PublisherResolver))
                 return r.Clone();
         }
         return null;
@@ -277,7 +280,7 @@ public class RuleEngine : IRuleEngine
         for (int i = 0; i < rules.Length; i++)
         {
             var r = rules[i];
-            if (!r.HasConnectionFilters && r.IsActiveNow(network) && r.MatchesProcess(processName, processPath, services))
+            if (!r.HasConnectionFilters && r.IsActiveNow(network) && r.MatchesProcess(processName, processPath, services, PublisherResolver))
                 return r.Clone();
         }
         return null;
@@ -290,7 +293,7 @@ public class RuleEngine : IRuleEngine
         for (int i = 0; i < rules.Length; i++)
         {
             var rule = rules[i];
-            if (rule.Enabled && !rule.IsExpired(now) && rule.MatchesProcess(processName, processPath, services))
+            if (rule.Enabled && !rule.IsExpired(now) && rule.MatchesProcess(processName, processPath, services, PublisherResolver))
                 return true;
         }
         return false;
@@ -321,7 +324,7 @@ public class RuleEngine : IRuleEngine
         {
             var r = rules[i];
             if (r.IsActiveNow(network) &&
-                r.MatchesProcess(processName, processPath, services) &&
+                r.MatchesProcess(processName, processPath, services, PublisherResolver) &&
                 r.MatchesConnection(remoteAddress, remotePort, protocol) &&
                 r.MatchesCountry(countryCode) &&
                 r.MatchesDomain(resolvedDomain, resolvedDomains))
