@@ -511,6 +511,13 @@ internal sealed class EngineLifecycleController
             await _interceptor.StartAsync(stoppingToken);
             _engineStarted = true;
             _logger.LogInformation("Packet interceptor started");
+            if (_interceptor is WinDivertInterceptor winDivert)
+            {
+                if (winDivert.EtwDns.IsRunning)
+                    _logger.LogInformation("ETW DNS attribution active (Microsoft-Windows-DNS-Client Events 3006/3008)");
+                else if (winDivert.EtwDns.DegradedReason is { } etwReason)
+                    _logger.LogWarning("ETW DNS attribution degraded: {Reason}", etwReason);
+            }
             CheckWinDivertDriverSignature();
             return true;
         }

@@ -26,6 +26,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     private readonly PacketScheduler _forwardScheduler = new();
     private readonly ConnectionLogger _connectionLog = new();
     private readonly DnsDomainCache _dnsCache = new();
+    private readonly EtwDnsWatcher _etwDns;
     private readonly TunnelAdapters _tunnelAdapters;
     private readonly LookupPortTunnels _lookupPortTunnels = new();
     private readonly SocketOwners _socketOwners;
@@ -108,6 +109,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     public long TotalDropped => _scheduler.TotalDropped + _forwardScheduler.TotalDropped;
     public long TotalSent => _scheduler.TotalSent + _forwardScheduler.TotalSent;
     public ConnectionLogger ConnectionLog => _connectionLog;
+    public EtwDnsWatcher EtwDns => _etwDns;
 
     public IReadOnlyList<object> GetRecentConnectionLog(int maxCount) =>
         _connectionLog.GetRecent(maxCount).Cast<object>().ToList();
@@ -175,6 +177,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         _trafficMonitor = trafficMonitor;
         _serviceHosts = serviceHosts;
         _preflight = new DriverPreflight(driverService);
+        _etwDns = new EtwDnsWatcher(_dnsCache);
         _socketOwners = new SocketOwners(flowTracker, OsSocketTable.Read,
             processId => new ProcessIdentity(ResolveProcessName(processId), ProcessImage.PathOf(processId)),
             HeldProcess.StartedAt);
@@ -248,6 +251,10 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             RefreshSocketOwners();
             _serviceHosts.Refresh();
         }, null, TimeSpan.Zero, SocketRefreshInterval);
+
+        // Start DoH-resilient Windows DNS-Client ETW watcher alongside port-53 packet sniffing.
+        // Non-fatal: degrades cleanly to port-53 parsing if ETW session limits are hit.
+        _ = _etwDns.Start();
 
         return Task.CompletedTask;
     }
@@ -336,6 +343,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         if (!_opened) return;
 
         _cts?.Cancel();
+        _etwDns.Stop();
         _socketRefreshTimer?.Dispose();
         _socketRefreshTimer = null;
 
@@ -1335,6 +1343,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         if (!task.IsCompleted)
             task.ConfigureAwait(false).GetAwaiter().GetResult();
         _cts?.Dispose();
+        _etwDns.Dispose();
         _scheduler.Dispose();
         _forwardScheduler.Dispose();
     }
