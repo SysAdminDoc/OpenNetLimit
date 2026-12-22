@@ -6,7 +6,6 @@ using OpenNetLimit.Engine.Interception;
 using OpenNetLimit.Engine.Monitoring;
 using OpenNetLimit.Engine.RateLimiting;
 using OpenNetLimit.Engine.Rules;
-using SharpDivert;
 using Xunit;
 
 namespace OpenNetLimit.Tests;

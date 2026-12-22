@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
-using SharpDivert;
+using OpenNetLimit.Engine.Interception;
 
 namespace OpenNetLimit.Engine.RateLimiting;
 

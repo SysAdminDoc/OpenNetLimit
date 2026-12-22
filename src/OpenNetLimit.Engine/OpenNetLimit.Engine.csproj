@@ -5,13 +5,12 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>OpenNetLimit.Engine</RootNamespace>
-    <Platforms>x64</Platforms>
+    <Platforms>x64;ARM64</Platforms>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Native.WinDivert" Version="2.2.2" />
-    <PackageReference Include="SharpDivert" Version="1.1.0" />
   </ItemGroup>
 
   <ItemGroup>

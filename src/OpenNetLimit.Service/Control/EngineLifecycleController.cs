@@ -662,7 +662,7 @@ internal sealed class EngineLifecycleController
                 driverPath = Path.Combine(driverDir, "WinDivert.sys");
             if (!File.Exists(driverPath))
             {
-                var assemblyDir = Path.GetDirectoryName(typeof(SharpDivert.WinDivert).Assembly.Location);
+                var assemblyDir = Path.GetDirectoryName(typeof(WinDivert).Assembly.Location);
                 if (assemblyDir is not null)
                 {
                     driverPath = Path.Combine(assemblyDir, "WinDivert64.sys");

@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using OpenNetLimit.Engine.Interception;
-using SharpDivert;
 using Xunit;
 
 namespace OpenNetLimit.Tests;

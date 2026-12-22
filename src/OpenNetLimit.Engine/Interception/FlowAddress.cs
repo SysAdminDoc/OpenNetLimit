@@ -1,6 +1,5 @@
 using System.Net;
 using OpenNetLimit.Core.Models;
-using SharpDivert;
 
 namespace OpenNetLimit.Engine.Interception;
 

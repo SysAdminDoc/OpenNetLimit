@@ -36,6 +36,7 @@
 - A data cap on a rule like that counts only what was used while the rule applied, so use at home can't spend a metered-only cap. Diagnostics files leave network names out, even with `--include-apps`
 
 ### Changed
+- Replaced the unmaintained `SharpDivert` NuGet wrapper with direct source-generated `[LibraryImport]` P/Invoke bindings to `WinDivert.dll` in `OpenNetLimit.Engine`, and added `ARM64` project configuration support alongside `x64` in projects, CI, and `scripts/build-release.ps1`.
 - Upgraded `LiveChartsCore.SkiaSharpView.WPF` from `2.0.5` to `2.2.0` and `xunit.v3` to `4.0.4` (`xunit.v3.mtp-off` + `xunit.runner.visualstudio` `4.0.2` to preserve VSTest `--filter` and CI compatibility), and retargeted the UI probe harness to `net10.0-windows`.
 - Driver startup errors 1275 and 577 now mention the Windows 11 Build 26300+ driver-signing policy alongside HVCI and antivirus, and `onl diagnose` records whether `WinDivert64.sys` is present along with its Authenticode signer and expiry date.
 - The engine reads and sends up to 64 packets per driver call instead of one, which takes a lot of the overhead off fast transfers. A packet that has to wait for its limit goes out on a high-resolution timer at the time it's due. Windows' ordinary timers fire about every 15 ms, so delayed packets used to leave in bursts

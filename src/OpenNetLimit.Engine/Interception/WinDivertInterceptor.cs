@@ -7,7 +7,6 @@ using RuleAction = OpenNetLimit.Core.Models.RuleAction;
 using OpenNetLimit.Engine.Monitoring;
 using OpenNetLimit.Engine.RateLimiting;
 using OpenNetLimit.Engine.Rules;
-using SharpDivert;
 
 namespace OpenNetLimit.Engine.Interception;
 

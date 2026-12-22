@@ -1,5 +1,3 @@
-using SharpDivert;
-
 namespace OpenNetLimit.Engine.Interception;
 
 /// <summary>

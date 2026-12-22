@@ -30,3 +30,9 @@ jobs:
 
       - name: Check for vulnerable packages
         run: dotnet list OpenNetLimit.sln package --vulnerable --include-transitive
+
+      - name: Verify ARM64 compile readiness (Service & Engine)
+        run: dotnet build src/OpenNetLimit.Service/OpenNetLimit.Service.csproj -c Release -p:Platform=ARM64 -r win-arm64
+
+      - name: Verify ARM64 compile readiness (UI)
+        run: dotnet build src/OpenNetLimit.UI/OpenNetLimit.UI.csproj -c Release -p:Platform=ARM64 -r win-arm64

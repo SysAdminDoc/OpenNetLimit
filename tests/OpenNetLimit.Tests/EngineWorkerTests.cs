@@ -13,7 +13,6 @@ using OpenNetLimit.Service.Control;
 using OpenNetLimit.Service.IPC;
 using OpenNetLimit.Service.Plugins;
 using OpenNetLimit.Service.Storage;
-using SharpDivert;
 using Xunit;
 
 namespace OpenNetLimit.Tests;

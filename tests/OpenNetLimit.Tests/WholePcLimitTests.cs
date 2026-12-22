@@ -8,7 +8,6 @@ using OpenNetLimit.Engine.RateLimiting;
 using OpenNetLimit.UI;
 using OpenNetLimit.UI.Services;
 using OpenNetLimit.UI.ViewModels;
-using SharpDivert;
 using Xunit;
 using Cli = OpenNetLimit.CLI.Program;
 

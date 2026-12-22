@@ -8,7 +8,7 @@
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>OpenNetLimit.UI</RootNamespace>
-    <Platforms>x64</Platforms>
+    <Platforms>x64;ARM64</Platforms>
     <ApplicationIcon>Assets\OpenNetLimit.ico</ApplicationIcon>
   </PropertyGroup>
 
