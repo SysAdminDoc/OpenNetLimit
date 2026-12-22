@@ -34,7 +34,7 @@ public sealed class TopApplicationRow
     public string DownloadedDisplay => ByteFormatting.FormatBytes(BytesReceived);
     public string UploadedDisplay => ByteFormatting.FormatBytes(BytesSent);
     public string TotalDisplay => ByteFormatting.FormatBytes(TotalBytes);
-    public string ShareDisplay => string.Create(CultureInfo.InvariantCulture, $"{SharePercent:0.0}%");
+    public string ShareDisplay => string.Create(ByteFormatting.Numbers, $"{SharePercent:0.0}%");
 }
 
 public class HistoryViewModel : INotifyPropertyChanged, IDisposable
@@ -74,7 +74,7 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         new Axis
         {
             MinLimit = 0,
-            Labeler = v => FormatMB(v)
+            TextSize = TrafficChartViewModel.AxisTextSize
         }
     ];
 
@@ -83,6 +83,37 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
     public ObservableCollection<TopApplicationRow> TopApplications { get; } = [];
 
     public bool HasTopApplications => TopApplications.Count > 0;
+
+    private bool _loading;
+    private bool _chartFailed;
+    private bool _topFailed;
+
+    public bool IsLoadingChart => _loading && !HasChartData;
+    public bool IsLoadingTop => _loading && !HasTopApplications;
+
+    /// <summary>Why the chart has nothing to show, or null while it has something or is loading.</summary>
+    public string? ChartEmptyText => HasChartData || _loading ? null
+        : EmptyReason(_chartFailed) ?? LocalizationManager.Text("History_ChartEmpty");
+
+    public string? TopEmptyText => HasTopApplications || _loading ? null
+        : EmptyReason(_topFailed) ?? LocalizationManager.Text("History_TopAppsEmpty");
+
+    private string? EmptyReason(bool failed) =>
+        !_isConnected() && !MarketingCapture.IsEnabled ? LocalizationManager.Text("Empty_NotConnected")
+        : failed ? LocalizationManager.Text("History_LoadFailed")
+        : null;
+
+    private void SetLoading(bool loading)
+    {
+        _loading = loading;
+        OnStateChanged();
+    }
+
+    internal void OnStateChanged()
+    {
+        foreach (var name in new[] { nameof(IsLoadingChart), nameof(IsLoadingTop), nameof(ChartEmptyText), nameof(TopEmptyText) })
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    }
 
     private static string AllProcessesLabel => LocalizationManager.Text("History_AllProcesses");
     private bool _isAllSelected = true;
@@ -205,18 +236,15 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
 
     private string? _exportMessage;
 
-    /// <summary>Where the last export went, or why it couldn't be saved. Shown under the title.</summary>
+    /// <summary>Where the last export went, or why it couldn't be saved.</summary>
     public string? ExportMessage
     {
         get => _exportMessage;
-        private set
-        {
-            if (SetField(ref _exportMessage, value))
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasExportMessage)));
-        }
+        private set => SetField(ref _exportMessage, value);
     }
 
-    public bool HasExportMessage => ExportMessage is not null;
+    /// <summary>How an export turned out, for the line beside the tabs.</summary>
+    public event Action<Notice>? NoticeRaised;
 
     private bool _exportMessageIsError;
     public bool ExportMessageIsError
@@ -229,13 +257,41 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
     {
         _shown = entries;
         _shownHourly = hourly;
+        DrawChart();
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanExport)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasChartData)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ExportFileName)));
+        OnStateChanged();
     }
 
     /// <summary>
+    /// Draws what's shown in one unit, picked from the tallest bar, so the axis never mixes MB and GB.
+    /// </summary>
+    private void DrawChart()
+    {
+        _labels.Clear();
+        _receivedPoints.Clear();
+        _sentPoints.Clear();
+        var (unit, name) = ChartUnit(_shown.Count == 0 ? 0 : _shown.Max(e => Math.Max(e.BytesReceived, e.BytesSent)));
+        foreach (var entry in _shown)
+        {
+            _labels.Add(FormatLabel(entry.Period, _shownHourly, TimeZoneInfo.Local));
+            _receivedPoints.Add(new ObservableValue(entry.BytesReceived / unit));
+            _sentPoints.Add(new ObservableValue(entry.BytesSent / unit));
+        }
+        HistoryYAxes[0].Labeler = value => value.ToString("0.##", CultureInfo.CurrentCulture) + " " + name;
+    }
+
+    internal static (double Bytes, string Name) ChartUnit(long largest) => largest switch
+    {
+        >= 1024L * 1024 * 1024 => (1024.0 * 1024 * 1024, "GB"),
+        >= 1024L * 1024 => (1024.0 * 1024, "MB"),
+        _ => (1024.0, "KB")
+    };
+
+    /// <summary>
     /// Saves the range the chart shows to <paramref name="path"/> as CSV, with times in this PC's
-    /// time zone, then says under the title where it went or why it didn't. UTF-8 with a byte
+    /// time zone, then says where it went or why it didn't. UTF-8 with a byte
     /// order mark, so Excel reads names outside ASCII right.
     /// </summary>
     public async Task ExportToAsync(string path)
@@ -246,13 +302,14 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
             await File.WriteAllTextAsync(path, FormatCsv(entries, _shownHourly, TimeZoneInfo.Local),
                 new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
             ExportMessageIsError = false;
-            ExportMessage = LocalizationManager.Format("History_Exported", entries.Count, path);
+            ExportMessage = LocalizationManager.Format("History_Exported", entries.Count, Path.GetFileName(path));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
             ExportMessageIsError = true;
             ExportMessage = LocalizationManager.Format("History_ExportFailed", ex.Message);
         }
+        NoticeRaised?.Invoke(new Notice(ExportMessage, ExportMessageIsError, ExportMessageIsError ? null : path));
     }
 
     public HistoryViewModel(PipeClient client)
@@ -286,13 +343,13 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
             new Axis
             {
                 Labels = _labels,
-                LabelsRotation = 45,
-                TextSize = 10
+                TextSize = TrafficChartViewModel.AxisTextSize
             }
         ];
 
         ThemeManager.ThemeChanged += OnThemeChanged;
         ApplyChartTheme();
+        DrawChart();
     }
 
     internal void Relocalize()
@@ -322,20 +379,12 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
 
         ExportMessage = null;
         ExportMessageIsError = false;
-        if (_shown.Count > 0 && !_shownHourly)
-        {
-            _labels.Clear();
-            foreach (var entry in _shown)
-                _labels.Add(FormatLabel(entry.Period, isHourly: false, TimeZoneInfo.Local));
-        }
+        DrawChart();
+        OnStateChanged();
     }
 
     internal void ApplyMarketingFixture()
     {
-        _labels.Clear();
-        _receivedPoints.Clear();
-        _sentPoints.Clear();
-
         double[] received = [420, 680, 930, 760, 1180, 1440, 1320, 1710, 1580, 1860];
         double[] sent = [110, 160, 240, 180, 310, 380, 340, 460, 410, 520];
 
@@ -351,9 +400,6 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
                 BytesReceived = (long)(received[i] * 1024 * 1024),
                 BytesSent = (long)(sent[i] * 1024 * 1024)
             });
-            _labels.Add(FormatLabel(entries[i].Period, isHourly: true, TimeZoneInfo.Local));
-            _receivedPoints.Add(new ObservableValue(received[i]));
-            _sentPoints.Add(new ObservableValue(sent[i]));
         }
         Show(entries, hourly: true);
 
@@ -373,102 +419,66 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         var oldCts = _loadCts;
         oldCts?.Cancel();
         oldCts?.Dispose();
-        var cts = _loadCts = new CancellationTokenSource();
+        _loadCts = new CancellationTokenSource();
+        // Read now: once a newer load has disposed the source, asking it for the token throws.
+        var ct = _loadCts.Token;
 
         if (!_isConnected())
         {
-            ClearChart();
-            ClearTopApplications();
+            Clear();
             return;
         }
 
+        SetLoading(true);
         var span = _selectedSpan;
         var hourly = span == HistorySpan.Last24Hours;
         var command = hourly ? "STATS_HOURLY" : "STATS_DAILY";
         var processFilter = _isAllSelected ? "" : $" {_selectedProcess}";
         var response = await _sendCommand($"{command}{processFilter}");
-        if (cts.Token.IsCancellationRequested) return;
+        if (ct.IsCancellationRequested) return;
 
-        if (response is null)
+        var rawEntries = ReadList<HistoryEntry>(response);
+        _chartFailed = rawEntries is null;
+        Show(rawEntries is null ? [] : FilterEntriesForSpan(rawEntries, span, DateTime.UtcNow), hourly);
+
+        await LoadTopApplicationsAsync(span, ct);
+        if (!ct.IsCancellationRequested)
+            SetLoading(false);
+    }
+
+    /// <summary>The list a reply holds, or null for no reply, an error, or anything else that isn't one.</summary>
+    private static List<T>? ReadList<T>(string? reply)
+    {
+        if (reply is null)
+            return null;
+        try
         {
-            ClearChart();
+            return JsonSerializer.Deserialize<List<T>>(reply, JsonOptions);
         }
-        else
+        catch (JsonException)
         {
-            try
-            {
-                var rawEntries = JsonSerializer.Deserialize<List<HistoryEntry>>(response, JsonOptions);
-                if (cts.Token.IsCancellationRequested) return;
-                if (rawEntries is null)
-                {
-                    ClearChart();
-                }
-                else
-                {
-                    var entries = FilterEntriesForSpan(rawEntries, span, DateTime.UtcNow);
-                    _receivedPoints.Clear();
-                    _sentPoints.Clear();
-                    _labels.Clear();
-
-                    foreach (var entry in entries)
-                    {
-                        var label = FormatLabel(entry.Period, hourly, TimeZoneInfo.Local);
-                        _labels.Add(label);
-                        _receivedPoints.Add(new ObservableValue(entry.BytesReceived / (1024.0 * 1024)));
-                        _sentPoints.Add(new ObservableValue(entry.BytesSent / (1024.0 * 1024)));
-                    }
-                    Show(entries, hourly);
-                }
-            }
-            catch (JsonException)
-            {
-                ClearChart();
-            }
+            return null;
         }
-
-        if (!cts.Token.IsCancellationRequested)
-            await LoadTopApplicationsAsync(span, cts.Token);
     }
 
     private async Task LoadTopApplicationsAsync(HistorySpan span, CancellationToken ct)
     {
         var response = await _sendCommand($"STATS_TOP {(int)span}");
         if (ct.IsCancellationRequested) return;
-        if (response is null)
-        {
+
+        var entries = ReadList<TopEntry>(response);
+        _topFailed = entries is null;
+        if (entries is null)
             ClearTopApplications();
-            return;
-        }
-
-        try
-        {
-            var entries = JsonSerializer.Deserialize<List<TopEntry>>(response, JsonOptions);
-            if (ct.IsCancellationRequested) return;
-            if (entries is null)
-            {
-                ClearTopApplications();
-                return;
-            }
-
+        else
             ApplyTopEntries(entries);
-        }
-        catch (JsonException)
-        {
-            ClearTopApplications();
-        }
     }
 
     public void Clear()
     {
-        ClearChart();
+        _loadCts?.Cancel();
+        _loading = _chartFailed = _topFailed = false;
         ClearTopApplications();
-    }
-
-    private void ClearChart()
-    {
-        _receivedPoints.Clear();
-        _sentPoints.Clear();
-        _labels.Clear();
         Show([], _selectedSpan == HistorySpan.Last24Hours);
     }
 
@@ -645,26 +655,29 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         return "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
     }
 
-    /// <summary>The chart's label for a period: the hour in <paramref name="zone"/>, or the day.</summary>
-    internal static string FormatLabel(string period, bool isHourly, TimeZoneInfo zone)
+    /// <summary>
+    /// The chart's label for a period: the hour in <paramref name="zone"/>, or the day, the way
+    /// the language writes them ("9 AM" and "Dec 18", or "9:00" and "18 dic").
+    /// </summary>
+    internal static string FormatLabel(string period, bool isHourly, TimeZoneInfo zone, CultureInfo? culture = null)
     {
+        culture ??= CultureInfo.CurrentCulture;
+        var dates = culture.DateTimeFormat;
         if (isHourly && LocalSpan(period, hourly: true, zone) is { } hour)
-            return hour.Start.ToString("HH:mm", CultureInfo.InvariantCulture);
-        if (!isHourly && period.Length >= 10)
-        {
-            // "2024-01-15" → "Jan 15"
-            if (DateTime.TryParse(period, out var dt))
-                return dt.ToString("MMM dd");
-        }
+            return hour.Start.ToString(dates.ShortTimePattern.Contains('h') && hour.Start.Minute == 0
+                ? HourPattern(dates.ShortTimePattern)
+                : dates.ShortTimePattern, culture);
+        if (!isHourly && DateTime.TryParseExact(period, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+            return day.ToString(dates.MonthDayPattern.Replace("MMMM", "MMM", StringComparison.Ordinal), culture);
         return period;
     }
 
-    private static string FormatMB(double value)
-    {
-        if (value >= 1024)
-            return $"{value / 1024:F1} GB";
-        return $"{value:F0} MB";
-    }
+    /// <summary>
+    /// A 12-hour clock without its minutes: "h:mm tt" to "h tt". Windows puts a narrow space before
+    /// the AM, which the chart's font may not have.
+    /// </summary>
+    private static string HourPattern(string shortTime) =>
+        shortTime.Replace(":mm", string.Empty, StringComparison.Ordinal).Replace((char)0x202F, ' ');
 
     private void OnThemeChanged(AppTheme _)
     {

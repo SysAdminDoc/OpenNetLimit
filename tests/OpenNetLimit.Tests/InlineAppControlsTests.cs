@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Text.Json;
 using OpenNetLimit.Core;
 using OpenNetLimit.Core.Models;
+using OpenNetLimit.UI;
 using OpenNetLimit.UI.Services;
 using OpenNetLimit.UI.ViewModels;
 using Xunit;
@@ -607,6 +608,65 @@ public sealed class InlineAppControlsTests
         ConnectionList.Update(rows, [web, web], seconds: null);
 
         Assert.Single(rows);
+    }
+
+    [Fact]
+    public void Connections_UntilThereAreSome_TheRowSaysWhy()
+    {
+        var row = new ProcessViewModel { ProcessName = "steam", IsExpanded = true };
+        Assert.Equal(LocalizationManager.Text("Connections_Reading"), row.ConnectionsMessage);
+
+        row.ShowConnectionsFailed();
+        Assert.Equal(LocalizationManager.Text("Connections_Failed"), row.ConnectionsMessage);
+
+        row.ShowConnections([], DateTime.UtcNow);
+        Assert.Equal(LocalizationManager.Text("Connections_None"), row.ConnectionsMessage);
+
+        row.ShowConnections([Connection(50001, 443, received: 1, sent: 1)], DateTime.UtcNow);
+        Assert.True(row.HasConnections);
+        Assert.Null(row.ConnectionsMessage);
+
+        // One missed answer doesn't take away what's listed.
+        row.ShowConnectionsFailed();
+        Assert.Single(row.Connections);
+        Assert.Null(row.ConnectionsMessage);
+
+        // Closed and opened again, it starts over.
+        row.IsExpanded = false;
+        row.IsExpanded = true;
+        Assert.Equal(LocalizationManager.Text("Connections_Reading"), row.ConnectionsMessage);
+    }
+
+    [Fact]
+    public void AppList_OpeningAnApp_ShowsItsConnections()
+    {
+        WpfApp.Run(() =>
+        {
+            var window = new MainWindow();
+            try
+            {
+                var viewModel = Assert.IsType<MainViewModel>(window.DataContext);
+                var app = new ProcessViewModel { ProcessId = 7, ProcessName = "steam" };
+                viewModel.Processes.Add(app);
+                var grid = Assert.IsType<System.Windows.Controls.DataGrid>(window.FindName("ProcessGrid"));
+                grid.Measure(new System.Windows.Size(1000, 400));
+                grid.Arrange(new System.Windows.Rect(0, 0, 1000, 400));
+                grid.UpdateLayout();
+                var row = Assert.IsType<System.Windows.Controls.DataGridRow>(grid.ItemContainerGenerator.ContainerFromItem(app));
+                Assert.Equal(System.Windows.Visibility.Collapsed, row.DetailsVisibility);
+
+                app.IsExpanded = true;
+                app.ShowConnections([Connection(50001, 443, received: 1, sent: 1)], DateTime.UtcNow);
+                grid.UpdateLayout();
+
+                Assert.Equal(System.Windows.Visibility.Visible, row.DetailsVisibility);
+            }
+            finally
+            {
+                window.RequestForceClose();
+                window.Close();
+            }
+        });
     }
 
     private static OpenConnection Connection(int localPort, int remotePort, long received, long sent, string? host = null) => new()

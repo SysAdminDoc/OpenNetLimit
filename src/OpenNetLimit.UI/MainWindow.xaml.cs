@@ -53,6 +53,9 @@ public partial class MainWindow : Window
         _viewModel.AskPromptsArrived += OnAskPromptsArrived;
         _viewModel.PowerWatchRestoreRequested += OnPowerWatchRestoreRequested;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        _viewModel.ServiceConnected += ReloadOpenTab;
+        _viewModel.RulesViewModel.PropertyChanged += OnRulesPropertyChanged;
+        ShowUsedRuleColumns();
         LocalizationManager.CultureChanged += OnCultureChanged;
         DisplayUnits.UnitChanged += OnDisplayUnitChanged;
         UpdateLimitColumnHeader();
@@ -131,7 +134,7 @@ public partial class MainWindow : Window
             {
                 if (!UiPreferences.ShouldProceedWithTrayExit(_viewModel.AskModeEnabled, ConfirmAskModeTrayExit))
                     return;
-                if (_viewModel.HasPowerWatch && !ConfirmPowerWatchExit())
+                if (_viewModel.HasPowerWatch && ChoiceDialog.ForPowerWatchFromTray().Ask(this) != WindowCloseAction.Close)
                     return;
             }
             finally
@@ -195,7 +198,7 @@ public partial class MainWindow : Window
         foreach (var profile in _viewModel.Profiles)
         {
             var profileName = profile;
-            var item = new Forms.ToolStripMenuItem(profileName.Replace("&", "&&", StringComparison.Ordinal))
+            var item = new Forms.ToolStripMenuItem(ProfileText.NameOf(profileName).Replace("&", "&&", StringComparison.Ordinal))
             {
                 Checked = string.Equals(profileName, _viewModel.ActiveProfile, StringComparison.OrdinalIgnoreCase),
                 Enabled = canManage,
@@ -288,7 +291,9 @@ public partial class MainWindow : Window
             _forceClose,
             UiPreferences.Load().CloseToTray,
             _viewModel.AskModeEnabled,
-            PromptAskModeClose);
+            () => ChoiceDialog.ForAskMode().Ask(this));
+        if (decision == WindowCloseAction.Close && !_forceClose && _viewModel.HasPowerWatch)
+            decision = ChoiceDialog.ForPowerWatch().Ask(this);
 
         if (decision == WindowCloseAction.HideToTray)
         {
@@ -301,47 +306,9 @@ public partial class MainWindow : Window
         {
             e.Cancel = true;
         }
-        else if (!_forceClose && _viewModel.HasPowerWatch && !ConfirmPowerWatchExit())
-        {
-            e.Cancel = true;
-        }
     }
 
-    private bool ConfirmPowerWatchExit()
-    {
-        var message = LocalizationManager.Text("PowerWatch_CloseWarningMessage");
-        var title = LocalizationManager.Text("PowerWatch_CloseWarningTitle");
-        var result = IsVisible
-            ? System.Windows.MessageBox.Show(this, message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
-            : System.Windows.MessageBox.Show(message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-        return result == MessageBoxResult.Yes;
-    }
-
-    private WindowCloseAction PromptAskModeClose()
-    {
-        var result = System.Windows.MessageBox.Show(
-            this,
-            LocalizationManager.Text("Ask_CloseWarningMessage"),
-            LocalizationManager.Text("Ask_CloseWarningTitle"),
-            MessageBoxButton.YesNoCancel,
-            MessageBoxImage.Warning);
-        return result switch
-        {
-            MessageBoxResult.Yes => WindowCloseAction.HideToTray,
-            MessageBoxResult.No => WindowCloseAction.Close,
-            _ => WindowCloseAction.Cancel
-        };
-    }
-
-    private bool ConfirmAskModeTrayExit()
-    {
-        var message = LocalizationManager.Text("Ask_ExitWarningMessage");
-        var title = LocalizationManager.Text("Ask_CloseWarningTitle");
-        var result = IsVisible
-            ? System.Windows.MessageBox.Show(this, message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
-            : System.Windows.MessageBox.Show(message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-        return result == MessageBoxResult.Yes;
-    }
+    private bool ConfirmAskModeTrayExit() => ChoiceDialog.ForAskModeFromTray().Ask(this) == WindowCloseAction.Close;
 
     private async void OnTogglePause(object sender, RoutedEventArgs e)
     {
@@ -366,12 +333,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(
-                this,
-                LocalizationManager.Format("Elevate_Failed", ex.Message),
-                "OpenNetLimit",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+            _viewModel.ShowError(LocalizationManager.Format("Elevate_Failed", ex.Message));
         }
     }
 
@@ -391,6 +353,8 @@ public partial class MainWindow : Window
         _viewModel.AskPromptsArrived -= OnAskPromptsArrived;
         _viewModel.PowerWatchRestoreRequested -= OnPowerWatchRestoreRequested;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _viewModel.ServiceConnected -= ReloadOpenTab;
+        _viewModel.RulesViewModel.PropertyChanged -= OnRulesPropertyChanged;
         LocalizationManager.CultureChanged -= OnCultureChanged;
         DisplayUnits.UnitChanged -= OnDisplayUnitChanged;
         _askWindow?.Close();
@@ -447,6 +411,18 @@ public partial class MainWindow : Window
     {
         foreach (var column in ProcessGrid.Columns)
             column.SortDirection = column.SortMemberPath == _viewModel.AppOrderColumn ? _viewModel.AppOrderDirection : null;
+    }
+
+    /// <summary>
+    /// The least width at which the process ID gets a column. Below it the room goes to the app's
+    /// name, which has the ID in its tooltip.
+    /// </summary>
+    private const double PidColumnMinWidth = 960;
+
+    private void OnAppListSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.WidthChanged)
+            PidColumn.Visibility = e.NewSize.Width >= PidColumnMinWidth ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnAppListPointerEntered(object sender, System.Windows.Input.MouseEventArgs e) =>
@@ -693,13 +669,9 @@ public partial class MainWindow : Window
             || string.Equals(selected, _viewModel.ActiveProfile, StringComparison.OrdinalIgnoreCase))
             return;
 
-        var error = await _viewModel.SwitchProfileAsync(selected);
-        if (error is not null)
-        {
-            OnProfilesChanged();
-            System.Windows.MessageBox.Show(this, error, LocalizationManager.Text("Profile_SwitchTitle"),
-                MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
+        await _viewModel.PickProfileAsync(selected);
+        // When the switch failed the box goes back to the profile that's still active.
+        OnProfilesChanged();
     }
 
     private async void OnAddProfile(object sender, RoutedEventArgs e)
@@ -707,131 +679,15 @@ public partial class MainWindow : Window
         if (!_viewModel.CanManageProfiles)
             return;
 
-        var name = PromptForProfileName();
-        if (string.IsNullOrWhiteSpace(name))
-            return;
-
-        var error = await _viewModel.CreateProfileAsync(name);
-        if (error is not null)
-        {
-            System.Windows.MessageBox.Show(this, error, LocalizationManager.Text("Profile_AddTitle"),
-                MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-        // Switch straight to the newly created profile so the user can configure or test it immediately.
-        var switchError = await _viewModel.SwitchProfileAsync(name);
-        if (switchError is not null)
-        {
-            System.Windows.MessageBox.Show(this, switchError, LocalizationManager.Text("Profile_SwitchTitle"),
-                MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
+        var dialog = new ProfileNameDialog { Owner = this, Taken = [.. _viewModel.Profiles, ProfileText.NameOf(ProfilesState.DefaultProfileName)] };
+        if (dialog.ShowDialog() == true)
+            await _viewModel.AddProfileAsync(dialog.ProfileName);
     }
 
     private async void OnDeleteProfile(object sender, RoutedEventArgs e)
     {
-        if (!_viewModel.CanDeleteActiveProfile)
-            return;
-
-        var target = _viewModel.ActiveProfile;
-        var confirm = System.Windows.MessageBox.Show(
-            this,
-            LocalizationManager.Format("Profile_DeleteConfirm", target),
-            LocalizationManager.Text("Profile_DeleteTitle"),
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question,
-            MessageBoxResult.No);
-        if (confirm != MessageBoxResult.Yes)
-            return;
-
-        var error = await _viewModel.DeleteProfileAsync(target);
-        if (error is not null)
-        {
-            System.Windows.MessageBox.Show(this, error, LocalizationManager.Text("Profile_DeleteTitle"),
-                MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-    }
-
-    private string? PromptForProfileName()
-    {
-        var input = new System.Windows.Controls.TextBox
-        {
-            Margin = new Thickness(0, 8, 0, 6),
-            MinWidth = 260,
-            MaxLength = ProfilesState.MaxProfileNameLength
-        };
-        System.Windows.Automation.AutomationProperties.SetName(input, LocalizationManager.Text("Profile_AddTitle"));
-
-        var errorText = new TextBlock
-        {
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 0, 0, 10),
-            Visibility = Visibility.Collapsed
-        };
-        errorText.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
-        System.Windows.Automation.AutomationProperties.SetLiveSetting(
-            errorText, System.Windows.Automation.AutomationLiveSetting.Assertive);
-
-        var cancelButton = new System.Windows.Controls.Button
-        {
-            Content = LocalizationManager.Text("Action_Cancel"),
-            MinWidth = 90,
-            IsCancel = true,
-            Margin = new Thickness(0, 0, 8, 0)
-        };
-        var okButton = new System.Windows.Controls.Button
-        {
-            Content = LocalizationManager.Text("Action_Save"),
-            Style = (Style)FindResource("PrimaryButton"),
-            MinWidth = 96,
-            IsDefault = true
-        };
-        var buttons = new StackPanel
-        {
-            Orientation = System.Windows.Controls.Orientation.Horizontal,
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
-            Margin = new Thickness(0, 6, 0, 0)
-        };
-        buttons.Children.Add(cancelButton);
-        buttons.Children.Add(okButton);
-
-        var body = new StackPanel { Margin = new Thickness(18) };
-        body.Children.Add(new TextBlock
-        {
-            Text = LocalizationManager.Text("Profile_AddPrompt"),
-            TextWrapping = TextWrapping.Wrap
-        });
-        body.Children.Add(input);
-        body.Children.Add(errorText);
-        body.Children.Add(buttons);
-
-        var dialog = new Window
-        {
-            Title = LocalizationManager.Text("Profile_AddTitle"),
-            Icon = Icon,
-            Owner = this,
-            Width = 380,
-            SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            ResizeMode = ResizeMode.NoResize,
-            Content = body
-        };
-        dialog.SetResourceReference(BackgroundProperty, "WindowBackgroundBrush");
-        LocalizationManager.ApplyFlowDirection(dialog);
-        input.TextChanged += (_, _) => errorText.Visibility = Visibility.Collapsed;
-        okButton.Click += (_, _) =>
-        {
-            if (!ProfilesState.TryNormalizeName(input.Text, out _, out var err))
-            {
-                errorText.Text = err ?? LocalizationManager.Text("Profile_AddPrompt");
-                errorText.Visibility = Visibility.Visible;
-                input.Focus();
-                input.SelectAll();
-                return;
-            }
-            dialog.DialogResult = true;
-        };
-        dialog.Loaded += (_, _) => input.Focus();
-        return dialog.ShowDialog() == true ? input.Text.Trim() : null;
+        if (_viewModel.CanDeleteActiveProfile)
+            await _viewModel.DeleteActiveProfileAsync();
     }
 
     private async void OnOpenSettings(object sender, RoutedEventArgs e)
@@ -863,8 +719,7 @@ public partial class MainWindow : Window
             DisplayUnits.SetUseBitsPerSecond(dialog.ResultPreferences.UseBitsPerSecond);
             if (dialog.ResultStartMinimized != currentStartup && !StartupRegistration.SetEnabled(dialog.ResultStartMinimized))
             {
-                System.Windows.MessageBox.Show(this, LocalizationManager.Text("Settings_StartupWriteFailed"),
-                    LocalizationManager.Text("Settings_Title"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                _viewModel.ShowError(LocalizationManager.Text("Settings_StartupWriteFailed"));
             }
             UpdateTrayPreferenceItems();
 
@@ -874,8 +729,7 @@ public partial class MainWindow : Window
             {
                 var error = await _viewModel.SaveAutoPauseConfigAsync(updatedAutoPause);
                 if (error is not null)
-                    System.Windows.MessageBox.Show(this, error, LocalizationManager.Text("Settings_Title"),
-                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                    _viewModel.ShowError(error);
             }
         }
         finally
@@ -927,18 +781,77 @@ public partial class MainWindow : Window
         _viewModel.OpenReleasePage();
     }
 
-    private async void OnTabChanged(object sender, SelectionChangedEventArgs e)
+    private void OnTabChanged(object sender, SelectionChangedEventArgs e)
     {
         // Selection changes in the grids and combo boxes inside the tabs bubble up here too.
         if (e.Source is not System.Windows.Controls.TabControl)
             return;
         _viewModel.IsConnectionLogActive = ConnectionLogTab.IsSelected;
-        if (HistoryTab.IsSelected && !MarketingCapture.IsEnabled)
+        ReloadOpenTab();
+    }
+
+    /// <summary>Fills the tab that's open, when it's picked and again when the service comes back.</summary>
+    private async void ReloadOpenTab()
+    {
+        if (MarketingCapture.IsEnabled)
+            return;
+        if (HistoryTab.IsSelected)
             await _viewModel.HistoryViewModel.LoadDataAsync();
-        else if (RulesTab.IsSelected && !MarketingCapture.IsEnabled)
+        else if (RulesTab.IsSelected)
             await _viewModel.RulesViewModel.RefreshAsync();
-        else if (ConnectionLogTab.IsSelected && !MarketingCapture.IsEnabled)
+        else if (ConnectionLogTab.IsSelected)
             await _viewModel.ConnectionLogViewModel.LoadAsync();
+    }
+
+    private void OnRulesPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(RulesViewModel.UsedColumns))
+            ShowUsedRuleColumns();
+    }
+
+    /// <summary>Columns no rule fills in stay out, which leaves the ones in use room for their text.</summary>
+    private void ShowUsedRuleColumns()
+    {
+        var used = _viewModel.RulesViewModel.UsedColumns;
+        static Visibility Shown(bool isUsed) => isUsed ? Visibility.Visible : Visibility.Collapsed;
+        RuleNameColumn.Visibility = Shown(used.Name);
+        RuleNetworkColumn.Visibility = Shown(used.Network);
+        RuleGroupColumn.Visibility = Shown(used.Group);
+        RuleProfileColumn.Visibility = Shown(used.Profile);
+        RuleQuotaColumn.Visibility = Shown(used.Quota);
+    }
+
+    private async void OnNoticeAction(object sender, RoutedEventArgs e)
+    {
+        KeepKeyboardOnTabs((DependencyObject)sender);
+        await _viewModel.Notice.ActAsync();
+    }
+
+    private void OnDismissNotice(object sender, RoutedEventArgs e)
+    {
+        KeepKeyboardOnTabs((DependencyObject)sender);
+        _viewModel.Notice.Dismiss();
+    }
+
+    /// <summary>The notice is about to go, so a keyboard on it moves to the open tab's header instead of nowhere.</summary>
+    private void KeepKeyboardOnTabs(DependencyObject button)
+    {
+        if (button is UIElement { IsKeyboardFocused: true })
+            (MainTabs.SelectedItem as TabItem)?.Focus();
+    }
+
+    private void OnNoticePointerEntered(object sender, System.Windows.Input.MouseEventArgs e) => HoldNotice((UIElement)sender);
+
+    private void OnNoticePointerLeft(object sender, System.Windows.Input.MouseEventArgs e) => HoldNotice((UIElement)sender);
+
+    private void OnNoticeFocusChanged(object sender, DependencyPropertyChangedEventArgs e) => HoldNotice((UIElement)sender);
+
+    private void HoldNotice(UIElement card)
+    {
+        if (card.IsMouseOver || card.IsKeyboardFocusWithin)
+            _viewModel.Notice.Hold();
+        else
+            _viewModel.Notice.Release();
     }
 
     private async void OnConnectionLogRefresh(object sender, RoutedEventArgs e)
@@ -1010,7 +923,6 @@ public partial class MainWindow : Window
             await Rules.DeleteRuleAsync(row);
     }
 
-    private async void OnUndoRules(object sender, RoutedEventArgs e) => await Rules.UndoAsync();
 
     private async void OnRefreshRules(object sender, RoutedEventArgs e) => await Rules.RefreshAsync();
 

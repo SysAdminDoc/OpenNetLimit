@@ -21,29 +21,26 @@
   <resheader name="version"><value>2.0</value></resheader>
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
-  <data name="Action_Back" xml:space="preserve"><value>Atras</value></data>
+  <data name="Action_Back" xml:space="preserve"><value>Atrás</value></data>
   <data name="Action_Cancel" xml:space="preserve"><value>Cancelar</value></data>
   <data name="Action_Finish" xml:space="preserve"><value>Finalizar</value></data>
   <data name="Action_Next" xml:space="preserve"><value>Siguiente</value></data>
   <data name="Action_Ok" xml:space="preserve"><value>Aceptar</value></data>
   <data name="Action_Skip" xml:space="preserve"><value>Omitir</value></data>
   <data name="Alert_BalloonTitle" xml:space="preserve"><value>Alerta de ancho de banda de OpenNetLimit</value></data>
-  <data name="Chart_Automation" xml:space="preserve"><value>Grafico de trafico en tiempo real</value></data>
+  <data name="Chart_Automation" xml:space="preserve"><value>Gráfico de tráfico en tiempo real</value></data>
   <data name="Chart_Download" xml:space="preserve"><value>Descarga</value></data>
-  <data name="Chart_Kbps" xml:space="preserve"><value>KB/s</value></data>
   <data name="Chart_Upload" xml:space="preserve"><value>Subida</value></data>
-  <data name="Column_DownloadPerSecond" xml:space="preserve"><value>Descarga/s</value></data>
-  <data name="Column_Limit" xml:space="preserve"><value>Limite</value></data>
+  <data name="Column_DownloadPerSecond" xml:space="preserve"><value>Bajada/s</value></data>
+  <data name="Column_Limit" xml:space="preserve"><value>Límite</value></data>
   <data name="Column_PID" xml:space="preserve"><value>PID</value></data>
-  <data name="Column_Process" xml:space="preserve"><value>Proceso</value></data>
-  <data name="Column_TotalDown" xml:space="preserve"><value>Total descargado</value></data>
+  <data name="Column_Process" xml:space="preserve"><value>Aplicación</value></data>
+  <data name="Column_TotalDown" xml:space="preserve"><value>Total bajado</value></data>
   <data name="Column_TotalUp" xml:space="preserve"><value>Total subido</value></data>
   <data name="Column_UploadPerSecond" xml:space="preserve"><value>Subida/s</value></data>
   <data name="Engine_NoAnswer" xml:space="preserve"><value>El servicio no dijo por qué. Comprueba que se está ejecutando y vuelve a intentarlo.</value></data>
   <data name="Engine_NoReply_Title" xml:space="preserve"><value>Sin respuesta del servicio</value></data>
-  <data name="Engine_ConnectionLost" xml:space="preserve"><value>La conexión se cortó antes de que el servicio respondiera. El estado en la ventana de la aplicación muestra si funcionó.</value></data>
-  <data name="Label_Download" xml:space="preserve"><value>Descarga: </value></data>
-  <data name="Label_Upload" xml:space="preserve"><value>Subida: </value></data>
+  <data name="Engine_ConnectionLost" xml:space="preserve"><value>La conexión se cortó antes de que el servicio respondiera. Comprueba en la aplicación si funcionó.</value></data>
   <data name="LanguageDisplay" xml:space="preserve"><value>Idioma: {0}</value></data>
   <data name="Limit_None" xml:space="preserve"><value>Ninguno</value></data>
   <data name="Limit_Protected" xml:space="preserve"><value>Windows (nunca se limita)</value></data>
@@ -52,10 +49,10 @@
   <data name="Process_ProtectedUnknown" xml:space="preserve"><value>Las reglas no tocan este svchost hasta saber qué servicios ejecuta.</value></data>
   <data name="Main_Title" xml:space="preserve"><value>OpenNetLimit</value></data>
   <data name="Main_WindowTitle" xml:space="preserve"><value>OpenNetLimit</value></data>
-  <data name="Menu_AdminRequired" xml:space="preserve"><value>Se requieren privilegios de administrador</value></data>
-  <data name="Menu_RemoveLimit" xml:space="preserve"><value>Quitar limite</value></data>
-  <data name="Menu_SelectAppFirst" xml:space="preserve"><value>Haz clic derecho en una aplicacion de la lista para limitarla</value></data>
-  <data name="Menu_SetBandwidthLimit" xml:space="preserve"><value>Establecer limite de ancho de banda...</value></data>
+  <data name="Menu_AdminRequired" xml:space="preserve"><value>Reinicia OpenNetLimit como administrador para cambiar esto.</value></data>
+  <data name="Menu_RemoveLimit" xml:space="preserve"><value>Quitar límite</value></data>
+  <data name="Menu_SelectAppFirst" xml:space="preserve"><value>Haz clic derecho en una aplicación de la lista para limitarla</value></data>
+  <data name="Menu_SetBandwidthLimit" xml:space="preserve"><value>Establecer límite…</value></data>
   <data name="Menu_LimitTo" xml:space="preserve"><value>Limitar a</value></data>
   <data name="Mode_Administrator" xml:space="preserve"><value>Administrador</value></data>
   <data name="Mode_ReadOnly" xml:space="preserve"><value>Solo lectura</value></data>
@@ -66,56 +63,53 @@
   <data name="Pause_StayNotCleared_Body" xml:space="preserve"><value>No se pudo borrar una opción anterior de seguir en pausa, así que seguirá en pausa tras reiniciar.</value></data>
   <data name="Pause_CanResume_Body" xml:space="preserve"><value>El controlador WinDivert está descargado, así que ya puedes reanudar.</value></data>
   <data name="Pause_Unloaded_Title" xml:space="preserve"><value>Controlador descargado</value></data>
-  <data name="ProcessGrid_Automation" xml:space="preserve"><value>Lista de trafico por proceso</value></data>
+  <data name="ProcessGrid_Automation" xml:space="preserve"><value>Aplicaciones y su tráfico</value></data>
   <data name="RateUnit_Kbps" xml:space="preserve"><value>KB/s</value></data>
   <data name="Resume_Done_Body" xml:space="preserve"><value>Tus límites y bloqueos vuelven a aplicarse.</value></data>
   <data name="Resume_Done_Title" xml:space="preserve"><value>Reanudado</value></data>
   <data name="Resume_StayNotCleared_Body" xml:space="preserve"><value>No se pudo borrar la opción de seguir en pausa, así que OpenNetLimit volverá a arrancar en pausa tras reiniciar.</value></data>
   <data name="Resume_Failed_Title" xml:space="preserve"><value>No se pudo reanudar</value></data>
   <data name="ServiceStatus_Automation" xml:space="preserve"><value>Estado del servicio</value></data>
-  <data name="SetLimit_DownloadAutomation" xml:space="preserve"><value>Limite de descarga en KB/s</value></data>
-  <data name="SetLimit_DownloadLabel" xml:space="preserve"><value>Descarga:</value></data>
-  <data name="SetLimit_InvalidMessage" xml:space="preserve"><value>Escriba numeros no negativos validos.</value></data>
-  <data name="SetLimit_InvalidTitle" xml:space="preserve"><value>Entrada no valida</value></data>
-  <data name="SetLimit_ProcessLabel" xml:space="preserve"><value>Limitar ancho de banda para: {0}</value></data>
-  <data name="SetLimit_ServiceLabel" xml:space="preserve"><value>Limitar el ancho de banda del servicio {0}</value></data>
+  <data name="SetLimit_DownloadAutomation" xml:space="preserve"><value>Límite de descarga en KB/s</value></data>
+  <data name="SetLimit_DownloadLabel" xml:space="preserve"><value>Descarga</value></data>
+  <data name="SetLimit_InvalidMessage" xml:space="preserve"><value>Escribe números enteros, de 0 en adelante.</value></data>
+  <data name="SetLimit_ProcessLabel" xml:space="preserve"><value>Límite para {0}</value></data>
+  <data name="SetLimit_ServiceLabel" xml:space="preserve"><value>Límite para el servicio {0}</value></data>
   <data name="SetLimit_ServicePick" xml:space="preserve"><value>Elige el servicio que quieres limitar</value></data>
   <data name="SetLimit_ServiceAutomation" xml:space="preserve"><value>Servicio que se limita</value></data>
   <data name="SetLimit_SharedOne" xml:space="preserve"><value>{1} se ejecuta en el mismo proceso que {0}, así que este límite también lo frena.</value></data>
   <data name="SetLimit_SharedMany" xml:space="preserve"><value>{1} se ejecutan en el mismo proceso que {0}, así que este límite también los frena.</value></data>
-  <data name="SetLimit_Title" xml:space="preserve"><value>Establecer limite de ancho de banda</value></data>
-  <data name="SetLimit_UploadAutomation" xml:space="preserve"><value>Limite de subida en KB/s</value></data>
-  <data name="SetLimit_UploadLabel" xml:space="preserve"><value>Subida:</value></data>
-  <data name="SetLimit_ZeroHint" xml:space="preserve"><value>Use 0 para quitar el limite.</value></data>
-  <data name="Setup_ReadyBodyPrimary" xml:space="preserve"><value>OpenNetLimit se conectara al servicio en segundo plano y empezara a mostrar la actividad de red.</value></data>
-  <data name="Setup_ReadyBodySecondary" xml:space="preserve"><value>Haga clic derecho en cualquier proceso de la lista para establecer limites. Use el icono de la bandeja para acceso rapido.</value></data>
-  <data name="Setup_ReadyHint" xml:space="preserve"><value>Haga clic en Finalizar para abrir la ventana principal.</value></data>
-  <data name="Setup_ReadyTitle" xml:space="preserve"><value>Todo listo.</value></data>
-  <data name="Setup_RequirementsAntivirus" xml:space="preserve"><value>Algunos antivirus o EDR pueden marcar el controlador WinDivert. Agregue una excepcion si hace falta.</value></data>
-  <data name="Setup_RequirementsPrivileges" xml:space="preserve"><value>Se requieren privilegios de administrador para cargar el controlador de red WinDivert.</value></data>
-  <data name="Setup_RequirementsService" xml:space="preserve"><value>El servicio de OpenNetLimit debe estar en ejecucion para supervisar y limitar trafico.</value></data>
-  <data name="Setup_RequirementsStorage" xml:space="preserve"><value>Las reglas, estadisticas y registros se guardan en %ProgramData%\OpenNetLimit.</value></data>
-  <data name="Setup_RequirementsTitle" xml:space="preserve"><value>Requisitos</value></data>
-  <data name="Setup_Title" xml:space="preserve"><value>OpenNetLimit: Configuracion inicial</value></data>
-  <data name="Setup_WelcomeBody" xml:space="preserve"><value>OpenNetLimit supervisa y controla el ancho de banda de red por aplicacion en su PC Windows.</value></data>
-  <data name="Setup_WelcomeHint" xml:space="preserve"><value>Esta guia rapida resume los requisitos y muestra como empezar.</value></data>
+  <data name="SetLimit_Title" xml:space="preserve"><value>Establecer un límite</value></data>
+  <data name="SetLimit_UploadAutomation" xml:space="preserve"><value>Límite de subida en KB/s</value></data>
+  <data name="SetLimit_UploadLabel" xml:space="preserve"><value>Subida</value></data>
+  <data name="SetLimit_ZeroHint" xml:space="preserve"><value>0 significa sin límite en esa dirección.</value></data>
+  <data name="Setup_ReadyBodyPrimary" xml:space="preserve"><value>La ventana principal muestra todas las aplicaciones que usan la red y su velocidad en este momento.</value></data>
+  <data name="Setup_ReadyBodySecondary" xml:space="preserve"><value>Escribe un límite en la fila de una aplicación o haz clic derecho para ver más opciones. Al cerrar la ventana, OpenNetLimit puede quedarse en la bandeja del sistema.</value></data>
+  <data name="Setup_ReadyHint" xml:space="preserve"><value>Elige Finalizar para abrirla.</value></data>
+  <data name="Setup_ReadyTitle" xml:space="preserve"><value>Listo para empezar</value></data>
+  <data name="Setup_RequirementsAntivirus" xml:space="preserve"><value>Algunos antivirus marcan el controlador WinDivert. Si el tuyo lo hace, agrega una excepción.</value></data>
+  <data name="Setup_RequirementsPrivileges" xml:space="preserve"><value>Permisos de administrador, para cargar el controlador de red WinDivert.</value></data>
+  <data name="Setup_RequirementsService" xml:space="preserve"><value>El servicio de OpenNetLimit, en segundo plano. Es el que mide y limita.</value></data>
+  <data name="Setup_RequirementsStorage" xml:space="preserve"><value>Las reglas, el historial y los registros se guardan en %ProgramData%\OpenNetLimit, en este PC.</value></data>
+  <data name="Setup_RequirementsTitle" xml:space="preserve"><value>Qué necesita</value></data>
+  <data name="Setup_Title" xml:space="preserve"><value>Configurar OpenNetLimit</value></data>
+  <data name="Setup_WelcomeBody" xml:space="preserve"><value>OpenNetLimit muestra cuánto ancho de banda usa cada aplicación y te deja limitarlas o bloquearlas.</value></data>
+  <data name="Setup_WelcomeHint" xml:space="preserve"><value>Dos pasos cortos: qué necesita y cómo empezar.</value></data>
   <data name="Setup_WelcomeTitle" xml:space="preserve"><value>Bienvenido a OpenNetLimit</value></data>
   <data name="Status_Connected" xml:space="preserve"><value>Conectado</value></data>
-  <data name="Status_Connecting" xml:space="preserve"><value>Conectando...</value></data>
+  <data name="Status_Connecting" xml:space="preserve"><value>Conectando…</value></data>
   <data name="Status_Disconnected" xml:space="preserve"><value>Desconectado</value></data>
   <data name="Status_EngineFailed" xml:space="preserve"><value>No se pudo iniciar</value></data>
-  <data name="Status_EngineFailed_Detail" xml:space="preserve"><value>El servicio se esta ejecutando pero no pudo iniciar el filtrado de paquetes. Los detalles estan en C:\ProgramData\OpenNetLimit\last-error.txt.</value></data>
+  <data name="Status_EngineFailed_Detail" xml:space="preserve"><value>El servicio se está ejecutando, pero no pudo iniciar el filtrado de paquetes. Los detalles están en C:\ProgramData\OpenNetLimit\last-error.txt.</value></data>
   <data name="Status_Paused" xml:space="preserve"><value>En pausa</value></data>
   <data name="Status_Paused_Detail" xml:space="preserve"><value>El filtrado de paquetes está desactivado y el controlador WinDivert está descargado. Haz clic en Reanudar arriba o usa el menú de la bandeja.</value></data>
   <data name="Status_ServiceDisconnected" xml:space="preserve"><value>Servicio desconectado</value></data>
   <data name="Status_ServiceNotInstalled" xml:space="preserve"><value>Servicio no instalado</value></data>
   <data name="Status_ServiceNotInstalled_Detail" xml:space="preserve"><value>Instálalo con el instalador de OpenNetLimit. Si usas el ZIP, ejecuta Install-Service.ps1 desde PowerShell como administrador en esa carpeta.</value></data>
-  <data name="Status_ServiceNotRunning" xml:space="preserve"><value>El servicio no se esta ejecutando</value></data>
-  <data name="Status_ServiceNotRunning_Detail" xml:space="preserve"><value>El servicio esta instalado pero detenido. Inicialo desde PowerShell como administrador con: Start-Service OpenNetLimit</value></data>
+  <data name="Status_ServiceNotRunning" xml:space="preserve"><value>El servicio no se está ejecutando</value></data>
+  <data name="Status_ServiceNotRunning_Detail" xml:space="preserve"><value>El servicio está instalado pero detenido. Inícialo desde PowerShell como administrador con: Start-Service OpenNetLimit</value></data>
   <data name="StatusBar_ActiveRules" xml:space="preserve"><value>Reglas activas: {0}</value></data>
   <data name="StatusBar_Automation" xml:space="preserve"><value>Barra de estado</value></data>
-  <data name="StatusBar_Connections" xml:space="preserve"><value>Apps activas: {0}</value></data>
-  <data name="StatusBar_Mode" xml:space="preserve"><value>Modo: {0}</value></data>
   <data name="StatusBar_RecentAlerts" xml:space="preserve"><value>Alertas recientes: {0}</value></data>
   <data name="Theme_Dark" xml:space="preserve"><value>Oscuro</value></data>
   <data name="Theme_Light" xml:space="preserve"><value>Claro</value></data>
@@ -133,16 +127,13 @@
   <data name="Diagnose_SavedWithWarnings" xml:space="preserve"><value>Se guardó {0}. Se omitió lo que no se pudo leer: {1}</value></data>
   <data name="Diagnose_Failed" xml:space="preserve"><value>No se pudo crear el archivo de diagnóstico: {0}</value></data>
   <data name="Diagnose_CantShow" xml:space="preserve"><value>No se pudo abrir su carpeta: {0}</value></data>
-  <data name="TrafficSummary_Automation" xml:space="preserve"><value>Resumen de trafico</value></data>
+  <data name="TrafficSummary_Automation" xml:space="preserve"><value>Resumen de tráfico</value></data>
   <data name="Tab_Realtime" xml:space="preserve"><value>Tiempo real</value></data>
   <data name="Tab_History" xml:space="preserve"><value>Historial</value></data>
-  <data name="History_Automation" xml:space="preserve"><value>Grafico de historial de ancho de banda</value></data>
-  <data name="History_AllProcesses" xml:space="preserve"><value>Todos los procesos</value></data>
-  <data name="History_Hourly" xml:space="preserve"><value>Cada hora</value></data>
-  <data name="History_Daily" xml:space="preserve"><value>Diario</value></data>
+  <data name="History_Automation" xml:space="preserve"><value>Gráfico del historial de ancho de banda</value></data>
+  <data name="History_AllProcesses" xml:space="preserve"><value>Todas las aplicaciones</value></data>
   <data name="History_Received" xml:space="preserve"><value>Recibido</value></data>
   <data name="History_Sent" xml:space="preserve"><value>Enviado</value></data>
-  <data name="History_Bytes" xml:space="preserve"><value>MB</value></data>
   <data name="History_Refresh" xml:space="preserve"><value>Actualizar</value></data>
   <data name="History_Export" xml:space="preserve"><value>Exportar</value></data>
   <data name="History_ExportHint" xml:space="preserve"><value>Guarda lo que muestra el gráfico como archivo CSV, con las horas de la zona horaria de este PC</value></data>
@@ -166,21 +157,20 @@
   <data name="Tray_QuotaBlocked_Body" xml:space="preserve"><value>{0} agotó su límite de datos, así que queda sin conexión hasta que el límite se reinicie.</value></data>
   <data name="Tray_QuotaThrottled_Body" xml:space="preserve"><value>{0} agotó su límite de datos, así que va más lenta hasta que el límite se reinicie.</value></data>
   <data name="Tray_QuotaWarned_Body" xml:space="preserve"><value>{0} agotó su límite de datos.</value></data>
-  <data name="Main_Subtitle" xml:space="preserve"><value>Control de ancho de banda por aplicación para Windows</value></data>
+  <data name="Main_Subtitle" xml:space="preserve"><value>Control del ancho de banda por aplicación</value></data>
   <data name="Service_Label" xml:space="preserve"><value>MOTOR</value></data>
   <data name="Metric_Download" xml:space="preserve"><value>DESCARGA</value></data>
-  <data name="Metric_Upload" xml:space="preserve"><value>CARGA</value></data>
-  <data name="Metric_LiveTotal" xml:space="preserve"><value>En vivo en todas las aplicaciones</value></data>
+  <data name="Metric_Upload" xml:space="preserve"><value>SUBIDA</value></data>
+  <data name="Metric_LiveTotal" xml:space="preserve"><value>Todas las aplicaciones juntas</value></data>
   <data name="Metric_DownloadAutomation" xml:space="preserve"><value>Velocidad de descarga: {0}</value></data>
-  <data name="Metric_UploadAutomation" xml:space="preserve"><value>Velocidad de carga: {0}</value></data>
+  <data name="Metric_UploadAutomation" xml:space="preserve"><value>Velocidad de subida: {0}</value></data>
   <data name="Metric_Applications" xml:space="preserve"><value>APLICACIONES ACTIVAS</value></data>
-  <data name="Metric_ApplicationsHint" xml:space="preserve"><value>Usando la red en este momento</value></data>
+  <data name="Metric_ApplicationsHint" xml:space="preserve"><value>Tráfico en los últimos 10 s</value></data>
   <data name="Chart_LiveTitle" xml:space="preserve"><value>Tráfico en vivo</value></data>
-  <data name="Chart_LiveSubtitle" xml:space="preserve"><value>Actividad combinada de descarga y carga</value></data>
-  <data name="Chart_WindowLabel" xml:space="preserve"><value>ÚLTIMOS 60 SEGUNDOS</value></data>
+  <data name="Chart_WindowLabel" xml:space="preserve"><value>Últimos 60 segundos</value></data>
   <data name="ProcessList_Title" xml:space="preserve"><value>Aplicaciones</value></data>
-  <data name="ProcessList_Hint" xml:space="preserve"><value>Escribe un límite en la fila, elige una prioridad o bloquea una app. Haz clic derecho para más opciones.</value></data>
-  <data name="ProcessList_SearchPlaceholder" xml:space="preserve"><value>Filtrar apps o servicios...</value></data>
+  <data name="ProcessList_Hint" xml:space="preserve"><value>Pon un límite en la fila o haz clic derecho.</value></data>
+  <data name="ProcessList_SearchPlaceholder" xml:space="preserve"><value>Filtrar apps o servicios…</value></data>
   <data name="ProcessList_SearchAutomation" xml:space="preserve"><value>Filtrar aplicaciones</value></data>
   <data name="ProcessList_ActiveOnly" xml:space="preserve"><value>Solo activas</value></data>
   <data name="ProcessList_ActiveOnlyHint" xml:space="preserve"><value>Oculta las apps sin tráfico en los últimos 10 segundos</value></data>
@@ -192,7 +182,7 @@
   <data name="AppLimit_NothingToRemove" xml:space="preserve"><value>{0} no tiene ningún límite que quitar.</value></data>
   <data name="AppLimit_RemovedSome" xml:space="preserve"><value>Se quitó el límite de {0}, pero no el de {1}. {2}</value></data>
   <data name="History_Title" xml:space="preserve"><value>Historial de ancho de banda</value></data>
-  <data name="History_Subtitle" xml:space="preserve"><value>Revisa los datos recibidos y enviados por aplicación.</value></data>
+  <data name="History_Subtitle" xml:space="preserve"><value>Cuánto recibió y envió cada aplicación.</value></data>
   <data name="Setup_StepWelcome" xml:space="preserve"><value>Bienvenida</value></data>
   <data name="Setup_StepRequirements" xml:space="preserve"><value>Requisitos</value></data>
   <data name="Setup_StepReady" xml:space="preserve"><value>Listo</value></data>
@@ -203,10 +193,10 @@
   <data name="Setup_StepThreeOfThree" xml:space="preserve"><value>PASO 3 DE 3</value></data>
   <data name="Setup_LocalNote" xml:space="preserve"><value>Las reglas y el historial de tráfico permanecen en este PC con Windows.</value></data>
   <data name="Setup_WelcomeCardTitle" xml:space="preserve"><value>Descubre qué usa tu conexión</value></data>
-  <data name="SetLimit_Subtitle" xml:space="preserve"><value>Establece un límite independiente para esta aplicación.</value></data>
+  <data name="SetLimit_Subtitle" xml:space="preserve"><value>La velocidad máxima de esta aplicación.</value></data>
   <data name="Tab_Rules" xml:space="preserve"><value>Reglas</value></data>
   <data name="Rules_Title" xml:space="preserve"><value>Reglas</value></data>
-  <data name="Rules_Subtitle" xml:space="preserve"><value>Todos los límites, bloqueos y horarios que aplica el servicio.</value></data>
+  <data name="Rules_Subtitle" xml:space="preserve"><value>Tus límites, bloqueos y horarios.</value></data>
   <data name="Rules_Add" xml:space="preserve"><value>Agregar regla</value></data>
   <data name="Rules_Edit" xml:space="preserve"><value>Editar</value></data>
   <data name="Rules_TurnOn" xml:space="preserve"><value>Activar</value></data>
@@ -260,7 +250,7 @@
   <data name="Alerts_Title" xml:space="preserve"><value>Alertas</value></data>
   <data name="Alerts_Subtitle" xml:space="preserve"><value>Un aviso cuando una aplicación supera una velocidad.</value></data>
   <data name="Alerts_Add" xml:space="preserve"><value>Agregar alerta</value></data>
-  <data name="Alerts_Empty" xml:space="preserve"><value>Todavía no hay alertas.</value></data>
+  <data name="Alerts_Empty" xml:space="preserve"><value>Todavía no hay alertas. Agrega una para saber cuándo una aplicación supera una velocidad.</value></data>
   <data name="Alerts_GridAutomation" xml:space="preserve"><value>Lista de alertas</value></data>
   <data name="Alerts_EveryApp" xml:space="preserve"><value>Todas las aplicaciones</value></data>
   <data name="Alerts_Download" xml:space="preserve"><value>Descarga</value></data>
@@ -335,7 +325,7 @@
   <data name="Metric_PcLimit" xml:space="preserve"><value>LÍMITE DE TODO EL PC</value></data>
   <data name="PcLimit_Off" xml:space="preserve"><value>Desactivado</value></data>
   <data name="PcLimit_OffHint" xml:space="preserve"><value>Sin tope para el total del PC</value></data>
-  <data name="PcLimit_InternetOnly" xml:space="preserve"><value>Solo internet, compartido entre apps</value></data>
+  <data name="PcLimit_InternetOnly" xml:space="preserve"><value>Internet, entre todas las apps</value></data>
   <data name="PcLimit_WithLan" xml:space="preserve"><value>Todo el tráfico, también la red local</value></data>
   <data name="PcLimit_Change" xml:space="preserve"><value>Cambiar</value></data>
   <data name="PcLimit_Title" xml:space="preserve"><value>Límite de todo el PC</value></data>
@@ -411,13 +401,8 @@
   <data name="Elevate_Failed" xml:space="preserve"><value>No se pudo reiniciar OpenNetLimit como administrador: {0}</value></data>
   <data name="Tray_CloseToTray" xml:space="preserve"><value>Cerrar a la bandeja</value></data>
   <data name="Tray_StartMinimized" xml:space="preserve"><value>Iniciar minimizado al iniciar sesión</value></data>
-  <data name="Ask_CloseWarningTitle" xml:space="preserve"><value>El modo de pregunta está activado</value></data>
-  <data name="Ask_CloseWarningMessage" xml:space="preserve"><value>El modo de pregunta está activado. Salir de OpenNetLimit detendrá las ventanas de confirmación de nuevas conexiones hasta que vuelvas a abrirlo.
-
-Elige Sí para ocultarlo en la bandeja del sistema, No para salir de todos modos o Cancelar para seguir abierto.</value></data>
-  <data name="Ask_ExitWarningMessage" xml:space="preserve"><value>El modo de pregunta está activado. Salir de OpenNetLimit detendrá las ventanas de confirmación de nuevas conexiones hasta que vuelvas a abrirlo.
-
-¿Salir de OpenNetLimit de todos modos?</value></data>
+  <data name="Ask_CloseWarningTitle" xml:space="preserve"><value>¿Salir con el modo de pregunta activado?</value></data>
+  <data name="Ask_CloseWarningMessage" xml:space="preserve"><value>No aparecerán más preguntas sobre aplicaciones nuevas hasta que vuelvas a abrir OpenNetLimit.</value></data>
   <data name="RuleEditor_DurationLabel" xml:space="preserve"><value>Duración</value></data>
   <data name="Duration_Forever" xml:space="preserve"><value>Para siempre</value></data>
   <data name="Duration_15m" xml:space="preserve"><value>15 minutos</value></data>
@@ -425,44 +410,43 @@ Elige Sí para ocultarlo en la bandeja del sistema, No para salir de todos modos
   <data name="Duration_4h" xml:space="preserve"><value>4 horas</value></data>
   <data name="Duration_24h" xml:space="preserve"><value>24 horas</value></data>
   <data name="Duration_KeepUntil" xml:space="preserve"><value>Mantener actual (hasta {0})</value></data>
-  <data name="RuleEditor_ConnectionFilters" xml:space="preserve"><value>Filtros de conexión (opcional)</value></data>
-  <data name="RuleEditor_RemoteAddressLabel" xml:space="preserve"><value>IP remota / CIDR</value></data>
-  <data name="RuleEditor_RemoteAddressHint" xml:space="preserve"><value>Dirección IP o subred CIDR, como 192.168.0.0/16 o 2001:db8::/32.</value></data>
+  <data name="RuleEditor_ConnectionFilters" xml:space="preserve"><value>Solo algunas conexiones (opcional)</value></data>
+  <data name="RuleEditor_RemoteAddressLabel" xml:space="preserve"><value>Dirección remota</value></data>
+  <data name="RuleEditor_RemoteAddressHint" xml:space="preserve"><value>Una dirección o un rango, como 192.168.0.0/16 o 2001:db8::/32.</value></data>
   <data name="RuleEditor_RemotePortLabel" xml:space="preserve"><value>Puerto remoto</value></data>
   <data name="RuleEditor_ProtocolLabel" xml:space="preserve"><value>Protocolo</value></data>
   <data name="RuleEditor_ProtocolAny" xml:space="preserve"><value>Cualquiera</value></data>
   <data name="RuleEditor_DomainLabel" xml:space="preserve"><value>Dominio</value></data>
-  <data name="RuleEditor_DomainHint" xml:space="preserve"><value>Nombre de dominio exacto o comodín como *.example.com.</value></data>
+  <data name="RuleEditor_DomainHint" xml:space="preserve"><value>Un nombre de host o un patrón como *.example.com.</value></data>
   <data name="RuleEditor_CountryLabel" xml:space="preserve"><value>Países</value></data>
-  <data name="RuleEditor_CountryHint" xml:space="preserve"><value>Códigos ISO de 2 letras separados por comas, como US, DE.</value></data>
-  <data name="RuleEditor_ConnectionFiltersHint" xml:space="preserve"><value>Déjalo vacío para aplicar la regla a todas las conexiones de este programa.</value></data>
-  <data name="RuleEditor_BadAddress" xml:space="preserve"><value>Escribe una dirección IP o subred CIDR válida (por ejemplo 192.168.0.0/16).</value></data>
-  <data name="RuleEditor_BadPort" xml:space="preserve"><value>El puerto debe ser un número entre 1 y 65535.</value></data>
-  <data name="RuleEditor_BadCountry" xml:space="preserve"><value>Escribe códigos de país de 2 letras separados por comas (por ejemplo US, DE).</value></data>
-  <data name="History_ProcessFilterAutomation" xml:space="preserve"><value>Filtrar historial por aplicación</value></data>
-  <data name="History_Span24h" xml:space="preserve"><value>24 h</value></data>
-  <data name="History_Span7d" xml:space="preserve"><value>7 d</value></data>
-  <data name="History_Span30d" xml:space="preserve"><value>30 d</value></data>
+  <data name="RuleEditor_CountryHint" xml:space="preserve"><value>Códigos de dos letras separados por comas, como US, DE.</value></data>
+  <data name="RuleEditor_ConnectionFiltersHint" xml:space="preserve"><value>Déjalos vacíos para abarcar todo lo que hace el programa.</value></data>
+  <data name="RuleEditor_BadAddress" xml:space="preserve"><value>Escribe una dirección IP o un rango, como 192.168.0.0/16.</value></data>
+  <data name="RuleEditor_BadPort" xml:space="preserve"><value>Escribe un puerto entre 1 y 65535.</value></data>
+  <data name="RuleEditor_BadCountry" xml:space="preserve"><value>Escribe códigos de país de dos letras, como US, DE.</value></data>
+  <data name="History_ProcessFilterAutomation" xml:space="preserve"><value>Mostrar el historial de una aplicación</value></data>
+  <data name="History_Span24h" xml:space="preserve"><value>24 horas</value></data>
+  <data name="History_Span7d" xml:space="preserve"><value>7 días</value></data>
+  <data name="History_Span30d" xml:space="preserve"><value>30 días</value></data>
   <data name="History_TopAppsTitle" xml:space="preserve"><value>Aplicaciones con más tráfico</value></data>
   <data name="History_TopAppsAutomation" xml:space="preserve"><value>Tabla de aplicaciones con más tráfico</value></data>
-  <data name="History_TopAppsEmpty" xml:space="preserve"><value>Aún no hay tráfico registrado en este período.</value></data>
+  <data name="History_TopAppsEmpty" xml:space="preserve"><value>Todavía no hay aplicaciones registradas en este período.</value></data>
   <data name="History_ColumnTotal" xml:space="preserve"><value>Total</value></data>
   <data name="History_ColumnShare" xml:space="preserve"><value>Porcentaje</value></data>
-  <data name="ProcessGrid_EmptyDisconnected" xml:space="preserve"><value>Sin conexión con el servicio OpenNetLimit. Inicia el servicio o espera a que se reconecte.</value></data>
-  <data name="ProcessGrid_EmptyFiltered" xml:space="preserve"><value>Ninguna aplicación coincide con la búsqueda o el filtro actual.</value></data>
-  <data name="ProcessGrid_EmptyWaiting" xml:space="preserve"><value>Aún no se detectan aplicaciones con actividad de red.</value></data>
+  <data name="ProcessGrid_EmptyFiltered" xml:space="preserve"><value>Ninguna aplicación coincide. Prueba otra búsqueda o desactiva Solo activas.</value></data>
+  <data name="ProcessGrid_EmptyWaiting" xml:space="preserve"><value>Ninguna aplicación ha usado la red todavía. Cada una aparecerá aquí en cuanto lo haga.</value></data>
   <data name="Tab_ConnectionLog" xml:space="preserve"><value>Registro de conexiones</value></data>
   <data name="ConnLog_Title" xml:space="preserve"><value>Registro de conexiones</value></data>
-  <data name="ConnLog_Subtitle" xml:space="preserve"><value>Conexiones recientes bloqueadas, en espera y establecidas registradas por el servicio.</value></data>
+  <data name="ConnLog_Subtitle" xml:space="preserve"><value>Las más recientes primero.</value></data>
   <data name="ConnLog_Automation" xml:space="preserve"><value>Tabla de registro de conexiones</value></data>
-  <data name="ConnLog_SearchPlaceholder" xml:space="preserve"><value>Filtrar por app, host o regla...</value></data>
+  <data name="ConnLog_SearchPlaceholder" xml:space="preserve"><value>Filtrar por app, host o regla…</value></data>
   <data name="ConnLog_SearchAutomation" xml:space="preserve"><value>Filtrar registro de conexiones</value></data>
   <data name="ConnLog_FilterAll" xml:space="preserve"><value>Todas</value></data>
   <data name="ConnLog_FilterBlocked" xml:space="preserve"><value>Bloqueadas</value></data>
   <data name="ConnLog_FilterWaiting" xml:space="preserve"><value>En espera</value></data>
   <data name="ConnLog_ActionBlocked" xml:space="preserve"><value>Bloqueada</value></data>
   <data name="ConnLog_ActionWaiting" xml:space="preserve"><value>En espera</value></data>
-  <data name="ConnLog_ActionEstablished" xml:space="preserve"><value>Establecida</value></data>
+  <data name="ConnLog_ActionEstablished" xml:space="preserve"><value>Conectada</value></data>
   <data name="ConnLog_ColumnTime" xml:space="preserve"><value>Hora</value></data>
   <data name="ConnLog_ColumnAction" xml:space="preserve"><value>Acción</value></data>
   <data name="ConnLog_ColumnProtocol" xml:space="preserve"><value>Protocolo</value></data>
@@ -472,7 +456,7 @@ Elige Sí para ocultarlo en la bandeja del sistema, No para salir de todos modos
   <data name="ConnLog_Clear" xml:space="preserve"><value>Limpiar</value></data>
   <data name="ConnLog_Copied" xml:space="preserve"><value>Se copiaron {0} entradas al portapapeles.</value></data>
   <data name="ConnLog_CopyFailed" xml:space="preserve"><value>No se pudo copiar al portapapeles: {0}</value></data>
-  <data name="ConnLog_Empty" xml:space="preserve"><value>No hay eventos de conexión que coincidan con el filtro actual.</value></data>
+  <data name="ConnLog_Empty" xml:space="preserve"><value>Ninguna conexión coincide. Prueba otra búsqueda u otro filtro.</value></data>
   <data name="Settings_Button" xml:space="preserve"><value>Configuración</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Configuración</value></data>
   <data name="Settings_SectionDisplay" xml:space="preserve"><value>Unidades de velocidad</value></data>
@@ -486,92 +470,87 @@ Elige Sí para ocultarlo en la bandeja del sistema, No para salir de todos modos
   <data name="Settings_RetentionLabel" xml:space="preserve"><value>Retención del historial</value></data>
   <data name="Settings_StatusConfigured" xml:space="preserve"><value>Configurado</value></data>
   <data name="Settings_StatusNotConfigured" xml:space="preserve"><value>Sin configurar</value></data>
-  <data name="Settings_StatusEnabled" xml:space="preserve"><value>Habilitado</value></data>
-  <data name="Settings_StatusDisabled" xml:space="preserve"><value>Deshabilitado</value></data>
-  <data name="Settings_StatusUnavailable" xml:space="preserve"><value>Servicio desconectado</value></data>
+  <data name="Settings_StatusEnabled" xml:space="preserve"><value>Activado</value></data>
+  <data name="Settings_StatusDisabled" xml:space="preserve"><value>Desactivado</value></data>
+  <data name="Settings_StatusUnavailable" xml:space="preserve"><value>Servicio sin conexión</value></data>
   <data name="Settings_RetentionDays" xml:space="preserve"><value>{0} días</value></data>
-  <data name="Settings_IntegrationsNote" xml:space="preserve"><value>Las claves e integraciones se configuran en el host del servicio y nunca se muestran aquí.</value></data>
+  <data name="Settings_IntegrationsNote" xml:space="preserve"><value>Se configuran en el servicio, no aquí, así que ninguna clave aparece en esta ventana.</value></data>
   <data name="AutoPause_PausedDetail" xml:space="preserve"><value>Pausado automáticamente mientras se ejecuta {0}.</value></data>
-  <data name="AutoPause_Started_Title" xml:space="preserve"><value>Pausa automática por juego / antitrampas</value></data>
-  <data name="AutoPause_Started_Body" xml:space="preserve"><value>El filtrado se pausó y WinDivert se descargó mientras se ejecuta {0}. Se reanuda automáticamente al salir.</value></data>
+  <data name="AutoPause_Started_Title" xml:space="preserve"><value>Pausa por un juego</value></data>
+  <data name="AutoPause_Started_Body" xml:space="preserve"><value>El filtrado está en pausa y WinDivert está descargado mientras se ejecuta {0}. Se reanuda al cerrarse {0}.</value></data>
   <data name="AutoPause_StartedHeld_Body" xml:space="preserve"><value>Pausa automática por {0}, pero WinDivert sigue cargado: {1}</value></data>
   <data name="AutoPause_Resumed_Title" xml:space="preserve"><value>Filtrado reanudado</value></data>
   <data name="AutoPause_Resumed_Body" xml:space="preserve"><value>La pausa automática terminó al cerrarse {0}.</value></data>
-  <data name="Settings_SectionAutoPause" xml:space="preserve"><value>Pausa automática antitrampas</value></data>
-  <data name="Settings_AutoPauseEnabled" xml:space="preserve"><value>Pausar WinDivert automáticamente mientras se ejecutan los procesos listados</value></data>
-  <data name="Settings_AutoPauseListLabel" xml:space="preserve"><value>Procesos vigilados (uno por línea, p. ej. VALORANT-Win64-Shipping, cod)</value></data>
-  <data name="Settings_AutoPauseHint" xml:space="preserve"><value>Descarga WinDivert automáticamente al iniciar cualquiera de estos procesos y reanuda al cerrarse todos (salvo si se activó Mantener en pausa).</value></data>
-  <data name="Settings_AutoPauseReadOnly" xml:space="preserve"><value>Ejecuta como administrador con el servicio conectado para editar la lista de pausa automática.</value></data>
-  <data name="Ask_WildcardPathAutomation" xml:space="preserve"><value>Coincidir con futuras actualizaciones usando comodín de ruta</value></data>
-  <data name="Ask_WildcardPath" xml:space="preserve"><value>Coincidir tras actualizaciones ({0})</value></data>
-  <data name="Ask_PublisherVerified" xml:space="preserve"><value>Firmado por {0}: la regla exigirá este editor verificado.</value></data>
-  <data name="Ask_PublisherUnsigned" xml:space="preserve"><value>Ejecutable sin firma: el comodín coincidirá con cualquier programa en esa carpeta versionada.</value></data>
-  <data name="RuleEditor_UseWildcard" xml:space="preserve"><value>Comodín de versión</value></data>
-  <data name="RuleEditor_UseWildcardHint" xml:space="preserve"><value>Reemplaza el segmento de carpeta con versión por un comodín * para que la regla sobreviva a actualizaciones.</value></data>
+  <data name="Settings_SectionAutoPause" xml:space="preserve"><value>Pausar en juegos con antitrampas</value></data>
+  <data name="Settings_AutoPauseEnabled" xml:space="preserve"><value>Pausar mientras se ejecute alguno de estos programas</value></data>
+  <data name="Settings_AutoPauseListLabel" xml:space="preserve"><value>Programas, uno por línea</value></data>
+  <data name="Settings_AutoPauseHint" xml:space="preserve"><value>Nombres como VALORANT-Win64-Shipping o cod. El controlador WinDivert se descarga al iniciar uno y vuelve cuando se cierran todos, salvo que hayas elegido mantener la pausa.</value></data>
+  <data name="Settings_AutoPauseReadOnly" xml:space="preserve"><value>Para cambiar esto, ejecuta OpenNetLimit como administrador con el servicio conectado.</value></data>
+  <data name="Ask_WildcardPathAutomation" xml:space="preserve"><value>Mantener esta regla cuando la aplicación se actualice</value></data>
+  <data name="Ask_WildcardPath" xml:space="preserve"><value>Mantener tras actualizar ({0})</value></data>
+  <data name="Ask_PublisherVerified" xml:space="preserve"><value>Firmado por {0}. La regla solo sirve para programas firmados con ese nombre.</value></data>
+  <data name="Ask_PublisherUnsigned" xml:space="preserve"><value>Este programa no está firmado, así que la regla sirve para cualquier programa de esa carpeta.</value></data>
+  <data name="RuleEditor_UseWildcard" xml:space="preserve"><value>Mantener tras actualizar</value></data>
+  <data name="RuleEditor_UseWildcardHint" xml:space="preserve"><value>Pone un * en lugar del número de versión de la ruta, para que la regla siga sirviendo cuando el programa se actualice.</value></data>
   <data name="RuleEditor_PublisherLabel" xml:space="preserve"><value>Editor</value></data>
-  <data name="RuleEditor_PublisherHint" xml:space="preserve"><value>Nombre opcional de firmante Authenticode verificado (por ejemplo Discord Inc.). Los binarios sin firma no coincidirán.</value></data>
+  <data name="RuleEditor_PublisherHint" xml:space="preserve"><value>Opcional. El nombre con el que está firmado el programa, como Discord Inc. Un programa sin firma no coincidirá.</value></data>
   <data name="Profile_Label" xml:space="preserve"><value>Perfil</value></data>
   <data name="Profile_SelectorAutomation" xml:space="preserve"><value>Perfil de reglas activo</value></data>
-  <data name="Profile_AddHint" xml:space="preserve"><value>Crear un nuevo perfil de reglas</value></data>
+  <data name="Profile_AddHint" xml:space="preserve"><value>Crea un nuevo perfil de reglas</value></data>
   <data name="Profile_AddAutomation" xml:space="preserve"><value>Agregar perfil de reglas</value></data>
-  <data name="Profile_DeleteHint" xml:space="preserve"><value>Eliminar el perfil activo (Default no se puede eliminar)</value></data>
-  <data name="Profile_DeleteAutomation" xml:space="preserve"><value>Eliminar perfil activo</value></data>
+  <data name="Profile_DeleteHint" xml:space="preserve"><value>Elimina este perfil. El predeterminado siempre se queda.</value></data>
+  <data name="Profile_DeleteAutomation" xml:space="preserve"><value>Eliminar este perfil</value></data>
   <data name="Profile_AddTitle" xml:space="preserve"><value>Nuevo perfil de reglas</value></data>
-  <data name="Profile_AddPrompt" xml:space="preserve"><value>Escribe un nombre para el nuevo perfil (por ejemplo Gaming, Trabajo o Viaje):</value></data>
-  <data name="Profile_DeleteTitle" xml:space="preserve"><value>Eliminar perfil</value></data>
-  <data name="Profile_DeleteConfirm" xml:space="preserve"><value>¿Eliminar el perfil «{0}»? Las reglas asignadas se conservan inactivas hasta reasignarlas o volver a crear el perfil.</value></data>
+  <data name="Profile_AddPrompt" xml:space="preserve"><value>Un perfil es un conjunto de reglas que activas a la vez, como Juegos o Trabajo.</value></data>
   <data name="Profile_SwitchTitle" xml:space="preserve"><value>Cambiar perfil</value></data>
   <data name="Tray_Profile" xml:space="preserve"><value>Perfil</value></data>
   <data name="Column_Profile" xml:space="preserve"><value>Perfil</value></data>
   <data name="Rules_ProfileAll" xml:space="preserve"><value>Todos los perfiles</value></data>
   <data name="RuleEditor_ProfileLabel" xml:space="preserve"><value>Perfil</value></data>
-  <data name="RuleEditor_ProfileHint" xml:space="preserve"><value>Aplicar en todos los perfiles o solo mientras el perfil elegido esté activo.</value></data>
+  <data name="RuleEditor_ProfileHint" xml:space="preserve"><value>Todos los perfiles, o solo mientras el que elijas esté activo.</value></data>
   <data name="Menu_WhenTransferFinishes" xml:space="preserve"><value>Al terminar la transferencia…</value></data>
   <data name="PowerWatch_DialogTitle" xml:space="preserve"><value>Al terminar la transferencia</value></data>
-  <data name="PowerWatch_DialogSubtitle" xml:space="preserve"><value>Ejecutar una acción de energía única cuando {0} termine de transferir.</value></data>
-  <data name="PowerWatch_ActionLabel" xml:space="preserve"><value>Acción de energía</value></data>
+  <data name="PowerWatch_DialogSubtitle" xml:space="preserve"><value>Suspende, hiberna o apaga el PC cuando {0} termine.</value></data>
+  <data name="PowerWatch_ActionLabel" xml:space="preserve"><value>Después</value></data>
   <data name="PowerWatch_ActionSleep" xml:space="preserve"><value>Suspender</value></data>
   <data name="PowerWatch_ActionHibernate" xml:space="preserve"><value>Hibernar</value></data>
   <data name="PowerWatch_ActionShutdown" xml:space="preserve"><value>Apagar</value></data>
-  <data name="PowerWatch_ThresholdLabel" xml:space="preserve"><value>Umbral inactivo</value></data>
-  <data name="PowerWatch_QuietMinutesLabel" xml:space="preserve"><value>Mantener debajo por</value></data>
+  <data name="PowerWatch_ThresholdLabel" xml:space="preserve"><value>Terminado por debajo de</value></data>
+  <data name="PowerWatch_QuietMinutesLabel" xml:space="preserve"><value>Durante al menos</value></data>
   <data name="PowerWatch_MinutesUnit" xml:space="preserve"><value>minutos</value></data>
-  <data name="PowerWatch_Hint" xml:space="preserve"><value>Solo se arma cuando el tráfico supera el umbral, se reinicia si la transferencia se reanuda y restaura la ventana en los últimos 60 segundos para cancelar.</value></data>
-  <data name="PowerWatch_StartButton" xml:space="preserve"><value>Iniciar vigilancia</value></data>
+  <data name="PowerWatch_Hint" xml:space="preserve"><value>Primero espera a que la aplicación supere esa velocidad, y vuelve a empezar si la transferencia se reanuda. En los últimos 60 segundos la ventana reaparece para que puedas cancelar.</value></data>
+  <data name="PowerWatch_StartButton" xml:space="preserve"><value>Empezar a esperar</value></data>
   <data name="PowerWatch_BadThreshold" xml:space="preserve"><value>Introduce un número entero entre 1 y 1,048,576 KB/s.</value></data>
   <data name="PowerWatch_BadMinutes" xml:space="preserve"><value>Introduce un número entero de minutos entre 1 y 240.</value></data>
-  <data name="PowerWatch_BannerWaiting" xml:space="preserve"><value>Vigilando {0}: esperando tráfico superior a {1} para armar ({2}).</value></data>
-  <data name="PowerWatch_BannerArmed" xml:space="preserve"><value>Vigilando {0}: armado; ejecutará {1} tras {2} min por debajo de {3}.</value></data>
-  <data name="PowerWatch_BannerCountdown" xml:space="preserve"><value>{0} parece haber terminado: {1} en {2}.</value></data>
+  <data name="PowerWatch_BannerWaiting" xml:space="preserve"><value>{2} cuando termine {0}. Primero tiene que superar {1}.</value></data>
+  <data name="PowerWatch_BannerArmed" xml:space="preserve"><value>{1} cuando termine {0}, tras {2} min por debajo de {3}.</value></data>
+  <data name="PowerWatch_BannerCountdown" xml:space="preserve"><value>Parece que {0} terminó. {1} en {2}.</value></data>
   <data name="PowerWatch_EditButton" xml:space="preserve"><value>Editar</value></data>
   <data name="PowerWatch_CancelButton" xml:space="preserve"><value>Cancelar</value></data>
-  <data name="PowerWatch_FinalWarningTitle" xml:space="preserve"><value>Transferencia terminada: acción inminente</value></data>
-  <data name="PowerWatch_FinalWarningBody" xml:space="preserve"><value>{0} está inactivo. {1} en {2} salvo que canceles.</value></data>
-  <data name="PowerWatch_FailedTitle" xml:space="preserve"><value>Error en acción de energía</value></data>
+  <data name="PowerWatch_FinalWarningTitle" xml:space="preserve"><value>Transferencia terminada</value></data>
+  <data name="PowerWatch_FinalWarningBody" xml:space="preserve"><value>Parece que {0} terminó. {1} en {2} si no lo cancelas.</value></data>
+  <data name="PowerWatch_FailedTitle" xml:space="preserve"><value>No se pudo apagar o suspender el PC</value></data>
   <data name="RuleEditor_StartTimeAutomation" xml:space="preserve"><value>Hora de inicio</value></data>
   <data name="RuleEditor_EndTimeAutomation" xml:space="preserve"><value>Hora de fin</value></data>
   <data name="RuleEditor_QuotaPeriodAutomation" xml:space="preserve"><value>Período del límite de datos</value></data>
   <data name="RuleEditor_AddNetworkDisabledHint" xml:space="preserve"><value>Conéctate al servicio mientras estés en línea para agregar la red actual.</value></data>
   <data name="PowerWatch_EditAutomation" xml:space="preserve"><value>Editar acción al terminar</value></data>
   <data name="PowerWatch_CancelAutomation" xml:space="preserve"><value>Cancelar acción al terminar</value></data>
-  <data name="PowerWatch_CloseWarningTitle" xml:space="preserve"><value>Acción al terminar activa</value></data>
-  <data name="PowerWatch_CloseWarningMessage" xml:space="preserve"><value>Hay una acción al terminar la transferencia activa. Si cierras OpenNetLimit, se cancelará.
-
-¿Salir de todos modos?</value></data>
-  <data name="PowerWatch_MenuDisabledHint" xml:space="preserve"><value>Selecciona una sola aplicación con el servicio conectado para vigilar su transferencia.</value></data>
+  <data name="PowerWatch_CloseWarningTitle" xml:space="preserve"><value>¿Salir antes de que termine la transferencia?</value></data>
+  <data name="PowerWatch_CloseWarningMessage" xml:space="preserve"><value>OpenNetLimit espera a que termine una transferencia para apagar o suspender el PC. Si sales, no lo hará.</value></data>
+  <data name="PowerWatch_MenuDisabledHint" xml:space="preserve"><value>Selecciona una sola aplicación con el servicio conectado.</value></data>
   <data name="PowerWatch_SleepFailed" xml:space="preserve"><value>Windows no pudo entrar en modo de suspensión.</value></data>
   <data name="PowerWatch_HibernateFailed" xml:space="preserve"><value>Windows no pudo hibernar (la hibernación puede estar desactivada).</value></data>
   <data name="PowerWatch_ShutdownStartFailed" xml:space="preserve"><value>No se pudo iniciar el apagado de Windows.</value></data>
   <data name="PowerWatch_ShutdownExitFailed" xml:space="preserve"><value>Falló el apagado de Windows (código de salida {0}).</value></data>
-  <data name="Settings_InvalidServiceResponse" xml:space="preserve"><value>Respuesta no válida del servicio.</value></data>
-  <data name="Settings_StartupWriteFailed" xml:space="preserve"><value>No se pudo actualizar el inicio automático con Windows.</value></data>
+  <data name="Settings_InvalidServiceResponse" xml:space="preserve"><value>El servicio respondió algo que OpenNetLimit no pudo leer.</value></data>
+  <data name="Settings_StartupWriteFailed" xml:space="preserve"><value>No se pudo cambiar si OpenNetLimit se inicia al iniciar sesión.</value></data>
   <data name="Rules_InactiveProfile" xml:space="preserve"><value>Otro perfil</value></data>
   <data name="Rules_SelectRowHint" xml:space="preserve"><value>Selecciona primero una regla.</value></data>
   <data name="Alerts_SelectRowHint" xml:space="preserve"><value>Selecciona primero una alerta.</value></data>
-  <data name="ConnLog_CopyHint" xml:space="preserve"><value>Copiar las filas seleccionadas, o todas las visibles si no hay ninguna seleccionada</value></data>
-  <data name="ConnLog_ClearHint" xml:space="preserve"><value>Ocultar las filas actuales del registro en esta vista</value></data>
-  <data name="ConnLog_EmptyDisconnected" xml:space="preserve"><value>No conectado al servicio de OpenNetLimit.</value></data>
-  <data name="History_ChartEmpty" xml:space="preserve"><value>Aún no hay historial de ancho de banda para esta selección.</value></data>
+  <data name="ConnLog_CopyHint" xml:space="preserve"><value>Copia las filas seleccionadas, o todas las visibles si no hay ninguna</value></data>
+  <data name="ConnLog_ClearHint" xml:space="preserve"><value>Vacía esta lista. El servicio conserva su propio registro.</value></data>
+  <data name="History_ChartEmpty" xml:space="preserve"><value>Todavía no hay tráfico registrado en este período.</value></data>
   <data name="RateUnit_KilobitsPerSecond" xml:space="preserve"><value>Kbps</value></data>
   <data name="Column_LimitKilobits" xml:space="preserve"><value>Límite (Kbps)</value></data>
   <data name="Inline_LimitHintBits" xml:space="preserve"><value>Kbps en cada sentido. Deja la casilla vacía para no limitar y pulsa Intro.</value></data>
@@ -583,4 +562,30 @@ Elige Sí para ocultarlo en la bandeja del sistema, No para salir de todos modos
   <data name="RuleEditor_NeedThrottleBits" xml:space="preserve"><value>Escribe la velocidad a la que reducirla, mayor que 0 Kbps.</value></data>
   <data name="AlertEditor_NeedThresholdBits" xml:space="preserve"><value>Escribe una velocidad mayor que 0 Kbps.</value></data>
   <data name="PowerWatch_BadThresholdBits" xml:space="preserve"><value>Introduce un número entero entre 1 y 8,589,934 Kbps.</value></data>
+  <data name="Empty_NotConnected" xml:space="preserve"><value>No hay conexión con el servicio de OpenNetLimit, así que todavía no hay nada que mostrar. Se llenará en cuanto vuelva.</value></data>
+  <data name="Edit_NotConnected" xml:space="preserve"><value>No se puede cambiar nada hasta que el servicio de OpenNetLimit esté conectado.</value></data>
+  <data name="Metric_Waiting" xml:space="preserve"><value>Esperando al servicio</value></data>
+  <data name="PcLimit_Unknown" xml:space="preserve"><value>Desconocido</value></data>
+  <data name="ProcessGrid_EmptyConnecting" xml:space="preserve"><value>Conectando con el servicio de OpenNetLimit…</value></data>
+  <data name="History_LoadFailed" xml:space="preserve"><value>El servicio no pudo enviar estos datos. Prueba con Actualizar.</value></data>
+  <data name="ConnLog_EmptyYet" xml:space="preserve"><value>Todavía no hay conexiones. Las nuevas aparecerán aquí a medida que las aplicaciones las abran.</value></data>
+  <data name="Loading_Automation" xml:space="preserve"><value>Cargando</value></data>
+  <data name="Notice_Dismiss" xml:space="preserve"><value>Descartar</value></data>
+  <data name="Profile_Created" xml:space="preserve"><value>Se creó el perfil {0} y ahora está activo.</value></data>
+  <data name="Profile_Deleted" xml:space="preserve"><value>Se eliminó el perfil {0}. Sus reglas se conservan, pero sin él no se aplican.</value></data>
+  <data name="Profile_Restored" xml:space="preserve"><value>Se restauró el perfil {0}.</value></data>
+  <data name="Update_OpenFailed" xml:space="preserve"><value>No se pudo abrir {0}: {1}</value></data>
+  <data name="ConnLog_CopiedOne" xml:space="preserve"><value>Se copió 1 entrada al portapapeles.</value></data>
+  <data name="Choice_HideToTray" xml:space="preserve"><value>Ocultar en la bandeja</value></data>
+  <data name="Choice_ExitAnyway" xml:space="preserve"><value>Salir de todos modos</value></data>
+  <data name="Process_IdHint" xml:space="preserve"><value>ID de proceso {0}</value></data>
+  <data name="Profile_NameLabel" xml:space="preserve"><value>Nombre</value></data>
+  <data name="Profile_Add" xml:space="preserve"><value>Agregar perfil</value></data>
+  <data name="Profile_NameEmpty" xml:space="preserve"><value>Escribe un nombre para el perfil.</value></data>
+  <data name="Profile_NameBad" xml:space="preserve"><value>Ese nombre no sirve. Quita / y \.</value></data>
+  <data name="Profile_NameTaken" xml:space="preserve"><value>Ya hay un perfil llamado {0}.</value></data>
+  <data name="Profile_DefaultName" xml:space="preserve"><value>Predeterminado</value></data>
+  <data name="Connections_Failed" xml:space="preserve"><value>No se pudieron leer las conexiones de esta aplicación. Se volverá a intentar.</value></data>
+  <data name="Connections_Reading" xml:space="preserve"><value>Leyendo sus conexiones…</value></data>
+  <data name="Connections_LocalPort" xml:space="preserve"><value>Puerto local</value></data>
 </root>

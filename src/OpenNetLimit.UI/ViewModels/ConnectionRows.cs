@@ -25,8 +25,11 @@ public sealed class ConnectionRow : INotifyPropertyChanged
     /// <summary>The name the PC looked the address up by, with the port, or the address when there's none.</summary>
     public string Remote { get; }
 
-    /// <summary>The address and port, for the tooltip when <see cref="Remote"/> shows a name.</summary>
+    /// <summary>The address and port, also when <see cref="Remote"/> shows a name.</summary>
     public string RemoteAddress { get; }
+
+    /// <summary>The tooltip: the name and the address behind it, or nothing when there's only the address.</summary>
+    public string? RemoteHint => Remote == RemoteAddress ? null : $"{Remote}\n{RemoteAddress}";
 
     public string LocalPort { get; }
     public string Since { get; }

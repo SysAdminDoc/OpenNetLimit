@@ -9,14 +9,30 @@ namespace OpenNetLimit.UI.ViewModels;
 
 public class ProcessViewModel : INotifyPropertyChanged
 {
+    public ProcessViewModel() => Connections.CollectionChanged += (_, _) =>
+    {
+        OnPropertyChanged(nameof(HasConnections));
+        OnPropertyChanged(nameof(ConnectionsMessage));
+    };
+
     public uint ProcessId { get; init; }
     public string ProcessName { get; init; } = string.Empty;
 
     /// <summary>When the service first saw the process, which tells it apart from an earlier one with its ID.</summary>
     public DateTime FirstSeenAt { get; init; }
 
+    private string? _processPath;
+
     /// <summary>Where the program runs from, null until the service has read it.</summary>
-    public string? ProcessPath { get; set; }
+    public string? ProcessPath
+    {
+        get => _processPath;
+        set
+        {
+            if (SetField(ref _processPath, value))
+                OnPropertyChanged(nameof(NameHint));
+        }
+    }
 
     private IReadOnlyList<string>? _services;
 
@@ -32,10 +48,19 @@ public class ProcessViewModel : INotifyPropertyChanged
             _services = value;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Services)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DisplayName)));
+            OnPropertyChanged(nameof(NameHint));
         }
     }
 
     public string DisplayName => ProcessRowText.DisplayName(ProcessName, Services);
+
+    /// <summary>The tooltip on the name: all of it, the process ID and where the program runs from.</summary>
+    public string NameHint => string.Join(Environment.NewLine, new[]
+    {
+        DisplayName,
+        LocalizationManager.Format("Process_IdHint", ProcessId),
+        ProcessPath
+    }.Where(line => !string.IsNullOrEmpty(line)));
 
     private string? _protectedReason;
 
@@ -153,6 +178,8 @@ public class ProcessViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(BlockHint));
         OnPropertyChanged(nameof(DownloadLimitAutomationName));
         OnPropertyChanged(nameof(UploadLimitAutomationName));
+        OnPropertyChanged(nameof(NameHint));
+        OnPropertyChanged(nameof(ConnectionsMessage));
     }
 
     private TrafficPriority _priority = TrafficPriority.Normal;
@@ -274,16 +301,43 @@ public class ProcessViewModel : INotifyPropertyChanged
                 return;
             if (!value)
             {
+                _connectionsReadAt = null;
+                _connectionsFailed = false;
                 Connections.Clear();
-                ConnectionsReadAt = null;
+                OnPropertyChanged(nameof(ConnectionsMessage));
             }
         }
     }
 
     public ObservableCollection<ConnectionRow> Connections { get; } = [];
 
-    /// <summary>When the connections were last read, to work their rates out from.</summary>
-    internal DateTime? ConnectionsReadAt { get; set; }
+    // When the connections were last read, to work their rates out from.
+    private DateTime? _connectionsReadAt;
+    private bool _connectionsFailed;
+
+    public bool HasConnections => Connections.Count > 0;
+
+    /// <summary>What the opened row says while it has no connections to list, null when it has some.</summary>
+    public string? ConnectionsMessage =>
+        HasConnections ? null
+        : _connectionsFailed ? LocalizationManager.Text("Connections_Failed")
+        : _connectionsReadAt is null ? LocalizationManager.Text("Connections_Reading")
+        : LocalizationManager.Text("Connections_None");
+
+    internal void ShowConnections(IReadOnlyList<OpenConnection> open, DateTime readAt)
+    {
+        ConnectionList.Update(Connections, open, (readAt - _connectionsReadAt)?.TotalSeconds);
+        _connectionsReadAt = readAt;
+        _connectionsFailed = false;
+        OnPropertyChanged(nameof(ConnectionsMessage));
+    }
+
+    /// <summary>The service couldn't say. Connections already listed stay, since the next answer is a second away.</summary>
+    internal void ShowConnectionsFailed()
+    {
+        _connectionsFailed = true;
+        OnPropertyChanged(nameof(ConnectionsMessage));
+    }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -303,14 +357,7 @@ public class ProcessViewModel : INotifyPropertyChanged
         DownloadDisplay = FormatBytes(DownloadBytesPerSecond);
         UploadDisplay = FormatBytes(UploadBytesPerSecond);
         if (ProtectedReason is null && !IsBlocked)
-        {
-            var parts = new List<string>(2);
-            if (DownloadLimitBytes > 0)
-                parts.Add($"↓{FormatBytes(DownloadLimitBytes)}");
-            if (UploadLimitBytes > 0)
-                parts.Add($"↑{FormatBytes(UploadLimitBytes)}");
-            LimitDisplay = parts.Count > 0 ? string.Join(" ", parts) : LocalizationManager.Text("Limit_None");
-        }
+            LimitDisplay = ProcessRowText.RatesText(DownloadLimitBytes, UploadLimitBytes);
         OnPropertyChanged(nameof(LimitHint));
         OnPropertyChanged(nameof(DownloadLimitAutomationName));
         OnPropertyChanged(nameof(UploadLimitAutomationName));

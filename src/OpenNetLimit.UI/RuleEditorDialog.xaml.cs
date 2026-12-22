@@ -125,13 +125,13 @@ public partial class RuleEditorDialog : Window
         {
             var trimmed = raw?.Trim();
             if (!string.IsNullOrWhiteSpace(trimmed) && seen.Add(trimmed))
-                ProfileCombo.Items.Add(new WpfComboBoxItem { Content = trimmed, Tag = trimmed });
+                ProfileCombo.Items.Add(new WpfComboBoxItem { Content = ProfileText.NameOf(trimmed), Tag = trimmed });
         }
         if (!string.IsNullOrWhiteSpace(existingProfile))
         {
             var trimmed = existingProfile.Trim();
             if (seen.Add(trimmed))
-                ProfileCombo.Items.Add(new WpfComboBoxItem { Content = trimmed, Tag = trimmed });
+                ProfileCombo.Items.Add(new WpfComboBoxItem { Content = ProfileText.NameOf(trimmed), Tag = trimmed });
         }
     }
 

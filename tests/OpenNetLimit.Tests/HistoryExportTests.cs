@@ -35,7 +35,8 @@ public sealed class HistoryExportTests
                 Assert.True(history.CanExport);
                 Assert.Equal(11, rows.Length);
                 Assert.Contains($"{DateTime.Today:yyyy-MM-dd} 08:00,{DateTime.Today:yyyy-MM-dd} 09:00,{420L * 1024 * 1024},{110L * 1024 * 1024}", rows[1]);
-                Assert.Equal("08:00", history.HistoryXAxes[0].Labels![0]);
+                Assert.Equal(HistoryViewModel.FormatLabel(DateTime.Today.AddHours(8).ToUniversalTime().ToString("yyyy-MM-ddTHH"), isHourly: true, TimeZoneInfo.Local),
+                    history.HistoryXAxes[0].Labels![0]);
             }
             finally
             {
@@ -90,9 +91,22 @@ public sealed class HistoryExportTests
     }
 
     [Fact]
-    public void HourlyChartLabels_ShowLocalHours()
+    public void HourlyChartLabels_ShowLocalHoursTheWayTheLanguageWritesThem()
     {
-        Assert.Equal("09:00", HistoryViewModel.FormatLabel("2026-12-18T14", isHourly: true, FiveBehind));
-        Assert.Equal("22:00", HistoryViewModel.FormatLabel("2026-12-18T03", isHourly: true, FiveBehind));
+        var spanish = System.Globalization.CultureInfo.GetCultureInfo("es-ES");
+        Assert.Equal("9:00", HistoryViewModel.FormatLabel("2026-12-18T14", isHourly: true, FiveBehind, spanish));
+        Assert.Equal("22:00", HistoryViewModel.FormatLabel("2026-12-18T03", isHourly: true, FiveBehind, spanish));
+
+        var american = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+        Assert.Equal("9 AM", HistoryViewModel.FormatLabel("2026-12-18T14", isHourly: true, FiveBehind, american));
+        Assert.Equal("Dec 18", HistoryViewModel.FormatLabel("2026-12-18", isHourly: false, FiveBehind, american));
     }
+
+    [Theory]
+    [InlineData(0L, "KB")]
+    [InlineData(1024L * 1024 - 1, "KB")]
+    [InlineData(1024L * 1024, "MB")]
+    [InlineData(1024L * 1024 * 1024, "GB")]
+    public void TheChartIsDrawnInTheUnitItsTallestPointNeeds(long largest, string unit) =>
+        Assert.Equal(unit, HistoryViewModel.ChartUnit(largest).Name);
 }

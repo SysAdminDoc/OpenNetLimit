@@ -30,20 +30,17 @@
   <data name="Alert_BalloonTitle" xml:space="preserve"><value>OpenNetLimit bandwidth alert</value></data>
   <data name="Chart_Automation" xml:space="preserve"><value>Real-time traffic chart</value></data>
   <data name="Chart_Download" xml:space="preserve"><value>Download</value></data>
-  <data name="Chart_Kbps" xml:space="preserve"><value>KB/s</value></data>
   <data name="Chart_Upload" xml:space="preserve"><value>Upload</value></data>
-  <data name="Column_DownloadPerSecond" xml:space="preserve"><value>Download/s</value></data>
+  <data name="Column_DownloadPerSecond" xml:space="preserve"><value>Down/s</value></data>
   <data name="Column_Limit" xml:space="preserve"><value>Limit</value></data>
   <data name="Column_PID" xml:space="preserve"><value>PID</value></data>
-  <data name="Column_Process" xml:space="preserve"><value>Process</value></data>
-  <data name="Column_TotalDown" xml:space="preserve"><value>Total Down</value></data>
-  <data name="Column_TotalUp" xml:space="preserve"><value>Total Up</value></data>
-  <data name="Column_UploadPerSecond" xml:space="preserve"><value>Upload/s</value></data>
+  <data name="Column_Process" xml:space="preserve"><value>App</value></data>
+  <data name="Column_TotalDown" xml:space="preserve"><value>Total down</value></data>
+  <data name="Column_TotalUp" xml:space="preserve"><value>Total up</value></data>
+  <data name="Column_UploadPerSecond" xml:space="preserve"><value>Up/s</value></data>
   <data name="Engine_NoAnswer" xml:space="preserve"><value>The service didn't say why. Check that it's running, then try again.</value></data>
   <data name="Engine_NoReply_Title" xml:space="preserve"><value>No answer from the service</value></data>
-  <data name="Engine_ConnectionLost" xml:space="preserve"><value>The connection dropped before the service answered. The status in the app window shows whether it worked.</value></data>
-  <data name="Label_Download" xml:space="preserve"><value>Download: </value></data>
-  <data name="Label_Upload" xml:space="preserve"><value>Upload: </value></data>
+  <data name="Engine_ConnectionLost" xml:space="preserve"><value>The connection dropped before the service answered. Check in the app whether it worked.</value></data>
   <data name="LanguageDisplay" xml:space="preserve"><value>Language: {0}</value></data>
   <data name="Limit_None" xml:space="preserve"><value>None</value></data>
   <data name="Limit_Protected" xml:space="preserve"><value>Windows (never limited)</value></data>
@@ -52,10 +49,10 @@
   <data name="Process_ProtectedUnknown" xml:space="preserve"><value>Rules leave this svchost alone until the services in it are known.</value></data>
   <data name="Main_Title" xml:space="preserve"><value>OpenNetLimit</value></data>
   <data name="Main_WindowTitle" xml:space="preserve"><value>OpenNetLimit</value></data>
-  <data name="Menu_AdminRequired" xml:space="preserve"><value>Administrator privileges required</value></data>
-  <data name="Menu_RemoveLimit" xml:space="preserve"><value>Remove Limit</value></data>
+  <data name="Menu_AdminRequired" xml:space="preserve"><value>Restart OpenNetLimit as administrator to change this.</value></data>
+  <data name="Menu_RemoveLimit" xml:space="preserve"><value>Remove limit</value></data>
   <data name="Menu_SelectAppFirst" xml:space="preserve"><value>Right-click an app in the list to limit it</value></data>
-  <data name="Menu_SetBandwidthLimit" xml:space="preserve"><value>Set Bandwidth Limit...</value></data>
+  <data name="Menu_SetBandwidthLimit" xml:space="preserve"><value>Set limit…</value></data>
   <data name="Menu_LimitTo" xml:space="preserve"><value>Limit to</value></data>
   <data name="Mode_Administrator" xml:space="preserve"><value>Administrator</value></data>
   <data name="Mode_ReadOnly" xml:space="preserve"><value>Read-only</value></data>
@@ -66,7 +63,7 @@
   <data name="Pause_StayNotCleared_Body" xml:space="preserve"><value>An earlier choice to stay paused couldn't be cleared, so it stays paused after a restart.</value></data>
   <data name="Pause_CanResume_Body" xml:space="preserve"><value>The WinDivert driver is unloaded, so you can resume now.</value></data>
   <data name="Pause_Unloaded_Title" xml:space="preserve"><value>Driver unloaded</value></data>
-  <data name="ProcessGrid_Automation" xml:space="preserve"><value>Process traffic list</value></data>
+  <data name="ProcessGrid_Automation" xml:space="preserve"><value>Apps and their traffic</value></data>
   <data name="RateUnit_Kbps" xml:space="preserve"><value>KB/s</value></data>
   <data name="Resume_Done_Body" xml:space="preserve"><value>Your limits and blocks apply again.</value></data>
   <data name="Resume_Done_Title" xml:space="preserve"><value>Resumed</value></data>
@@ -74,34 +71,33 @@
   <data name="Resume_Failed_Title" xml:space="preserve"><value>Couldn't resume</value></data>
   <data name="ServiceStatus_Automation" xml:space="preserve"><value>Service status</value></data>
   <data name="SetLimit_DownloadAutomation" xml:space="preserve"><value>Download limit in KB/s</value></data>
-  <data name="SetLimit_DownloadLabel" xml:space="preserve"><value>Download:</value></data>
-  <data name="SetLimit_InvalidMessage" xml:space="preserve"><value>Enter whole numbers (0 or higher).</value></data>
-  <data name="SetLimit_InvalidTitle" xml:space="preserve"><value>Invalid Input</value></data>
-  <data name="SetLimit_ProcessLabel" xml:space="preserve"><value>Limit bandwidth for: {0}</value></data>
-  <data name="SetLimit_ServiceLabel" xml:space="preserve"><value>Limit bandwidth for the {0} service</value></data>
+  <data name="SetLimit_DownloadLabel" xml:space="preserve"><value>Download</value></data>
+  <data name="SetLimit_InvalidMessage" xml:space="preserve"><value>Enter whole numbers, 0 or higher.</value></data>
+  <data name="SetLimit_ProcessLabel" xml:space="preserve"><value>Limit for {0}</value></data>
+  <data name="SetLimit_ServiceLabel" xml:space="preserve"><value>Limit for the {0} service</value></data>
   <data name="SetLimit_ServicePick" xml:space="preserve"><value>Pick the service to limit</value></data>
   <data name="SetLimit_ServiceAutomation" xml:space="preserve"><value>Service to limit</value></data>
   <data name="SetLimit_SharedOne" xml:space="preserve"><value>{1} runs in the same process as {0}, so this limit slows it too.</value></data>
   <data name="SetLimit_SharedMany" xml:space="preserve"><value>{1} run in the same process as {0}, so this limit slows them too.</value></data>
-  <data name="SetLimit_Title" xml:space="preserve"><value>Set Bandwidth Limit</value></data>
+  <data name="SetLimit_Title" xml:space="preserve"><value>Set a limit</value></data>
   <data name="SetLimit_UploadAutomation" xml:space="preserve"><value>Upload limit in KB/s</value></data>
-  <data name="SetLimit_UploadLabel" xml:space="preserve"><value>Upload:</value></data>
-  <data name="SetLimit_ZeroHint" xml:space="preserve"><value>Set to 0 to remove limit.</value></data>
-  <data name="Setup_ReadyBodyPrimary" xml:space="preserve"><value>OpenNetLimit will connect to the background service and start showing your network activity.</value></data>
-  <data name="Setup_ReadyBodySecondary" xml:space="preserve"><value>Right-click any process in the list to set bandwidth limits. Use the system tray icon for quick access.</value></data>
-  <data name="Setup_ReadyHint" xml:space="preserve"><value>Click Finish to open the main window.</value></data>
-  <data name="Setup_ReadyTitle" xml:space="preserve"><value>You're all set!</value></data>
-  <data name="Setup_RequirementsAntivirus" xml:space="preserve"><value>Some antivirus or EDR software may flag the WinDivert driver. Add an exception if needed.</value></data>
-  <data name="Setup_RequirementsPrivileges" xml:space="preserve"><value>Administrator privileges are required to load the WinDivert network driver.</value></data>
-  <data name="Setup_RequirementsService" xml:space="preserve"><value>The OpenNetLimit service must be running for monitoring and limiting to work.</value></data>
-  <data name="Setup_RequirementsStorage" xml:space="preserve"><value>Traffic rules, statistics, and logs are stored in %ProgramData%\OpenNetLimit.</value></data>
-  <data name="Setup_RequirementsTitle" xml:space="preserve"><value>Requirements</value></data>
-  <data name="Setup_Title" xml:space="preserve"><value>OpenNetLimit: First-Run Setup</value></data>
-  <data name="Setup_WelcomeBody" xml:space="preserve"><value>OpenNetLimit monitors and controls per-application network bandwidth on your Windows PC.</value></data>
-  <data name="Setup_WelcomeHint" xml:space="preserve"><value>This quick guide covers the requirements and shows you how to get started.</value></data>
+  <data name="SetLimit_UploadLabel" xml:space="preserve"><value>Upload</value></data>
+  <data name="SetLimit_ZeroHint" xml:space="preserve"><value>0 means no limit that way.</value></data>
+  <data name="Setup_ReadyBodyPrimary" xml:space="preserve"><value>The main window lists every app that uses the network, with its speed right now.</value></data>
+  <data name="Setup_ReadyBodySecondary" xml:space="preserve"><value>Type a limit in an app's row, or right-click it for more. Closing the window can leave OpenNetLimit in the system tray.</value></data>
+  <data name="Setup_ReadyHint" xml:space="preserve"><value>Choose Finish to open it.</value></data>
+  <data name="Setup_ReadyTitle" xml:space="preserve"><value>Ready to go</value></data>
+  <data name="Setup_RequirementsAntivirus" xml:space="preserve"><value>Some antivirus programs flag the WinDivert driver. If yours does, add an exception for it.</value></data>
+  <data name="Setup_RequirementsPrivileges" xml:space="preserve"><value>Administrator rights, to load the WinDivert network driver.</value></data>
+  <data name="Setup_RequirementsService" xml:space="preserve"><value>The OpenNetLimit service, running in the background. It does the measuring and limiting.</value></data>
+  <data name="Setup_RequirementsStorage" xml:space="preserve"><value>Rules, history and logs are saved in %ProgramData%\OpenNetLimit on this PC.</value></data>
+  <data name="Setup_RequirementsTitle" xml:space="preserve"><value>What it needs</value></data>
+  <data name="Setup_Title" xml:space="preserve"><value>Set up OpenNetLimit</value></data>
+  <data name="Setup_WelcomeBody" xml:space="preserve"><value>OpenNetLimit shows how much bandwidth each app uses and lets you limit or block any of them.</value></data>
+  <data name="Setup_WelcomeHint" xml:space="preserve"><value>Two short steps: what it needs, then how to start.</value></data>
   <data name="Setup_WelcomeTitle" xml:space="preserve"><value>Welcome to OpenNetLimit</value></data>
   <data name="Status_Connected" xml:space="preserve"><value>Connected</value></data>
-  <data name="Status_Connecting" xml:space="preserve"><value>Connecting...</value></data>
+  <data name="Status_Connecting" xml:space="preserve"><value>Connecting…</value></data>
   <data name="Status_Disconnected" xml:space="preserve"><value>Disconnected</value></data>
   <data name="Status_EngineFailed" xml:space="preserve"><value>Failed to start</value></data>
   <data name="Status_EngineFailed_Detail" xml:space="preserve"><value>The service is running but couldn't start packet filtering. Details are in C:\ProgramData\OpenNetLimit\last-error.txt.</value></data>
@@ -112,11 +108,9 @@
   <data name="Status_ServiceNotInstalled_Detail" xml:space="preserve"><value>Install it with the OpenNetLimit setup. If you use the ZIP, run Install-Service.ps1 from an administrator PowerShell in that folder.</value></data>
   <data name="Status_ServiceNotRunning" xml:space="preserve"><value>Service not running</value></data>
   <data name="Status_ServiceNotRunning_Detail" xml:space="preserve"><value>The service is installed but stopped. Start it from an administrator PowerShell with: Start-Service OpenNetLimit</value></data>
-  <data name="StatusBar_ActiveRules" xml:space="preserve"><value>Active Rules: {0}</value></data>
+  <data name="StatusBar_ActiveRules" xml:space="preserve"><value>Active rules: {0}</value></data>
   <data name="StatusBar_Automation" xml:space="preserve"><value>Status bar</value></data>
-  <data name="StatusBar_Connections" xml:space="preserve"><value>Active apps: {0}</value></data>
-  <data name="StatusBar_Mode" xml:space="preserve"><value>Mode: {0}</value></data>
-  <data name="StatusBar_RecentAlerts" xml:space="preserve"><value>Recent Alerts: {0}</value></data>
+  <data name="StatusBar_RecentAlerts" xml:space="preserve"><value>Recent alerts: {0}</value></data>
   <data name="Theme_Dark" xml:space="preserve"><value>Dark</value></data>
   <data name="Theme_Light" xml:space="preserve"><value>Light</value></data>
   <data name="ThemeDisplay" xml:space="preserve"><value>Theme: {0}</value></data>
@@ -137,12 +131,9 @@
   <data name="Tab_Realtime" xml:space="preserve"><value>Real-time</value></data>
   <data name="Tab_History" xml:space="preserve"><value>History</value></data>
   <data name="History_Automation" xml:space="preserve"><value>Historical bandwidth chart</value></data>
-  <data name="History_AllProcesses" xml:space="preserve"><value>All Processes</value></data>
-  <data name="History_Hourly" xml:space="preserve"><value>Hourly</value></data>
-  <data name="History_Daily" xml:space="preserve"><value>Daily</value></data>
+  <data name="History_AllProcesses" xml:space="preserve"><value>All apps</value></data>
   <data name="History_Received" xml:space="preserve"><value>Received</value></data>
   <data name="History_Sent" xml:space="preserve"><value>Sent</value></data>
-  <data name="History_Bytes" xml:space="preserve"><value>MB</value></data>
   <data name="History_Refresh" xml:space="preserve"><value>Refresh</value></data>
   <data name="History_Export" xml:space="preserve"><value>Export</value></data>
   <data name="History_ExportHint" xml:space="preserve"><value>Save what the chart shows as a CSV file, with times in this PC's time zone</value></data>
@@ -170,17 +161,16 @@
   <data name="Service_Label" xml:space="preserve"><value>ENGINE</value></data>
   <data name="Metric_Download" xml:space="preserve"><value>DOWNLOAD</value></data>
   <data name="Metric_Upload" xml:space="preserve"><value>UPLOAD</value></data>
-  <data name="Metric_LiveTotal" xml:space="preserve"><value>Live across all applications</value></data>
+  <data name="Metric_LiveTotal" xml:space="preserve"><value>All apps together</value></data>
   <data name="Metric_DownloadAutomation" xml:space="preserve"><value>Download speed: {0}</value></data>
   <data name="Metric_UploadAutomation" xml:space="preserve"><value>Upload speed: {0}</value></data>
-  <data name="Metric_Applications" xml:space="preserve"><value>ACTIVE APPLICATIONS</value></data>
-  <data name="Metric_ApplicationsHint" xml:space="preserve"><value>Currently using the network</value></data>
-  <data name="Chart_LiveTitle" xml:space="preserve"><value>Live throughput</value></data>
-  <data name="Chart_LiveSubtitle" xml:space="preserve"><value>Combined download and upload activity</value></data>
-  <data name="Chart_WindowLabel" xml:space="preserve"><value>LAST 60 SECONDS</value></data>
+  <data name="Metric_Applications" xml:space="preserve"><value>ACTIVE APPS</value></data>
+  <data name="Metric_ApplicationsHint" xml:space="preserve"><value>Traffic in the last 10 seconds</value></data>
+  <data name="Chart_LiveTitle" xml:space="preserve"><value>Live traffic</value></data>
+  <data name="Chart_WindowLabel" xml:space="preserve"><value>Last 60 seconds</value></data>
   <data name="ProcessList_Title" xml:space="preserve"><value>Applications</value></data>
-  <data name="ProcessList_Hint" xml:space="preserve"><value>Type a limit right in a row, pick a priority or block an app. Right-click for more.</value></data>
-  <data name="ProcessList_SearchPlaceholder" xml:space="preserve"><value>Filter apps or services...</value></data>
+  <data name="ProcessList_Hint" xml:space="preserve"><value>Set a limit or a priority right in the row. Right-click for more.</value></data>
+  <data name="ProcessList_SearchPlaceholder" xml:space="preserve"><value>Filter apps or services…</value></data>
   <data name="ProcessList_SearchAutomation" xml:space="preserve"><value>Filter applications</value></data>
   <data name="ProcessList_ActiveOnly" xml:space="preserve"><value>Active only</value></data>
   <data name="ProcessList_ActiveOnlyHint" xml:space="preserve"><value>Hide apps with no traffic in the last 10 seconds</value></data>
@@ -192,7 +182,7 @@
   <data name="AppLimit_NothingToRemove" xml:space="preserve"><value>{0} has no limit to remove.</value></data>
   <data name="AppLimit_RemovedSome" xml:space="preserve"><value>Removed the limit on {0}, but not on {1}. {2}</value></data>
   <data name="History_Title" xml:space="preserve"><value>Bandwidth history</value></data>
-  <data name="History_Subtitle" xml:space="preserve"><value>Review received and sent data by application.</value></data>
+  <data name="History_Subtitle" xml:space="preserve"><value>How much each app received and sent.</value></data>
   <data name="Setup_StepWelcome" xml:space="preserve"><value>Welcome</value></data>
   <data name="Setup_StepRequirements" xml:space="preserve"><value>Requirements</value></data>
   <data name="Setup_StepReady" xml:space="preserve"><value>Ready</value></data>
@@ -203,7 +193,7 @@
   <data name="Setup_StepThreeOfThree" xml:space="preserve"><value>STEP 3 OF 3</value></data>
   <data name="Setup_LocalNote" xml:space="preserve"><value>Rules and traffic history stay on this Windows PC.</value></data>
   <data name="Setup_WelcomeCardTitle" xml:space="preserve"><value>See what is using your connection</value></data>
-  <data name="SetLimit_Subtitle" xml:space="preserve"><value>Set an independent ceiling for this application.</value></data>
+  <data name="SetLimit_Subtitle" xml:space="preserve"><value>The fastest this app can go.</value></data>
   <data name="Tab_Rules" xml:space="preserve"><value>Rules</value></data>
   <data name="Rules_Title" xml:space="preserve"><value>Rules</value></data>
   <data name="Rules_Subtitle" xml:space="preserve"><value>Every limit, block and schedule the service applies.</value></data>
@@ -260,7 +250,7 @@
   <data name="Alerts_Title" xml:space="preserve"><value>Alerts</value></data>
   <data name="Alerts_Subtitle" xml:space="preserve"><value>A notification when an app goes over a speed.</value></data>
   <data name="Alerts_Add" xml:space="preserve"><value>Add alert</value></data>
-  <data name="Alerts_Empty" xml:space="preserve"><value>No alerts yet.</value></data>
+  <data name="Alerts_Empty" xml:space="preserve"><value>No alerts yet. Add one to hear when an app goes over a speed.</value></data>
   <data name="Alerts_GridAutomation" xml:space="preserve"><value>Alert list</value></data>
   <data name="Alerts_EveryApp" xml:space="preserve"><value>Every app</value></data>
   <data name="Alerts_Download" xml:space="preserve"><value>Download</value></data>
@@ -338,7 +328,7 @@
   <data name="PcLimit_InternetOnly" xml:space="preserve"><value>Internet traffic, all apps share it</value></data>
   <data name="PcLimit_WithLan" xml:space="preserve"><value>All traffic, local network included</value></data>
   <data name="PcLimit_Change" xml:space="preserve"><value>Change</value></data>
-  <data name="PcLimit_Title" xml:space="preserve"><value>Whole-PC Limit</value></data>
+  <data name="PcLimit_Title" xml:space="preserve"><value>Whole-PC limit</value></data>
   <data name="PcLimit_Subtitle" xml:space="preserve"><value>One cap that every app on this PC shares.</value></data>
   <data name="PcLimit_Scope" xml:space="preserve"><value>Apps with their own limit stay under both.</value></data>
   <data name="PcLimit_ZeroHint" xml:space="preserve"><value>0 means no cap that way. 0 both ways turns it off.</value></data>
@@ -358,7 +348,7 @@
   <data name="Inline_UnblockHint" xml:space="preserve"><value>Let this app connect again.</value></data>
   <data name="Inline_LimitHint" xml:space="preserve"><value>KB/s each way. Leave a box empty for no limit, then press Enter.</value></data>
   <data name="Inline_BlockedHint" xml:space="preserve"><value>Unblock the app to change its limit or priority.</value></data>
-  <data name="Inline_ServiceHost" xml:space="preserve"><value>Windows runs several services in this process. Right-click it and choose Set Bandwidth Limit to pick which one to limit.</value></data>
+  <data name="Inline_ServiceHost" xml:space="preserve"><value>Windows runs several services in this process. Right-click it and choose Set limit to pick which one to limit.</value></data>
   <data name="Inline_BadNumber" xml:space="preserve"><value>Type a whole number of KB/s, or leave the box empty for no limit.</value></data>
   <data name="Inline_DownloadAutomation" xml:space="preserve"><value>Download limit in KB/s</value></data>
   <data name="Inline_UploadAutomation" xml:space="preserve"><value>Upload limit in KB/s</value></data>
@@ -406,18 +396,13 @@
   <data name="Action_Resume" xml:space="preserve"><value>Resume</value></data>
   <data name="Pause_PauseHint" xml:space="preserve"><value>Pause traffic control and unload the WinDivert driver (for example while playing games with anti-cheat).</value></data>
   <data name="Pause_ResumeHint" xml:space="preserve"><value>Resume traffic control and reapply active rules.</value></data>
-  <data name="Action_RestartAsAdmin" xml:space="preserve"><value>Restart as Administrator</value></data>
-  <data name="Action_RestartAsAdminHint" xml:space="preserve"><value>Relaunch OpenNetLimit with administrator rights so you can change rules, limits, and Ask mode.</value></data>
-  <data name="Elevate_Failed" xml:space="preserve"><value>Could not restart OpenNetLimit as administrator: {0}</value></data>
+  <data name="Action_RestartAsAdmin" xml:space="preserve"><value>Restart as administrator</value></data>
+  <data name="Action_RestartAsAdminHint" xml:space="preserve"><value>Opens OpenNetLimit again with administrator rights, so you can change rules, limits and Ask mode.</value></data>
+  <data name="Elevate_Failed" xml:space="preserve"><value>Couldn't restart OpenNetLimit as administrator: {0}</value></data>
   <data name="Tray_CloseToTray" xml:space="preserve"><value>Close to tray</value></data>
   <data name="Tray_StartMinimized" xml:space="preserve"><value>Start minimized at sign-in</value></data>
-  <data name="Ask_CloseWarningTitle" xml:space="preserve"><value>Ask mode is active</value></data>
-  <data name="Ask_CloseWarningMessage" xml:space="preserve"><value>Ask mode is on. Exiting OpenNetLimit stops new connection prompts from appearing until you open it again.
-
-Choose Yes to hide to the system tray instead, No to exit anyway, or Cancel to stay open.</value></data>
-  <data name="Ask_ExitWarningMessage" xml:space="preserve"><value>Ask mode is on. Exiting OpenNetLimit stops new connection prompts from appearing until you open it again.
-
-Exit OpenNetLimit anyway?</value></data>
+  <data name="Ask_CloseWarningTitle" xml:space="preserve"><value>Exit while Ask mode is on?</value></data>
+  <data name="Ask_CloseWarningMessage" xml:space="preserve"><value>Prompts for new apps stop coming up until you open OpenNetLimit again.</value></data>
   <data name="RuleEditor_DurationLabel" xml:space="preserve"><value>Duration</value></data>
   <data name="Duration_Forever" xml:space="preserve"><value>Forever</value></data>
   <data name="Duration_15m" xml:space="preserve"><value>15 minutes</value></data>
@@ -425,44 +410,43 @@ Exit OpenNetLimit anyway?</value></data>
   <data name="Duration_4h" xml:space="preserve"><value>4 hours</value></data>
   <data name="Duration_24h" xml:space="preserve"><value>24 hours</value></data>
   <data name="Duration_KeepUntil" xml:space="preserve"><value>Keep current (until {0})</value></data>
-  <data name="RuleEditor_ConnectionFilters" xml:space="preserve"><value>Connection filters (optional)</value></data>
-  <data name="RuleEditor_RemoteAddressLabel" xml:space="preserve"><value>Remote IP / CIDR</value></data>
-  <data name="RuleEditor_RemoteAddressHint" xml:space="preserve"><value>Single IP or CIDR subnet, such as 192.168.0.0/16 or 2001:db8::/32.</value></data>
+  <data name="RuleEditor_ConnectionFilters" xml:space="preserve"><value>Only some connections (optional)</value></data>
+  <data name="RuleEditor_RemoteAddressLabel" xml:space="preserve"><value>Remote address</value></data>
+  <data name="RuleEditor_RemoteAddressHint" xml:space="preserve"><value>One address or a range, like 192.168.0.0/16 or 2001:db8::/32.</value></data>
   <data name="RuleEditor_RemotePortLabel" xml:space="preserve"><value>Remote port</value></data>
   <data name="RuleEditor_ProtocolLabel" xml:space="preserve"><value>Protocol</value></data>
   <data name="RuleEditor_ProtocolAny" xml:space="preserve"><value>Any</value></data>
   <data name="RuleEditor_DomainLabel" xml:space="preserve"><value>Domain</value></data>
-  <data name="RuleEditor_DomainHint" xml:space="preserve"><value>Exact hostname or wildcard such as *.example.com.</value></data>
+  <data name="RuleEditor_DomainHint" xml:space="preserve"><value>A host name, or a pattern like *.example.com.</value></data>
   <data name="RuleEditor_CountryLabel" xml:space="preserve"><value>Countries</value></data>
-  <data name="RuleEditor_CountryHint" xml:space="preserve"><value>Comma-separated 2-letter ISO codes such as US, DE.</value></data>
-  <data name="RuleEditor_ConnectionFiltersHint" xml:space="preserve"><value>Leave blank to apply to all connections for this program.</value></data>
-  <data name="RuleEditor_BadAddress" xml:space="preserve"><value>Enter a valid IP address or CIDR subnet (for example 192.168.0.0/16).</value></data>
-  <data name="RuleEditor_BadPort" xml:space="preserve"><value>Port must be a number between 1 and 65535.</value></data>
-  <data name="RuleEditor_BadCountry" xml:space="preserve"><value>Enter comma-separated 2-letter country codes (for example US, DE).</value></data>
-  <data name="History_ProcessFilterAutomation" xml:space="preserve"><value>Filter history by application</value></data>
-  <data name="History_Span24h" xml:space="preserve"><value>24h</value></data>
-  <data name="History_Span7d" xml:space="preserve"><value>7d</value></data>
-  <data name="History_Span30d" xml:space="preserve"><value>30d</value></data>
-  <data name="History_TopAppsTitle" xml:space="preserve"><value>Top applications</value></data>
-  <data name="History_TopAppsAutomation" xml:space="preserve"><value>Top applications usage table</value></data>
-  <data name="History_TopAppsEmpty" xml:space="preserve"><value>No usage recorded for this period yet.</value></data>
+  <data name="RuleEditor_CountryHint" xml:space="preserve"><value>Two-letter codes with commas between them, like US, DE.</value></data>
+  <data name="RuleEditor_ConnectionFiltersHint" xml:space="preserve"><value>Leave these empty to cover everything the program does.</value></data>
+  <data name="RuleEditor_BadAddress" xml:space="preserve"><value>Enter an IP address or a range, like 192.168.0.0/16.</value></data>
+  <data name="RuleEditor_BadPort" xml:space="preserve"><value>Enter a port from 1 to 65535.</value></data>
+  <data name="RuleEditor_BadCountry" xml:space="preserve"><value>Enter two-letter country codes, like US, DE.</value></data>
+  <data name="History_ProcessFilterAutomation" xml:space="preserve"><value>Show the history of one app</value></data>
+  <data name="History_Span24h" xml:space="preserve"><value>24 hours</value></data>
+  <data name="History_Span7d" xml:space="preserve"><value>7 days</value></data>
+  <data name="History_Span30d" xml:space="preserve"><value>30 days</value></data>
+  <data name="History_TopAppsTitle" xml:space="preserve"><value>Top apps</value></data>
+  <data name="History_TopAppsAutomation" xml:space="preserve"><value>Apps with the most traffic</value></data>
+  <data name="History_TopAppsEmpty" xml:space="preserve"><value>No apps recorded for this period yet.</value></data>
   <data name="History_ColumnTotal" xml:space="preserve"><value>Total</value></data>
   <data name="History_ColumnShare" xml:space="preserve"><value>Share</value></data>
-  <data name="ProcessGrid_EmptyDisconnected" xml:space="preserve"><value>Not connected to the OpenNetLimit service. Start the service or wait for reconnection.</value></data>
-  <data name="ProcessGrid_EmptyFiltered" xml:space="preserve"><value>No applications match the current search or filter.</value></data>
-  <data name="ProcessGrid_EmptyWaiting" xml:space="preserve"><value>No active network applications detected yet.</value></data>
-  <data name="Tab_ConnectionLog" xml:space="preserve"><value>Connection Log</value></data>
+  <data name="ProcessGrid_EmptyFiltered" xml:space="preserve"><value>No apps match. Try another search, or turn off Active only.</value></data>
+  <data name="ProcessGrid_EmptyWaiting" xml:space="preserve"><value>No app has used the network yet. Each one shows up here as soon as it does.</value></data>
+  <data name="Tab_ConnectionLog" xml:space="preserve"><value>Connection log</value></data>
   <data name="ConnLog_Title" xml:space="preserve"><value>Connection log</value></data>
-  <data name="ConnLog_Subtitle" xml:space="preserve"><value>Recent blocked, waiting, and established connections reported by the service.</value></data>
+  <data name="ConnLog_Subtitle" xml:space="preserve"><value>Recent connections, newest first.</value></data>
   <data name="ConnLog_Automation" xml:space="preserve"><value>Connection log table</value></data>
-  <data name="ConnLog_SearchPlaceholder" xml:space="preserve"><value>Filter by app, host, or rule...</value></data>
+  <data name="ConnLog_SearchPlaceholder" xml:space="preserve"><value>Filter by app, host or rule…</value></data>
   <data name="ConnLog_SearchAutomation" xml:space="preserve"><value>Filter connection log</value></data>
   <data name="ConnLog_FilterAll" xml:space="preserve"><value>All</value></data>
   <data name="ConnLog_FilterBlocked" xml:space="preserve"><value>Blocked</value></data>
   <data name="ConnLog_FilterWaiting" xml:space="preserve"><value>Waiting</value></data>
   <data name="ConnLog_ActionBlocked" xml:space="preserve"><value>Blocked</value></data>
   <data name="ConnLog_ActionWaiting" xml:space="preserve"><value>Waiting</value></data>
-  <data name="ConnLog_ActionEstablished" xml:space="preserve"><value>Established</value></data>
+  <data name="ConnLog_ActionEstablished" xml:space="preserve"><value>Connected</value></data>
   <data name="ConnLog_ColumnTime" xml:space="preserve"><value>Time</value></data>
   <data name="ConnLog_ColumnAction" xml:space="preserve"><value>Action</value></data>
   <data name="ConnLog_ColumnProtocol" xml:space="preserve"><value>Protocol</value></data>
@@ -471,8 +455,8 @@ Exit OpenNetLimit anyway?</value></data>
   <data name="ConnLog_Copy" xml:space="preserve"><value>Copy</value></data>
   <data name="ConnLog_Clear" xml:space="preserve"><value>Clear</value></data>
   <data name="ConnLog_Copied" xml:space="preserve"><value>Copied {0} entries to the clipboard.</value></data>
-  <data name="ConnLog_CopyFailed" xml:space="preserve"><value>Could not copy to the clipboard: {0}</value></data>
-  <data name="ConnLog_Empty" xml:space="preserve"><value>No connection events match the current filter.</value></data>
+  <data name="ConnLog_CopyFailed" xml:space="preserve"><value>Couldn't copy to the clipboard: {0}</value></data>
+  <data name="ConnLog_Empty" xml:space="preserve"><value>No connections match. Try another search or filter.</value></data>
   <data name="Settings_Button" xml:space="preserve"><value>Settings</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Settings</value></data>
   <data name="Settings_SectionDisplay" xml:space="preserve"><value>Display units</value></data>
@@ -484,94 +468,89 @@ Exit OpenNetLimit anyway?</value></data>
   <data name="Settings_GeoIpLabel" xml:space="preserve"><value>GeoIP</value></data>
   <data name="Settings_ApiKeyLabel" xml:space="preserve"><value>REST API key</value></data>
   <data name="Settings_RetentionLabel" xml:space="preserve"><value>History retention</value></data>
-  <data name="Settings_StatusConfigured" xml:space="preserve"><value>Configured</value></data>
-  <data name="Settings_StatusNotConfigured" xml:space="preserve"><value>Not configured</value></data>
-  <data name="Settings_StatusEnabled" xml:space="preserve"><value>Enabled</value></data>
-  <data name="Settings_StatusDisabled" xml:space="preserve"><value>Disabled</value></data>
-  <data name="Settings_StatusUnavailable" xml:space="preserve"><value>Service disconnected</value></data>
+  <data name="Settings_StatusConfigured" xml:space="preserve"><value>Set up</value></data>
+  <data name="Settings_StatusNotConfigured" xml:space="preserve"><value>Not set up</value></data>
+  <data name="Settings_StatusEnabled" xml:space="preserve"><value>On</value></data>
+  <data name="Settings_StatusDisabled" xml:space="preserve"><value>Off</value></data>
+  <data name="Settings_StatusUnavailable" xml:space="preserve"><value>Service not connected</value></data>
   <data name="Settings_RetentionDays" xml:space="preserve"><value>{0} days</value></data>
-  <data name="Settings_IntegrationsNote" xml:space="preserve"><value>Keys and service integrations are configured on the service host and are never exposed in the UI.</value></data>
+  <data name="Settings_IntegrationsNote" xml:space="preserve"><value>These are set up on the service, not here, so no key ever shows in this window.</value></data>
   <data name="AutoPause_PausedDetail" xml:space="preserve"><value>Auto-paused while {0} is running.</value></data>
-  <data name="AutoPause_Started_Title" xml:space="preserve"><value>Auto-paused for game / anti-cheat</value></data>
-  <data name="AutoPause_Started_Body" xml:space="preserve"><value>Filtering paused and WinDivert unloaded while {0} is running. It resumes automatically when it exits.</value></data>
+  <data name="AutoPause_Started_Title" xml:space="preserve"><value>Paused for a game</value></data>
+  <data name="AutoPause_Started_Body" xml:space="preserve"><value>Filtering is paused and WinDivert is unloaded while {0} runs. It resumes when {0} closes.</value></data>
   <data name="AutoPause_StartedHeld_Body" xml:space="preserve"><value>Auto-paused for {0}, but WinDivert is still loaded: {1}</value></data>
   <data name="AutoPause_Resumed_Title" xml:space="preserve"><value>Filtering resumed</value></data>
   <data name="AutoPause_Resumed_Body" xml:space="preserve"><value>Auto-pause ended after {0} exited.</value></data>
-  <data name="Settings_SectionAutoPause" xml:space="preserve"><value>Anti-cheat auto-pause</value></data>
-  <data name="Settings_AutoPauseEnabled" xml:space="preserve"><value>Auto-pause WinDivert while listed processes run</value></data>
-  <data name="Settings_AutoPauseListLabel" xml:space="preserve"><value>Watched process names (one per line, e.g. VALORANT-Win64-Shipping, cod)</value></data>
-  <data name="Settings_AutoPauseHint" xml:space="preserve"><value>Automatically unloads WinDivert when any listed process starts and resumes after all exit (unless Stay paused is set).</value></data>
-  <data name="Settings_AutoPauseReadOnly" xml:space="preserve"><value>Run as Administrator while connected to the service to edit the auto-pause watchlist.</value></data>
-  <data name="Ask_WildcardPathAutomation" xml:space="preserve"><value>Match future updates using versioned path wildcard</value></data>
-  <data name="Ask_WildcardPath" xml:space="preserve"><value>Match across updates ({0})</value></data>
-  <data name="Ask_PublisherVerified" xml:space="preserve"><value>Signed by {0}: this rule will require this verified publisher.</value></data>
-  <data name="Ask_PublisherUnsigned" xml:space="preserve"><value>Unsigned executable: this wildcard will match any program in that versioned folder.</value></data>
-  <data name="RuleEditor_UseWildcard" xml:space="preserve"><value>Match updates</value></data>
-  <data name="RuleEditor_UseWildcardHint" xml:space="preserve"><value>Replace the versioned folder segment with a * wildcard so the rule survives updates.</value></data>
+  <data name="Settings_SectionAutoPause" xml:space="preserve"><value>Pause for anti-cheat games</value></data>
+  <data name="Settings_AutoPauseEnabled" xml:space="preserve"><value>Pause while any of these programs runs</value></data>
+  <data name="Settings_AutoPauseListLabel" xml:space="preserve"><value>Programs, one per line</value></data>
+  <data name="Settings_AutoPauseHint" xml:space="preserve"><value>Names like VALORANT-Win64-Shipping or cod. The WinDivert driver unloads when one starts and comes back once they've all closed, unless you chose to stay paused.</value></data>
+  <data name="Settings_AutoPauseReadOnly" xml:space="preserve"><value>To change this, run OpenNetLimit as administrator with the service connected.</value></data>
+  <data name="Ask_WildcardPathAutomation" xml:space="preserve"><value>Keep this rule working after the app updates</value></data>
+  <data name="Ask_WildcardPath" xml:space="preserve"><value>Keep after updates ({0})</value></data>
+  <data name="Ask_PublisherVerified" xml:space="preserve"><value>Signed by {0}. The rule only fits programs signed with that name.</value></data>
+  <data name="Ask_PublisherUnsigned" xml:space="preserve"><value>This program isn't signed, so the rule fits any program in that folder.</value></data>
+  <data name="RuleEditor_UseWildcard" xml:space="preserve"><value>Keep after updates</value></data>
+  <data name="RuleEditor_UseWildcardHint" xml:space="preserve"><value>Puts a * where the path has the version number, so the rule still fits after the program updates.</value></data>
   <data name="RuleEditor_PublisherLabel" xml:space="preserve"><value>Publisher</value></data>
-  <data name="RuleEditor_PublisherHint" xml:space="preserve"><value>Optional verified Authenticode signer name (for example Discord Inc.). Unsigned binaries will not match.</value></data>
+  <data name="RuleEditor_PublisherHint" xml:space="preserve"><value>Optional. The name the program is signed with, like Discord Inc. An unsigned program won't match.</value></data>
   <data name="Profile_Label" xml:space="preserve"><value>Profile</value></data>
   <data name="Profile_SelectorAutomation" xml:space="preserve"><value>Active rule profile</value></data>
-  <data name="Profile_AddHint" xml:space="preserve"><value>Create a new rule profile</value></data>
+  <data name="Profile_AddHint" xml:space="preserve"><value>Make a new rule profile</value></data>
   <data name="Profile_AddAutomation" xml:space="preserve"><value>Add rule profile</value></data>
-  <data name="Profile_DeleteHint" xml:space="preserve"><value>Delete the active profile (Default cannot be deleted)</value></data>
-  <data name="Profile_DeleteAutomation" xml:space="preserve"><value>Delete active profile</value></data>
+  <data name="Profile_DeleteHint" xml:space="preserve"><value>Delete this profile. Default always stays.</value></data>
+  <data name="Profile_DeleteAutomation" xml:space="preserve"><value>Delete this profile</value></data>
   <data name="Profile_AddTitle" xml:space="preserve"><value>New rule profile</value></data>
-  <data name="Profile_AddPrompt" xml:space="preserve"><value>Enter a name for the new rule profile (for example Gaming, Work, or Travel):</value></data>
-  <data name="Profile_DeleteTitle" xml:space="preserve"><value>Delete profile</value></data>
-  <data name="Profile_DeleteConfirm" xml:space="preserve"><value>Delete profile "{0}"? Rules assigned to it are kept and stay inactive until reassigned or the profile is recreated.</value></data>
+  <data name="Profile_AddPrompt" xml:space="preserve"><value>A profile is a set of rules you switch to together, like Gaming or Work.</value></data>
   <data name="Profile_SwitchTitle" xml:space="preserve"><value>Switch profile</value></data>
   <data name="Tray_Profile" xml:space="preserve"><value>Profile</value></data>
   <data name="Column_Profile" xml:space="preserve"><value>Profile</value></data>
   <data name="Rules_ProfileAll" xml:space="preserve"><value>All profiles</value></data>
   <data name="RuleEditor_ProfileLabel" xml:space="preserve"><value>Profile</value></data>
-  <data name="RuleEditor_ProfileHint" xml:space="preserve"><value>Apply in all profiles, or only while the chosen profile is active.</value></data>
+  <data name="RuleEditor_ProfileHint" xml:space="preserve"><value>All profiles, or only while the one you pick is active.</value></data>
   <data name="Menu_WhenTransferFinishes" xml:space="preserve"><value>When transfer finishes…</value></data>
   <data name="PowerWatch_DialogTitle" xml:space="preserve"><value>When transfer finishes</value></data>
-  <data name="PowerWatch_DialogSubtitle" xml:space="preserve"><value>Run a one-shot power action after {0} finishes transferring.</value></data>
-  <data name="PowerWatch_ActionLabel" xml:space="preserve"><value>Power action</value></data>
+  <data name="PowerWatch_DialogSubtitle" xml:space="preserve"><value>Sleep, hibernate or shut down once {0} is done.</value></data>
+  <data name="PowerWatch_ActionLabel" xml:space="preserve"><value>Then</value></data>
   <data name="PowerWatch_ActionSleep" xml:space="preserve"><value>Sleep</value></data>
   <data name="PowerWatch_ActionHibernate" xml:space="preserve"><value>Hibernate</value></data>
   <data name="PowerWatch_ActionShutdown" xml:space="preserve"><value>Shut down</value></data>
-  <data name="PowerWatch_ThresholdLabel" xml:space="preserve"><value>Idle threshold</value></data>
-  <data name="PowerWatch_QuietMinutesLabel" xml:space="preserve"><value>Stay below for</value></data>
+  <data name="PowerWatch_ThresholdLabel" xml:space="preserve"><value>Finished when below</value></data>
+  <data name="PowerWatch_QuietMinutesLabel" xml:space="preserve"><value>For at least</value></data>
   <data name="PowerWatch_MinutesUnit" xml:space="preserve"><value>minutes</value></data>
-  <data name="PowerWatch_Hint" xml:space="preserve"><value>Arms only after traffic rises above the threshold, resets if transfer resumes, and restores the window during the final 60 seconds so you can cancel.</value></data>
-  <data name="PowerWatch_StartButton" xml:space="preserve"><value>Start watch</value></data>
+  <data name="PowerWatch_Hint" xml:space="preserve"><value>It waits until the app goes above that speed first, and starts over if the transfer picks up again. The last 60 seconds bring this window back so you can cancel.</value></data>
+  <data name="PowerWatch_StartButton" xml:space="preserve"><value>Start waiting</value></data>
   <data name="PowerWatch_BadThreshold" xml:space="preserve"><value>Enter a whole number between 1 and 1,048,576 KB/s.</value></data>
   <data name="PowerWatch_BadMinutes" xml:space="preserve"><value>Enter a whole number of minutes between 1 and 240.</value></data>
-  <data name="PowerWatch_BannerWaiting" xml:space="preserve"><value>Watching {0}: waiting for traffic above {1} before arming ({2}).</value></data>
-  <data name="PowerWatch_BannerArmed" xml:space="preserve"><value>Watching {0}: armed ({1} after {2} min below {3}).</value></data>
-  <data name="PowerWatch_BannerCountdown" xml:space="preserve"><value>{0} transfer looks finished: {1} in {2}.</value></data>
+  <data name="PowerWatch_BannerWaiting" xml:space="preserve"><value>{2} when {0} finishes. Waiting for it to go above {1} first.</value></data>
+  <data name="PowerWatch_BannerArmed" xml:space="preserve"><value>{1} when {0} finishes, once it stays below {3} for {2} min.</value></data>
+  <data name="PowerWatch_BannerCountdown" xml:space="preserve"><value>{0} looks finished. {1} in {2}.</value></data>
   <data name="PowerWatch_EditButton" xml:space="preserve"><value>Edit</value></data>
   <data name="PowerWatch_CancelButton" xml:space="preserve"><value>Cancel</value></data>
-  <data name="PowerWatch_FinalWarningTitle" xml:space="preserve"><value>Transfer finished: action imminent</value></data>
-  <data name="PowerWatch_FinalWarningBody" xml:space="preserve"><value>{0} is idle. {1} in {2} unless canceled.</value></data>
-  <data name="PowerWatch_FailedTitle" xml:space="preserve"><value>Power action failed</value></data>
+  <data name="PowerWatch_FinalWarningTitle" xml:space="preserve"><value>Transfer finished</value></data>
+  <data name="PowerWatch_FinalWarningBody" xml:space="preserve"><value>{0} looks finished. {1} in {2} unless you cancel.</value></data>
+  <data name="PowerWatch_FailedTitle" xml:space="preserve"><value>Couldn't turn off or sleep the PC</value></data>
   <data name="RuleEditor_StartTimeAutomation" xml:space="preserve"><value>Start time</value></data>
   <data name="RuleEditor_EndTimeAutomation" xml:space="preserve"><value>End time</value></data>
   <data name="RuleEditor_QuotaPeriodAutomation" xml:space="preserve"><value>Data cap period</value></data>
   <data name="RuleEditor_AddNetworkDisabledHint" xml:space="preserve"><value>Connect to the service while online to add the current network.</value></data>
-  <data name="PowerWatch_EditAutomation" xml:space="preserve"><value>Edit power watch</value></data>
-  <data name="PowerWatch_CancelAutomation" xml:space="preserve"><value>Cancel power watch</value></data>
-  <data name="PowerWatch_CloseWarningTitle" xml:space="preserve"><value>Power watch is active</value></data>
-  <data name="PowerWatch_CloseWarningMessage" xml:space="preserve"><value>A transfer power watch is active. Exiting OpenNetLimit will cancel it.
-
-Exit anyway?</value></data>
-  <data name="PowerWatch_MenuDisabledHint" xml:space="preserve"><value>Select a single application while connected to watch its transfer.</value></data>
+  <data name="PowerWatch_EditAutomation" xml:space="preserve"><value>Change what happens when the transfer finishes</value></data>
+  <data name="PowerWatch_CancelAutomation" xml:space="preserve"><value>Cancel what happens when the transfer finishes</value></data>
+  <data name="PowerWatch_CloseWarningTitle" xml:space="preserve"><value>Exit before the transfer finishes?</value></data>
+  <data name="PowerWatch_CloseWarningMessage" xml:space="preserve"><value>OpenNetLimit is waiting for a transfer to finish so it can turn off the PC or put it to sleep. If you exit, it won't.</value></data>
+  <data name="PowerWatch_MenuDisabledHint" xml:space="preserve"><value>Select one app while the service is connected.</value></data>
   <data name="PowerWatch_SleepFailed" xml:space="preserve"><value>Windows couldn't enter Sleep mode.</value></data>
   <data name="PowerWatch_HibernateFailed" xml:space="preserve"><value>Windows couldn't enter Hibernate mode (hibernation may be disabled).</value></data>
   <data name="PowerWatch_ShutdownStartFailed" xml:space="preserve"><value>Couldn't start Windows shutdown.</value></data>
   <data name="PowerWatch_ShutdownExitFailed" xml:space="preserve"><value>Windows shutdown failed (exit code {0}).</value></data>
-  <data name="Settings_InvalidServiceResponse" xml:space="preserve"><value>Invalid response from the service.</value></data>
-  <data name="Settings_StartupWriteFailed" xml:space="preserve"><value>Couldn't update the Windows sign-in startup setting.</value></data>
+  <data name="Settings_InvalidServiceResponse" xml:space="preserve"><value>The service sent back something OpenNetLimit couldn't read.</value></data>
+  <data name="Settings_StartupWriteFailed" xml:space="preserve"><value>Couldn't change whether OpenNetLimit starts when you sign in.</value></data>
   <data name="Rules_InactiveProfile" xml:space="preserve"><value>Other profile</value></data>
   <data name="Rules_SelectRowHint" xml:space="preserve"><value>Select a rule first.</value></data>
   <data name="Alerts_SelectRowHint" xml:space="preserve"><value>Select an alert first.</value></data>
-  <data name="ConnLog_CopyHint" xml:space="preserve"><value>Copy selected rows, or all visible rows when none are selected</value></data>
-  <data name="ConnLog_ClearHint" xml:space="preserve"><value>Hide current connection log rows in this view</value></data>
-  <data name="ConnLog_EmptyDisconnected" xml:space="preserve"><value>Not connected to the OpenNetLimit service.</value></data>
-  <data name="History_ChartEmpty" xml:space="preserve"><value>No bandwidth history recorded for this selection yet.</value></data>
+  <data name="ConnLog_CopyHint" xml:space="preserve"><value>Copies the selected rows, or every row showing when none are selected</value></data>
+  <data name="ConnLog_ClearHint" xml:space="preserve"><value>Empties this list. The service keeps its own log.</value></data>
+  <data name="History_ChartEmpty" xml:space="preserve"><value>No traffic recorded for this period yet.</value></data>
   <data name="RateUnit_KilobitsPerSecond" xml:space="preserve"><value>Kbps</value></data>
   <data name="Column_LimitKilobits" xml:space="preserve"><value>Limit (Kbps)</value></data>
   <data name="Inline_LimitHintBits" xml:space="preserve"><value>Kbps each way. Leave a box empty for no limit, then press Enter.</value></data>
@@ -583,4 +562,30 @@ Exit anyway?</value></data>
   <data name="RuleEditor_NeedThrottleBits" xml:space="preserve"><value>Enter the speed to slow it to, above 0 Kbps.</value></data>
   <data name="AlertEditor_NeedThresholdBits" xml:space="preserve"><value>Enter a speed above 0 Kbps.</value></data>
   <data name="PowerWatch_BadThresholdBits" xml:space="preserve"><value>Enter a whole number between 1 and 8,589,934 Kbps.</value></data>
+  <data name="Empty_NotConnected" xml:space="preserve"><value>Not connected to the OpenNetLimit service, so there's nothing to show yet. This fills in as soon as it's back.</value></data>
+  <data name="Edit_NotConnected" xml:space="preserve"><value>Nothing can be changed until the OpenNetLimit service is connected.</value></data>
+  <data name="Metric_Waiting" xml:space="preserve"><value>Waiting for the service</value></data>
+  <data name="PcLimit_Unknown" xml:space="preserve"><value>Unknown</value></data>
+  <data name="ProcessGrid_EmptyConnecting" xml:space="preserve"><value>Connecting to the OpenNetLimit service…</value></data>
+  <data name="History_LoadFailed" xml:space="preserve"><value>The service couldn't send this. Try Refresh.</value></data>
+  <data name="ConnLog_EmptyYet" xml:space="preserve"><value>No connections yet. New ones show up here as apps make them.</value></data>
+  <data name="Loading_Automation" xml:space="preserve"><value>Loading</value></data>
+  <data name="Notice_Dismiss" xml:space="preserve"><value>Dismiss</value></data>
+  <data name="Profile_Created" xml:space="preserve"><value>Created the profile {0} and switched to it.</value></data>
+  <data name="Profile_Deleted" xml:space="preserve"><value>Deleted the profile {0}. Its rules are kept, but they're off without it.</value></data>
+  <data name="Profile_Restored" xml:space="preserve"><value>Restored the profile {0}.</value></data>
+  <data name="Update_OpenFailed" xml:space="preserve"><value>Couldn't open {0}: {1}</value></data>
+  <data name="ConnLog_CopiedOne" xml:space="preserve"><value>Copied 1 entry to the clipboard.</value></data>
+  <data name="Choice_HideToTray" xml:space="preserve"><value>Hide to tray</value></data>
+  <data name="Choice_ExitAnyway" xml:space="preserve"><value>Exit anyway</value></data>
+  <data name="Process_IdHint" xml:space="preserve"><value>Process ID {0}</value></data>
+  <data name="Profile_NameLabel" xml:space="preserve"><value>Name</value></data>
+  <data name="Profile_Add" xml:space="preserve"><value>Add profile</value></data>
+  <data name="Profile_NameEmpty" xml:space="preserve"><value>Give the profile a name.</value></data>
+  <data name="Profile_NameBad" xml:space="preserve"><value>That name won't work. Leave out / and \.</value></data>
+  <data name="Profile_NameTaken" xml:space="preserve"><value>There's already a profile called {0}.</value></data>
+  <data name="Profile_DefaultName" xml:space="preserve"><value>Default</value></data>
+  <data name="Connections_Failed" xml:space="preserve"><value>Couldn't read this app's connections. Trying again.</value></data>
+  <data name="Connections_Reading" xml:space="preserve"><value>Reading its connections…</value></data>
+  <data name="Connections_LocalPort" xml:space="preserve"><value>Local port</value></data>
 </root>

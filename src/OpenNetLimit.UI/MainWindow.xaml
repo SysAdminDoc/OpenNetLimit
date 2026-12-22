@@ -17,6 +17,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -25,7 +26,7 @@
                 Background="{DynamicResource PanelBackgroundBrush}"
                 BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="0,0,0,1"
-                Padding="24,17">
+                Padding="24,14">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -34,51 +35,60 @@
                 </Grid.ColumnDefinitions>
 
                 <Image Grid.Column="0" Source="Assets/OpenNetLimit.png"
-                       Width="48" Height="48" Margin="0,0,14,0"
+                       Width="44" Height="44" Margin="0,0,14,0"
                        VerticalAlignment="Center"
                        AutomationProperties.Name="{loc:Loc Setup_LogoAutomation}"/>
 
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
-                    <TextBlock Text="{loc:Loc Main_Title}" FontSize="22" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Text="{loc:Loc Main_Subtitle}" Style="{StaticResource SectionSubtitle}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{loc:Loc Main_Title}" Style="{StaticResource DialogTitle}"/>
+                    <TextBlock Text="{loc:Loc Main_Subtitle}" Style="{StaticResource SectionSubtitle}" Margin="0,2,0,0"
+                               TextTrimming="CharacterEllipsis" loc:TrimmedText.ShowInFullOnHover="True"/>
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
-                        <TextBlock Text="{loc:Loc Profile_Label}" Style="{StaticResource SectionSubtitle}"
-                                   VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <ComboBox x:Name="ProfileCombo"
-                                  ItemsSource="{Binding Profiles}"
-                                  SelectedItem="{Binding ActiveProfile, Mode=OneWay}"
-                                  MinWidth="110" MaxWidth="150"
-                                  MinHeight="28" Height="28" Padding="8,2" FontSize="12"
-                                  VerticalAlignment="Center"
-                                  IsEnabled="{Binding CanManageProfiles}"
-                                  ToolTip="{Binding ProfileHint}"
-                                  ToolTipService.ShowOnDisabled="True"
-                                  SelectionChanged="OnProfileSelectionChanged"
-                                  AutomationProperties.Name="{loc:Loc Profile_SelectorAutomation}"/>
-                        <Button x:Name="AddProfileButton"
-                                Content="+"
-                                Style="{StaticResource CompactButton}"
-                                Margin="4,0,0,0" MinWidth="28" Padding="6,2"
-                                VerticalAlignment="Center"
-                                Click="OnAddProfile"
-                                IsEnabled="{Binding CanManageProfiles}"
-                                ToolTip="{Binding ProfileAddHint}"
-                                ToolTipService.ShowOnDisabled="True"
-                                AutomationProperties.Name="{loc:Loc Profile_AddAutomation}"/>
-                        <Button x:Name="DeleteProfileButton"
-                                Content="&#x2212;"
-                                Style="{StaticResource CompactButton}"
-                                Margin="4,0,0,0" MinWidth="28" Padding="6,2"
-                                VerticalAlignment="Center"
-                                Click="OnDeleteProfile"
-                                IsEnabled="{Binding CanDeleteActiveProfile}"
-                                ToolTip="{Binding ProfileDeleteHint}"
-                                ToolTipService.ShowOnDisabled="True"
-                                AutomationProperties.Name="{loc:Loc Profile_DeleteAutomation}"/>
-                    </StackPanel>
+                    <TextBlock Text="{loc:Loc Profile_Label}" Style="{StaticResource SectionSubtitle}"
+                               VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <ComboBox x:Name="ProfileCombo"
+                              ItemsSource="{Binding Profiles}"
+                              SelectedItem="{Binding ActiveProfile, Mode=OneWay}"
+                              MinWidth="110" MaxWidth="150"
+                              MinHeight="28" Height="28" Padding="8,2" FontSize="12"
+                              VerticalAlignment="Center"
+                              IsEnabled="{Binding CanManageProfiles}"
+                              ToolTip="{Binding ProfileHint}"
+                              ToolTipService.ShowOnDisabled="True"
+                              SelectionChanged="OnProfileSelectionChanged"
+                              AutomationProperties.Name="{loc:Loc Profile_SelectorAutomation}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock TextTrimming="CharacterEllipsis">
+                                    <TextBlock.Text>
+                                        <MultiBinding Converter="{StaticResource ProfileName}">
+                                            <Binding/>
+                                            <Binding Path="[Profile_DefaultName]" Source="{x:Static loc:LocalizationManager.Instance}"/>
+                                        </MultiBinding>
+                                    </TextBlock.Text>
+                                </TextBlock>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button x:Name="AddProfileButton"
+                            Content="&#xE710;"
+                            Style="{StaticResource IconButton}"
+                            Margin="4,0,0,0"
+                            Click="OnAddProfile"
+                            IsEnabled="{Binding CanManageProfiles}"
+                            ToolTip="{Binding ProfileAddHint}"
+                            AutomationProperties.Name="{loc:Loc Profile_AddAutomation}"/>
+                    <Button x:Name="DeleteProfileButton"
+                            Content="&#xE74D;"
+                            Style="{StaticResource IconButton}"
+                            Margin="4,0,0,0"
+                            Click="OnDeleteProfile"
+                            IsEnabled="{Binding CanDeleteActiveProfile}"
+                            ToolTip="{Binding ProfileDeleteHint}"
+                            AutomationProperties.Name="{loc:Loc Profile_DeleteAutomation}"/>
+                    <Border Width="1" Height="20" Background="{DynamicResource BorderBrush}" Margin="12,0"/>
                     <Button x:Name="SettingsButton"
                             Content="{loc:Loc Settings_Button}"
                             Style="{StaticResource CompactButton}"
@@ -90,8 +100,8 @@
                     <Button x:Name="PauseResumeButton"
                             Content="{Binding PauseResumeDisplay}"
                             Style="{StaticResource CompactButton}"
-                            Margin="0,0,10,0"
-                            MinWidth="84"
+                            Margin="0,0,12,0"
+                            MinWidth="76"
                             VerticalAlignment="Center"
                             Click="OnTogglePause"
                             IsEnabled="{Binding CanControlEngine}"
@@ -99,45 +109,40 @@
                             ToolTipService.ShowOnDisabled="True"
                             AutomationProperties.Name="{Binding PauseResumeDisplay}"/>
                     <Border Style="{StaticResource CardBorder}"
-                            CornerRadius="8" Padding="13,9" MaxWidth="380"
-                            ToolTip="{Binding StatusDetail}"
+                            CornerRadius="8" Padding="13,7" MaxWidth="260"
                             AutomationProperties.Name="{loc:Loc ServiceStatus_Automation}">
-                        <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="9" Height="9" Margin="0,3,9,0"
+                        <DockPanel>
+                            <Ellipse DockPanel.Dock="Left" Width="9" Height="9" Margin="0,3,9,0"
                                      Fill="{Binding StatusColor}" VerticalAlignment="Top"
                                      IsHitTestVisible="False"/>
                             <StackPanel>
                                 <TextBlock Text="{loc:Loc Service_Label}" Style="{StaticResource EyebrowText}"/>
-                                <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold"
-                                           AutomationProperties.LiveSetting="Polite"/>
-                                <TextBlock Text="{Binding StatusDetail}" TextWrapping="Wrap" MaxWidth="330"
-                                           Margin="0,3,0,0" FontSize="11.5"
-                                           Foreground="{DynamicResource MutedTextBrush}"
-                                           AutomationProperties.LiveSetting="Polite">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding StatusDetail}" Value="{x:Null}">
-                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
+                                <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                           loc:Announce.Text="{Binding StatusText}"/>
                             </StackPanel>
-                        </StackPanel>
+                        </DockPanel>
                     </Border>
                 </StackPanel>
             </Grid>
         </Border>
 
-        <Border Grid.Row="1"
+        <!-- What's wrong with the engine and what to do about it, whenever there is something. -->
+        <Border Grid.Row="1" x:Name="StatusBanner" Style="{StaticResource Banner}"
+                BorderBrush="{Binding StatusColor}"
+                Visibility="{Binding HasStatusDetail, Converter={StaticResource BoolToVisibility}}">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Left" Text="{Binding StatusGlyph}" Style="{StaticResource Glyph}"
+                           Foreground="{Binding StatusColor}" Margin="0,0,12,0"/>
+                <TextBlock Text="{Binding StatusDetail}" TextWrapping="Wrap" VerticalAlignment="Center"
+                           loc:Announce.Text="{Binding StatusDetail}"/>
+            </DockPanel>
+        </Border>
+
+        <Border Grid.Row="2"
                 x:Name="PowerWatchBanner"
-                Visibility="{Binding HasPowerWatch, Converter={StaticResource BoolToVisibility}}"
-                Margin="24,12,24,0" Padding="14,10" CornerRadius="8" BorderThickness="1">
+                Visibility="{Binding HasPowerWatch, Converter={StaticResource BoolToVisibility}}">
             <Border.Style>
-                <Style TargetType="Border">
-                    <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}"/>
+                <Style TargetType="Border" BasedOn="{StaticResource Banner}">
                     <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding IsPowerWatchFinalWarning}" Value="True">
@@ -174,8 +179,92 @@
             </Grid>
         </Border>
 
-        <TabControl Grid.Row="2" x:Name="MainTabs" Margin="24,14,24,12"
+        <TabControl Grid.Row="3" x:Name="MainTabs" Margin="24,14,24,12"
                     SelectionChanged="OnTabChanged">
+            <TabControl.Template>
+                <!-- The headers, and beside them the one line that says how the last thing turned out. A long
+                     one grows down over the page rather than pushing it, so nothing moves under the pointer. -->
+                <ControlTemplate TargetType="TabControl">
+                    <Grid KeyboardNavigation.TabNavigation="Local">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <TabPanel x:Name="HeaderPanel" IsItemsHost="True" HorizontalAlignment="Left"
+                                  KeyboardNavigation.TabIndex="1"/>
+                        <Grid Grid.RowSpan="2" Panel.ZIndex="1" VerticalAlignment="Top"
+                              KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Width="{Binding ActualWidth, ElementName=HeaderPanel}"/>
+                            <Border Grid.Column="1" x:Name="NoticeCard" HorizontalAlignment="Right"
+                                    MouseEnter="OnNoticePointerEntered" MouseLeave="OnNoticePointerLeft"
+                                    IsKeyboardFocusWithinChanged="OnNoticeFocusChanged"
+                                    Visibility="{Binding Notice.IsVisible, Converter={StaticResource BoolToVisibility}}">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}"/>
+                                        <Setter Property="BorderThickness" Value="1"/>
+                                        <Setter Property="CornerRadius" Value="6"/>
+                                        <Setter Property="Padding" Value="12,4,4,4"/>
+                                        <Setter Property="Margin" Value="12,0,0,0"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Notice.IsError}" Value="True">
+                                                <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
+                                            </DataTrigger>
+                                            <Trigger Property="IsVisible" Value="True">
+                                                <Trigger.EnterActions>
+                                                    <BeginStoryboard>
+                                                        <Storyboard>
+                                                            <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1"
+                                                                             Duration="{x:Static loc:Motion.Enter}"/>
+                                                        </Storyboard>
+                                                    </BeginStoryboard>
+                                                </Trigger.EnterActions>
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" Margin="0,0,9,0">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource Glyph}">
+                                                <Setter Property="Text" Value="&#xE73E;"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Notice.IsError}" Value="True">
+                                                        <Setter Property="Text" Value="&#xE7BA;"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <Button DockPanel.Dock="Right" Content="&#xE711;" Style="{StaticResource IconButton}"
+                                            Background="Transparent" BorderBrush="Transparent"
+                                            Margin="6,0,0,0" Width="26" Height="26" MinHeight="26" FontSize="11"
+                                            Click="OnDismissNotice" ToolTip="{loc:Loc Notice_Dismiss}"
+                                            AutomationProperties.Name="{loc:Loc Notice_Dismiss}"/>
+                                    <Button DockPanel.Dock="Right" Content="{Binding Notice.ActionText}" Style="{StaticResource CompactButton}"
+                                            Margin="12,0,0,0" Height="26" MinHeight="26" Padding="10,2"
+                                            Click="OnNoticeAction"
+                                            Visibility="{Binding Notice.HasAction, Converter={StaticResource BoolToVisibility}}"
+                                            AutomationProperties.Name="{Binding Notice.ActionText}"/>
+                                    <TextBlock Text="{Binding Notice.Text}" ToolTip="{Binding Notice.Detail}"
+                                               TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12"
+                                               loc:Announce.Text="{Binding Notice.Text}"/>
+                                </DockPanel>
+                            </Border>
+                        </Grid>
+                        <ContentPresenter Grid.Row="1" x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"
+                                          KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="3"
+                                          KeyboardNavigation.DirectionalNavigation="Contained"/>
+                    </Grid>
+                </ControlTemplate>
+            </TabControl.Template>
             <TabItem Header="{loc:Loc Tab_Realtime}">
                 <Grid Margin="0,12,0,0" SizeChanged="OnRealtimeSizeChanged">
                     <!-- On a tab too short for the chart and five apps, the chart steps aside (OnRealtimeSizeChanged).
@@ -186,8 +275,39 @@
                         <RowDefinition x:Name="AppListRow" Height="2*"/>
                     </Grid.RowDefinitions>
 
+
                     <Grid Grid.Row="0" Margin="0,0,0,12"
                           AutomationProperties.Name="{loc:Loc TrafficSummary_Automation}">
+                        <Grid.Resources>
+                            <!-- Nothing here is known without the service, so the numbers step back until it's there. -->
+                            <Style x:Key="LiveValue" TargetType="TextBlock" BasedOn="{StaticResource MetricValue}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsServiceConnected}" Value="False">
+                                        <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                            <Style x:Key="DownloadValue" TargetType="TextBlock" BasedOn="{StaticResource LiveValue}">
+                                <Setter Property="Foreground" Value="{DynamicResource DownloadBrush}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsServiceConnected}" Value="False">
+                                        <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                            <Style x:Key="UploadValue" TargetType="TextBlock" BasedOn="{StaticResource LiveValue}">
+                                <Setter Property="Foreground" Value="{DynamicResource UploadBrush}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsServiceConnected}" Value="False">
+                                        <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                            <Style x:Key="CardHint" TargetType="TextBlock" BasedOn="{StaticResource SectionSubtitle}">
+                                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                <Setter Property="loc:TrimmedText.ShowInFullOnHover" Value="True"/>
+                            </Style>
+                        </Grid.Resources>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="12"/>
@@ -201,16 +321,15 @@
                         <Border Grid.Column="0" Style="{StaticResource CardBorder}" Padding="16,13">
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="4"/>
+                                    <ColumnDefinition Width="3"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <Border Background="{DynamicResource DownloadBrush}" CornerRadius="2" Margin="0,1,0,1"/>
+                                <Border Background="{DynamicResource DownloadBrush}" Margin="0,1"/>
                                 <StackPanel Grid.Column="1" Margin="13,0,0,0">
-                                    <TextBlock Text="{loc:Loc Metric_Download}" Style="{StaticResource EyebrowText}"/>
-                                    <TextBlock Text="{Binding TotalDownload, Mode=OneWay}" FontSize="24" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource DownloadBrush}"
+                                    <TextBlock Text="{loc:Loc Metric_Download}" Style="{StaticResource EyebrowText}" Foreground="{DynamicResource DownloadBrush}"/>
+                                    <TextBlock Text="{Binding TotalDownload, Mode=OneWay}" Style="{StaticResource DownloadValue}"
                                                AutomationProperties.Name="{Binding DownloadSpeedName}"/>
-                                    <TextBlock Text="{loc:Loc Metric_LiveTotal}" Style="{StaticResource SectionSubtitle}"/>
+                                    <TextBlock Text="{Binding SpeedHint}" Style="{StaticResource CardHint}"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -218,50 +337,46 @@
                         <Border Grid.Column="2" Style="{StaticResource CardBorder}" Padding="16,13">
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="4"/>
+                                    <ColumnDefinition Width="3"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <Border Background="{DynamicResource UploadBrush}" CornerRadius="2" Margin="0,1,0,1"/>
+                                <Border Background="{DynamicResource UploadBrush}" Margin="0,1"/>
                                 <StackPanel Grid.Column="1" Margin="13,0,0,0">
                                     <TextBlock Text="{loc:Loc Metric_Upload}" Style="{StaticResource EyebrowText}" Foreground="{DynamicResource UploadBrush}"/>
-                                    <TextBlock Text="{Binding TotalUpload, Mode=OneWay}" FontSize="24" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource UploadBrush}"
+                                    <TextBlock Text="{Binding TotalUpload, Mode=OneWay}" Style="{StaticResource UploadValue}"
                                                AutomationProperties.Name="{Binding UploadSpeedName}"/>
-                                    <TextBlock Text="{loc:Loc Metric_LiveTotal}" Style="{StaticResource SectionSubtitle}"/>
+                                    <TextBlock Text="{Binding SpeedHint}" Style="{StaticResource CardHint}"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
 
                         <Border Grid.Column="4" Style="{StaticResource CardBorder}" Padding="16,13">
                             <StackPanel>
-                                <TextBlock Text="{loc:Loc Metric_Applications}" Style="{StaticResource EyebrowText}"/>
-                                <TextBlock Text="{Binding ActiveConnectionCount}" FontSize="24" FontWeight="SemiBold"/>
-                                <TextBlock Text="{loc:Loc Metric_ApplicationsHint}" Style="{StaticResource SectionSubtitle}"/>
+                                <TextBlock Text="{loc:Loc Metric_Applications}" Style="{StaticResource EyebrowText}"
+                                           TextTrimming="CharacterEllipsis" loc:TrimmedText.ShowInFullOnHover="True"/>
+                                <TextBlock Text="{Binding ActiveAppCount}" Style="{StaticResource LiveValue}"/>
+                                <TextBlock Text="{Binding ActiveAppsHint}" Style="{StaticResource CardHint}"/>
                             </StackPanel>
                         </Border>
 
-                        <Border Grid.Column="6" Style="{StaticResource CardBorder}" Padding="16,8"
+                        <Border Grid.Column="6" Style="{StaticResource CardBorder}" Padding="16,13"
                                 AutomationProperties.Name="{loc:Loc Metric_PcLimit}">
                             <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
-                                <TextBlock Text="{loc:Loc Metric_PcLimit}" Style="{StaticResource EyebrowText}"/>
-                                <TextBlock Grid.Row="1" Text="{Binding PcLimitDisplay}" FontSize="18" FontWeight="SemiBold"
-                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding PcLimitDisplay}"
-                                           AutomationProperties.LiveSetting="Polite"/>
-                                <Grid Grid.Row="2" Margin="0,1,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{Binding PcLimitHint}" VerticalAlignment="Center"
-                                               TextTrimming="CharacterEllipsis" ToolTip="{Binding PcLimitHint}"
-                                               AutomationProperties.LiveSetting="Polite">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="{loc:Loc Metric_PcLimit}" Style="{StaticResource EyebrowText}"
+                                               TextTrimming="CharacterEllipsis" loc:TrimmedText.ShowInFullOnHover="True"/>
+                                    <!-- Two limits side by side are longer than one number, so they shrink to stay whole. -->
+                                    <Viewbox Height="32" HorizontalAlignment="Left" Stretch="Uniform" StretchDirection="DownOnly">
+                                        <TextBlock Text="{Binding PcLimitDisplay}" Style="{StaticResource LiveValue}"
+                                                   loc:Announce.Text="{Binding PcLimitDisplay}"/>
+                                    </Viewbox>
+                                    <TextBlock Text="{Binding PcLimitHint}" loc:Announce.Text="{Binding PcLimitHint}">
                                         <TextBlock.Style>
-                                            <Style TargetType="TextBlock" BasedOn="{StaticResource SectionSubtitle}">
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource CardHint}">
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding PcLimitHintIsError}" Value="True">
                                                         <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
@@ -270,10 +385,10 @@
                                             </Style>
                                         </TextBlock.Style>
                                     </TextBlock>
-                                    <Button Grid.Column="1" Content="{loc:Loc PcLimit_Change}" Style="{StaticResource CompactButton}"
-                                            Margin="8,0,0,0" Click="OnSetPcLimit" IsEnabled="{Binding CanEditPcLimit}"
-                                            ToolTipService.ShowOnDisabled="True" ToolTip="{Binding PcLimitButtonHint}"/>
-                                </Grid>
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="{loc:Loc PcLimit_Change}" Style="{StaticResource CompactButton}"
+                                        Margin="12,0,0,0" VerticalAlignment="Center" Click="OnSetPcLimit" IsEnabled="{Binding CanEditPcLimit}"
+                                        ToolTipService.ShowOnDisabled="True" ToolTip="{Binding PcLimitButtonHint}"/>
                             </Grid>
                         </Border>
                     </Grid>
@@ -284,23 +399,21 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
-                            <Grid Grid.Row="0" Margin="0,0,0,5">
+                            <Grid Grid.Row="0" Margin="0,0,0,6">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <StackPanel>
+                                <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="{loc:Loc Chart_LiveTitle}" Style="{StaticResource SectionTitle}"/>
-                                    <TextBlock Text="{loc:Loc Chart_LiveSubtitle}" Style="{StaticResource SectionSubtitle}"/>
+                                    <TextBlock Text="{loc:Loc Chart_WindowLabel}" Style="{StaticResource SectionSubtitle}"
+                                               VerticalAlignment="Bottom" Margin="10,0,0,2"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Border Width="14" Height="3" CornerRadius="2" Background="{DynamicResource DownloadBrush}"/>
-                                    <TextBlock Text="{loc:Loc Chart_Download}" Margin="6,0,14,0"
-                                               Foreground="{DynamicResource MutedTextBrush}" FontSize="11"/>
-                                    <Border Width="14" Height="3" CornerRadius="2" Background="{DynamicResource UploadBrush}"/>
-                                    <TextBlock Text="{loc:Loc Chart_Upload}" Margin="6,0,18,0"
-                                               Foreground="{DynamicResource MutedTextBrush}" FontSize="11"/>
-                                    <TextBlock Text="{loc:Loc Chart_WindowLabel}" Style="{StaticResource EyebrowText}"/>
+                                    <Rectangle Width="14" Height="3" Fill="{DynamicResource DownloadBrush}"/>
+                                    <TextBlock Text="{loc:Loc Chart_Download}" Style="{StaticResource SectionSubtitle}" Margin="6,0,16,0"/>
+                                    <Rectangle Width="14" Height="3" Fill="{DynamicResource UploadBrush}"/>
+                                    <TextBlock Text="{loc:Loc Chart_Upload}" Style="{StaticResource SectionSubtitle}" Margin="6,0,0,0"/>
                                 </StackPanel>
                             </Grid>
                             <lvc:CartesianChart Grid.Row="1"
@@ -310,7 +423,7 @@
                                                 XAxes="{Binding ChartXAxes}"
                                                 TooltipBackgroundPaint="{Binding ChartTooltipBackgroundPaint}"
                                                 TooltipTextPaint="{Binding ChartTooltipTextPaint}"
-                                                AnimationsSpeed="00:00:00.200"
+                                                AnimationsSpeed="{x:Static loc:Motion.ChartSpeed}"
                                                 AutomationProperties.Name="{loc:Loc Chart_Automation}"/>
                         </Grid>
                     </Border>
@@ -328,63 +441,35 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,12,0">
                                     <TextBlock Text="{loc:Loc ProcessList_Title}" Style="{StaticResource SectionTitle}"/>
-                                    <TextBlock Text="{loc:Loc ProcessList_Hint}" Style="{StaticResource SectionSubtitle}" TextWrapping="Wrap"/>
-                                    <TextBlock Text="{Binding LimitMessage}" TextWrapping="Wrap" Margin="0,4,0,0"
-                                               Visibility="{Binding HasLimitMessage, Converter={StaticResource BoolToVisibility}}"
-                                               AutomationProperties.LiveSetting="Polite">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding LimitMessageIsError}" Value="True">
-                                                        <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
+                                    <TextBlock Text="{loc:Loc ProcessList_Hint}" Style="{StaticResource SectionSubtitle}"
+                                               TextTrimming="CharacterEllipsis" loc:TrimmedText.ShowInFullOnHover="True"/>
                                 </StackPanel>
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                        <Grid Width="180" Margin="0,0,10,0">
-                                            <TextBox x:Name="ProcessSearchBox"
-                                                     Text="{Binding ProcessSearchText, UpdateSourceTrigger=PropertyChanged}"
-                                                     MinHeight="28" Height="28" Padding="8,2" FontSize="12"
-                                                     KeyDown="OnSearchBoxKeyDown"
-                                                     AutomationProperties.Name="{loc:Loc ProcessList_SearchAutomation}"/>
-                                            <TextBlock Text="{loc:Loc ProcessList_SearchPlaceholder}"
-                                                       Margin="10,0,8,0" VerticalAlignment="Center" FontSize="12"
-                                                       Foreground="{DynamicResource MutedTextBrush}" IsHitTestVisible="False">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding Text, ElementName=ProcessSearchBox}" Value="">
-                                                                <Setter Property="Visibility" Value="Visible"/>
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                        </Grid>
-                                        <CheckBox x:Name="ActiveOnlyCheck" Content="{loc:Loc ProcessList_ActiveOnly}"
-                                                  IsChecked="{Binding ShowActiveOnly, Mode=TwoWay}"
-                                                  ToolTip="{loc:Loc ProcessList_ActiveOnlyHint}"
-                                                  Margin="0,0,12,0" VerticalAlignment="Center"/>
-                                        <Button x:Name="AskWaitingButton" Style="{StaticResource CompactButton}"
-                                                Content="{Binding AskPendingDisplay}" Click="OnShowAskPrompts"
-                                                Foreground="{DynamicResource WarningBrush}" Margin="0,0,10,0"
-                                                Visibility="{Binding HasAskPending, Converter={StaticResource BoolToVisibility}}"
-                                                AutomationProperties.Name="{Binding AskPendingDisplay}"/>
-                                        <CheckBox x:Name="AskModeCheck" Content="{loc:Loc Ask_ModeLabel}"
-                                                  IsChecked="{Binding AskModeEnabled, Mode=OneWay}"
-                                                  IsEnabled="{Binding CanChangeAskMode}"
-                                                  Click="OnToggleAskMode"
-                                                  ToolTip="{Binding AskModeHint}"
-                                                  ToolTipService.ShowOnDisabled="True"/>
-                                    </StackPanel>
-                                    <TextBlock Text="{Binding ActiveRulesDisplay}" Style="{StaticResource EyebrowText}"
-                                               HorizontalAlignment="Right" Margin="0,6,0,0"/>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <Grid Width="180" Margin="0,0,12,0">
+                                        <TextBox x:Name="ProcessSearchBox"
+                                                 Text="{Binding ProcessSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                                 MinHeight="28" Height="28" Padding="10,2" FontSize="12"
+                                                 KeyDown="OnSearchBoxKeyDown"
+                                                 AutomationProperties.Name="{loc:Loc ProcessList_SearchAutomation}"/>
+                                        <TextBlock Text="{loc:Loc ProcessList_SearchPlaceholder}" Style="{StaticResource SearchPlaceholder}"
+                                                   Tag="{Binding Text, ElementName=ProcessSearchBox}"/>
+                                    </Grid>
+                                    <CheckBox x:Name="ActiveOnlyCheck" Content="{loc:Loc ProcessList_ActiveOnly}"
+                                              IsChecked="{Binding ShowActiveOnly, Mode=TwoWay}"
+                                              ToolTip="{loc:Loc ProcessList_ActiveOnlyHint}"
+                                              Margin="0,0,14,0" VerticalAlignment="Center"/>
+                                    <Button x:Name="AskWaitingButton" Style="{StaticResource CompactButton}"
+                                            Content="{Binding AskPendingDisplay}" Click="OnShowAskPrompts"
+                                            Foreground="{DynamicResource WarningBrush}" BorderBrush="{DynamicResource WarningBrush}"
+                                            Margin="0,0,12,0"
+                                            Visibility="{Binding HasAskPending, Converter={StaticResource BoolToVisibility}}"
+                                            AutomationProperties.Name="{Binding AskPendingDisplay}"/>
+                                    <CheckBox x:Name="AskModeCheck" Content="{loc:Loc Ask_ModeLabel}"
+                                              IsChecked="{Binding AskModeEnabled, Mode=OneWay}"
+                                              IsEnabled="{Binding CanChangeAskMode}"
+                                              Click="OnToggleAskMode" VerticalAlignment="Center"
+                                              ToolTip="{Binding AskModeHint}"
+                                              ToolTipService.ShowOnDisabled="True"/>
                                 </StackPanel>
                             </Grid>
 
@@ -395,84 +480,114 @@
                                       Sorting="OnAppListSorting" Loaded="OnAppListLoaded"
                                       MouseEnter="OnAppListPointerEntered" MouseLeave="OnAppListPointerLeft"
                                       SelectionMode="Extended" SelectionChanged="OnAppSelectionChanged"
-                                      RowDetailsVisibilityMode="Collapsed"
+                                      SizeChanged="OnAppListSizeChanged" loc:RoundedClip.Radius="9"
                                       AutomationProperties.Name="{loc:Loc ProcessGrid_Automation}">
                                 <DataGrid.Resources>
                                     <Style x:Key="RowBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
                                         <Setter Property="MinHeight" Value="26"/>
                                         <Setter Property="Height" Value="26"/>
                                         <Setter Property="Padding" Value="5,1"/>
-                                        <Setter Property="Width" Value="64"/>
+                                        <Setter Property="Width" Value="56"/>
                                         <Setter Property="HorizontalContentAlignment" Value="Right"/>
                                         <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
                                         <EventSetter Event="GotKeyboardFocus" Handler="OnLimitBoxFocused"/>
                                         <EventSetter Event="LostKeyboardFocus" Handler="OnLimitBoxLeft"/>
                                         <EventSetter Event="KeyDown" Handler="OnLimitBoxKey"/>
                                     </Style>
-                                    <Style x:Key="RowText" TargetType="TextBlock">
+                                    <Style x:Key="RowText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                                         <Setter Property="VerticalAlignment" Value="Center"/>
                                         <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+                                        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                    </Style>
+                                    <Style x:Key="AppNameCell" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+                                        <Setter Property="loc:TrimmedText.FullText" Value="{Binding NameHint}"/>
+                                    </Style>
+                                    <Style x:Key="ConnectionText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                        <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+                                        <Setter Property="Padding" Value="10,0"/>
+                                        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                        <Setter Property="loc:TrimmedText.ShowInFullOnHover" Value="True"/>
+                                    </Style>
+                                    <Style x:Key="ConnectionNumber" TargetType="TextBlock" BasedOn="{StaticResource ConnectionText}">
+                                        <Setter Property="TextAlignment" Value="Right"/>
                                     </Style>
                                 </DataGrid.Resources>
                                 <DataGrid.RowStyle>
-                                    <Style TargetType="DataGridRow">
+                                    <Style TargetType="DataGridRow" BasedOn="{StaticResource GridRow}">
                                         <Setter Property="DetailsVisibility"
                                                 Value="{Binding IsExpanded, Converter={StaticResource BoolToVisibility}}"/>
-                                        <Style.Triggers>
-                                            <MultiTrigger>
-                                                <MultiTrigger.Conditions>
-                                                    <Condition Property="IsMouseOver" Value="True"/>
-                                                    <Condition Property="IsSelected" Value="False"/>
-                                                </MultiTrigger.Conditions>
-                                                <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
-                                            </MultiTrigger>
-                                        </Style.Triggers>
                                     </Style>
                                 </DataGrid.RowStyle>
                                 <DataGrid.RowDetailsTemplate>
                                     <DataTemplate>
-                                        <Border Background="{DynamicResource PanelBackgroundBrush}" Padding="44,6,16,10"
+                                        <Border Background="{DynamicResource PanelBackgroundBrush}" Padding="36,8,0,10"
                                                 BorderBrush="{DynamicResource GridLineBrush}" BorderThickness="0,1,0,0">
                                             <StackPanel>
-                                                <TextBlock Text="{loc:Loc Connections_None}">
+                                                <TextBlock Text="{Binding ConnectionsMessage}">
                                                     <TextBlock.Style>
-                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource SectionSubtitle}">
-                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource ConnectionText}">
                                                             <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding Connections.Count}" Value="0">
-                                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                                <DataTrigger Binding="{Binding HasConnections}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
                                                                 </DataTrigger>
                                                             </Style.Triggers>
                                                         </Style>
                                                     </TextBlock.Style>
                                                 </TextBlock>
-                                                <ItemsControl ItemsSource="{Binding Connections}"
-                                                              AutomationProperties.Name="{loc:Loc Connections_Automation}">
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <Grid Margin="0,2">
-                                                                <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="50"/>
-                                                                    <ColumnDefinition Width="2.6*"/>
-                                                                    <ColumnDefinition Width="*"/>
-                                                                    <ColumnDefinition Width="*"/>
-                                                                    <ColumnDefinition Width="*"/>
-                                                                    <ColumnDefinition Width="*"/>
-                                                                    <ColumnDefinition Width="0.9*"/>
-                                                                </Grid.ColumnDefinitions>
-                                                                <TextBlock Text="{Binding Protocol}" Foreground="{DynamicResource MutedTextBrush}"/>
-                                                                <TextBlock Grid.Column="1" Text="{Binding Remote}" ToolTip="{Binding RemoteAddress}"
-                                                                           TextTrimming="CharacterEllipsis" Margin="0,0,12,0"/>
-                                                                <TextBlock Grid.Column="2" Text="{Binding DownloadDisplay}" Foreground="{DynamicResource DownloadBrush}"/>
-                                                                <TextBlock Grid.Column="3" Text="{Binding UploadDisplay}" Foreground="{DynamicResource UploadBrush}"/>
-                                                                <TextBlock Grid.Column="4" Text="{Binding ReceivedDisplay}" Foreground="{DynamicResource MutedTextBrush}"/>
-                                                                <TextBlock Grid.Column="5" Text="{Binding SentDisplay}" Foreground="{DynamicResource MutedTextBrush}"/>
-                                                                <TextBlock Grid.Column="6" Foreground="{DynamicResource MutedTextBrush}"
-                                                                           Text="{Binding LocalPort, StringFormat=:{0}}"/>
-                                                            </Grid>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
+                                                <!-- As wide as the table's own columns, so the numbers line up with the app's. -->
+                                                <StackPanel Visibility="{Binding HasConnections, Converter={StaticResource BoolToVisibility}}">
+                                                    <Grid Margin="0,0,0,2" TextElement.FontSize="11">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="{loc:Loc ConnLog_ColumnRemote}" Style="{StaticResource ConnectionText}"/>
+                                                        <TextBlock Grid.Column="1" Text="{loc:Loc ConnLog_ColumnProtocol}" Style="{StaticResource ConnectionText}" Width="74"/>
+                                                        <TextBlock Grid.Column="2" Text="{loc:Loc Column_DownloadPerSecond}" Style="{StaticResource ConnectionNumber}" Width="{Binding Columns[3].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                                        <TextBlock Grid.Column="3" Text="{loc:Loc Column_UploadPerSecond}" Style="{StaticResource ConnectionNumber}" Width="{Binding Columns[4].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                                        <TextBlock Grid.Column="4" Text="{loc:Loc History_Received}" Style="{StaticResource ConnectionNumber}" Width="{Binding Columns[5].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                                        <TextBlock Grid.Column="5" Text="{loc:Loc History_Sent}" Style="{StaticResource ConnectionNumber}" Width="{Binding Columns[6].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                                        <TextBlock Grid.Column="6" Text="{loc:Loc Connections_LocalPort}" Style="{StaticResource ConnectionText}" Width="{Binding Columns[7].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                                        <Border Grid.Column="7" Width="{Binding Columns[8].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                                        <Border Grid.Column="8" Width="{Binding Columns[9].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                                    </Grid>
+                                                    <ItemsControl ItemsSource="{Binding Connections}" Focusable="False"
+                                                                  AutomationProperties.Name="{loc:Loc Connections_Automation}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Grid Margin="0,3">
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="*"/>
+                                                                        <ColumnDefinition Width="Auto"/>
+                                                                        <ColumnDefinition Width="Auto"/>
+                                                                        <ColumnDefinition Width="Auto"/>
+                                                                        <ColumnDefinition Width="Auto"/>
+                                                                        <ColumnDefinition Width="Auto"/>
+                                                                        <ColumnDefinition Width="Auto"/>
+                                                                        <ColumnDefinition Width="Auto"/>
+                                                                        <ColumnDefinition Width="Auto"/>
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <TextBlock Text="{Binding Remote}" Style="{StaticResource ConnectionText}" Foreground="{DynamicResource TextBrush}" loc:TrimmedText.FullText="{Binding RemoteHint}"/>
+                                                                    <TextBlock Grid.Column="1" Text="{Binding Protocol}" Style="{StaticResource ConnectionText}" Width="74"/>
+                                                                    <TextBlock Grid.Column="2" Text="{Binding DownloadDisplay}" Style="{StaticResource ConnectionNumber}" Width="{Binding Columns[3].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}" Foreground="{DynamicResource DownloadBrush}"/>
+                                                                    <TextBlock Grid.Column="3" Text="{Binding UploadDisplay}" Style="{StaticResource ConnectionNumber}" Width="{Binding Columns[4].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}" Foreground="{DynamicResource UploadBrush}"/>
+                                                                    <TextBlock Grid.Column="4" Text="{Binding ReceivedDisplay}" Style="{StaticResource ConnectionNumber}" Width="{Binding Columns[5].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}" Foreground="{DynamicResource TextBrush}"/>
+                                                                    <TextBlock Grid.Column="5" Text="{Binding SentDisplay}" Style="{StaticResource ConnectionNumber}" Width="{Binding Columns[6].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}" Foreground="{DynamicResource TextBrush}"/>
+                                                                    <TextBlock Grid.Column="6" Text="{Binding LocalPort}" Style="{StaticResource ConnectionText}" Width="{Binding Columns[7].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                                                    <Border Grid.Column="7" Width="{Binding Columns[8].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                                                    <Border Grid.Column="8" Width="{Binding Columns[9].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                                                </Grid>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>
@@ -510,32 +625,41 @@
                                     </ContextMenu>
                                 </DataGrid.ContextMenu>
                                 <DataGrid.Columns>
-                                    <DataGridTemplateColumn Width="34" CanUserResize="False">
+                                    <DataGridTemplateColumn Width="36" CanUserResize="False">
+                                        <DataGridTemplateColumn.CellStyle>
+                                            <Style TargetType="DataGridCell" BasedOn="{StaticResource GridCell}">
+                                                <Setter Property="Padding" Value="6,0,2,0"/>
+                                                <Setter Property="Focusable" Value="False"/>
+                                                <Style.Triggers>
+                                                    <!-- Holds only the arrow, so it needs less than the first column's usual margin. -->
+                                                    <DataTrigger Binding="{Binding Column.DisplayIndex, RelativeSource={RelativeSource Self}}" Value="0">
+                                                        <Setter Property="Padding" Value="6,0,2,0"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </DataGridTemplateColumn.CellStyle>
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <ToggleButton IsChecked="{Binding IsExpanded, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                              Width="22" Height="22" Padding="0" Focusable="True"
-                                                              Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                                              Width="26" Height="26" Padding="0" Focusable="True" Cursor="Hand"
+                                                              FocusVisualStyle="{StaticResource FocusRingInset}"
                                                               ToolTip="{loc:Loc Connections_Expand}"
                                                               AutomationProperties.Name="{loc:Loc Connections_Expand}">
                                                     <ToggleButton.Template>
                                                         <ControlTemplate TargetType="ToggleButton">
-                                                            <Border x:Name="BtnBorder" Background="Transparent" BorderBrush="Transparent"
-                                                                    BorderThickness="1" CornerRadius="4">
-                                                                <TextBlock x:Name="Glyph" Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                            <Border x:Name="Back" Background="Transparent" CornerRadius="4">
+                                                                <TextBlock x:Name="Arrow" Text="&#xE76C;" Style="{StaticResource Glyph}"
                                                                            FontSize="11" Foreground="{DynamicResource MutedTextBrush}"
-                                                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                                           HorizontalAlignment="Center"/>
                                                             </Border>
                                                             <ControlTemplate.Triggers>
                                                                 <Trigger Property="IsChecked" Value="True">
-                                                                    <Setter TargetName="Glyph" Property="Text" Value="&#xE70D;"/>
-                                                                    <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                                                    <Setter TargetName="Arrow" Property="Text" Value="&#xE70D;"/>
+                                                                    <Setter TargetName="Arrow" Property="Foreground" Value="{DynamicResource AccentBrush}"/>
                                                                 </Trigger>
                                                                 <Trigger Property="IsMouseOver" Value="True">
-                                                                    <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource TextBrush}"/>
-                                                                </Trigger>
-                                                                <Trigger Property="IsKeyboardFocused" Value="True">
-                                                                    <Setter TargetName="BtnBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                                    <Setter TargetName="Back" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                                                                    <Setter TargetName="Arrow" Property="Foreground" Value="{DynamicResource TextBrush}"/>
                                                                 </Trigger>
                                                             </ControlTemplate.Triggers>
                                                         </ControlTemplate>
@@ -544,13 +668,18 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Process}" Binding="{Binding DisplayName}" Width="1.45*"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_PID}" Binding="{Binding ProcessId}" Width="0.55*" MinWidth="68"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_DownloadPerSecond}" Binding="{Binding DownloadDisplay}" SortMemberPath="DownloadBytesPerSecond" Width="0.85*"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_UploadPerSecond}" Binding="{Binding UploadDisplay}" SortMemberPath="UploadBytesPerSecond" Width="0.85*"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_TotalDown}" Binding="{Binding TotalDownDisplay}" SortMemberPath="TotalBytesReceived" Width="0.8*" MinWidth="120"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_TotalUp}" Binding="{Binding TotalUpDisplay}" SortMemberPath="TotalBytesSent" Width="0.8*"/>
-                                    <DataGridTemplateColumn x:Name="LimitColumn" Header="{loc:Loc Column_LimitKbps}" Width="1.65*" MinWidth="184">
+                                    <DataGridTextColumn Header="{loc:Loc Column_Process}" Binding="{Binding DisplayName}" Width="*" MinWidth="120" ElementStyle="{StaticResource AppNameCell}"/>
+                                    <DataGridTextColumn x:Name="PidColumn" Header="{loc:Loc Column_PID}" Binding="{Binding ProcessId}" Width="66"
+                                                        HeaderStyle="{StaticResource GridHeaderNumber}" ElementStyle="{StaticResource CellNumber}"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_DownloadPerSecond}" Binding="{Binding DownloadDisplay}" SortMemberPath="DownloadBytesPerSecond" Width="92"
+                                                        HeaderStyle="{StaticResource GridHeaderNumber}" ElementStyle="{StaticResource CellNumber}"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_UploadPerSecond}" Binding="{Binding UploadDisplay}" SortMemberPath="UploadBytesPerSecond" Width="92"
+                                                        HeaderStyle="{StaticResource GridHeaderNumber}" ElementStyle="{StaticResource CellNumber}"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_TotalDown}" Binding="{Binding TotalDownDisplay}" SortMemberPath="TotalBytesReceived" Width="98"
+                                                        HeaderStyle="{StaticResource GridHeaderNumber}" ElementStyle="{StaticResource CellNumber}"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_TotalUp}" Binding="{Binding TotalUpDisplay}" SortMemberPath="TotalBytesSent" Width="98"
+                                                        HeaderStyle="{StaticResource GridHeaderNumber}" ElementStyle="{StaticResource CellNumber}"/>
+                                    <DataGridTemplateColumn x:Name="LimitColumn" Header="{loc:Loc Column_LimitKbps}" Width="182">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <Grid>
@@ -587,10 +716,10 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTemplateColumn Header="{loc:Loc Column_Priority}" Width="1.0*" MinWidth="104">
+                                    <DataGridTemplateColumn Header="{loc:Loc Column_Priority}" Width="112">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
-                                                <ComboBox MinHeight="26" Height="26" Padding="8,1"
+                                                <ComboBox MinHeight="26" Height="26" Padding="8,1" FontSize="12"
                                                           ItemsSource="{x:Static vm:PriorityChoice.All}"
                                                           SelectedValuePath="Value"
                                                           SelectedValue="{Binding Priority, Mode=TwoWay, UpdateSourceTrigger=Explicit}"
@@ -609,33 +738,33 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTemplateColumn Width="0.8*" MinWidth="84">
+                                    <DataGridTemplateColumn Width="Auto" MinWidth="88">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <Button x:Name="BlockButton" Style="{StaticResource CompactButton}" MinHeight="26" Height="26"
-                                                        Padding="8,1" HorizontalAlignment="Left"
+                                                        Padding="8,1" MinWidth="66"
                                                         Content="{Binding BlockButtonText}" Click="OnToggleBlock"
                                                         IsEnabled="{Binding CanEditInline}"
                                                         ToolTip="{Binding BlockHint}" ToolTipService.ShowOnDisabled="True"
                                                         AutomationProperties.Name="{Binding BlockButtonText}"/>
                                                 <DataTemplate.Triggers>
-                                                    <DataTrigger Binding="{Binding IsBlocked}" Value="True">
+                                                    <MultiDataTrigger>
+                                                        <MultiDataTrigger.Conditions>
+                                                            <Condition Binding="{Binding IsBlocked}" Value="True"/>
+                                                            <Condition Binding="{Binding CanEditInline}" Value="True"/>
+                                                        </MultiDataTrigger.Conditions>
                                                         <Setter TargetName="BlockButton" Property="Foreground" Value="{DynamicResource DangerBrush}"/>
-                                                    </DataTrigger>
+                                                    </MultiDataTrigger>
                                                 </DataTemplate.Triggers>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
                                 </DataGrid.Columns>
                             </DataGrid>
-                            <TextBlock Grid.Row="1" x:Name="ProcessEmptyText"
+                            <TextBlock Grid.Row="1" x:Name="ProcessEmptyText" Style="{StaticResource EmptyListText}"
                                        Text="{Binding ProcessEmptyMessage}"
                                        Visibility="{Binding HasProcessEmptyMessage, Converter={StaticResource BoolToVisibility}}"
-                                       Foreground="{DynamicResource MutedTextBrush}"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                                       TextWrapping="Wrap" TextAlignment="Center"
-                                       Margin="24,38,24,0" IsHitTestVisible="False"
-                                       AutomationProperties.LiveSetting="Polite"/>
+                                       loc:Announce.Text="{Binding ProcessEmptyMessage}"/>
                         </Grid>
                     </Border>
                 </Grid>
@@ -649,31 +778,11 @@
                             <Setter Property="Margin" Value="0,0,8,0"/>
                             <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
                         </Style>
-                        <Style x:Key="EmptyListText" TargetType="TextBlock">
-                            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
-                            <Setter Property="HorizontalAlignment" Value="Center"/>
-                            <Setter Property="VerticalAlignment" Value="Center"/>
-                            <Setter Property="TextWrapping" Value="Wrap"/>
-                            <Setter Property="TextAlignment" Value="Center"/>
-                            <Setter Property="Margin" Value="24,38,24,0"/>
-                            <Setter Property="IsHitTestVisible" Value="False"/>
-                        </Style>
-                        <!-- A long path or schedule ends in "..." and shows in full on hover. -->
-                        <Style x:Key="TrimmedCell" TargetType="TextBlock">
-                            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-                            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-                            <Style.Triggers>
-                                <!-- An empty cell (no name, no group) shows no empty tooltip box. -->
-                                <Trigger Property="Text" Value="">
-                                    <Setter Property="ToolTip" Value="{x:Null}"/>
-                                </Trigger>
-                            </Style.Triggers>
-                        </Style>
                     </Grid.Resources>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="200"/>
+                        <RowDefinition Height="12"/>
+                        <RowDefinition Height="212"/>
                     </Grid.RowDefinitions>
 
                     <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="0">
@@ -690,7 +799,7 @@
                                 <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
                                     <TextBlock Text="{loc:Loc Rules_Title}" Style="{StaticResource SectionTitle}"/>
                                     <TextBlock Text="{loc:Loc Rules_Subtitle}" Style="{StaticResource SectionSubtitle}"
-                                               TextTrimming="CharacterEllipsis"/>
+                                               TextTrimming="CharacterEllipsis" loc:TrimmedText.ShowInFullOnHover="True"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                     <Button Content="{loc:Loc Rules_Add}" Style="{StaticResource PrimaryButton}" Click="OnAddRule"
@@ -717,6 +826,8 @@
                                       MouseDoubleClick="OnRuleDoubleClick"
                                       PreviewKeyDown="OnRulesGridKeyDown"
                                       Style="{StaticResource DataGridStyle}"
+                                      CellStyle="{StaticResource GridCellOff}"
+                                      loc:RoundedClip.Radius="9"
                                       AutomationProperties.Name="{loc:Loc Rules_GridAutomation}">
                                 <DataGrid.ContextMenu>
                                     <ContextMenu>
@@ -736,44 +847,24 @@
                                     </ContextMenu>
                                 </DataGrid.ContextMenu>
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Program}" Binding="{Binding Target}" Width="1.5*" ElementStyle="{StaticResource TrimmedCell}"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Name}" Binding="{Binding Name}" Width="1.1*" ElementStyle="{StaticResource TrimmedCell}"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Action}" Binding="{Binding ActionDisplay}" Width="0.7*"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Limit}" Binding="{Binding LimitDisplay}" Width="1.3*" ElementStyle="{StaticResource TrimmedCell}"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Schedule}" Binding="{Binding ScheduleDisplay}" Width="1.3*" ElementStyle="{StaticResource TrimmedCell}"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Network}" Binding="{Binding NetworkDisplay}" Width="0.8*" ElementStyle="{StaticResource TrimmedCell}"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Group}" Binding="{Binding GroupDisplay}" Width="0.8*" ElementStyle="{StaticResource TrimmedCell}"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Profile}" Binding="{Binding ProfileDisplay}" Width="0.95*" MinWidth="92" ElementStyle="{StaticResource TrimmedCell}"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Quota}" Binding="{Binding QuotaDisplay}" Width="1.3*" ElementStyle="{StaticResource TrimmedCell}"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_State}" Binding="{Binding StateDisplay}" Width="Auto" MinWidth="70"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_Program}" Binding="{Binding TargetShort}" SortMemberPath="Target" Width="1.2*" MinWidth="110" ElementStyle="{StaticResource CellProgram}"/>
+                                    <DataGridTextColumn x:Name="RuleNameColumn" Header="{loc:Loc Column_Name}" Binding="{Binding Name}" Width="0.85*" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_Action}" Binding="{Binding ActionDisplay}" Width="Auto" MinWidth="76" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_Limit}" Binding="{Binding LimitDisplay}" Width="1.2*" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_Schedule}" Binding="{Binding ScheduleDisplay}" Width="1.65*" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn x:Name="RuleNetworkColumn" Header="{loc:Loc Column_Network}" Binding="{Binding NetworkDisplay}" Width="0.8*" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn x:Name="RuleGroupColumn" Header="{loc:Loc Column_Group}" Binding="{Binding GroupDisplay}" Width="0.65*" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn x:Name="RuleProfileColumn" Header="{loc:Loc Column_Profile}" Binding="{Binding ProfileDisplay}" Width="0.8*" MinWidth="92" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn x:Name="RuleQuotaColumn" Header="{loc:Loc Column_Quota}" Binding="{Binding QuotaDisplay}" Width="1.5*" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_State}" Binding="{Binding StateDisplay}" Width="Auto" MinWidth="72" ElementStyle="{StaticResource CellText}"/>
                                 </DataGrid.Columns>
                             </DataGrid>
-                            <TextBlock Grid.Row="1" Text="{loc:Loc Rules_Empty}" Style="{StaticResource EmptyListText}"
-                                       Visibility="{Binding HasNoRules, Converter={StaticResource BoolToVisibility}}"/>
-                            <TextBlock Grid.Row="1" Text="{Binding ChangesRefused}" Style="{StaticResource EmptyListText}"
-                                       Visibility="{Binding ShowsRulesRefused, Converter={StaticResource BoolToVisibility}}"/>
+                            <TextBlock Grid.Row="1" Text="{Binding RulesEmptyText}" Style="{StaticResource EmptyListText}"
+                                       loc:Announce.Text="{Binding RulesEmptyText}"/>
+                            <Label Grid.Row="1" Style="{StaticResource LoadingRows}" AutomationProperties.Name="{loc:Loc Loading_Automation}"
+                                   Visibility="{Binding IsLoadingRules, Converter={StaticResource BoolToVisibility}}"/>
                         </Grid>
                     </Border>
-
-                    <Grid Grid.Row="1" MinHeight="40" Margin="4,0">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Message}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="900"
-                                       AutomationProperties.LiveSetting="Polite">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding MessageIsError}" Value="True">
-                                                <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                            <Button Content="{loc:Loc Rules_Undo}" Style="{StaticResource CompactButton}" Click="OnUndoRules"
-                                    Margin="12,0,0,0" Visibility="{Binding CanUndo, Converter={StaticResource BoolToVisibility}}"/>
-                        </StackPanel>
-                    </Grid>
 
                     <Border Grid.Row="2" Style="{StaticResource CardBorder}" Padding="0">
                         <Grid>
@@ -789,7 +880,7 @@
                                 <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
                                     <TextBlock Text="{loc:Loc Alerts_Title}" Style="{StaticResource SectionTitle}"/>
                                     <TextBlock Text="{loc:Loc Alerts_Subtitle}" Style="{StaticResource SectionSubtitle}"
-                                               TextTrimming="CharacterEllipsis"/>
+                                               TextTrimming="CharacterEllipsis" loc:TrimmedText.ShowInFullOnHover="True"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                     <Button Content="{loc:Loc Alerts_Add}" Style="{StaticResource ToolbarButton}" Click="OnAddAlert"
@@ -807,6 +898,8 @@
                                       MouseDoubleClick="OnAlertDoubleClick"
                                       PreviewKeyDown="OnAlertsGridKeyDown"
                                       Style="{StaticResource DataGridStyle}"
+                                      CellStyle="{StaticResource GridCellOff}"
+                                      loc:RoundedClip.Radius="9"
                                       AutomationProperties.Name="{loc:Loc Alerts_GridAutomation}">
                                 <DataGrid.ContextMenu>
                                     <ContextMenu>
@@ -823,18 +916,17 @@
                                     </ContextMenu>
                                 </DataGrid.ContextMenu>
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Name}" Binding="{Binding Name}" Width="1.2*" ElementStyle="{StaticResource TrimmedCell}"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Program}" Binding="{Binding Target}" Width="1.5*" ElementStyle="{StaticResource TrimmedCell}"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Direction}" Binding="{Binding DirectionDisplay}" Width="1*"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Threshold}" Binding="{Binding ThresholdDisplay}" Width="0.9*"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Cooldown}" Binding="{Binding CooldownDisplay}" Width="0.9*"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_State}" Binding="{Binding StateDisplay}" Width="Auto" MinWidth="70"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_Name}" Binding="{Binding Name}" Width="1.2*" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_Program}" Binding="{Binding TargetShort}" SortMemberPath="Target" Width="1.5*" ElementStyle="{StaticResource CellProgram}"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_Direction}" Binding="{Binding DirectionDisplay}" Width="1*" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_Threshold}" Binding="{Binding ThresholdDisplay}" Width="0.9*" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_Cooldown}" Binding="{Binding CooldownDisplay}" Width="0.9*" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_State}" Binding="{Binding StateDisplay}" Width="Auto" MinWidth="72" ElementStyle="{StaticResource CellText}"/>
                                 </DataGrid.Columns>
                             </DataGrid>
-                            <TextBlock Grid.Row="1" Text="{loc:Loc Alerts_Empty}" Style="{StaticResource EmptyListText}"
-                                       Visibility="{Binding HasNoAlerts, Converter={StaticResource BoolToVisibility}}"/>
-                            <TextBlock Grid.Row="1" Text="{Binding ChangesRefused}" Style="{StaticResource EmptyListText}"
-                                       Visibility="{Binding ShowsAlertsRefused, Converter={StaticResource BoolToVisibility}}"/>
+                            <TextBlock Grid.Row="1" Text="{Binding AlertsEmptyText}" Style="{StaticResource EmptyListText}"/>
+                            <Label Grid.Row="1" Style="{StaticResource LoadingRows}" AutomationProperties.Name="{loc:Loc Loading_Automation}"
+                                   Visibility="{Binding IsLoadingAlerts, Converter={StaticResource BoolToVisibility}}"/>
                         </Grid>
                     </Border>
                 </Grid>
@@ -853,23 +945,10 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <StackPanel Margin="0,0,12,0">
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
                                 <TextBlock Text="{loc:Loc History_Title}" Style="{StaticResource SectionTitle}" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Text="{loc:Loc History_Subtitle}" Style="{StaticResource SectionSubtitle}" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Text="{Binding ExportMessage}" TextWrapping="Wrap" Margin="0,4,0,0"
-                                           Visibility="{Binding HasExportMessage, Converter={StaticResource BoolToVisibility}}"
-                                           AutomationProperties.LiveSetting="Polite">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding ExportMessageIsError}" Value="True">
-                                                    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
+                                <TextBlock Text="{loc:Loc History_Subtitle}" Style="{StaticResource SectionSubtitle}"
+                                           TextTrimming="CharacterEllipsis" loc:TrimmedText.ShowInFullOnHover="True"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                 <ComboBox x:Name="HistoryProcessCombo" ItemsSource="{Binding ProcessNames}" SelectedItem="{Binding SelectedProcess}"
@@ -896,44 +975,32 @@
                             <RowDefinition Height="0.85*" MinHeight="160"/>
                         </Grid.RowDefinitions>
 
-                        <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="16">
+                        <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="16,12">
                             <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="*"/>
-                                </Grid.RowDefinitions>
-                                <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,6,4">
-                                    <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource DownloadBrush}"/>
-                                    <TextBlock Text="{loc:Loc History_Received}" Margin="7,0,16,0"
-                                               Foreground="{DynamicResource MutedTextBrush}"/>
-                                    <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource UploadBrush}"/>
-                                    <TextBlock Text="{loc:Loc History_Sent}" Margin="7,0,0,0"
-                                               Foreground="{DynamicResource MutedTextBrush}"/>
-                                </StackPanel>
-                                <lvc:CartesianChart Grid.Row="1" Background="{DynamicResource PanelBackgroundBrush}"
-                                                    Series="{Binding HistorySeries}"
-                                                    YAxes="{Binding HistoryYAxes}"
-                                                    XAxes="{Binding HistoryXAxes}"
-                                                    TooltipBackgroundPaint="{Binding TooltipBackgroundPaint}"
-                                                    TooltipTextPaint="{Binding TooltipTextPaint}"
-                                                    AnimationsSpeed="00:00:00.300"
-                                                    AutomationProperties.Name="{loc:Loc History_Automation}"/>
-                                <TextBlock Grid.Row="1" Text="{loc:Loc History_ChartEmpty}"
-                                           Foreground="{DynamicResource MutedTextBrush}"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center"
-                                           TextWrapping="Wrap" TextAlignment="Center"
-                                           Margin="24,0" IsHitTestVisible="False">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding CanExport}" Value="False">
-                                                    <Setter Property="Visibility" Value="Visible"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
+                                <Grid Visibility="{Binding HasChartData, Converter={StaticResource BoolToVisibility}}">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                    </Grid.RowDefinitions>
+                                    <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,6">
+                                        <Rectangle Width="10" Height="10" Fill="{DynamicResource DownloadBrush}"/>
+                                        <TextBlock Text="{loc:Loc History_Received}" Style="{StaticResource SectionSubtitle}" Margin="7,0,16,0"/>
+                                        <Rectangle Width="10" Height="10" Fill="{DynamicResource UploadBrush}"/>
+                                        <TextBlock Text="{loc:Loc History_Sent}" Style="{StaticResource SectionSubtitle}" Margin="7,0,0,0"/>
+                                    </StackPanel>
+                                    <lvc:CartesianChart Grid.Row="1" Background="{DynamicResource PanelBackgroundBrush}"
+                                                        Series="{Binding HistorySeries}"
+                                                        YAxes="{Binding HistoryYAxes}"
+                                                        XAxes="{Binding HistoryXAxes}"
+                                                        TooltipBackgroundPaint="{Binding TooltipBackgroundPaint}"
+                                                        TooltipTextPaint="{Binding TooltipTextPaint}"
+                                                        AnimationsSpeed="{x:Static loc:Motion.ChartSpeed}"
+                                                        AutomationProperties.Name="{loc:Loc History_Automation}"/>
+                                </Grid>
+                                <TextBlock Text="{Binding ChartEmptyText}" Style="{StaticResource EmptyListText}" Margin="24,0"
+                                           loc:Announce.Text="{Binding ChartEmptyText}"/>
+                                <Label Style="{StaticResource LoadingRows}" Margin="0,24,0,0" AutomationProperties.Name="{loc:Loc Loading_Automation}"
+                                       Visibility="{Binding IsLoadingChart, Converter={StaticResource BoolToVisibility}}"/>
                             </Grid>
                         </Border>
 
@@ -948,33 +1015,24 @@
                                 <DataGrid Grid.Row="1" x:Name="TopAppsGrid"
                                           ItemsSource="{Binding TopApplications}"
                                           Style="{StaticResource DataGridStyle}"
-                                          CanUserSortColumns="True" IsReadOnly="True"
+                                          CanUserSortColumns="True" loc:RoundedClip.Radius="9"
                                           AutomationProperties.Name="{loc:Loc History_TopAppsAutomation}">
                                     <DataGrid.Columns>
-                                        <DataGridTextColumn Header="{loc:Loc Column_Process}" Binding="{Binding ProcessName}" SortMemberPath="ProcessName" Width="1.6*"/>
-                                        <DataGridTextColumn Header="{loc:Loc Column_TotalDown}" Binding="{Binding DownloadedDisplay}" SortMemberPath="BytesReceived" Width="*"/>
-                                        <DataGridTextColumn Header="{loc:Loc Column_TotalUp}" Binding="{Binding UploadedDisplay}" SortMemberPath="BytesSent" Width="*"/>
-                                        <DataGridTextColumn Header="{loc:Loc History_ColumnTotal}" Binding="{Binding TotalDisplay}" SortMemberPath="TotalBytes" Width="*"/>
-                                        <DataGridTextColumn Header="{loc:Loc History_ColumnShare}" Binding="{Binding ShareDisplay}" SortMemberPath="SharePercent" Width="0.7*"/>
+                                        <DataGridTextColumn Header="{loc:Loc Column_Process}" Binding="{Binding ProcessName}" SortMemberPath="ProcessName" Width="1.8*" ElementStyle="{StaticResource CellText}"/>
+                                        <DataGridTextColumn Header="{loc:Loc History_Received}" Binding="{Binding DownloadedDisplay}" SortMemberPath="BytesReceived" Width="*"
+                                                            HeaderStyle="{StaticResource GridHeaderNumber}" ElementStyle="{StaticResource CellNumber}"/>
+                                        <DataGridTextColumn Header="{loc:Loc History_Sent}" Binding="{Binding UploadedDisplay}" SortMemberPath="BytesSent" Width="*"
+                                                            HeaderStyle="{StaticResource GridHeaderNumber}" ElementStyle="{StaticResource CellNumber}"/>
+                                        <DataGridTextColumn Header="{loc:Loc History_ColumnTotal}" Binding="{Binding TotalDisplay}" SortMemberPath="TotalBytes" Width="*"
+                                                            HeaderStyle="{StaticResource GridHeaderNumber}" ElementStyle="{StaticResource CellNumber}"/>
+                                        <DataGridTextColumn Header="{loc:Loc History_ColumnShare}" Binding="{Binding ShareDisplay}" SortMemberPath="SharePercent" Width="0.8*"
+                                                            HeaderStyle="{StaticResource GridHeaderNumber}" ElementStyle="{StaticResource CellNumber}"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
-                                <TextBlock Grid.Row="1" x:Name="TopAppsEmptyText"
-                                           Text="{loc:Loc History_TopAppsEmpty}"
-                                           Foreground="{DynamicResource MutedTextBrush}"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center"
-                                           TextWrapping="Wrap" TextAlignment="Center"
-                                           Margin="24,38,24,0" IsHitTestVisible="False">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding HasTopApplications}" Value="False">
-                                                    <Setter Property="Visibility" Value="Visible"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
+                                <TextBlock Grid.Row="1" x:Name="TopAppsEmptyText" Text="{Binding TopEmptyText}"
+                                           Style="{StaticResource EmptyListText}"/>
+                                <Label Grid.Row="1" Style="{StaticResource LoadingRows}" AutomationProperties.Name="{loc:Loc Loading_Automation}"
+                                       Visibility="{Binding IsLoadingTop, Converter={StaticResource BoolToVisibility}}"/>
                             </Grid>
                         </Border>
                     </Grid>
@@ -994,45 +1052,20 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <StackPanel Margin="0,0,12,0">
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
                                 <TextBlock Text="{loc:Loc ConnLog_Title}" Style="{StaticResource SectionTitle}" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Text="{loc:Loc ConnLog_Subtitle}" Style="{StaticResource SectionSubtitle}" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" Margin="0,4,0,0"
-                                           Visibility="{Binding HasStatusMessage, Converter={StaticResource BoolToVisibility}}"
-                                           AutomationProperties.LiveSetting="Polite">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding StatusMessageIsError}" Value="True">
-                                                    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
+                                <TextBlock Text="{loc:Loc ConnLog_Subtitle}" Style="{StaticResource SectionSubtitle}"
+                                           TextTrimming="CharacterEllipsis" loc:TrimmedText.ShowInFullOnHover="True"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Grid Width="190" Margin="0,0,12,0">
+                                <Grid Width="184" Margin="0,0,12,0">
                                     <TextBox x:Name="ConnectionLogSearchBox"
                                              Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
                                              MinHeight="34" Height="34" Padding="10,4" FontSize="12"
                                              KeyDown="OnSearchBoxKeyDown"
                                              AutomationProperties.Name="{loc:Loc ConnLog_SearchAutomation}"/>
-                                    <TextBlock Text="{loc:Loc ConnLog_SearchPlaceholder}"
-                                               Margin="10,0,8,0" VerticalAlignment="Center" FontSize="12"
-                                               Foreground="{DynamicResource MutedTextBrush}" IsHitTestVisible="False">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding Text, ElementName=ConnectionLogSearchBox}" Value="">
-                                                        <Setter Property="Visibility" Value="Visible"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
+                                    <TextBlock Text="{loc:Loc ConnLog_SearchPlaceholder}" Style="{StaticResource SearchPlaceholder}"
+                                               Tag="{Binding Text, ElementName=ConnectionLogSearchBox}"/>
                                 </Grid>
                                 <RadioButton Content="{loc:Loc ConnLog_FilterAll}" IsChecked="{Binding IsFilterAll}"
                                              Margin="0,0,10,0" GroupName="ConnLogFilter" VerticalAlignment="Center"/>
@@ -1056,19 +1089,18 @@
                             <DataGrid x:Name="ConnectionLogGrid"
                                       ItemsSource="{Binding EntriesView}"
                                       Style="{StaticResource DataGridStyle}"
-                                      CanUserSortColumns="True" IsReadOnly="True"
+                                      CanUserSortColumns="True" loc:RoundedClip.Radius="9"
                                       SelectionMode="Extended"
                                       AutomationProperties.Name="{loc:Loc ConnLog_Automation}">
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="{loc:Loc ConnLog_ColumnTime}" Binding="{Binding TimestampDisplay}" SortMemberPath="TimestampUtc" Width="0.75*" MinWidth="82"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Process}" Binding="{Binding ProcessName}" SortMemberPath="ProcessName" Width="1.2*"/>
+                                    <DataGridTextColumn Header="{loc:Loc ConnLog_ColumnTime}" Binding="{Binding TimestampDisplay}" SortMemberPath="TimestampUtc" Width="Auto" MinWidth="108" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_Process}" Binding="{Binding ProcessName}" SortMemberPath="ProcessName" Width="1.2*" ElementStyle="{StaticResource CellText}"/>
                                     <DataGridTemplateColumn Header="{loc:Loc ConnLog_ColumnAction}" SortMemberPath="Action" Width="0.85*" MinWidth="92">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <TextBlock Text="{Binding ActionDisplay}" VerticalAlignment="Center">
                                                     <TextBlock.Style>
-                                                        <Style TargetType="TextBlock">
-                                                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource CellText}">
                                                             <Style.Triggers>
                                                                 <DataTrigger Binding="{Binding IsBlocked}" Value="True">
                                                                     <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
@@ -1088,94 +1120,78 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="{loc:Loc ConnLog_ColumnProtocol}" Binding="{Binding Protocol}" SortMemberPath="Protocol" Width="0.6*" MinWidth="68"/>
-                                    <DataGridTextColumn Header="{loc:Loc ConnLog_ColumnRemote}" Binding="{Binding RemoteDisplay}" SortMemberPath="RemoteDisplay" Width="2.1*"/>
-                                    <DataGridTextColumn Header="{loc:Loc ConnLog_ColumnRule}" Binding="{Binding RuleName}" SortMemberPath="RuleName" Width="1.2*"/>
+                                    <DataGridTextColumn Header="{loc:Loc ConnLog_ColumnProtocol}" Binding="{Binding Protocol}" SortMemberPath="Protocol" Width="0.6*" MinWidth="76" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn Header="{loc:Loc ConnLog_ColumnRemote}" Binding="{Binding RemoteDisplay}" SortMemberPath="RemoteDisplay" Width="2.1*" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn Header="{loc:Loc ConnLog_ColumnRule}" Binding="{Binding RuleName}" SortMemberPath="RuleName" Width="1.2*" ElementStyle="{StaticResource CellText}"/>
                                 </DataGrid.Columns>
                             </DataGrid>
-                            <TextBlock x:Name="ConnectionLogEmptyText"
-                                       Text="{Binding EmptyMessage}"
-                                       Foreground="{DynamicResource MutedTextBrush}"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                                       TextWrapping="Wrap" TextAlignment="Center"
-                                       Margin="24,38,24,0" IsHitTestVisible="False">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding HasVisibleEntries}" Value="False">
-                                                <Setter Property="Visibility" Value="Visible"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
+                            <TextBlock x:Name="ConnectionLogEmptyText" Text="{Binding EmptyMessage}"
+                                       Style="{StaticResource EmptyListText}"/>
+                            <Label Style="{StaticResource LoadingRows}" AutomationProperties.Name="{loc:Loc Loading_Automation}"
+                                   Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}"/>
                         </Grid>
                     </Border>
                 </Grid>
             </TabItem>
         </TabControl>
 
-        <Border Grid.Row="3" Background="{DynamicResource StatusBarBackgroundBrush}"
+        <Border Grid.Row="4" Background="{DynamicResource StatusBarBackgroundBrush}"
                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
-                Padding="16,7" AutomationProperties.Name="{loc:Loc StatusBar_Automation}">
+                Padding="24,5" AutomationProperties.Name="{loc:Loc StatusBar_Automation}">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
+                <Grid.Resources>
+                    <Style x:Key="StatusItem" TargetType="TextBlock" BasedOn="{StaticResource SectionSubtitle}">
+                        <Setter Property="VerticalAlignment" Value="Center"/>
+                    </Style>
+                    <Style x:Key="StatusDivider" TargetType="Border">
+                        <Setter Property="Width" Value="1"/>
+                        <Setter Property="Height" Value="14"/>
+                        <Setter Property="Margin" Value="12,0"/>
+                        <Setter Property="VerticalAlignment" Value="Center"/>
+                        <Setter Property="Background" Value="{DynamicResource ControlBorderBrush}"/>
+                    </Style>
+                </Grid.Resources>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding ConnectionsDisplay}" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center"/>
-                    <Border Width="1" Height="14" Background="{DynamicResource BorderBrush}" Margin="12,0" VerticalAlignment="Center"/>
-                    <TextBlock Text="{Binding ActiveRulesDisplay}" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center"/>
-                    <Border Width="1" Height="14" Background="{DynamicResource BorderBrush}" Margin="12,0" VerticalAlignment="Center"/>
-                    <TextBlock Text="{Binding RecentAlertsDisplay}" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center"/>
-                    <Border Width="1" Height="14" Background="{DynamicResource BorderBrush}" Margin="12,0" VerticalAlignment="Center"/>
-                    <TextBlock Text="{Binding PermissionModeDisplay}" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding ActiveRulesDisplay}" Style="{StaticResource StatusItem}"/>
+                    <StackPanel Orientation="Horizontal" Visibility="{Binding HasRecentAlerts, Converter={StaticResource BoolToVisibility}}">
+                        <Border Style="{StaticResource StatusDivider}"/>
+                        <TextBlock Text="{Binding RecentAlertsDisplay}" Style="{StaticResource StatusItem}"/>
+                    </StackPanel>
+                    <Border Style="{StaticResource StatusDivider}"/>
+                    <TextBlock Text="{Binding PermissionDisplay}" Style="{StaticResource StatusItem}"/>
                     <Button x:Name="ElevateButton" Content="{loc:Loc Action_RestartAsAdmin}"
                             Style="{StaticResource CompactButton}" Margin="10,0,0,0"
                             Click="OnRestartAsAdmin"
                             Visibility="{Binding CanElevate, Converter={StaticResource BoolToVisibility}}"
                             ToolTip="{loc:Loc Action_RestartAsAdminHint}"
                             AutomationProperties.Name="{loc:Loc Action_RestartAsAdmin}"/>
-                    <Border Width="1" Height="14" Background="{DynamicResource BorderBrush}" Margin="12,0" VerticalAlignment="Center"
-                            Visibility="{Binding HasDiagnosticsMessage, Converter={StaticResource BoolToVisibility}}"/>
-                    <TextBlock Text="{Binding DiagnosticsMessage}" MaxWidth="460" TextTrimming="CharacterEllipsis"
-                               VerticalAlignment="Center"
-                               ToolTip="{Binding DiagnosticsDetail}"
-                               Visibility="{Binding HasDiagnosticsMessage, Converter={StaticResource BoolToVisibility}}"
-                               AutomationProperties.LiveSetting="Polite">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding DiagnosticsMessageIsError}" Value="True">
-                                        <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
                 </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal">
-                    <Button Content="{loc:Loc Diagnose_Button}" Style="{StaticResource CompactButton}"
-                            Margin="0,0,8,0" Click="OnMakeDiagnostics" IsEnabled="{Binding CanMakeDiagnostics}"
-                            ToolTip="{loc:Loc Diagnose_Tooltip}" ToolTipService.ShowOnDisabled="True"/>
-                    <Button Content="{Binding UpdateAvailableDisplay}" Style="{StaticResource CompactButton}"
-                            Margin="0,0,8,0" Click="OnOpenReleasePage"
+                <!-- On a narrow window these go onto a second line rather than off the edge. -->
+                <WrapPanel Grid.Column="1" HorizontalAlignment="Right">
+                    <WrapPanel.Resources>
+                        <Style TargetType="Button" BasedOn="{StaticResource CompactButton}">
+                            <Setter Property="Margin" Value="8,2,0,2"/>
+                            <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+                        </Style>
+                    </WrapPanel.Resources>
+                    <Button Content="{Binding UpdateAvailableDisplay}" Click="OnOpenReleasePage"
+                            BorderBrush="{DynamicResource AccentBrush}"
                             Visibility="{Binding IsUpdateAvailable, Converter={StaticResource BoolToVisibility}}"
                             ToolTip="{loc:Loc Update_Available_Tooltip}"
                             AutomationProperties.Name="{Binding UpdateAvailableDisplay}"/>
-                    <Button Content="{Binding UpdatesDisplay}" Style="{StaticResource CompactButton}" MinWidth="98"
-                            Margin="0,0,8,0" Click="OnToggleUpdates"
+                    <Button Content="{loc:Loc Diagnose_Button}" Click="OnMakeDiagnostics" IsEnabled="{Binding CanMakeDiagnostics}"
+                            ToolTip="{loc:Loc Diagnose_Tooltip}"/>
+                    <Button Content="{Binding UpdatesDisplay}" Click="OnToggleUpdates"
                             Visibility="{Binding CanToggleUpdates, Converter={StaticResource BoolToVisibility}}"
                             ToolTip="{loc:Loc Updates_Tooltip}"
                             AutomationProperties.Name="{Binding UpdatesDisplay}"/>
-                    <Button Content="{Binding ThemeDisplay}" Style="{StaticResource CompactButton}" MinWidth="98"
-                            Click="OnToggleTheme" AutomationProperties.Name="{Binding ThemeDisplay}"/>
-                    <Button Content="{Binding LanguageDisplay}" Style="{StaticResource CompactButton}" MinWidth="106"
-                            Margin="8,0,0,0" Click="OnToggleLanguage" AutomationProperties.Name="{Binding LanguageDisplay}"/>
-                </StackPanel>
+                    <Button Content="{Binding ThemeDisplay}" Click="OnToggleTheme" AutomationProperties.Name="{Binding ThemeDisplay}"/>
+                    <Button Content="{Binding LanguageDisplay}" Click="OnToggleLanguage" AutomationProperties.Name="{Binding LanguageDisplay}"/>
+                </WrapPanel>
             </Grid>
         </Border>
     </Grid>

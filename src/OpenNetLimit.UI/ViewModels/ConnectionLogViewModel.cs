@@ -29,7 +29,7 @@ public sealed class ConnectionLogRow : INotifyPropertyChanged
     public string? RemoteDomain { get; init; }
     public string RuleName { get; init; } = string.Empty;
 
-    public string TimestampDisplay => TimestampUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+    public string TimestampDisplay => TimestampUtc.ToLocalTime().ToString("T", CultureInfo.CurrentCulture);
 
     public bool IsBlocked => Action.Equals("Blocked", StringComparison.OrdinalIgnoreCase);
     public bool IsWaiting => Action.Equals("Waiting", StringComparison.OrdinalIgnoreCase);
@@ -78,8 +78,11 @@ public sealed class ConnectionLogRow : INotifyPropertyChanged
         && string.Equals(RemoteDomain, other.RemoteDomain, StringComparison.Ordinal)
         && string.Equals(RuleName, other.RuleName, StringComparison.Ordinal);
 
-    internal void Relocalize() =>
+    internal void Relocalize()
+    {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ActionDisplay)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(TimestampDisplay)));
+    }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 }
@@ -94,6 +97,7 @@ public sealed class ConnectionLogViewModel : INotifyPropertyChanged
     private long _clearedThroughSequence;
     private DateTime? _clearedThroughUtc;
     private long _highestSeenSequence;
+    private bool _loaded;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -152,14 +156,11 @@ public sealed class ConnectionLogViewModel : INotifyPropertyChanged
     public string? StatusMessage
     {
         get => _statusMessage;
-        private set
-        {
-            if (SetField(ref _statusMessage, value))
-                OnPropertyChanged(nameof(HasStatusMessage));
-        }
+        private set => SetField(ref _statusMessage, value);
     }
 
-    public bool HasStatusMessage => StatusMessage is not null;
+    /// <summary>How a copy turned out, for the line beside the tabs.</summary>
+    public event Action<Notice>? NoticeRaised;
 
     private bool _statusMessageIsError;
     public bool StatusMessageIsError
@@ -266,7 +267,9 @@ public sealed class ConnectionLogViewModel : INotifyPropertyChanged
                 });
             }
 
+            _loaded = true;
             SyncEntries(rows);
+            NotifyConnectionStateChanged();
         }
         catch (JsonException)
         {
@@ -304,9 +307,9 @@ public sealed class ConnectionLogViewModel : INotifyPropertyChanged
     public void Reset()
     {
         _generation++;
+        _loaded = false;
         ClearEntries(resetWatermark: true);
         StatusMessage = null;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EmptyMessage)));
     }
 
     public string BuildCopyText(IReadOnlyList<ConnectionLogRow>? selected = null)
@@ -328,13 +331,17 @@ public sealed class ConnectionLogViewModel : INotifyPropertyChanged
     public void ReportCopied(int count)
     {
         StatusMessageIsError = false;
-        StatusMessage = LocalizationManager.Format("ConnLog_Copied", count);
+        StatusMessage = count == 1
+            ? LocalizationManager.Text("ConnLog_CopiedOne")
+            : LocalizationManager.Format("ConnLog_Copied", count);
+        NoticeRaised?.Invoke(new Notice(StatusMessage));
     }
 
     public void ReportCopyFailed(string error)
     {
         StatusMessageIsError = true;
         StatusMessage = LocalizationManager.Format("ConnLog_CopyFailed", error);
+        NoticeRaised?.Invoke(new Notice(StatusMessage, IsError: true));
     }
 
     internal void ApplyMarketingFixture()
@@ -384,12 +391,23 @@ public sealed class ConnectionLogViewModel : INotifyPropertyChanged
         ]);
     }
 
-    public string EmptyMessage => !_isConnected() && !MarketingCapture.IsEnabled
-        ? LocalizationManager.Text("ConnLog_EmptyDisconnected")
-        : LocalizationManager.Text("ConnLog_Empty");
+    /// <summary>
+    /// Why no rows show: no service, nothing seen yet, or nothing that fits the filter. Null while
+    /// rows show or the first ones are on their way.
+    /// </summary>
+    public string? EmptyMessage => HasVisibleEntries ? null
+        : !_isConnected() && !MarketingCapture.IsEnabled ? LocalizationManager.Text("Empty_NotConnected")
+        : Entries.Count > 0 ? LocalizationManager.Text("ConnLog_Empty")
+        : _loaded ? LocalizationManager.Text("ConnLog_EmptyYet")
+        : null;
 
-    internal void NotifyConnectionStateChanged() =>
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EmptyMessage)));
+    public bool IsLoading => Entries.Count == 0 && EmptyMessage is null;
+
+    internal void NotifyConnectionStateChanged()
+    {
+        OnPropertyChanged(nameof(EmptyMessage));
+        OnPropertyChanged(nameof(IsLoading));
+    }
 
     internal void Relocalize()
     {
@@ -398,7 +416,6 @@ public sealed class ConnectionLogViewModel : INotifyPropertyChanged
         foreach (var row in Entries)
             row.Relocalize();
         RefreshFilter();
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EmptyMessage)));
     }
 
     /// <summary>
@@ -475,6 +492,7 @@ public sealed class ConnectionLogViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(HasVisibleEntries));
         OnPropertyChanged(nameof(CanCopy));
         OnPropertyChanged(nameof(CanClear));
+        NotifyConnectionStateChanged();
     }
 
     private static DateTime NormalizeUtc(DateTime value) => value.Kind switch

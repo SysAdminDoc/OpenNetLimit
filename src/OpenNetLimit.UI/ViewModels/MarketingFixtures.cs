@@ -116,6 +116,16 @@ internal static class MarketingFixtures
         }
     ];
 
+    // One sample every two seconds makes a minute, with the seconds between filled in halfway.
+    private static IEnumerable<double> PerSecond(double[] megabytes)
+    {
+        for (int i = 0; i < megabytes.Length; i++)
+        {
+            yield return megabytes[i] * 1024 * 1024;
+            yield return (megabytes[i] + megabytes[Math.Min(i + 1, megabytes.Length - 1)]) / 2 * 1024 * 1024;
+        }
+    }
+
     public static void PopulateMainView(
         TrafficChartViewModel chart,
         ObservableCollection<ProcessViewModel> processes)
@@ -133,9 +143,7 @@ internal static class MarketingFixtures
             2.2, 2.5, 2.3, 2.1, 2.4, 2.6, 2.5, 2.3, 2.4, 2.4
         ];
 
-        chart.LoadSamples(
-            downloadMbps.Select(v => v * 1024 * 1024),
-            uploadMbps.Select(v => v * 1024 * 1024));
+        chart.LoadSamples(PerSecond(downloadMbps), PerSecond(uploadMbps));
 
         // Match real Windows Process.ProcessName values (no .exe suffix).
         processes.Add(Row(new ProcessTrafficInfo

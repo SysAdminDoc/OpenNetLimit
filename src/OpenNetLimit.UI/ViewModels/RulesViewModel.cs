@@ -38,6 +38,8 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     private Func<Task>? _undo;
     private bool _loaded;
     private bool _alertsLoaded;
+    private FailedLoad? _rulesFailed;
+    private FailedLoad? _alertsFailed;
 
     public RulesViewModel(Func<string, Task<string?>> send)
     {
@@ -46,10 +48,16 @@ public sealed class RulesViewModel : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    /// <summary>How each change turned out, for the line beside the tabs.</summary>
+    public event Action<Notice>? NoticeRaised;
+
     public ObservableCollection<RuleRow> Rules { get; } = [];
     public ObservableCollection<AlertRow> Alerts { get; } = [];
 
-    // Only a list the service sent can be empty. Before that the message line says what's wrong.
+    /// <summary>Which columns a rule fills. The grid leaves out the ones no rule uses.</summary>
+    public RuleColumns UsedColumns { get; private set; }
+
+    // Only a list the service sent can be empty. Before that the list says it's loading, or what's wrong.
     public bool HasNoRules => _loaded && Rules.Count == 0 && ChangesRefused is null;
     public bool HasNoAlerts => _alertsLoaded && Alerts.Count == 0 && ChangesRefused is null;
 
@@ -57,6 +65,18 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     // instead of offering to add the first rule.
     public bool ShowsRulesRefused => _loaded && Rules.Count == 0 && ChangesRefused is not null;
     public bool ShowsAlertsRefused => _alertsLoaded && Alerts.Count == 0 && ChangesRefused is not null;
+
+    public bool IsLoadingRules => !_loaded && _rulesFailed is null && Rules.Count == 0;
+    public bool IsLoadingAlerts => !_alertsLoaded && _alertsFailed is null && Alerts.Count == 0;
+
+    /// <summary>What the empty rules list says: nothing yet, or why there's nothing. Null while it has rows or loads.</summary>
+    public string? RulesEmptyText => Rules.Count > 0 ? null
+        : _loaded ? ChangesRefused ?? LocalizationManager.Text("Rules_Empty")
+        : _rulesFailed?.Text;
+
+    public string? AlertsEmptyText => Alerts.Count > 0 ? null
+        : _alertsLoaded ? ChangesRefused ?? LocalizationManager.Text("Alerts_Empty")
+        : _alertsFailed?.Text;
 
     private string? _changesRefused;
     /// <summary>Why the service turns changes away, or null when it takes them.</summary>
@@ -76,6 +96,10 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(HasNoAlerts));
         OnPropertyChanged(nameof(ShowsRulesRefused));
         OnPropertyChanged(nameof(ShowsAlertsRefused));
+        OnPropertyChanged(nameof(IsLoadingRules));
+        OnPropertyChanged(nameof(IsLoadingAlerts));
+        OnPropertyChanged(nameof(RulesEmptyText));
+        OnPropertyChanged(nameof(AlertsEmptyText));
     }
 
     private string _activeProfile = ProfilesState.DefaultProfileName;
@@ -178,11 +202,30 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         private set => SetField(ref _messageIsError, value);
     }
 
-    /// <summary>Reloads rules, quota use and alerts from the service.</summary>
+    /// <summary>
+    /// Reloads rules, quota use and alerts from the service. An empty list says itself why it's
+    /// empty, so a notice comes up only when the rows still showing may be out of date.
+    /// </summary>
     public async Task RefreshAsync()
     {
         if (await ReloadAsync() is { } error)
-            ShowError(error);
+            ShowError(error, notice: Rules.Count > 0 || Alerts.Count > 0);
+    }
+
+    /// <summary>
+    /// The service went away, and may come back with other rules. Rows from before would invite
+    /// edits that can't be saved.
+    /// </summary>
+    internal void ServiceLost()
+    {
+        _rules = [];
+        _alerts = [];
+        _quotas = [];
+        _undo = null;
+        _loaded = _alertsLoaded = false;
+        _rulesFailed = _alertsFailed = new FailedLoad(Reply: null);
+        Rebuild();
+        OnPropertyChanged(nameof(CanUndo));
     }
 
     /// <summary>
@@ -196,6 +239,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         {
             // The lists stay, but an empty one no longer claims there's nothing there.
             _loaded = _alertsLoaded = false;
+            _rulesFailed = _alertsFailed = new FailedLoad(rulesReply);
             OnEmptyListsChanged();
             return ErrorOf(rulesReply) ?? LocalizationManager.Text("Rules_NoService");
         }
@@ -210,7 +254,9 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         if (alerts is not null)
             _alerts = alerts;
         _alertsLoaded = alerts is not null;
+        _alertsFailed = alerts is null ? new FailedLoad(alertsReply) : null;
         _loaded = true;
+        _rulesFailed = null;
         Rebuild();
         if (quotas is null)
             return ErrorOf(quotasReply) ?? LocalizationManager.Text("Rules_NoService");
@@ -223,12 +269,13 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     /// Reloads after a change and says it's done. When the reload fails, both show: the change
     /// went through, and the list may be out of date.
     /// </summary>
-    private async Task ReloadAfterChangeAsync(string done)
+    /// <param name="offerUndo">Puts Undo beside the message, for a delete.</param>
+    private async Task ReloadAfterChangeAsync(string done, bool offerUndo = false)
     {
         if (await ReloadAsync() is { } error)
-            ShowError($"{done} {error}");
+            ShowError($"{done} {error}", offerUndo);
         else
-            ShowInfo(done);
+            ShowInfo(done, offerUndo);
     }
 
     /// <summary>Sample rules and alerts for README screenshots.</summary>
@@ -333,7 +380,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         return gone;
     }
 
-    /// <summary>Deletes right away. The message bar offers to put it back.</summary>
+    /// <summary>Deletes right away. The notice offers to put it back.</summary>
     public async Task DeleteRuleAsync(RuleRow row)
     {
         var error = await SendWriteAsync($"REMOVE_RULE {row.Rule.Id}");
@@ -353,7 +400,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
             }
             await ReloadAfterChangeAsync(LocalizationManager.Format("Rules_Restored", row.Target));
         });
-        await ReloadAfterChangeAsync(LocalizationManager.Format("Rules_Deleted", row.Target));
+        await ReloadAfterChangeAsync(LocalizationManager.Format("Rules_Deleted", row.Target), offerUndo: true);
     }
 
     public async Task<string?> SaveAlertAsync(BandwidthAlertRule alert, bool isNew)
@@ -386,7 +433,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
             }
             await ReloadAfterChangeAsync(LocalizationManager.Format("Alerts_Restored", row.Name));
         });
-        await ReloadAfterChangeAsync(LocalizationManager.Format("Alerts_Deleted", row.Name));
+        await ReloadAfterChangeAsync(LocalizationManager.Format("Alerts_Deleted", row.Name), offerUndo: true);
     }
 
     public async Task UndoAsync()
@@ -421,7 +468,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
             ShowError(LocalizationManager.Format("Rules_FileError", ex.Message));
             return;
         }
-        ShowInfo(LocalizationManager.Format("Rules_Exported", rules.Count, Path.GetFileName(path)));
+        ShowInfo(LocalizationManager.Format("Rules_Exported", rules.Count, Path.GetFileName(path)), detail: path);
     }
 
     /// <summary>Adds the rules in <paramref name="path"/> next to the current ones.</summary>
@@ -486,6 +533,8 @@ public sealed class RulesViewModel : INotifyPropertyChanged
 
         SelectedRule = Rules.FirstOrDefault(r => r.Rule.Id == selectedRuleId);
         SelectedAlert = Alerts.FirstOrDefault(a => a.Alert.Id == selectedAlertId);
+        UsedColumns = RuleColumns.In(_rules);
+        OnPropertyChanged(nameof(UsedColumns));
         OnPropertyChanged(nameof(CanExport));
         OnEmptyListsChanged();
     }
@@ -510,17 +559,27 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(CanUndo));
     }
 
-    private void ShowInfo(string text)
+    private void ShowInfo(string text, bool offerUndo = false, string? detail = null)
     {
         MessageIsError = false;
         Message = text;
+        RaiseNotice(offerUndo, detail);
     }
 
-    private void ShowError(string text)
+    private void ShowError(string text, bool offerUndo = false, bool notice = true)
     {
         MessageIsError = true;
         Message = text;
         OnPropertyChanged(nameof(CanUndo));
+        if (notice)
+            RaiseNotice(offerUndo, detail: null);
+    }
+
+    private void RaiseNotice(bool offerUndo, string? detail)
+    {
+        var undo = offerUndo && CanUndo;
+        NoticeRaised?.Invoke(new Notice(Message, MessageIsError, detail,
+            undo ? LocalizationManager.Text("Rules_Undo") : null, undo ? UndoAsync : null));
     }
 
     /// <summary>
@@ -635,6 +694,35 @@ public sealed class RulesViewModel : INotifyPropertyChanged
 
     /// <summary>The part of a QUOTAS reply the list shows.</summary>
     internal sealed record QuotaUsage(Guid RuleId, long UsedBytes, bool IsExceeded);
+
+    /// <summary>A list that didn't load, with the reply as it came so the words follow the language.</summary>
+    private sealed record FailedLoad(string? Reply)
+    {
+        public string Text => Reply is null
+            ? LocalizationManager.Text("Empty_NotConnected")
+            : ErrorOf(Reply) ?? LocalizationManager.Text("Rules_NoService");
+    }
+
+    /// <summary>
+    /// What a list calls a program: its file name, since a path is too long for a column. A folder
+    /// or a pattern keeps the whole path, which is what says what it covers.
+    /// </summary>
+    internal static string ShortTarget(string target)
+    {
+        var name = Path.GetFileName(target);
+        return name.Length > 0 && Path.HasExtension(name) && name.IndexOfAny(['*', '?']) < 0 ? name : target;
+    }
+}
+
+/// <summary>The optional rule columns that at least one rule fills.</summary>
+public readonly record struct RuleColumns(bool Name, bool Network, bool Group, bool Profile, bool Quota)
+{
+    internal static RuleColumns In(IReadOnlyCollection<BandwidthRule> rules) => new(
+        Name: rules.Any(r => !string.IsNullOrWhiteSpace(r.Name)),
+        Network: rules.Any(r => r.MeteredOnly || r.NetworkNames is { Length: > 0 }),
+        Group: rules.Any(r => !string.IsNullOrWhiteSpace(r.GroupName)),
+        Profile: rules.Any(r => !string.IsNullOrWhiteSpace(r.ProfileName)),
+        Quota: rules.Any(r => r.Quota is not null));
 }
 
 /// <summary>One line of the rules list, worded in the language the row was built in.</summary>
@@ -644,6 +732,7 @@ public sealed class RuleRow
     {
         Rule = rule;
         Target = TargetOf(rule);
+        TargetShort = rule.ServiceName is null ? RulesViewModel.ShortTarget(Target) : Target;
         Name = rule.Name;
         ActionDisplay = LocalizationManager.Text(rule.Action switch
         {
@@ -656,7 +745,7 @@ public sealed class RuleRow
         GroupDisplay = rule.GroupName ?? string.Empty;
         ProfileDisplay = string.IsNullOrWhiteSpace(rule.ProfileName)
             ? LocalizationManager.Text("Rules_ProfileAll")
-            : rule.ProfileName;
+            : ProfileText.NameOf(rule.ProfileName);
         QuotaDisplay = QuotaOf(rule.Quota, quota);
         StateDisplay = !rule.Enabled
             ? LocalizationManager.Text("Rules_Off")
@@ -667,7 +756,9 @@ public sealed class RuleRow
     }
 
     public BandwidthRule Rule { get; }
+    public bool IsOff => !Rule.Enabled;
     public string Target { get; }
+    public string TargetShort { get; }
     public string Name { get; }
     public string ActionDisplay { get; }
     public string LimitDisplay { get; }
@@ -704,7 +795,7 @@ public sealed class RuleRow
         var parts = new List<string>(2);
         if (down > 0) parts.Add("↓ " + ProcessViewModel.FormatBytes(down));
         if (up > 0) parts.Add("↑ " + ProcessViewModel.FormatBytes(up));
-        return parts.Count == 0 ? LocalizationManager.Text("Limit_None") : string.Join("   ", parts);
+        return parts.Count == 0 ? LocalizationManager.Text("Limit_None") : string.Join("  ", parts);
     }
 
     internal static string ScheduleOf(RuleSchedule? schedule)
@@ -792,6 +883,7 @@ public sealed class AlertRow
         Alert = alert;
         Name = NameOf(alert);
         Target = alert.ProcessPath ?? alert.ProcessName ?? LocalizationManager.Text("Alerts_EveryApp");
+        TargetShort = RulesViewModel.ShortTarget(Target);
         DirectionDisplay = LocalizationManager.Text(alert.Direction switch
         {
             RuleDirection.Download => "Alerts_Download",
@@ -805,8 +897,10 @@ public sealed class AlertRow
     }
 
     public BandwidthAlertRule Alert { get; }
+    public bool IsOff => !Alert.Enabled;
     public string Name { get; }
     public string Target { get; }
+    public string TargetShort { get; }
     public string DirectionDisplay { get; }
     public string ThresholdDisplay { get; }
     public string CooldownDisplay { get; }

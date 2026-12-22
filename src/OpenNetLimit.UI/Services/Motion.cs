@@ -14,6 +14,9 @@ public static class Motion
     /// <summary>A notice sliding in or a panel appearing.</summary>
     public static Duration Enter { get; } = new(IsEnabled ? TimeSpan.FromMilliseconds(200) : TimeSpan.Zero);
 
+    /// <summary>How far loading rows fade on each pulse. All the way up means they hold still.</summary>
+    public static double PulseLow { get; } = IsEnabled ? 0.45 : 1;
+
     /// <summary>Charts divide by this, so "off" is one millisecond and not zero.</summary>
     public static TimeSpan ChartSpeed { get; } = TimeSpan.FromMilliseconds(IsEnabled ? 200 : 1);
 

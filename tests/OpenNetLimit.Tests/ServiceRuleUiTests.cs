@@ -99,7 +99,7 @@ public sealed class ServiceRuleUiTests
 
         var expected = shape is null
             ? LocalizationManager.Text("Limit_None")
-            : string.Join(" ", shape.Split(' ').Select(p => p[0] + ProcessViewModel.FormatBytes(long.Parse(p[1..]) * 1024)));
+            : string.Join("  ", shape.Split(' ').Select(p => p[0] + " " + ProcessViewModel.FormatBytes(long.Parse(p[1..]) * 1024)));
         Assert.Equal(expected, ProcessRowText.LimitText(process));
     }
 
@@ -528,7 +528,7 @@ public sealed class ServiceRuleUiTests
         row.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
 
         row.Services = ["BITS", "DoSvc"];
-        Assert.Equal(new string?[] { nameof(ProcessViewModel.Services), nameof(ProcessViewModel.DisplayName) }, changed);
+        Assert.Equal(new string?[] { nameof(ProcessViewModel.Services), nameof(ProcessViewModel.DisplayName), nameof(ProcessViewModel.NameHint) }, changed);
         Assert.Equal("svchost (BITS, DoSvc)", row.DisplayName);
 
         changed.Clear();
@@ -537,11 +537,11 @@ public sealed class ServiceRuleUiTests
 
         row.Services = ["BITS"];
         Assert.Equal("svchost (BITS)", row.DisplayName);
-        Assert.Equal(2, changed.Count);
+        Assert.Equal(3, changed.Count);
 
         changed.Clear();
         row.Services = null;
-        Assert.Equal(2, changed.Count);
+        Assert.Equal(3, changed.Count);
         Assert.Equal("svchost", row.DisplayName);
 
         changed.Clear();

@@ -203,7 +203,7 @@ public sealed class HistoryAndEmptyStateTests
         Assert.Null(MainViewModel.ComputeProcessEmptyMessage(isConnected: false, visibleCount: 2, hasFilter: false));
 
         var disconnected = MainViewModel.ComputeProcessEmptyMessage(isConnected: false, visibleCount: 0, hasFilter: false);
-        Assert.Equal(LocalizationManager.Text("ProcessGrid_EmptyDisconnected"), disconnected);
+        Assert.Equal(LocalizationManager.Text("Empty_NotConnected"), disconnected);
 
         var filtered = MainViewModel.ComputeProcessEmptyMessage(isConnected: true, visibleCount: 0, hasFilter: true);
         Assert.Equal(LocalizationManager.Text("ProcessGrid_EmptyFiltered"), filtered);
@@ -388,7 +388,102 @@ public sealed class HistoryAndEmptyStateTests
             Assert.False(vm.HistoryViewModel.HasTopApplications);
             Assert.False(vm.HistoryViewModel.CanExport);
             Assert.True(vm.HasProcessEmptyMessage);
-            Assert.Equal(LocalizationManager.Text("ProcessGrid_EmptyDisconnected"), vm.ProcessEmptyMessage);
+            Assert.Equal(LocalizationManager.Text("Empty_NotConnected"), vm.ProcessEmptyMessage);
+        });
+    }
+
+    [Fact]
+    public void History_SaysWhetherItsLoadingEmptyOrOutOfReach()
+    {
+        WpfApp.RunAndWait(async () =>
+        {
+            var connected = false;
+            var reply = new TaskCompletionSource<string?>();
+            using var vm = new HistoryViewModel(_ => reply.Task, () => connected);
+            await vm.LoadDataAsync();
+            Assert.Equal(LocalizationManager.Text("Empty_NotConnected"), vm.ChartEmptyText);
+            Assert.False(vm.IsLoadingChart);
+
+            connected = true;
+            var load = vm.LoadDataAsync();
+            Assert.True(vm.IsLoadingChart);
+            Assert.True(vm.IsLoadingTop);
+            Assert.Null(vm.ChartEmptyText);
+
+            reply.SetResult("[]");
+            await load;
+            Assert.False(vm.IsLoadingChart);
+            Assert.Equal(LocalizationManager.Text("History_ChartEmpty"), vm.ChartEmptyText);
+            Assert.Equal(LocalizationManager.Text("History_TopAppsEmpty"), vm.TopEmptyText);
+
+            // An error reply isn't an empty history.
+            reply = new TaskCompletionSource<string?>();
+            reply.SetResult("""{"error":"busy"}""");
+            await vm.LoadDataAsync();
+            Assert.Equal(LocalizationManager.Text("History_LoadFailed"), vm.ChartEmptyText);
+            Assert.Equal(LocalizationManager.Text("History_LoadFailed"), vm.TopEmptyText);
+        });
+    }
+
+    [Fact]
+    public void History_ANewerLoadTakesOverFromOneStillWaiting()
+    {
+        WpfApp.RunAndWait(async () =>
+        {
+            var replies = new Queue<TaskCompletionSource<string?>>([new(), new(), new()]);
+            var first = replies.Peek();
+            var asked = new List<TaskCompletionSource<string?>>();
+            using var vm = new HistoryViewModel(_ =>
+            {
+                asked.Add(replies.Dequeue());
+                return asked[^1].Task;
+            }, () => true);
+
+            var slow = vm.LoadDataAsync();
+            var quick = vm.LoadDataAsync();
+            // The load that was replaced used to ask its disposed source for a token and throw.
+            first.SetResult("[]");
+            await slow;
+            Assert.True(vm.IsLoadingChart);
+
+            replies.Peek().SetResult("[]");
+            asked[1].SetResult("[]");
+            await quick;
+            Assert.False(vm.IsLoadingChart);
+        });
+    }
+
+    [Fact]
+    public void ConnectionLog_CopyingOneRowIsWordedForOne()
+    {
+        WpfApp.Run(() =>
+        {
+            var vm = new ConnectionLogViewModel(_ => Task.FromResult<string?>("[]"), () => true);
+            Notice? shown = null;
+            vm.NoticeRaised += n => shown = n;
+
+            vm.ReportCopied(1);
+            Assert.Equal(LocalizationManager.Text("ConnLog_CopiedOne"), shown!.Text);
+            vm.ReportCopied(3);
+            Assert.Equal(LocalizationManager.Format("ConnLog_Copied", 3), shown.Text);
+            vm.ReportCopyFailed("The clipboard is busy");
+            Assert.True(shown.IsError);
+        });
+    }
+
+    [Fact]
+    public void WhileTheServiceIsAway_NumbersSayTheyreWaitingAndNothingCanBeEdited()
+    {
+        WpfApp.Run(() =>
+        {
+            using var vm = new MainViewModel();
+
+            Assert.False(vm.IsServiceConnected);
+            Assert.Equal(LocalizationManager.Text("Metric_Waiting"), vm.SpeedHint);
+            Assert.Equal(LocalizationManager.Text("Metric_Waiting"), vm.ActiveAppsHint);
+            Assert.False(vm.CanEditPcLimit);
+            Assert.False(vm.RulesViewModel.CanEdit);
+            Assert.NotNull(vm.RulesViewModel.EditHint);
         });
     }
 
@@ -427,13 +522,17 @@ public sealed class HistoryAndEmptyStateTests
             var changed = new List<string?>();
             vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
 
-            Assert.Equal(LocalizationManager.Text("ConnLog_EmptyDisconnected"), vm.EmptyMessage);
+            Assert.Equal(LocalizationManager.Text("Empty_NotConnected"), vm.EmptyMessage);
+            Assert.False(vm.IsLoading);
 
             connected = true;
+            Assert.Null(vm.EmptyMessage);
+            Assert.True(vm.IsLoading);
             await vm.LoadAsync();
 
             Assert.Contains(nameof(ConnectionLogViewModel.EmptyMessage), changed);
-            Assert.Equal(LocalizationManager.Text("ConnLog_Empty"), vm.EmptyMessage);
+            Assert.Equal(LocalizationManager.Text("ConnLog_EmptyYet"), vm.EmptyMessage);
+            Assert.False(vm.IsLoading);
         });
     }
 

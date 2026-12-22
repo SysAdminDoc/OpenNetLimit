@@ -57,12 +57,18 @@ public static class ProcessRowText
             return LocalizationManager.Text("Limit_Protected");
         if (process.IsBlocked)
             return LocalizationManager.Text("Limit_Blocked");
+        return RatesText(process.DownloadLimitBytesPerSecond ?? 0, process.UploadLimitBytesPerSecond ?? 0);
+    }
+
+    /// <summary>"↓ 256.0 KB/s  ↑ 64.0 KB/s", with only the directions that are limited, or None.</summary>
+    public static string RatesText(long download, long upload)
+    {
         var parts = new List<string>(2);
-        if (process.DownloadLimitBytesPerSecond is long down and > 0)
-            parts.Add($"↓{ProcessViewModel.FormatBytes(down)}");
-        if (process.UploadLimitBytesPerSecond is long up and > 0)
-            parts.Add($"↑{ProcessViewModel.FormatBytes(up)}");
-        return parts.Count > 0 ? string.Join(" ", parts) : LocalizationManager.Text("Limit_None");
+        if (download > 0)
+            parts.Add($"↓ {ProcessViewModel.FormatBytes(download)}");
+        if (upload > 0)
+            parts.Add($"↑ {ProcessViewModel.FormatBytes(upload)}");
+        return parts.Count > 0 ? string.Join("  ", parts) : LocalizationManager.Text("Limit_None");
     }
 
     /// <summary>

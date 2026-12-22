@@ -46,6 +46,7 @@ public static class TrimmedText
             FontStretch = block.FontStretch,
             FontStyle = block.FontStyle,
             FontWeight = block.FontWeight,
+            Padding = block.Padding,
             TextWrapping = block.TextWrapping
         };
         var width = block.TextWrapping == TextWrapping.NoWrap ? double.PositiveInfinity : block.ActualWidth;

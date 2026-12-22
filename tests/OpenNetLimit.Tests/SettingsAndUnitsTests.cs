@@ -55,6 +55,40 @@ public sealed class SettingsAndUnitsTests
         }
     }
 
+    [Theory]
+    [InlineData(0, "1 KB/s")]
+    [InlineData(2.5 * 1024, "1 KB/s")]
+    [InlineData(700.0 * 1024, "1 MB/s")]
+    [InlineData(20.1 * 1024 * 1024, "10 MB/s")]
+    [InlineData(118.0 * 1024 * 1024, "50 MB/s")]
+    public void TheLiveChart_StepsInRoundNumbers(double tallest, string step) =>
+        Assert.Equal(step, ByteFormatting.FormatRateAxis(
+            TrafficChartViewModel.RateStep(tallest, RateDisplayUnit.BytesPerSecond), RateDisplayUnit.BytesPerSecond));
+
+    [Theory]
+    [InlineData(0, "1 Kbps")]
+    [InlineData(1_250_000, "5 Mbps")]
+    [InlineData(12_000_000, "50 Mbps")]
+    public void TheLiveChart_StepsInRoundNumbersOfBitsToo(double tallest, string step) =>
+        Assert.Equal(step, ByteFormatting.FormatRateAxis(
+            TrafficChartViewModel.RateStep(tallest, RateDisplayUnit.BitsPerSecond), RateDisplayUnit.BitsPerSecond));
+
+    [Fact]
+    public void TheLiveChart_IsAMinuteWideFromTheFirstSample() => WpfApp.Run(() =>
+    {
+        var chart = new TrafficChartViewModel();
+        var axis = chart.ChartXAxes[0];
+
+        chart.AddSample(1024, 512);
+        Assert.Equal((-59d, 0d), (axis.MinLimit, axis.MaxLimit));
+
+        for (int i = 0; i < 100; i++)
+            chart.AddSample(1024, 512);
+        Assert.Equal((0d, 59d), (axis.MinLimit, axis.MaxLimit));
+        Assert.Equal(1024, chart.ChartYAxes[0].MinStep);
+        Assert.Equal(1024, chart.ChartYAxes[0].MaxLimit);
+    });
+
     [Fact]
     public void DisplayUnits_UpdatesProcessLimitsChartAxisPresetLabelsAndPcLimitText()
     {

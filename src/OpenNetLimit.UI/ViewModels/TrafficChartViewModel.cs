@@ -59,8 +59,8 @@ public sealed class TrafficChartViewModel : INotifyPropertyChanged
             MinLimit = 0,
             Labeler = FormatRateAxis,
             TextSize = AxisTextSize,
-            // The default floor of 3 splits the step finer on a short chart until the labels pile up.
-            MinSeparators = 2
+            // The library steps in round numbers of bytes, which read as 10, 19 and 29 MB/s.
+            ForceStepToMin = true
         }
     ];
 
@@ -102,6 +102,7 @@ public sealed class TrafficChartViewModel : INotifyPropertyChanged
         _uploadPoints.Add(new ObservableValue(uploadBytesPerSecond));
         while (_downloadPoints.Count > MaxPoints) _downloadPoints.RemoveAt(0);
         while (_uploadPoints.Count > MaxPoints) _uploadPoints.RemoveAt(0);
+        FitAxes();
     }
 
     public void LoadSamples(IEnumerable<double> downloadBytesPerSecond, IEnumerable<double> uploadBytesPerSecond)
@@ -112,7 +113,47 @@ public sealed class TrafficChartViewModel : INotifyPropertyChanged
             _downloadPoints.Add(new ObservableValue(value));
         foreach (var value in uploadBytesPerSecond)
             _uploadPoints.Add(new ObservableValue(value));
+        FitAxes();
     }
+
+    /// <summary>
+    /// Always a minute wide with the newest sample at the right edge, so the line comes in from
+    /// the right while the first minute fills instead of being stretched over the whole chart.
+    /// </summary>
+    private void FitAxes()
+    {
+        var newest = _downloadPoints.Count - 1;
+        ChartXAxes[0].MinLimit = newest - (MaxPoints - 1);
+        ChartXAxes[0].MaxLimit = newest;
+
+        var tallest = _downloadPoints.Concat(_uploadPoints).Max(p => p.Value) ?? 0;
+        var step = RateStep(tallest, DisplayUnits.RateUnit);
+        ChartYAxes[0].MinStep = step;
+        ChartYAxes[0].MaxLimit = Math.Max(1, Math.Ceiling(tallest / step)) * step;
+    }
+
+    /// <summary>
+    /// The gap between two grid lines, in bytes per second: 1, 2, 5, 10 and so on of the unit the
+    /// labels are in, as small as it can be with no more than three lines above zero.
+    /// </summary>
+    internal static double RateStep(double tallest, RateDisplayUnit unit)
+    {
+        var bits = unit == RateDisplayUnit.BitsPerSecond;
+        double kilo = bits ? 1000 : 1024;
+        double scale = bits ? kilo / 8 : kilo;
+        while (true)
+        {
+            foreach (var step in RoundSteps)
+            {
+                if (tallest <= 3 * step * scale)
+                    return step * scale;
+            }
+            scale *= kilo;
+        }
+    }
+
+    // It stops at 200, since three steps of 500 KB/s would be labeled "1 MB/s".
+    private static readonly double[] RoundSteps = [1, 2, 5, 10, 20, 50, 100, 200];
 
     public void Relocalize()
     {
@@ -165,6 +206,9 @@ public sealed class TrafficChartViewModel : INotifyPropertyChanged
         Func<double, string> labeler = value => ByteFormatting.FormatRateAxis(value, unit);
         foreach (var axis in ChartYAxes)
             axis.Labeler = labeler;
+        // A round number of bytes isn't one of bits.
+        if (_downloadPoints.Count > 0)
+            FitAxes();
     }
 
     internal static string FormatRateAxis(double bytesPerSecond) =>

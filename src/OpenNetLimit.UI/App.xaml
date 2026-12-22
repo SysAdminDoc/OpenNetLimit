@@ -4,6 +4,8 @@
              xmlns:loc="clr-namespace:OpenNetLimit.UI.Services"
              Startup="OnStartup">
     <Application.Resources>
+        <loc:ProfileText x:Key="ProfileName"/>
+
         <!-- The dark palette, for the designer and the first frame. ThemeManager owns the colors and swaps them. -->
         <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#080D16"/>
         <SolidColorBrush x:Key="PanelBackgroundBrush" Color="#0F1726"/>
@@ -105,6 +107,69 @@
             <Setter Property="Padding" Value="16"/>
         </Style>
 
+        <!-- A strip across the window: the engine needs attention, or a transfer is being watched. -->
+        <Style x:Key="Banner" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="14,10"/>
+            <Setter Property="Margin" Value="24,12,24,0"/>
+        </Style>
+
+        <Style x:Key="Glyph" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+
+        <!-- Stands in for rows that are on their way. It waits a moment first, so a quick answer never flashes it. -->
+        <Style x:Key="LoadingRows" TargetType="Label">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+            <Setter Property="Margin" Value="16,52,16,0"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Label">
+                        <Grid x:Name="Rows" Opacity="0">
+                            <StackPanel x:Name="Bars">
+                                <StackPanel.Resources>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Height" Value="12"/>
+                                        <Setter Property="Margin" Value="0,0,0,24"/>
+                                        <Setter Property="CornerRadius" Value="4"/>
+                                        <Setter Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                                    </Style>
+                                </StackPanel.Resources>
+                                <Border Margin="0,0,120,24"/>
+                                <Border Margin="0,0,260,24"/>
+                                <Border Margin="0,0,180,24"/>
+                            </StackPanel>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsVisible" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard x:Name="Waiting">
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Rows" Storyboard.TargetProperty="Opacity"
+                                                             BeginTime="0:0:0.25" From="0" To="1" Duration="{x:Static loc:Motion.Enter}"/>
+                                            <DoubleAnimation Storyboard.TargetName="Bars" Storyboard.TargetProperty="Opacity"
+                                                             From="1" To="{x:Static loc:Motion.PulseLow}" Duration="0:0:0.9"
+                                                             AutoReverse="True" RepeatBehavior="Forever"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <StopStoryboard BeginStoryboardName="Waiting"/>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Text over an empty list: what it means and what to do next. -->
         <Style x:Key="EmptyListText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
             <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
@@ -116,6 +181,11 @@
             <Setter Property="MaxWidth" Value="520"/>
             <Setter Property="Margin" Value="24,38,24,0"/>
             <Setter Property="IsHitTestVisible" Value="False"/>
+            <Style.Triggers>
+                <Trigger Property="Text" Value="">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                </Trigger>
+            </Style.Triggers>
         </Style>
 
         <!-- The hint inside an empty search box. Tag holds the box's text. -->
@@ -342,6 +412,15 @@
             <Setter Property="MinHeight" Value="28"/>
             <Setter Property="Padding" Value="10,4"/>
             <Setter Property="FontSize" Value="12"/>
+        </Style>
+
+        <!-- A square button with only a symbol on it. Give it a tooltip and a name. -->
+        <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource CompactButton}">
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+            <Setter Property="Width" Value="28"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
         </Style>
 
         <Style TargetType="TextBox">
@@ -869,6 +948,11 @@
             <Setter Property="HorizontalAlignment" Value="Stretch"/>
         </Style>
 
+        <!-- A file name in the cell, its whole path on hover. -->
+        <Style x:Key="CellProgram" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+            <Setter Property="loc:TrimmedText.FullText" Value="{Binding Target}"/>
+        </Style>
+
         <!-- The accent bar marks the selected row, so the tint isn't the only cue. -->
         <Style x:Key="GridRow" TargetType="DataGridRow">
             <Setter Property="Template">
@@ -981,6 +1065,11 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <Style.Triggers>
+                <Trigger Property="DisplayIndex" Value="0">
+                    <Setter Property="Padding" Value="16,7,10,7"/>
+                </Trigger>
+            </Style.Triggers>
         </Style>
 
         <Style x:Key="GridHeaderNumber" TargetType="DataGridColumnHeader" BasedOn="{StaticResource GridHeader}">
@@ -1011,10 +1100,28 @@
                 </Setter.Value>
             </Setter>
             <Style.Triggers>
+                <!-- A table runs to its card's edges, so the first column carries the card's own margin
+                     and its text starts right under the card's title. -->
+                <DataTrigger Binding="{Binding Column.DisplayIndex, RelativeSource={RelativeSource Self}}" Value="0">
+                    <Setter Property="Padding" Value="16,6,10,6"/>
+                </DataTrigger>
                 <Trigger Property="IsSelected" Value="True">
                     <Setter Property="Background" Value="{DynamicResource SelectionBrush}"/>
                     <Setter Property="Foreground" Value="{DynamicResource SelectionTextBrush}"/>
                 </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- For a list of things that can be turned off: those that are step back, so what's in effect stands out. -->
+        <Style x:Key="GridCellOff" TargetType="DataGridCell" BasedOn="{StaticResource GridCell}">
+            <Style.Triggers>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsOff}" Value="True"/>
+                        <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="False"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+                </MultiDataTrigger>
             </Style.Triggers>
         </Style>
 

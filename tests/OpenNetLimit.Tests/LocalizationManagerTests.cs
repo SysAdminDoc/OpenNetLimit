@@ -2,7 +2,9 @@ using System.Collections;
 using System.Globalization;
 using System.Resources;
 using System.Text.RegularExpressions;
+using OpenNetLimit.Core;
 using OpenNetLimit.UI.Services;
+using OpenNetLimit.UI.ViewModels;
 using Xunit;
 
 namespace OpenNetLimit.Tests;
@@ -39,6 +41,39 @@ public class LocalizationManagerTests
             Assert.Equal("en", LocalizationManager.CurrentCultureCode);
             Assert.Equal("Download", LocalizationManager.Text("Chart_Download"));
             Assert.Equal("Unknown_Key", LocalizationManager.Text("Unknown_Key"));
+        }
+        finally
+        {
+            LocalizationManager.SetCulture(originalCulture, save: false);
+        }
+    }
+
+    [Fact]
+    public void SetCulture_NumbersProfilesAndTheLanguagesOwnNameFollowIt()
+    {
+        var originalCulture = LocalizationManager.CurrentCultureCode;
+
+        try
+        {
+            LocalizationManager.SetCulture("es", save: false);
+
+            Assert.Equal("1,50 GB", ByteFormatting.FormatBytes(3L * 512 * 1024 * 1024));
+            Assert.Equal("2,5 MB/s", ByteFormatting.FormatRate(5 * 512 * 1024));
+            Assert.Equal("45,6%", new TopApplicationRow { SharePercent = 45.6 }.ShareDisplay);
+            Assert.Equal("Predeterminado", ProfileText.NameOf("Default"));
+            Assert.Equal("Gaming", ProfileText.NameOf("Gaming"));
+            Assert.Equal("Español", LocalizationManager.CurrentLanguageName);
+
+            LocalizationManager.SetCulture("zh-Hans", save: false);
+
+            Assert.Equal("默认", ProfileText.NameOf("Default"));
+            Assert.StartsWith("中文", LocalizationManager.CurrentLanguageName, StringComparison.Ordinal);
+
+            LocalizationManager.SetCulture("en", save: false);
+
+            Assert.Equal("1.50 GB", ByteFormatting.FormatBytes(3L * 512 * 1024 * 1024));
+            Assert.Equal("Default", ProfileText.NameOf("Default"));
+            Assert.Equal("English", LocalizationManager.CurrentLanguageName);
         }
         finally
         {

@@ -31,20 +31,17 @@
   <data name="Alert_BalloonTitle" xml:space="preserve"><value>OpenNetLimit 带宽告警</value></data>
   <data name="Chart_Automation" xml:space="preserve"><value>实时流量图表</value></data>
   <data name="Chart_Download" xml:space="preserve"><value>下载</value></data>
-  <data name="Chart_Kbps" xml:space="preserve"><value>KB/s</value></data>
   <data name="Chart_Upload" xml:space="preserve"><value>上传</value></data>
   <data name="Column_DownloadPerSecond" xml:space="preserve"><value>下载/秒</value></data>
   <data name="Column_Limit" xml:space="preserve"><value>限速</value></data>
   <data name="Column_PID" xml:space="preserve"><value>PID</value></data>
-  <data name="Column_Process" xml:space="preserve"><value>进程</value></data>
+  <data name="Column_Process" xml:space="preserve"><value>应用</value></data>
   <data name="Column_TotalDown" xml:space="preserve"><value>累计下载</value></data>
   <data name="Column_TotalUp" xml:space="preserve"><value>累计上传</value></data>
   <data name="Column_UploadPerSecond" xml:space="preserve"><value>上传/秒</value></data>
   <data name="Engine_NoAnswer" xml:space="preserve"><value>服务没有说明原因。请确认服务正在运行，然后重试。</value></data>
   <data name="Engine_NoReply_Title" xml:space="preserve"><value>服务无响应</value></data>
-  <data name="Engine_ConnectionLost" xml:space="preserve"><value>服务应答前连接已断开。主窗口状态栏会显示是否成功。</value></data>
-  <data name="Label_Download" xml:space="preserve"><value>下载：</value></data>
-  <data name="Label_Upload" xml:space="preserve"><value>上传：</value></data>
+  <data name="Engine_ConnectionLost" xml:space="preserve"><value>服务答复前连接已断开。请在应用中查看是否已生效。</value></data>
   <data name="LanguageDisplay" xml:space="preserve"><value>语言：{0}</value></data>
   <data name="Limit_None" xml:space="preserve"><value>无</value></data>
   <data name="Limit_Protected" xml:space="preserve"><value>Windows（永不限速）</value></data>
@@ -53,10 +50,10 @@
   <data name="Process_ProtectedUnknown" xml:space="preserve"><value>在确认其中的服务之前，规则不会限制这个 svchost。</value></data>
   <data name="Main_Title" xml:space="preserve"><value>OpenNetLimit</value></data>
   <data name="Main_WindowTitle" xml:space="preserve"><value>OpenNetLimit</value></data>
-  <data name="Menu_AdminRequired" xml:space="preserve"><value>需要管理员权限</value></data>
+  <data name="Menu_AdminRequired" xml:space="preserve"><value>以管理员身份重启 OpenNetLimit 后才能更改。</value></data>
   <data name="Menu_RemoveLimit" xml:space="preserve"><value>移除限速</value></data>
   <data name="Menu_SelectAppFirst" xml:space="preserve"><value>在列表中右键点击应用即可限速</value></data>
-  <data name="Menu_SetBandwidthLimit" xml:space="preserve"><value>设置带宽限速…</value></data>
+  <data name="Menu_SetBandwidthLimit" xml:space="preserve"><value>设置限速…</value></data>
   <data name="Menu_LimitTo" xml:space="preserve"><value>限速为</value></data>
   <data name="Mode_Administrator" xml:space="preserve"><value>管理员</value></data>
   <data name="Mode_ReadOnly" xml:space="preserve"><value>只读</value></data>
@@ -67,7 +64,7 @@
   <data name="Pause_StayNotCleared_Body" xml:space="preserve"><value>之前的「重启后保持暂停」没能清除，重启后仍会保持暂停。</value></data>
   <data name="Pause_CanResume_Body" xml:space="preserve"><value>WinDivert 驱动已卸载，现在可以恢复。</value></data>
   <data name="Pause_Unloaded_Title" xml:space="preserve"><value>驱动已卸载</value></data>
-  <data name="ProcessGrid_Automation" xml:space="preserve"><value>进程流量列表</value></data>
+  <data name="ProcessGrid_Automation" xml:space="preserve"><value>应用及其流量</value></data>
   <data name="RateUnit_Kbps" xml:space="preserve"><value>KB/s</value></data>
   <data name="Resume_Done_Body" xml:space="preserve"><value>限速与封禁规则已重新生效。</value></data>
   <data name="Resume_Done_Title" xml:space="preserve"><value>已恢复</value></data>
@@ -75,31 +72,30 @@
   <data name="Resume_Failed_Title" xml:space="preserve"><value>恢复失败</value></data>
   <data name="ServiceStatus_Automation" xml:space="preserve"><value>服务状态</value></data>
   <data name="SetLimit_DownloadAutomation" xml:space="preserve"><value>下载限速（KB/s）</value></data>
-  <data name="SetLimit_DownloadLabel" xml:space="preserve"><value>下载：</value></data>
-  <data name="SetLimit_InvalidMessage" xml:space="preserve"><value>请输入有效的非负数字。</value></data>
-  <data name="SetLimit_InvalidTitle" xml:space="preserve"><value>输入无效</value></data>
+  <data name="SetLimit_DownloadLabel" xml:space="preserve"><value>下载</value></data>
+  <data name="SetLimit_InvalidMessage" xml:space="preserve"><value>请输入 0 或更大的整数。</value></data>
   <data name="SetLimit_ProcessLabel" xml:space="preserve"><value>限速对象：{0}</value></data>
   <data name="SetLimit_ServiceLabel" xml:space="preserve"><value>为 {0} 服务限速</value></data>
   <data name="SetLimit_ServicePick" xml:space="preserve"><value>选择要限速的服务</value></data>
   <data name="SetLimit_ServiceAutomation" xml:space="preserve"><value>要限速的服务</value></data>
   <data name="SetLimit_SharedOne" xml:space="preserve"><value>{1} 与 {0} 运行在同一进程，此限速也会影响它。</value></data>
   <data name="SetLimit_SharedMany" xml:space="preserve"><value>{1} 与 {0} 运行在同一进程，此限速也会影响它们。</value></data>
-  <data name="SetLimit_Title" xml:space="preserve"><value>设置带宽限速</value></data>
+  <data name="SetLimit_Title" xml:space="preserve"><value>设置限速</value></data>
   <data name="SetLimit_UploadAutomation" xml:space="preserve"><value>上传限速（KB/s）</value></data>
-  <data name="SetLimit_UploadLabel" xml:space="preserve"><value>上传：</value></data>
-  <data name="SetLimit_ZeroHint" xml:space="preserve"><value>设为 0 即移除限速。</value></data>
-  <data name="Setup_ReadyBodyPrimary" xml:space="preserve"><value>OpenNetLimit 将连接后台服务并开始显示你的网络活动。</value></data>
-  <data name="Setup_ReadyBodySecondary" xml:space="preserve"><value>在列表中右键任意进程即可设置带宽限速；系统托盘图标可快速访问。</value></data>
+  <data name="SetLimit_UploadLabel" xml:space="preserve"><value>上传</value></data>
+  <data name="SetLimit_ZeroHint" xml:space="preserve"><value>0 表示该方向不限速。</value></data>
+  <data name="Setup_ReadyBodyPrimary" xml:space="preserve"><value>主窗口会列出所有使用网络的应用及其当前速度。</value></data>
+  <data name="Setup_ReadyBodySecondary" xml:space="preserve"><value>在应用所在行直接输入限速，或右键查看更多选项。关闭窗口后，OpenNetLimit 可以留在系统托盘中。</value></data>
   <data name="Setup_ReadyHint" xml:space="preserve"><value>点击「完成」打开主窗口。</value></data>
-  <data name="Setup_ReadyTitle" xml:space="preserve"><value>设置完成！</value></data>
-  <data name="Setup_RequirementsAntivirus" xml:space="preserve"><value>部分杀毒或 EDR 软件可能拦截 WinDivert 驱动，如有需要请添加例外。</value></data>
-  <data name="Setup_RequirementsPrivileges" xml:space="preserve"><value>加载 WinDivert 网络驱动需要管理员权限。</value></data>
-  <data name="Setup_RequirementsService" xml:space="preserve"><value>监控与限速依赖 OpenNetLimit 服务运行。</value></data>
-  <data name="Setup_RequirementsStorage" xml:space="preserve"><value>流量规则、统计与日志保存在 %ProgramData%\OpenNetLimit。</value></data>
-  <data name="Setup_RequirementsTitle" xml:space="preserve"><value>环境要求</value></data>
-  <data name="Setup_Title" xml:space="preserve"><value>OpenNetLimit：首次运行设置</value></data>
-  <data name="Setup_WelcomeBody" xml:space="preserve"><value>OpenNetLimit 可监控并控制 Windows 电脑上每个应用的网络带宽。</value></data>
-  <data name="Setup_WelcomeHint" xml:space="preserve"><value>本快速指南介绍运行要求以及基本用法。</value></data>
+  <data name="Setup_ReadyTitle" xml:space="preserve"><value>准备就绪</value></data>
+  <data name="Setup_RequirementsAntivirus" xml:space="preserve"><value>部分杀毒软件会拦截 WinDivert 驱动。如果遇到，请为它添加例外。</value></data>
+  <data name="Setup_RequirementsPrivileges" xml:space="preserve"><value>需要管理员权限来加载 WinDivert 网络驱动。</value></data>
+  <data name="Setup_RequirementsService" xml:space="preserve"><value>需要 OpenNetLimit 服务在后台运行，测量和限速都由它完成。</value></data>
+  <data name="Setup_RequirementsStorage" xml:space="preserve"><value>规则、历史和日志保存在本机的 %ProgramData%\OpenNetLimit。</value></data>
+  <data name="Setup_RequirementsTitle" xml:space="preserve"><value>运行要求</value></data>
+  <data name="Setup_Title" xml:space="preserve"><value>设置 OpenNetLimit</value></data>
+  <data name="Setup_WelcomeBody" xml:space="preserve"><value>OpenNetLimit 会显示每个应用占用的带宽，并让你为任意应用限速或封禁它。</value></data>
+  <data name="Setup_WelcomeHint" xml:space="preserve"><value>只有两个简短步骤：运行要求，以及如何开始。</value></data>
   <data name="Setup_WelcomeTitle" xml:space="preserve"><value>欢迎使用 OpenNetLimit</value></data>
   <data name="Status_Connected" xml:space="preserve"><value>已连接</value></data>
   <data name="Status_Connecting" xml:space="preserve"><value>连接中…</value></data>
@@ -115,8 +111,6 @@
   <data name="Status_ServiceNotRunning_Detail" xml:space="preserve"><value>服务已安装但已停止。请以管理员身份打开 PowerShell 执行：Start-Service OpenNetLimit</value></data>
   <data name="StatusBar_ActiveRules" xml:space="preserve"><value>生效规则：{0}</value></data>
   <data name="StatusBar_Automation" xml:space="preserve"><value>状态栏</value></data>
-  <data name="StatusBar_Connections" xml:space="preserve"><value>活跃应用：{0}</value></data>
-  <data name="StatusBar_Mode" xml:space="preserve"><value>模式：{0}</value></data>
   <data name="StatusBar_RecentAlerts" xml:space="preserve"><value>最近告警：{0}</value></data>
   <data name="Theme_Dark" xml:space="preserve"><value>深色</value></data>
   <data name="Theme_Light" xml:space="preserve"><value>浅色</value></data>
@@ -138,12 +132,9 @@
   <data name="Tab_Realtime" xml:space="preserve"><value>实时</value></data>
   <data name="Tab_History" xml:space="preserve"><value>历史</value></data>
   <data name="History_Automation" xml:space="preserve"><value>历史带宽图表</value></data>
-  <data name="History_AllProcesses" xml:space="preserve"><value>全部进程</value></data>
-  <data name="History_Hourly" xml:space="preserve"><value>每小时</value></data>
-  <data name="History_Daily" xml:space="preserve"><value>每天</value></data>
+  <data name="History_AllProcesses" xml:space="preserve"><value>全部应用</value></data>
   <data name="History_Received" xml:space="preserve"><value>接收</value></data>
   <data name="History_Sent" xml:space="preserve"><value>发送</value></data>
-  <data name="History_Bytes" xml:space="preserve"><value>MB</value></data>
   <data name="History_Refresh" xml:space="preserve"><value>刷新</value></data>
   <data name="History_Export" xml:space="preserve"><value>导出</value></data>
   <data name="History_ExportHint" xml:space="preserve"><value>将图表显示的数据保存为 CSV 文件，时间按本机时区显示</value></data>
@@ -171,18 +162,17 @@
   <data name="Service_Label" xml:space="preserve"><value>引擎</value></data>
   <data name="Metric_Download" xml:space="preserve"><value>下载</value></data>
   <data name="Metric_Upload" xml:space="preserve"><value>上传</value></data>
-  <data name="Metric_LiveTotal" xml:space="preserve"><value>所有应用实时合计</value></data>
+  <data name="Metric_LiveTotal" xml:space="preserve"><value>所有应用合计</value></data>
   <data name="Metric_DownloadAutomation" xml:space="preserve"><value>下载速度：{0}</value></data>
   <data name="Metric_UploadAutomation" xml:space="preserve"><value>上传速度：{0}</value></data>
   <data name="Metric_Applications" xml:space="preserve"><value>活跃应用</value></data>
-  <data name="Metric_ApplicationsHint" xml:space="preserve"><value>当前正在使用网络</value></data>
-  <data name="Chart_LiveTitle" xml:space="preserve"><value>实时吞吐</value></data>
-  <data name="Chart_LiveSubtitle" xml:space="preserve"><value>下载与上传合计活动</value></data>
+  <data name="Metric_ApplicationsHint" xml:space="preserve"><value>最近 10 秒内有流量</value></data>
+  <data name="Chart_LiveTitle" xml:space="preserve"><value>实时流量</value></data>
   <data name="Chart_WindowLabel" xml:space="preserve"><value>最近 60 秒</value></data>
   <data name="ProcessList_Title" xml:space="preserve"><value>应用</value></data>
-  <data name="ProcessList_Hint" xml:space="preserve"><value>可以直接在行内输入限速、选择优先级或封禁应用。右键查看更多选项。</value></data>
+  <data name="ProcessList_Hint" xml:space="preserve"><value>可以直接在行内设置限速或优先级。右键查看更多。</value></data>
   <data name="History_Title" xml:space="preserve"><value>带宽历史</value></data>
-  <data name="History_Subtitle" xml:space="preserve"><value>按应用查看接收与发送的数据。</value></data>
+  <data name="History_Subtitle" xml:space="preserve"><value>每个应用接收和发送了多少数据。</value></data>
   <data name="Setup_StepWelcome" xml:space="preserve"><value>欢迎</value></data>
   <data name="Setup_StepRequirements" xml:space="preserve"><value>环境要求</value></data>
   <data name="Setup_StepReady" xml:space="preserve"><value>就绪</value></data>
@@ -193,7 +183,7 @@
   <data name="Setup_StepThreeOfThree" xml:space="preserve"><value>第 3 步，共 3 步</value></data>
   <data name="Setup_LocalNote" xml:space="preserve"><value>规则与流量历史都保存在这台 Windows 电脑上。</value></data>
   <data name="Setup_WelcomeCardTitle" xml:space="preserve"><value>看看谁在占用你的网络</value></data>
-  <data name="SetLimit_Subtitle" xml:space="preserve"><value>为此应用设置独立的上限。</value></data>
+  <data name="SetLimit_Subtitle" xml:space="preserve"><value>此应用的最高速度。</value></data>
   <data name="Tab_Rules" xml:space="preserve"><value>规则</value></data>
   <data name="Rules_Title" xml:space="preserve"><value>规则</value></data>
   <data name="Rules_Subtitle" xml:space="preserve"><value>服务当前生效的所有限速、封禁与时段规则。</value></data>
@@ -250,7 +240,7 @@
   <data name="Alerts_Title" xml:space="preserve"><value>告警</value></data>
   <data name="Alerts_Subtitle" xml:space="preserve"><value>当应用速度超过阈值时通知你。</value></data>
   <data name="Alerts_Add" xml:space="preserve"><value>添加告警</value></data>
-  <data name="Alerts_Empty" xml:space="preserve"><value>还没有告警。</value></data>
+  <data name="Alerts_Empty" xml:space="preserve"><value>还没有告警。添加一个，应用速度超过阈值时就会通知你。</value></data>
   <data name="Alerts_GridAutomation" xml:space="preserve"><value>告警列表</value></data>
   <data name="Alerts_EveryApp" xml:space="preserve"><value>所有应用</value></data>
   <data name="Alerts_Download" xml:space="preserve"><value>下载</value></data>
@@ -359,7 +349,7 @@
   <data name="Inline_UnblockHint" xml:space="preserve"><value>允许此应用重新联网。</value></data>
   <data name="Inline_LimitHint" xml:space="preserve"><value>单位 KB/s，上下行分别填写。留空表示不限速，然后按 Enter。</value></data>
   <data name="Inline_BlockedHint" xml:space="preserve"><value>解除封禁后才能更改它的限速或优先级。</value></data>
-  <data name="Inline_ServiceHost" xml:space="preserve"><value>Windows 在这个进程里运行多个服务。请右键它并选择「设置带宽限速…」，再选要限速的服务。</value></data>
+  <data name="Inline_ServiceHost" xml:space="preserve"><value>Windows 在这个进程里运行多个服务。请右键它并选择「设置限速…」，再选要限速的服务。</value></data>
   <data name="Inline_BadNumber" xml:space="preserve"><value>请输入以 KB/s 为单位的整数，或留空表示不限速。</value></data>
   <data name="Inline_DownloadAutomation" xml:space="preserve"><value>下载限速（KB/s）</value></data>
   <data name="Inline_UploadAutomation" xml:space="preserve"><value>上传限速（KB/s）</value></data>
@@ -412,13 +402,8 @@
   <data name="Elevate_Failed" xml:space="preserve"><value>无法以管理员身份重启 OpenNetLimit：{0}</value></data>
   <data name="Tray_CloseToTray" xml:space="preserve"><value>关闭时最小化到托盘</value></data>
   <data name="Tray_StartMinimized" xml:space="preserve"><value>登录时最小化启动</value></data>
-  <data name="Ask_CloseWarningTitle" xml:space="preserve"><value>询问模式已开启</value></data>
-  <data name="Ask_CloseWarningMessage" xml:space="preserve"><value>询问模式当前已开启。退出 OpenNetLimit 后，在重新打开之前不会再弹出新连接询问窗口。
-
-点击「是」隐藏到系统托盘，点击「否」仍然退出，或点击「取消」保持窗口打开。</value></data>
-  <data name="Ask_ExitWarningMessage" xml:space="preserve"><value>询问模式当前已开启。退出 OpenNetLimit 后，在重新打开之前不会再弹出新连接询问窗口。
-
-仍要退出 OpenNetLimit 吗？</value></data>
+  <data name="Ask_CloseWarningTitle" xml:space="preserve"><value>询问模式开启时退出？</value></data>
+  <data name="Ask_CloseWarningMessage" xml:space="preserve"><value>在重新打开 OpenNetLimit 之前，不会再弹出新应用的询问窗口。</value></data>
   <data name="RuleEditor_DurationLabel" xml:space="preserve"><value>持续时间</value></data>
   <data name="Duration_Forever" xml:space="preserve"><value>永久</value></data>
   <data name="Duration_15m" xml:space="preserve"><value>15 分钟</value></data>
@@ -426,44 +411,43 @@
   <data name="Duration_4h" xml:space="preserve"><value>4 小时</value></data>
   <data name="Duration_24h" xml:space="preserve"><value>24 小时</value></data>
   <data name="Duration_KeepUntil" xml:space="preserve"><value>保持当前（至 {0}）</value></data>
-  <data name="RuleEditor_ConnectionFilters" xml:space="preserve"><value>连接筛选条件（可选）</value></data>
-  <data name="RuleEditor_RemoteAddressLabel" xml:space="preserve"><value>远程 IP / CIDR</value></data>
-  <data name="RuleEditor_RemoteAddressHint" xml:space="preserve"><value>单个 IP 或 CIDR 网段，例如 192.168.0.0/16 或 2001:db8::/32。</value></data>
+  <data name="RuleEditor_ConnectionFilters" xml:space="preserve"><value>仅限部分连接（可选）</value></data>
+  <data name="RuleEditor_RemoteAddressLabel" xml:space="preserve"><value>远程地址</value></data>
+  <data name="RuleEditor_RemoteAddressHint" xml:space="preserve"><value>单个地址或网段，例如 192.168.0.0/16 或 2001:db8::/32。</value></data>
   <data name="RuleEditor_RemotePortLabel" xml:space="preserve"><value>远程端口</value></data>
   <data name="RuleEditor_ProtocolLabel" xml:space="preserve"><value>协议</value></data>
   <data name="RuleEditor_ProtocolAny" xml:space="preserve"><value>任意</value></data>
   <data name="RuleEditor_DomainLabel" xml:space="preserve"><value>域名</value></data>
-  <data name="RuleEditor_DomainHint" xml:space="preserve"><value>完整域名或通配符，例如 *.example.com。</value></data>
+  <data name="RuleEditor_DomainHint" xml:space="preserve"><value>主机名，或 *.example.com 这样的模式。</value></data>
   <data name="RuleEditor_CountryLabel" xml:space="preserve"><value>国家/地区</value></data>
-  <data name="RuleEditor_CountryHint" xml:space="preserve"><value>逗号分隔的 2 字母 ISO 代码，例如 US, DE。</value></data>
-  <data name="RuleEditor_ConnectionFiltersHint" xml:space="preserve"><value>留空表示对该程序的所有连接生效。</value></data>
-  <data name="RuleEditor_BadAddress" xml:space="preserve"><value>请输入有效的 IP 地址或 CIDR 网段（例如 192.168.0.0/16）。</value></data>
-  <data name="RuleEditor_BadPort" xml:space="preserve"><value>端口必须是 1 到 65535 之间的数字。</value></data>
-  <data name="RuleEditor_BadCountry" xml:space="preserve"><value>请输入逗号分隔的 2 字母国家/地区代码（例如 US, DE）。</value></data>
-  <data name="History_ProcessFilterAutomation" xml:space="preserve"><value>按应用筛选历史记录</value></data>
+  <data name="RuleEditor_CountryHint" xml:space="preserve"><value>两位国家代码，用逗号分隔，例如 US, DE。</value></data>
+  <data name="RuleEditor_ConnectionFiltersHint" xml:space="preserve"><value>留空则适用于该程序的所有连接。</value></data>
+  <data name="RuleEditor_BadAddress" xml:space="preserve"><value>请输入 IP 地址或网段，例如 192.168.0.0/16。</value></data>
+  <data name="RuleEditor_BadPort" xml:space="preserve"><value>请输入 1 到 65535 之间的端口。</value></data>
+  <data name="RuleEditor_BadCountry" xml:space="preserve"><value>请输入两位国家代码，例如 US, DE。</value></data>
+  <data name="History_ProcessFilterAutomation" xml:space="preserve"><value>查看单个应用的历史记录</value></data>
   <data name="History_Span24h" xml:space="preserve"><value>24 小时</value></data>
   <data name="History_Span7d" xml:space="preserve"><value>7 天</value></data>
   <data name="History_Span30d" xml:space="preserve"><value>30 天</value></data>
   <data name="History_TopAppsTitle" xml:space="preserve"><value>流量排行应用</value></data>
   <data name="History_TopAppsAutomation" xml:space="preserve"><value>应用流量排行表</value></data>
-  <data name="History_TopAppsEmpty" xml:space="preserve"><value>此时间段内尚无流量记录。</value></data>
+  <data name="History_TopAppsEmpty" xml:space="preserve"><value>此时间段内还没有应用记录。</value></data>
   <data name="History_ColumnTotal" xml:space="preserve"><value>总计</value></data>
   <data name="History_ColumnShare" xml:space="preserve"><value>占比</value></data>
-  <data name="ProcessGrid_EmptyDisconnected" xml:space="preserve"><value>未连接到 OpenNetLimit 服务。请启动服务或等待重新连接。</value></data>
-  <data name="ProcessGrid_EmptyFiltered" xml:space="preserve"><value>没有应用匹配当前的搜索或筛选条件。</value></data>
-  <data name="ProcessGrid_EmptyWaiting" xml:space="preserve"><value>尚未检测到活跃的网络应用。</value></data>
+  <data name="ProcessGrid_EmptyFiltered" xml:space="preserve"><value>没有匹配的应用。请换个搜索词，或关闭「仅显示活动」。</value></data>
+  <data name="ProcessGrid_EmptyWaiting" xml:space="preserve"><value>还没有应用使用网络。应用一旦联网就会显示在这里。</value></data>
   <data name="Tab_ConnectionLog" xml:space="preserve"><value>连接日志</value></data>
   <data name="ConnLog_Title" xml:space="preserve"><value>连接日志</value></data>
-  <data name="ConnLog_Subtitle" xml:space="preserve"><value>服务记录的近期已封禁、等待中与已建立的连接。</value></data>
+  <data name="ConnLog_Subtitle" xml:space="preserve"><value>最近的连接，最新的在最前。</value></data>
   <data name="ConnLog_Automation" xml:space="preserve"><value>连接日志表</value></data>
-  <data name="ConnLog_SearchPlaceholder" xml:space="preserve"><value>按应用、主机或规则筛选...</value></data>
+  <data name="ConnLog_SearchPlaceholder" xml:space="preserve"><value>按应用、主机或规则筛选…</value></data>
   <data name="ConnLog_SearchAutomation" xml:space="preserve"><value>筛选连接日志</value></data>
   <data name="ConnLog_FilterAll" xml:space="preserve"><value>全部</value></data>
   <data name="ConnLog_FilterBlocked" xml:space="preserve"><value>已封禁</value></data>
   <data name="ConnLog_FilterWaiting" xml:space="preserve"><value>等待中</value></data>
   <data name="ConnLog_ActionBlocked" xml:space="preserve"><value>已封禁</value></data>
   <data name="ConnLog_ActionWaiting" xml:space="preserve"><value>等待中</value></data>
-  <data name="ConnLog_ActionEstablished" xml:space="preserve"><value>已建立</value></data>
+  <data name="ConnLog_ActionEstablished" xml:space="preserve"><value>已连接</value></data>
   <data name="ConnLog_ColumnTime" xml:space="preserve"><value>时间</value></data>
   <data name="ConnLog_ColumnAction" xml:space="preserve"><value>操作</value></data>
   <data name="ConnLog_ColumnProtocol" xml:space="preserve"><value>协议</value></data>
@@ -473,7 +457,7 @@
   <data name="ConnLog_Clear" xml:space="preserve"><value>清空</value></data>
   <data name="ConnLog_Copied" xml:space="preserve"><value>已将 {0} 条记录复制到剪贴板。</value></data>
   <data name="ConnLog_CopyFailed" xml:space="preserve"><value>无法复制到剪贴板：{0}</value></data>
-  <data name="ConnLog_Empty" xml:space="preserve"><value>没有连接事件匹配当前筛选条件。</value></data>
+  <data name="ConnLog_Empty" xml:space="preserve"><value>没有匹配的连接。请换个搜索词或筛选条件。</value></data>
   <data name="Settings_Button" xml:space="preserve"><value>设置</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>设置</value></data>
   <data name="Settings_SectionDisplay" xml:space="preserve"><value>速率单位</value></data>
@@ -491,88 +475,83 @@
   <data name="Settings_StatusDisabled" xml:space="preserve"><value>已禁用</value></data>
   <data name="Settings_StatusUnavailable" xml:space="preserve"><value>服务未连接</value></data>
   <data name="Settings_RetentionDays" xml:space="preserve"><value>{0} 天</value></data>
-  <data name="Settings_IntegrationsNote" xml:space="preserve"><value>密钥与服务集成在服务主机上配置，界面中不会显示任何敏感密钥。</value></data>
+  <data name="Settings_IntegrationsNote" xml:space="preserve"><value>这些需要在服务端设置，因此本窗口不会显示任何密钥。</value></data>
   <data name="AutoPause_PausedDetail" xml:space="preserve"><value>检测到 {0} 运行，已自动暂停。</value></data>
-  <data name="AutoPause_Started_Title" xml:space="preserve"><value>已为游戏 / 反作弊自动暂停</value></data>
-  <data name="AutoPause_Started_Body" xml:space="preserve"><value>检测到 {0} 运行，已暂停过滤并卸载 WinDivert，退出后将自动恢复。</value></data>
+  <data name="AutoPause_Started_Title" xml:space="preserve"><value>已为游戏暂停</value></data>
+  <data name="AutoPause_Started_Body" xml:space="preserve"><value>{0} 运行期间已暂停过滤并卸载 WinDivert，{0} 关闭后会恢复。</value></data>
   <data name="AutoPause_StartedHeld_Body" xml:space="preserve"><value>已为 {0} 自动暂停，但 WinDivert 仍处于加载状态：{1}</value></data>
   <data name="AutoPause_Resumed_Title" xml:space="preserve"><value>已恢复过滤</value></data>
   <data name="AutoPause_Resumed_Body" xml:space="preserve"><value>{0} 已退出，自动暂停已结束。</value></data>
-  <data name="Settings_SectionAutoPause" xml:space="preserve"><value>反作弊自动暂停</value></data>
-  <data name="Settings_AutoPauseEnabled" xml:space="preserve"><value>列表中的进程运行时自动暂停 WinDivert</value></data>
-  <data name="Settings_AutoPauseListLabel" xml:space="preserve"><value>监视的进程名（每行一个，如 VALORANT-Win64-Shipping、cod）</value></data>
-  <data name="Settings_AutoPauseHint" xml:space="preserve"><value>当列表中任意进程启动时自动卸载 WinDivert，全部退出后自动恢复（除非已选择保持暂停）。</value></data>
-  <data name="Settings_AutoPauseReadOnly" xml:space="preserve"><value>请以管理员身份运行并连接服务以编辑自动暂停列表。</value></data>
-  <data name="Ask_WildcardPathAutomation" xml:space="preserve"><value>使用版本路径通配符以适配后续更新</value></data>
-  <data name="Ask_WildcardPath" xml:space="preserve"><value>跨更新匹配（{0}）</value></data>
-  <data name="Ask_PublisherVerified" xml:space="preserve"><value>已由 {0} 签名：规则将验证此发布者签名。</value></data>
-  <data name="Ask_PublisherUnsigned" xml:space="preserve"><value>未签名的可执行文件：通配符将匹配该版本目录中的任意程序。</value></data>
-  <data name="RuleEditor_UseWildcard" xml:space="preserve"><value>适配更新</value></data>
-  <data name="RuleEditor_UseWildcardHint" xml:space="preserve"><value>将版本号目录段替换为 * 通配符，使规则在应用更新后继续生效。</value></data>
+  <data name="Settings_SectionAutoPause" xml:space="preserve"><value>为反作弊游戏暂停</value></data>
+  <data name="Settings_AutoPauseEnabled" xml:space="preserve"><value>以下任一程序运行时暂停</value></data>
+  <data name="Settings_AutoPauseListLabel" xml:space="preserve"><value>程序，每行一个</value></data>
+  <data name="Settings_AutoPauseHint" xml:space="preserve"><value>例如 VALORANT-Win64-Shipping 或 cod。任一程序启动时卸载 WinDivert 驱动，全部关闭后恢复，除非你选择了保持暂停。</value></data>
+  <data name="Settings_AutoPauseReadOnly" xml:space="preserve"><value>若要更改，请以管理员身份运行 OpenNetLimit 并连接服务。</value></data>
+  <data name="Ask_WildcardPathAutomation" xml:space="preserve"><value>应用更新后仍保留此规则</value></data>
+  <data name="Ask_WildcardPath" xml:space="preserve"><value>更新后仍有效（{0}）</value></data>
+  <data name="Ask_PublisherVerified" xml:space="preserve"><value>由 {0} 签名。该规则仅适用于使用此签名的程序。</value></data>
+  <data name="Ask_PublisherUnsigned" xml:space="preserve"><value>此程序未签名，因此规则适用于该文件夹中的任何程序。</value></data>
+  <data name="RuleEditor_UseWildcard" xml:space="preserve"><value>更新后仍有效</value></data>
+  <data name="RuleEditor_UseWildcardHint" xml:space="preserve"><value>将路径中的版本号替换为 *，程序更新后规则仍然适用。</value></data>
   <data name="RuleEditor_PublisherLabel" xml:space="preserve"><value>发布者</value></data>
-  <data name="RuleEditor_PublisherHint" xml:space="preserve"><value>可选的已验证 Authenticode 签名发布者名称（如 Discord Inc.）。未签名程序将不会匹配。</value></data>
+  <data name="RuleEditor_PublisherHint" xml:space="preserve"><value>可选。程序的签名者名称，例如 Discord Inc.。未签名的程序不会匹配。</value></data>
   <data name="Profile_Label" xml:space="preserve"><value>配置文件</value></data>
   <data name="Profile_SelectorAutomation" xml:space="preserve"><value>当前生效的规则配置文件</value></data>
   <data name="Profile_AddHint" xml:space="preserve"><value>新建规则配置文件</value></data>
   <data name="Profile_AddAutomation" xml:space="preserve"><value>新建规则配置文件</value></data>
-  <data name="Profile_DeleteHint" xml:space="preserve"><value>删除当前配置文件（默认配置不可删除）</value></data>
-  <data name="Profile_DeleteAutomation" xml:space="preserve"><value>删除当前配置文件</value></data>
+  <data name="Profile_DeleteHint" xml:space="preserve"><value>删除此配置文件。默认配置始终保留。</value></data>
+  <data name="Profile_DeleteAutomation" xml:space="preserve"><value>删除此配置文件</value></data>
   <data name="Profile_AddTitle" xml:space="preserve"><value>新建规则配置文件</value></data>
-  <data name="Profile_AddPrompt" xml:space="preserve"><value>请输入新配置文件的名称（例如 Gaming、Work 或 Travel）：</value></data>
-  <data name="Profile_DeleteTitle" xml:space="preserve"><value>删除配置文件</value></data>
-  <data name="Profile_DeleteConfirm" xml:space="preserve"><value>确定删除配置文件「{0}」？归属该配置的规则将保留但暂停生效，直到重新分配或重建配置。</value></data>
+  <data name="Profile_AddPrompt" xml:space="preserve"><value>配置文件是一组可以一起切换的规则，例如「游戏」或「工作」。</value></data>
   <data name="Profile_SwitchTitle" xml:space="preserve"><value>切换配置文件</value></data>
   <data name="Tray_Profile" xml:space="preserve"><value>配置文件</value></data>
   <data name="Column_Profile" xml:space="preserve"><value>配置文件</value></data>
   <data name="Rules_ProfileAll" xml:space="preserve"><value>全部配置</value></data>
   <data name="RuleEditor_ProfileLabel" xml:space="preserve"><value>配置文件</value></data>
-  <data name="RuleEditor_ProfileHint" xml:space="preserve"><value>选择在所有配置文件中生效，或仅在指定配置文件启用时生效。</value></data>
+  <data name="RuleEditor_ProfileHint" xml:space="preserve"><value>所有配置文件，或仅在所选配置文件启用时生效。</value></data>
   <data name="Menu_WhenTransferFinishes" xml:space="preserve"><value>传输完成后…</value></data>
   <data name="PowerWatch_DialogTitle" xml:space="preserve"><value>传输完成后执行</value></data>
-  <data name="PowerWatch_DialogSubtitle" xml:space="preserve"><value>当 {0} 完成数据传输后执行一次性电源操作。</value></data>
-  <data name="PowerWatch_ActionLabel" xml:space="preserve"><value>电源操作</value></data>
+  <data name="PowerWatch_DialogSubtitle" xml:space="preserve"><value>{0} 传输完成后让电脑睡眠、休眠或关机。</value></data>
+  <data name="PowerWatch_ActionLabel" xml:space="preserve"><value>然后</value></data>
   <data name="PowerWatch_ActionSleep" xml:space="preserve"><value>睡眠</value></data>
   <data name="PowerWatch_ActionHibernate" xml:space="preserve"><value>休眠</value></data>
   <data name="PowerWatch_ActionShutdown" xml:space="preserve"><value>关机</value></data>
-  <data name="PowerWatch_ThresholdLabel" xml:space="preserve"><value>空闲阈值</value></data>
-  <data name="PowerWatch_QuietMinutesLabel" xml:space="preserve"><value>持续低于时长</value></data>
+  <data name="PowerWatch_ThresholdLabel" xml:space="preserve"><value>低于此速率视为完成</value></data>
+  <data name="PowerWatch_QuietMinutesLabel" xml:space="preserve"><value>至少持续</value></data>
   <data name="PowerWatch_MinutesUnit" xml:space="preserve"><value>分钟</value></data>
-  <data name="PowerWatch_Hint" xml:space="preserve"><value>仅在速率超过阈值后才激活，传输恢复时自动重置倒计时，并在最后 60 秒自动恢复窗口以便取消。</value></data>
-  <data name="PowerWatch_StartButton" xml:space="preserve"><value>开始监视</value></data>
+  <data name="PowerWatch_Hint" xml:space="preserve"><value>先等应用速率超过该值才开始；如果传输恢复，会重新计时。最后 60 秒会重新显示窗口，方便你取消。</value></data>
+  <data name="PowerWatch_StartButton" xml:space="preserve"><value>开始等待</value></data>
   <data name="PowerWatch_BadThreshold" xml:space="preserve"><value>请输入 1 到 1,048,576 之间的整数 KB/s。</value></data>
   <data name="PowerWatch_BadMinutes" xml:space="preserve"><value>请输入 1 到 240 之间的整数分钟。</value></data>
-  <data name="PowerWatch_BannerWaiting" xml:space="preserve"><value>正在监视 {0}：等待速率高于 {1} 后激活（{2}）。</value></data>
-  <data name="PowerWatch_BannerArmed" xml:space="preserve"><value>正在监视 {0}：已激活（低于 {3} 持续 {2} 分钟后{1}）。</value></data>
-  <data name="PowerWatch_BannerCountdown" xml:space="preserve"><value>{0} 传输似乎已完成：将在 {2} 后{1}。</value></data>
+  <data name="PowerWatch_BannerWaiting" xml:space="preserve"><value>{0} 传输完成后{2}。先等它的速率高于 {1}。</value></data>
+  <data name="PowerWatch_BannerArmed" xml:space="preserve"><value>{0} 传输完成后{1}：速率低于 {3} 持续 {2} 分钟即执行。</value></data>
+  <data name="PowerWatch_BannerCountdown" xml:space="preserve"><value>{0} 似乎已传输完成，将在 {2} 后{1}。</value></data>
   <data name="PowerWatch_EditButton" xml:space="preserve"><value>编辑</value></data>
   <data name="PowerWatch_CancelButton" xml:space="preserve"><value>取消</value></data>
-  <data name="PowerWatch_FinalWarningTitle" xml:space="preserve"><value>传输已完成：即将执行电源操作</value></data>
-  <data name="PowerWatch_FinalWarningBody" xml:space="preserve"><value>{0} 已空闲，将在 {2} 后{1}（除非取消）。</value></data>
-  <data name="PowerWatch_FailedTitle" xml:space="preserve"><value>电源操作失败</value></data>
+  <data name="PowerWatch_FinalWarningTitle" xml:space="preserve"><value>传输已完成</value></data>
+  <data name="PowerWatch_FinalWarningBody" xml:space="preserve"><value>{0} 似乎已传输完成，将在 {2} 后{1}，除非你取消。</value></data>
+  <data name="PowerWatch_FailedTitle" xml:space="preserve"><value>无法让电脑关机或睡眠</value></data>
   <data name="RuleEditor_StartTimeAutomation" xml:space="preserve"><value>开始时间</value></data>
   <data name="RuleEditor_EndTimeAutomation" xml:space="preserve"><value>结束时间</value></data>
   <data name="RuleEditor_QuotaPeriodAutomation" xml:space="preserve"><value>流量上限周期</value></data>
   <data name="RuleEditor_AddNetworkDisabledHint" xml:space="preserve"><value>联网并连接到服务后才能添加当前网络。</value></data>
   <data name="PowerWatch_EditAutomation" xml:space="preserve"><value>编辑传输完成操作</value></data>
   <data name="PowerWatch_CancelAutomation" xml:space="preserve"><value>取消传输完成操作</value></data>
-  <data name="PowerWatch_CloseWarningTitle" xml:space="preserve"><value>传输完成操作已启用</value></data>
-  <data name="PowerWatch_CloseWarningMessage" xml:space="preserve"><value>当前已启用传输完成电源操作。退出 OpenNetLimit 将取消该操作。
-
-仍要退出吗？</value></data>
-  <data name="PowerWatch_MenuDisabledHint" xml:space="preserve"><value>连接服务后选择单个应用即可监视传输完成。</value></data>
+  <data name="PowerWatch_CloseWarningTitle" xml:space="preserve"><value>在传输完成前退出？</value></data>
+  <data name="PowerWatch_CloseWarningMessage" xml:space="preserve"><value>OpenNetLimit 正在等待传输完成，以便让电脑关机或睡眠。如果退出，就不会执行。</value></data>
+  <data name="PowerWatch_MenuDisabledHint" xml:space="preserve"><value>请在服务已连接时选择单个应用。</value></data>
   <data name="PowerWatch_SleepFailed" xml:space="preserve"><value>Windows 无法进入睡眠模式。</value></data>
   <data name="PowerWatch_HibernateFailed" xml:space="preserve"><value>Windows 无法进入休眠模式（系统可能未启用休眠）。</value></data>
   <data name="PowerWatch_ShutdownStartFailed" xml:space="preserve"><value>无法启动 Windows 关机。</value></data>
   <data name="PowerWatch_ShutdownExitFailed" xml:space="preserve"><value>Windows 关机失败（退出代码 {0}）。</value></data>
-  <data name="Settings_InvalidServiceResponse" xml:space="preserve"><value>服务返回了无效响应。</value></data>
+  <data name="Settings_InvalidServiceResponse" xml:space="preserve"><value>服务返回了 OpenNetLimit 无法读取的内容。</value></data>
   <data name="Settings_StartupWriteFailed" xml:space="preserve"><value>无法更新 Windows 登录自启动设置。</value></data>
   <data name="Rules_InactiveProfile" xml:space="preserve"><value>其他配置</value></data>
   <data name="Rules_SelectRowHint" xml:space="preserve"><value>请先选择一条规则。</value></data>
   <data name="Alerts_SelectRowHint" xml:space="preserve"><value>请先选择一条告警。</value></data>
   <data name="ConnLog_CopyHint" xml:space="preserve"><value>复制已选行；未选择时复制所有可见行</value></data>
-  <data name="ConnLog_ClearHint" xml:space="preserve"><value>清空当前视图中的连接日志条目</value></data>
-  <data name="ConnLog_EmptyDisconnected" xml:space="preserve"><value>未连接到 OpenNetLimit 服务。</value></data>
-  <data name="History_ChartEmpty" xml:space="preserve"><value>当前所选范围内暂无带宽历史记录。</value></data>
+  <data name="ConnLog_ClearHint" xml:space="preserve"><value>清空此列表。服务自己的日志会保留。</value></data>
+  <data name="History_ChartEmpty" xml:space="preserve"><value>此时间段内还没有流量记录。</value></data>
   <data name="RateUnit_KilobitsPerSecond" xml:space="preserve"><value>Kbps</value></data>
   <data name="Column_LimitKilobits" xml:space="preserve"><value>限速 (Kbps)</value></data>
   <data name="Inline_LimitHintBits" xml:space="preserve"><value>单位 Kbps，上下行分别填写。留空表示不限速，然后按 Enter。</value></data>
@@ -584,4 +563,30 @@
   <data name="RuleEditor_NeedThrottleBits" xml:space="preserve"><value>请输入降速目标速度（大于 0 Kbps）。</value></data>
   <data name="AlertEditor_NeedThresholdBits" xml:space="preserve"><value>请输入大于 0 Kbps 的速度。</value></data>
   <data name="PowerWatch_BadThresholdBits" xml:space="preserve"><value>请输入 1 到 8,589,934 之间的整数 Kbps。</value></data>
+  <data name="Empty_NotConnected" xml:space="preserve"><value>尚未连接到 OpenNetLimit 服务，暂无内容可显示。服务恢复后会自动填充。</value></data>
+  <data name="Edit_NotConnected" xml:space="preserve"><value>连接到 OpenNetLimit 服务后才能更改。</value></data>
+  <data name="Metric_Waiting" xml:space="preserve"><value>正在等待服务</value></data>
+  <data name="PcLimit_Unknown" xml:space="preserve"><value>未知</value></data>
+  <data name="ProcessGrid_EmptyConnecting" xml:space="preserve"><value>正在连接 OpenNetLimit 服务…</value></data>
+  <data name="History_LoadFailed" xml:space="preserve"><value>服务未能返回这些数据，请尝试「刷新」。</value></data>
+  <data name="ConnLog_EmptyYet" xml:space="preserve"><value>还没有连接。应用建立新连接时会显示在这里。</value></data>
+  <data name="Loading_Automation" xml:space="preserve"><value>正在加载</value></data>
+  <data name="Notice_Dismiss" xml:space="preserve"><value>关闭提示</value></data>
+  <data name="Profile_Created" xml:space="preserve"><value>已新建配置文件「{0}」并切换到它。</value></data>
+  <data name="Profile_Deleted" xml:space="preserve"><value>已删除配置文件「{0}」。它的规则会保留，但不再生效。</value></data>
+  <data name="Profile_Restored" xml:space="preserve"><value>已恢复配置文件「{0}」。</value></data>
+  <data name="Update_OpenFailed" xml:space="preserve"><value>无法打开 {0}：{1}</value></data>
+  <data name="ConnLog_CopiedOne" xml:space="preserve"><value>已将 1 条记录复制到剪贴板。</value></data>
+  <data name="Choice_HideToTray" xml:space="preserve"><value>隐藏到托盘</value></data>
+  <data name="Choice_ExitAnyway" xml:space="preserve"><value>仍然退出</value></data>
+  <data name="Process_IdHint" xml:space="preserve"><value>进程 ID {0}</value></data>
+  <data name="Profile_NameLabel" xml:space="preserve"><value>名称</value></data>
+  <data name="Profile_Add" xml:space="preserve"><value>添加配置文件</value></data>
+  <data name="Profile_NameEmpty" xml:space="preserve"><value>请输入配置文件名称。</value></data>
+  <data name="Profile_NameBad" xml:space="preserve"><value>此名称无法使用，请去掉 / 和 \。</value></data>
+  <data name="Profile_NameTaken" xml:space="preserve"><value>已有名为「{0}」的配置文件。</value></data>
+  <data name="Profile_DefaultName" xml:space="preserve"><value>默认</value></data>
+  <data name="Connections_Failed" xml:space="preserve"><value>无法读取此应用的连接，正在重试。</value></data>
+  <data name="Connections_Reading" xml:space="preserve"><value>正在读取连接…</value></data>
+  <data name="Connections_LocalPort" xml:space="preserve"><value>本地端口</value></data>
 </root>

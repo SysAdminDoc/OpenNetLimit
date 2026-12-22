@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Resources;
 using System.Windows.Markup;
+using OpenNetLimit.Core;
 using DataBinding = System.Windows.Data.Binding;
 using DataBindingMode = System.Windows.Data.BindingMode;
 
@@ -34,6 +35,17 @@ public sealed class LocalizationManager : INotifyPropertyChanged
     private event Action? CultureChangedCore;
 
     public static string CurrentCultureCode => Instance._cultureCode;
+
+    /// <summary>The app's language, named in that language: "English", "Español", "中文(简体)".</summary>
+    public static string CurrentLanguageName
+    {
+        get
+        {
+            var culture = Instance._culture;
+            var name = culture.NativeName;
+            return name[..1].ToUpper(culture) + name[1..];
+        }
+    }
 
     public static IReadOnlyList<string> SupportedCultureCodes => CultureOrder;
 
@@ -80,6 +92,7 @@ public sealed class LocalizationManager : INotifyPropertyChanged
         CultureInfo.DefaultThreadCurrentUICulture = _culture;
         Thread.CurrentThread.CurrentCulture = _culture;
         Thread.CurrentThread.CurrentUICulture = _culture;
+        ByteFormatting.Numbers = _culture;
 
         if (save)
             SaveCulture(normalized);

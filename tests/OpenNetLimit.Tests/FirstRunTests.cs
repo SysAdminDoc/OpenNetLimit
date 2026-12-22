@@ -20,7 +20,7 @@ public sealed class FirstRunTests : IDisposable
         [UpdateChecker.DisableVariable] = "1"
     };
 
-    private static bool IsWizard(string title) => title.Contains("First-Run", StringComparison.Ordinal);
+    private static bool IsWizard(string title) => title == "Set up OpenNetLimit";
     private static bool IsMainWindow(string title) => title == "OpenNetLimit";
 
     [Fact]

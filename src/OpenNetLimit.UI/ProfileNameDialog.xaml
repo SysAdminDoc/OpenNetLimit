@@ -1,0 +1,34 @@
+<Window x:Class="OpenNetLimit.UI.ProfileNameDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:OpenNetLimit.UI.Services"
+        Title="{loc:Loc Profile_AddTitle}"
+        Icon="Assets/OpenNetLimit.ico"
+        Style="{StaticResource AppWindowStyle}"
+        Width="460" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize">
+    <StackPanel Background="{DynamicResource WindowBackgroundBrush}">
+        <Border Style="{StaticResource DialogHeader}">
+            <StackPanel>
+                <TextBlock Text="{loc:Loc Profile_AddTitle}" Style="{StaticResource DialogTitle}"/>
+                <TextBlock Text="{loc:Loc Profile_AddPrompt}" Style="{StaticResource SectionSubtitle}"
+                           TextWrapping="Wrap" Margin="0,3,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <StackPanel Margin="20,16,20,18">
+            <TextBlock Text="{loc:Loc Profile_NameLabel}" Style="{StaticResource FieldLabel}"/>
+            <TextBox x:Name="NameBox" TextChanged="OnNameChanged"
+                     AutomationProperties.Name="{loc:Loc Profile_NameLabel}"/>
+            <TextBlock x:Name="ErrorText" Style="{StaticResource DialogError}" Margin="0,6,0,0" Visibility="Collapsed"/>
+        </StackPanel>
+
+        <Border Style="{StaticResource DialogFooter}">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="CancelButton" Content="{loc:Loc Action_Cancel}" MinWidth="90" Margin="0,0,8,0" IsCancel="True"/>
+                <Button x:Name="AddButton" Content="{loc:Loc Profile_Add}" Style="{StaticResource PrimaryButton}" MinWidth="96"
+                        IsDefault="True" Click="OnAdd"/>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</Window>

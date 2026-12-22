@@ -63,6 +63,8 @@ public sealed class RulesViewModelTests : IDisposable
         Assert.Equal(new[] { "chrome", "steam" }, vm.Rules.Select(r => r.Target));
         var chrome = vm.Rules[0];
         Assert.Equal("↓ " + ProcessViewModel.FormatBytes(1048576), chrome.LimitDisplay);
+        Assert.Equal("↓ " + ProcessViewModel.FormatBytes(1048576) + "  ↑ " + ProcessViewModel.FormatBytes(4096),
+            RuleRow.LimitOf(new BandwidthRule { DownloadBytesPerSecond = 1048576, UploadBytesPerSecond = 4096 }));
         Assert.Equal(LocalizationManager.Format("Rules_QuotaDaily",
             ProcessViewModel.FormatTotalBytes(1073741824), ProcessViewModel.FormatTotalBytes(2147483648)), chrome.QuotaDisplay);
         var steam = vm.Rules[1];
@@ -617,4 +619,91 @@ public sealed class RulesViewModelTests : IDisposable
         engine.LoadRules(path);
         return engine;
     }
+
+    [Fact]
+    public async Task UndoIsOfferedOnTheDeleteAndNotOnWhateverComesAfterIt()
+    {
+        _replies["RULES"] = $$"""[{"id":"{{Guid.NewGuid()}}","processName":"steam"},{"id":"{{Guid.NewGuid()}}","processName":"zoom"}]""";
+        var vm = Create();
+        vm.CanEdit = true;
+        await vm.RefreshAsync();
+        Notice? shown = null;
+        vm.NoticeRaised += n => shown = n;
+
+        await vm.DeleteRuleAsync(vm.Rules[0]);
+        Assert.Equal(LocalizationManager.Text("Rules_Undo"), shown!.ActionText);
+        Assert.NotNull(shown.Action);
+
+        await vm.SetEnabledAsync(vm.Rules[1], enabled: false);
+        Assert.Equal(LocalizationManager.Format("Rules_TurnedOff", "zoom"), shown.Text);
+        Assert.Null(shown.Action);
+    }
+
+    [Fact]
+    public async Task ALoadThatFailsOnAnEmptyList_IsSaidInTheListAndNotTwice()
+    {
+        _replies["RULES"] = _replies["ALERT_RULES"] = null;
+        var vm = Create();
+        var notices = new List<Notice>();
+        vm.NoticeRaised += notices.Add;
+        Assert.True(vm.IsLoadingRules);
+        Assert.True(vm.IsLoadingAlerts);
+        Assert.Null(vm.RulesEmptyText);
+
+        await vm.RefreshAsync();
+
+        Assert.False(vm.IsLoadingRules);
+        Assert.False(vm.IsLoadingAlerts);
+        Assert.Equal(LocalizationManager.Text("Empty_NotConnected"), vm.RulesEmptyText);
+        Assert.Equal(LocalizationManager.Text("Empty_NotConnected"), vm.AlertsEmptyText);
+        Assert.Empty(notices);
+
+        _replies["RULES"] = """[{"processName":"steam"}]""";
+        _replies["ALERT_RULES"] = "[]";
+        await vm.RefreshAsync();
+        Assert.Null(vm.RulesEmptyText);
+        Assert.Equal(LocalizationManager.Text("Alerts_Empty"), vm.AlertsEmptyText);
+
+        // With rows on screen, a failed reload means they may be old, so it's said out loud.
+        _replies["RULES"] = null;
+        await vm.RefreshAsync();
+        Assert.True(Assert.Single(notices).IsError);
+    }
+
+    [Fact]
+    public async Task WhenTheServiceGoesAway_ItsRulesGoToo()
+    {
+        _replies["RULES"] = """[{"processName":"steam"}]""";
+        var vm = Create();
+        await vm.RefreshAsync();
+
+        vm.ServiceLost();
+
+        Assert.Empty(vm.Rules);
+        Assert.False(vm.IsLoadingRules);
+        Assert.False(vm.HasNoRules);
+        Assert.Equal(LocalizationManager.Text("Empty_NotConnected"), vm.RulesEmptyText);
+    }
+
+    [Fact]
+    public async Task OnlyColumnsSomeRuleFills_AreShown()
+    {
+        _replies["RULES"] = """[{"processName":"steam"},{"processName":"zoom","profileName":"Work","meteredOnly":true}]""";
+        var vm = Create();
+        await vm.RefreshAsync();
+        Assert.Equal(new RuleColumns(Name: false, Network: true, Group: false, Profile: true, Quota: false), vm.UsedColumns);
+
+        _replies["RULES"] = """[{"processName":"steam","name":"Evenings","groupName":"Games","quota":{"limitBytes":1024,"period":0}}]""";
+        await vm.RefreshAsync();
+        Assert.Equal(new RuleColumns(Name: true, Network: false, Group: true, Profile: false, Quota: true), vm.UsedColumns);
+    }
+
+    [Theory]
+    [InlineData(@"C:\Program Files\Steam\steam.exe", "steam.exe")]
+    [InlineData(@"C:\Program Files\Steam\*", @"C:\Program Files\Steam\*")]
+    [InlineData(@"C:\Games\*.exe", @"C:\Games\*.exe")]
+    [InlineData(@"C:\Program Files\Steam", @"C:\Program Files\Steam")]
+    [InlineData("steam", "steam")]
+    public void TheListNamesAProgramByItsFile(string target, string shown) =>
+        Assert.Equal(shown, RulesViewModel.ShortTarget(target));
 }

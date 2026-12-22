@@ -63,6 +63,11 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public AskModeViewModel AskMode { get; }
 
+    /// <summary>How the last thing the user did turned out, whichever tab it was on.</summary>
+    public NoticeViewModel Notice { get; } = new();
+
+    public void ShowError(string text) => Notice.Show(new Notice(text, IsError: true));
+
     private string _processSearchText = string.Empty;
     public string ProcessSearchText
     {
@@ -91,21 +96,57 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private bool _isConnected;
+    private bool _isServiceConnected;
+
+    /// <summary>
+    /// The service answers, so the numbers on screen are its own. That holds for an engine that
+    /// failed to start too: the pill is red, and the service is still there to take changes.
+    /// </summary>
+    public bool IsServiceConnected => _isServiceConnected;
+
+    /// <summary>The service answered after being away, so an open tab reads its lists again.</summary>
+    public event Action? ServiceConnected;
+
+    private void UpdateServiceConnected()
+    {
+        var connected = MarketingCapture.IsEnabled || _engineStatus is not null
+            || _statusTracker.Current.State == ConnectionState.Connected;
+        if (connected == _isServiceConnected)
+            return;
+        _isServiceConnected = connected;
+        OnPropertyChanged(nameof(IsServiceConnected));
+        OnMetricHintsChanged();
+        OnPcLimitChanged();
+        OnEditAccessChanged();
+        NotifyProcessEmptyState();
+    }
+
+    public string SpeedHint => MetricHint("Metric_LiveTotal");
+    public string ActiveAppsHint => MetricHint("Metric_ApplicationsHint");
+
+    /// <summary>What a number at the top counts, or that it's a zero only because the service isn't answering.</summary>
+    private string MetricHint(string key) => LocalizationManager.Text(IsServiceConnected ? key : "Metric_Waiting");
+
+    private void OnMetricHintsChanged()
+    {
+        OnPropertyChanged(nameof(SpeedHint));
+        OnPropertyChanged(nameof(ActiveAppsHint));
+    }
 
     public string? ProcessEmptyMessage => ComputeProcessEmptyMessage(
-        isConnected: MarketingCapture.IsEnabled || _isConnected,
+        IsServiceConnected,
         visibleCount: ProcessesView.IsEmpty ? 0 : 1,
-        hasFilter: !string.IsNullOrWhiteSpace(ProcessSearchText) || ShowActiveOnly);
+        hasFilter: !string.IsNullOrWhiteSpace(ProcessSearchText) || ShowActiveOnly,
+        isConnecting: _statusTracker.Current.State == ConnectionState.Connecting);
 
     public bool HasProcessEmptyMessage => ProcessEmptyMessage is not null;
 
-    internal static string? ComputeProcessEmptyMessage(bool isConnected, int visibleCount, bool hasFilter)
+    internal static string? ComputeProcessEmptyMessage(bool isConnected, int visibleCount, bool hasFilter, bool isConnecting = false)
     {
         if (visibleCount > 0)
             return null;
         if (!isConnected)
-            return LocalizationManager.Text("ProcessGrid_EmptyDisconnected");
+            return LocalizationManager.Text(isConnecting ? "ProcessGrid_EmptyConnecting" : "Empty_NotConnected");
         return hasFilter
             ? LocalizationManager.Text("ProcessGrid_EmptyFiltered")
             : LocalizationManager.Text("ProcessGrid_EmptyWaiting");
@@ -127,12 +168,21 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     private string? _statusDetail;
-    /// <summary>Why the engine or service isn't working, shown under the status pill.</summary>
+    /// <summary>Why the engine or service isn't working and what to do about it, shown under the header.</summary>
     public string? StatusDetail
     {
         get => _statusDetail;
-        set => SetField(ref _statusDetail, value);
+        set
+        {
+            if (SetField(ref _statusDetail, value))
+                OnPropertyChanged(nameof(HasStatusDetail));
+        }
     }
+
+    public bool HasStatusDetail => !string.IsNullOrEmpty(StatusDetail);
+
+    /// <summary>The icon beside it: two bars for a pause, a warning sign for anything that's wrong.</summary>
+    public string StatusGlyph => _statusTracker.Current.Paused ? "\uE769" : "\uE7BA";
 
     private Brush _statusColor = ThemeManager.GetBrush("MutedTextBrush");
     public Brush StatusColor
@@ -170,18 +220,14 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public string UploadSpeedName => LocalizationManager.Format("Metric_UploadAutomation", TotalUpload);
 
-    private int _activeConnectionCount;
-    public int ActiveConnectionCount
-    {
-        get => _activeConnectionCount;
-        set
-        {
-            if (SetField(ref _activeConnectionCount, value))
-                OnPropertyChanged(nameof(ConnectionsDisplay));
-        }
-    }
+    private int _activeAppCount;
 
-    public string ConnectionsDisplay => LocalizationManager.Format("StatusBar_Connections", ActiveConnectionCount);
+    /// <summary>The apps Active only would keep: those with traffic in the last few seconds.</summary>
+    public int ActiveAppCount
+    {
+        get => _activeAppCount;
+        set => SetField(ref _activeAppCount, value);
+    }
 
     private int _activeRuleCount;
     public int ActiveRuleCount
@@ -203,9 +249,14 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         set
         {
             if (SetField(ref _recentAlertCount, value))
+            {
                 OnPropertyChanged(nameof(RecentAlertsDisplay));
+                OnPropertyChanged(nameof(HasRecentAlerts));
+            }
         }
     }
+
+    public bool HasRecentAlerts => RecentAlertCount > 0;
 
     public string RecentAlertsDisplay => LocalizationManager.Format("StatusBar_RecentAlerts", RecentAlertCount);
 
@@ -232,7 +283,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     private string? ChangesRefused => _changesRefused;
     private string? _changesRefused;
 
-    private string? EditHint => LimitMenu.EditHint(IsAdmin, ChangesRefused);
+    private string? EditHint => LimitMenu.EditHint(IsAdmin, ChangesRefused)
+        ?? (IsServiceConnected ? null : LocalizationManager.Text("Edit_NotConnected"));
 
     private void UpdateRulesAccess()
     {
@@ -282,7 +334,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         : [];
 
     public bool CanEditLimits => LimitMenuHint is null;
-    public bool CanStartPowerWatch => _isConnected && Selection.Count == 1;
+    public bool CanStartPowerWatch => IsServiceConnected && Selection.Count == 1;
     public string? PowerWatchMenuHint => CanStartPowerWatch ? null : LocalizationManager.Text("PowerWatch_MenuDisabledHint");
 
     /// <summary>
@@ -307,8 +359,9 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     /// <summary>The limit every app shares, as the service last reported it.</summary>
     public WholePcLimit PcLimit => _pcLimitCard.Limit;
-    public string PcLimitDisplay => _pcLimitCard.Display;
-    public string PcLimitHint => _pcLimitCard.Hint;
+    public string PcLimitDisplay => IsServiceConnected ? _pcLimitCard.Display : LocalizationManager.Text("PcLimit_Unknown");
+    public string PcLimitHint => IsServiceConnected ? _pcLimitCard.Hint
+        : _pcLimitCard.Error ?? LocalizationManager.Text("Metric_Waiting");
     public bool PcLimitHintIsError => _pcLimitCard.Error is not null;
     public bool CanEditPcLimit => EditHint is null;
     public string? PcLimitButtonHint => EditHint;
@@ -453,6 +506,47 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public Task<string?> DeleteProfileAsync(string name) =>
         SendProfileCommandAsync($"DELETE_PROFILE {JsonSerializer.Serialize(new { name }, JsonOptions)}");
+
+    /// <summary>Makes the profile and switches to it, so its first rule can go in right away.</summary>
+    public async Task AddProfileAsync(string name)
+    {
+        if ((await CreateProfileAsync(name) ?? await SwitchProfileAsync(name)) is { } error)
+            ShowError(error);
+        else
+            Notice.Show(new Notice(LocalizationManager.Format("Profile_Created", name)));
+    }
+
+    public async Task PickProfileAsync(string name)
+    {
+        if (await SwitchProfileAsync(name) is { } error)
+            ShowError(error);
+    }
+
+    /// <summary>
+    /// Deletes the active profile right away. The service keeps the rules made for it, so making
+    /// the profile again brings it all back, which is what Undo does.
+    /// </summary>
+    public async Task DeleteActiveProfileAsync()
+    {
+        if (!CanDeleteActiveProfile)
+            return;
+        var name = ActiveProfile;
+        if (await DeleteProfileAsync(name) is { } error)
+        {
+            ShowError(error);
+            return;
+        }
+        Notice.Show(new Notice(LocalizationManager.Format("Profile_Deleted", name),
+            ActionText: LocalizationManager.Text("Rules_Undo"), Action: () => RestoreProfileAsync(name)));
+    }
+
+    private async Task RestoreProfileAsync(string name)
+    {
+        if ((await CreateProfileAsync(name) ?? await SwitchProfileAsync(name)) is { } error)
+            ShowError(error);
+        else
+            Notice.Show(new Notice(LocalizationManager.Format("Profile_Restored", name)));
+    }
 
     private async Task<string?> SendProfileCommandAsync(string command)
     {
@@ -617,6 +711,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             _changesRefused = status.ChangesRefused;
             OnEditAccessChanged();
         }
+        UpdateServiceConnected();
     }
 
     private readonly TrayStatus _tray = new();
@@ -644,18 +739,12 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             TrayNoticeRaised?.Invoke(notice);
     }
 
-    private string _permissionDisplay = "Read-only";
+    private string _permissionDisplay = string.Empty;
     public string PermissionDisplay
     {
         get => _permissionDisplay;
-        set
-        {
-            if (SetField(ref _permissionDisplay, value))
-                OnPropertyChanged(nameof(PermissionModeDisplay));
-        }
+        set => SetField(ref _permissionDisplay, value);
     }
-
-    public string PermissionModeDisplay => LocalizationManager.Format("StatusBar_Mode", PermissionDisplay);
 
     public string ThemeDisplay => LocalizationManager.Format(
         "ThemeDisplay",
@@ -663,7 +752,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public string LanguageDisplay => LocalizationManager.Format(
         "LanguageDisplay",
-        LocalizationManager.CurrentCultureCode.ToUpperInvariant());
+        LocalizationManager.CurrentLanguageName);
 
     private static readonly HttpClient UpdateHttp = new() { Timeout = TimeSpan.FromSeconds(15) };
     private readonly UpdateChecker? _updates;
@@ -734,6 +823,9 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         HistoryViewModel = new HistoryViewModel(_client);
         ConnectionLogViewModel = new ConnectionLogViewModel(_client);
         RulesViewModel = new RulesViewModel(command => _client.SendCommandAsync(command));
+        HistoryViewModel.NoticeRaised += Notice.Show;
+        ConnectionLogViewModel.NoticeRaised += Notice.Show;
+        RulesViewModel.NoticeRaised += Notice.Show;
         _appLimits = new AppLimitActions(command => _client.SendCommandAsync(command), () => _engineStatus);
 
         _statusTracker.Changed += ApplyStatus;
@@ -809,37 +901,23 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {
-            System.Windows.MessageBox.Show(
-                $"{ex.Message}{Environment.NewLine}{Environment.NewLine}{UpdateChecker.ReleasesPage}",
-                LocalizationManager.Text("Main_WindowTitle"),
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+            ShowError(LocalizationManager.Format("Update_OpenFailed", UpdateChecker.ReleasesPage, ex.Message));
         }
     }
 
     private bool _makingDiagnostics;
     public bool CanMakeDiagnostics => !_makingDiagnostics;
 
-    private DiagnosticsOutcome? _diagnostics;
-
-    /// <summary>What the Diagnostics file button did: where the file went, what it left out, or why it failed.</summary>
-    public string? DiagnosticsMessage => _diagnostics?.Message;
-    public bool HasDiagnosticsMessage => _diagnostics is not null;
-    public bool DiagnosticsMessageIsError => _diagnostics?.IsError == true;
-
-    /// <summary>The message with each part left out on its own line, for the tooltip.</summary>
-    public string? DiagnosticsDetail => _diagnostics is null ? null
-        : _diagnostics.Warnings.Count == 0 ? _diagnostics.Message
-        : string.Join(Environment.NewLine, new[] { _diagnostics.Message, string.Empty }.Concat(_diagnostics.Warnings));
-
-    private void ShowDiagnostics(DiagnosticsOutcome? outcome)
-    {
-        _diagnostics = outcome;
-        OnPropertyChanged(nameof(DiagnosticsMessage));
-        OnPropertyChanged(nameof(HasDiagnosticsMessage));
-        OnPropertyChanged(nameof(DiagnosticsMessageIsError));
-        OnPropertyChanged(nameof(DiagnosticsDetail));
-    }
+    /// <summary>
+    /// Says where the file went, what it left out, or why it failed. The tooltip has each part left
+    /// out on its own line.
+    /// </summary>
+    private void ShowDiagnostics(DiagnosticsOutcome outcome) => Notice.Show(new Notice(
+        outcome.Message,
+        outcome.IsError,
+        outcome.Warnings.Count == 0 ? null
+            : string.Join(Environment.NewLine, new[] { outcome.Message, string.Empty }.Concat(outcome.Warnings)),
+        Stays: _makingDiagnostics));
 
     /// <summary>
     /// Makes the diagnostics file <c>onl diagnose</c> makes and shows it in Explorer. It works with
@@ -859,7 +937,9 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             var file = new DiagnosticsFile(
                 command => window.InvokeAsync(() => _client.SendCommandAsync(command)).Task.Unwrap(),
                 ShowInExplorer);
-            ShowDiagnostics(await file.CreateAsync());
+            var outcome = await file.CreateAsync();
+            _makingDiagnostics = false;
+            ShowDiagnostics(outcome);
         }
         finally
         {
@@ -880,7 +960,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         _lastTotalUploadBytes = (long)(2.4 * 1024 * 1024);
         TotalDownload = "18.6 MB/s";
         TotalUpload = "2.4 MB/s";
-        ActiveConnectionCount = 5;
+        ActiveAppCount = 5;
         ActiveRuleCount = 3;
         OnPcLimitChanged(_pcLimitCard.Report(MarketingFixtures.PcLimitFixture));
         RecentAlertCount = 1;
@@ -918,10 +998,12 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         if (connected)
         {
             OnPcLimitChanged(_pcLimitCard.Reconnected());
-            ClearLimitMessage();
+            Notice.DismissError();
             _reconnectTimer.Stop();
             _pollTimer.Start();
             await PollServiceAsync();
+            if (IsServiceConnected)
+                ServiceConnected?.Invoke();
         }
         else
         {
@@ -1124,13 +1206,17 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         if (!held)
             _order.Apply(Processes);
 
-        ActiveConnectionCount = processes.Count;
-        if (FilterChanged(Processes, ProcessSearchText, ShowActiveOnly, DateTime.UtcNow))
+        var now = DateTime.UtcNow;
+        ActiveAppCount = Processes.Count(row => IsActive(row, now));
+        if (FilterChanged(Processes, ProcessSearchText, ShowActiveOnly, now))
             ProcessesView.Refresh();
         NotifyProcessEmptyState();
     }
 
     internal static readonly TimeSpan ActiveIdleWindow = TimeSpan.FromSeconds(10);
+
+    internal static bool IsActive(ProcessViewModel row, DateTime utcNow) =>
+        row.DownloadBytesPerSecond > 0 || row.UploadBytesPerSecond > 0 || utcNow - row.LastTrafficAt <= ActiveIdleWindow;
 
     /// <summary>
     /// Whether the list has to be filtered again because a row would now show or hide. Filtering
@@ -1150,10 +1236,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Matches a process row against the Applications search box and Active-only toggle.</summary>
     internal static bool MatchesProcessFilter(ProcessViewModel row, string? searchText, bool activeOnly, DateTime utcNow)
     {
-        if (activeOnly
-            && row.DownloadBytesPerSecond <= 0
-            && row.UploadBytesPerSecond <= 0
-            && utcNow - row.LastTrafficAt > ActiveIdleWindow)
+        if (activeOnly && !IsActive(row, utcNow))
             return false;
 
         if (string.IsNullOrWhiteSpace(searchText))
@@ -1198,20 +1281,24 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         foreach (var row in Processes.Where(p => p.IsExpanded).ToList())
         {
             var reply = await _client.SendCommandAsync($"CONNECTIONS {row.ProcessId}");
-            if (reply is null || !row.IsExpanded || RulesViewModel.ErrorOf(reply) is not null)
+            if (!row.IsExpanded)
                 continue;
-            List<OpenConnection>? open;
-            try
+            List<OpenConnection>? open = null;
+            if (reply is not null && RulesViewModel.ErrorOf(reply) is null)
             {
-                open = JsonSerializer.Deserialize<List<OpenConnection>>(reply, JsonOptions);
+                try
+                {
+                    open = JsonSerializer.Deserialize<List<OpenConnection>>(reply, JsonOptions);
+                }
+                catch (JsonException)
+                {
+                    // An answer that can't be read counts as no answer.
+                }
             }
-            catch (JsonException)
-            {
-                continue;
-            }
-            var now = DateTime.UtcNow;
-            ConnectionList.Update(row.Connections, open ?? [], (now - row.ConnectionsReadAt)?.TotalSeconds);
-            row.ConnectionsReadAt = now;
+            if (open is null)
+                row.ShowConnectionsFailed();
+            else
+                row.ShowConnections(open, DateTime.UtcNow);
         }
     }
 
@@ -1223,7 +1310,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>
     /// Limits every selected app to the same rates, from a preset or the dialog. An app whose limit
     /// can't be set from the list (a Windows process, a svchost, a blocked app) is left alone and
-    /// the line under the list says why.
+    /// the notice says why.
     /// </summary>
     public async Task LimitSelectedAsync(long downloadBytesPerSec, long uploadBytesPerSec,
         bool setActiveUntil = false, DateTime? activeUntil = null)
@@ -1281,8 +1368,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     /// <summary>
     /// Makes a change from a row, holding what the row shows until the service has caught up.
-    /// <paramref name="show"/> false leaves the line under the list to the caller, which says
-    /// several rows' changes in one.
+    /// <paramref name="show"/> false leaves the notice to the caller, which says several rows'
+    /// changes in one.
     /// </summary>
     private async Task<LimitOutcome> RunRowActionAsync(ProcessViewModel row, Func<Task<LimitOutcome>> action,
         Action<LimitOutcome>? done = null, bool show = true)
@@ -1375,38 +1462,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             });
     }
 
-    private string? _limitMessage;
-
-    public string? LimitMessage
-    {
-        get => _limitMessage;
-        private set
-        {
-            if (SetField(ref _limitMessage, value))
-                OnPropertyChanged(nameof(HasLimitMessage));
-        }
-    }
-
-    public bool HasLimitMessage => LimitMessage is not null;
-
-    private bool _limitMessageIsError;
-    public bool LimitMessageIsError
-    {
-        get => _limitMessageIsError;
-        private set => SetField(ref _limitMessageIsError, value);
-    }
-
-    private void ShowLimitOutcome(LimitOutcome outcome)
-    {
-        LimitMessageIsError = outcome.IsError;
-        LimitMessage = outcome.Message;
-    }
-
-    private void ClearLimitMessage()
-    {
-        LimitMessage = null;
-        LimitMessageIsError = false;
-    }
+    private void ShowLimitOutcome(LimitOutcome outcome) => Notice.Show(new Notice(outcome.Message, outcome.IsError));
 
     public void ToggleTheme() => ThemeManager.ToggleTheme();
 
@@ -1429,9 +1485,9 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     private void RefreshLocalizedStrings()
     {
         ApplyStatus(_statusTracker.Current);
-        ClearLimitMessage();
+        // It was worded in the language before. Making the diagnostics file says how it went when it's done.
         if (!_makingDiagnostics)
-            ShowDiagnostics(null);
+            Notice.Dismiss();
         OnLimitMenuChanged();
         UpdateRulesAccess();
         RulesViewModel.Relocalize();
@@ -1445,12 +1501,11 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         ConnectionLogViewModel.Relocalize();
         NotifyProcessEmptyState();
 
-        OnPropertyChanged(nameof(ConnectionsDisplay));
+        OnMetricHintsChanged();
         OnPropertyChanged(nameof(ActiveRulesDisplay));
         OnPcLimitChanged();
         OnPropertyChanged(nameof(PcLimitButtonHint));
         OnPropertyChanged(nameof(RecentAlertsDisplay));
-        OnPropertyChanged(nameof(PermissionModeDisplay));
         OnPropertyChanged(nameof(PauseResumeDisplay));
         OnPropertyChanged(nameof(PauseResumeTooltip));
         OnPropertyChanged(nameof(ThemeDisplay));
@@ -1483,15 +1538,18 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         _pollTimer.Stop();
         _client.Disconnect();
-        ClearLimitMessage();
+        if (!_makingDiagnostics)
+            Notice.Dismiss();
         Processes.Clear();
-        ActiveConnectionCount = 0;
+        ActiveAppCount = 0;
+        ActiveRuleCount = 0;
         _lastTotalDownloadBytes = 0;
         _lastTotalUploadBytes = 0;
         TotalDownload = ProcessViewModel.FormatBytes(0);
         TotalUpload = ProcessViewModel.FormatBytes(0);
         HistoryViewModel.Clear();
         ConnectionLogViewModel.Reset();
+        RulesViewModel.ServiceLost();
         _statusTracker.Disconnected();
         ApplyEngineStatus(null, announceUnload: false);
         // What the service was asking about went with it. After reconnecting it says again.
@@ -1509,7 +1567,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void ApplyStatus(ServiceStatusView status)
     {
-        _isConnected = status.State == ConnectionState.Connected;
+        UpdateServiceConnected();
+        OnPropertyChanged(nameof(StatusGlyph));
         StatusText = status.ResolveText();
         StatusDetail = status.ResolveDetail();
         StatusColor = status.Paused
@@ -1525,6 +1584,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(CanStartPowerWatch));
         OnPropertyChanged(nameof(PowerWatchMenuHint));
         ConnectionLogViewModel.NotifyConnectionStateChanged();
+        HistoryViewModel.OnStateChanged();
         OnProfilesAccessChanged();
         NotifyProcessEmptyState();
     }
@@ -1549,6 +1609,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         LocalizationManager.CultureChanged -= OnCultureChanged;
         DisplayUnits.UnitChanged -= OnDisplayUnitChanged;
         AskMode.PropertyChanged -= OnAskModePropertyChanged;
+        Notice.Dismiss();
         _pollTimer.Stop();
         _reconnectTimer.Stop();
         _updateTimer?.Stop();
