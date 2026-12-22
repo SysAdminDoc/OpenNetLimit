@@ -171,15 +171,25 @@ public partial class AskPromptWindow : Window
         if (answer is null)
         {
             ShowError(LocalizationManager.Text(errorKey!));
-            bool downloadInvalid = !string.IsNullOrWhiteSpace(DownloadBox.Text)
-                && !SetLimitDialog.TryParseKBps(DownloadBox.Text, out _);
-            var target = downloadInvalid || string.IsNullOrWhiteSpace(DownloadBox.Text) ? DownloadBox : UploadBox;
+            var target = InvalidLimitBox(DownloadBox.Text, UploadBox.Text) == 1 ? UploadBox : DownloadBox;
             target.Focus();
             target.SelectAll();
             return;
         }
         ApplyWildcardSelection(prompt, answer);
         await SendAsync(answer);
+    }
+
+    /// <summary>Returns 1 when only UploadBox holds invalid text, else 0 (DownloadBox).</summary>
+    internal static int InvalidLimitBox(string downloadText, string uploadText)
+    {
+        bool downloadInvalid = !string.IsNullOrWhiteSpace(downloadText)
+            && !SetLimitDialog.TryParseKBps(downloadText, out _);
+        if (downloadInvalid)
+            return 0;
+        bool uploadInvalid = !string.IsNullOrWhiteSpace(uploadText)
+            && !SetLimitDialog.TryParseKBps(uploadText, out _);
+        return uploadInvalid ? 1 : 0;
     }
 
     private void OnLimitInputKeyDown(object sender, System.Windows.Input.KeyEventArgs e)

@@ -502,7 +502,7 @@
                                         <MenuItem Header="{loc:Loc Menu_WhenTransferFinishes}" Click="OnConfigurePowerWatch"
                                                   IsEnabled="{Binding CanStartPowerWatch}"
                                                   ToolTipService.ShowOnDisabled="True"
-                                                  ToolTip="{loc:Loc PowerWatch_MenuDisabledHint}"/>
+                                                  ToolTip="{Binding PowerWatchMenuHint}"/>
                                     </ContextMenu>
                                 </DataGrid.ContextMenu>
                                 <DataGrid.Columns>

@@ -417,6 +417,26 @@ public sealed class HistoryAndEmptyStateTests
         });
     }
 
+    [Fact]
+    public void ConnectionLogViewModel_UpdatesEmptyMessageWhenServiceConnects()
+    {
+        WpfApp.RunAndWait(async () =>
+        {
+            bool connected = false;
+            var vm = new ConnectionLogViewModel(_ => Task.FromResult<string?>("[]"), () => connected);
+            var changed = new List<string?>();
+            vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+            Assert.Equal(LocalizationManager.Text("ConnLog_EmptyDisconnected"), vm.EmptyMessage);
+
+            connected = true;
+            await vm.LoadAsync();
+
+            Assert.Contains(nameof(ConnectionLogViewModel.EmptyMessage), changed);
+            Assert.Equal(LocalizationManager.Text("ConnLog_Empty"), vm.EmptyMessage);
+        });
+    }
+
     private sealed class StubVerifier : IProcessVerifier
     {
         public Task<ProcessVerificationInfo> VerifyFileAsync(string processPath, CancellationToken ct = default) =>

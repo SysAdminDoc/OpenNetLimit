@@ -196,6 +196,18 @@ public sealed class SettingsAndUnitsTests
                     var wizard = new SetupWizard();
                     wizard.Close();
                 }
+
+                // Verify implicit ScrollViewer template exposes required PART_ScrollContentPresenter part.
+                var sv = new System.Windows.Controls.ScrollViewer();
+                sv.ApplyTemplate();
+                Assert.NotNull(sv.Template.FindName("PART_ScrollContentPresenter", sv));
+
+                // Verify AskPromptWindow focuses the offending limit input box accurately.
+                Assert.Equal(0, AskPromptWindow.InvalidLimitBox("abc", "100"));
+                Assert.Equal(1, AskPromptWindow.InvalidLimitBox("", "abc"));
+                Assert.Equal(1, AskPromptWindow.InvalidLimitBox("100", "abc"));
+                Assert.Equal(0, AskPromptWindow.InvalidLimitBox("0", "0"));
+                Assert.Equal(0, AskPromptWindow.InvalidLimitBox("", ""));
             }
             finally
             {

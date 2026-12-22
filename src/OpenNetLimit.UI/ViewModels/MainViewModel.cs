@@ -282,6 +282,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public bool CanEditLimits => LimitMenuHint is null;
     public bool CanStartPowerWatch => _isConnected && Selection.Count == 1;
+    public string? PowerWatchMenuHint => CanStartPowerWatch ? null : LocalizationManager.Text("PowerWatch_MenuDisabledHint");
 
     /// <summary>
     /// Tooltip on the limit menu items saying why they're unavailable, or null when they work.
@@ -297,6 +298,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(CanEditLimits));
         OnPropertyChanged(nameof(LimitMenuHint));
         OnPropertyChanged(nameof(CanStartPowerWatch));
+        OnPropertyChanged(nameof(PowerWatchMenuHint));
     }
 
     private readonly PcLimitCard _pcLimitCard = new();
@@ -1516,6 +1518,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             };
         OnPropertyChanged(nameof(CanControlEngine));
         OnPropertyChanged(nameof(CanStartPowerWatch));
+        OnPropertyChanged(nameof(PowerWatchMenuHint));
+        ConnectionLogViewModel.NotifyConnectionStateChanged();
         OnProfilesAccessChanged();
         NotifyProcessEmptyState();
     }

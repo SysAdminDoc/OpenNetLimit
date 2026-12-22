@@ -209,6 +209,7 @@ public sealed class ConnectionLogViewModel : INotifyPropertyChanged
     public async Task LoadAsync()
     {
         long gen = ++_generation;
+        NotifyConnectionStateChanged();
         if (!_isConnected())
         {
             ClearEntries(resetWatermark: false);
@@ -386,6 +387,9 @@ public sealed class ConnectionLogViewModel : INotifyPropertyChanged
     public string EmptyMessage => !_isConnected() && !MarketingCapture.IsEnabled
         ? LocalizationManager.Text("ConnLog_EmptyDisconnected")
         : LocalizationManager.Text("ConnLog_Empty");
+
+    internal void NotifyConnectionStateChanged() =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EmptyMessage)));
 
     internal void Relocalize()
     {
