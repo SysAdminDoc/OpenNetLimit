@@ -16,6 +16,9 @@ public class DiagnosticInfo
     /// <summary>Whether the pause stays on when the service or Windows restarts.</summary>
     public bool StayPaused { get; set; }
 
+    /// <summary>Name of the watchlisted process that triggered an automatic pause, or null.</summary>
+    public string? AutoPausedByProcess { get; set; }
+
     /// <summary>While paused, why the WinDivert driver is still loaded. Null once it's unloaded.</summary>
     public string? DriverLoadedReason { get; set; }
 

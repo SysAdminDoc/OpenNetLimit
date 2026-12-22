@@ -491,4 +491,15 @@ Elige Sí para ocultarlo en la bandeja del sistema, No para salir de todos modos
   <data name="Settings_StatusUnavailable" xml:space="preserve"><value>Servicio desconectado</value></data>
   <data name="Settings_RetentionDays" xml:space="preserve"><value>{0} días</value></data>
   <data name="Settings_IntegrationsNote" xml:space="preserve"><value>Las claves e integraciones se configuran en el host del servicio y nunca se muestran aquí.</value></data>
+  <data name="AutoPause_PausedDetail" xml:space="preserve"><value>Pausado automáticamente mientras se ejecuta {0}.</value></data>
+  <data name="AutoPause_Started_Title" xml:space="preserve"><value>Pausa automática por juego / antitrampas</value></data>
+  <data name="AutoPause_Started_Body" xml:space="preserve"><value>El filtrado se pausó y WinDivert se descargó mientras se ejecuta {0}. Se reanuda automáticamente al salir.</value></data>
+  <data name="AutoPause_StartedHeld_Body" xml:space="preserve"><value>Pausa automática por {0}, pero WinDivert sigue cargado: {1}</value></data>
+  <data name="AutoPause_Resumed_Title" xml:space="preserve"><value>Filtrado reanudado</value></data>
+  <data name="AutoPause_Resumed_Body" xml:space="preserve"><value>La pausa automática terminó al cerrarse {0}.</value></data>
+  <data name="Settings_SectionAutoPause" xml:space="preserve"><value>Pausa automática antitrampas</value></data>
+  <data name="Settings_AutoPauseEnabled" xml:space="preserve"><value>Pausar WinDivert automáticamente mientras se ejecutan los procesos listados</value></data>
+  <data name="Settings_AutoPauseListLabel" xml:space="preserve"><value>Procesos vigilados (uno por línea, p. ej. VALORANT-Win64-Shipping, cod)</value></data>
+  <data name="Settings_AutoPauseHint" xml:space="preserve"><value>Descarga WinDivert automáticamente al iniciar cualquiera de estos procesos y reanuda al cerrarse todos (salvo si se activó Mantener en pausa).</value></data>
+  <data name="Settings_AutoPauseReadOnly" xml:space="preserve"><value>Ejecuta como administrador con el servicio conectado para editar la lista de pausa automática.</value></data>
 </root>

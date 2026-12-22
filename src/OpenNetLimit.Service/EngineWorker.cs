@@ -39,6 +39,7 @@ public class EngineWorker : BackgroundService
     private readonly StateFileStore _stateStore;
     private readonly EngineLifecycleController _lifecycle;
     private readonly PeriodicMaintenanceRunner _maintenance;
+    private readonly AutoPauseWatcher _autoPauseWatcher;
     // Kept as a direct field referencing _lifecycle.DriverReasonLock for concurrency tests.
     private readonly object _driverReasonLock;
 
@@ -120,7 +121,8 @@ public class EngineWorker : BackgroundService
         DriverUnloader driverUnloader,
         IServiceHosts? serviceHosts = null,
         AskGate? askGate = null,
-        INetworkWatcher? network = null)
+        INetworkWatcher? network = null,
+        AutoPauseWatcher? autoPauseWatcher = null)
     {
         _interceptor = interceptor;
         _serviceHosts = serviceHosts;
@@ -136,11 +138,12 @@ public class EngineWorker : BackgroundService
         _controlPlane = controlPlane;
         _logger = logger;
         _isAdmin = isAdmin;
+        _autoPauseWatcher = autoPauseWatcher ?? new AutoPauseWatcher();
 
         _stateStore = new StateFileStore(dataDir, controlPlane, logger);
         _maintenance = new PeriodicMaintenanceRunner(
             trafficMonitor, flowTracker, alertTracker, controlPlane, _stateStore.StatsDbPath,
-            () => _quotaTracker, () => _reconciler, SaveQuotas, logger);
+            () => _quotaTracker, () => _reconciler, SaveQuotas, logger, EvaluateAutoPauseAsync);
         _lifecycle = new EngineLifecycleController(
             interceptor, ruleEngine, flowTracker, driverUnloader, controlPlane, _stateStore,
             _maintenance.Start, logger);
@@ -180,6 +183,8 @@ public class EngineWorker : BackgroundService
         _controlPlane.AskStatusProvider = AskStatus;
         _controlPlane.AskModeHandler = SetAskMode;
         _controlPlane.AskAnswerHandler = AnswerAsk;
+        _controlPlane.AutoPauseProvider = () => _autoPauseWatcher.GetConfig();
+        _controlPlane.AutoPauseHandler = UpdateAutoPauseConfigAsync;
         return base.StartAsync(cancellationToken);
     }
 
@@ -203,7 +208,7 @@ public class EngineWorker : BackgroundService
         {
             if (BootStartHold is { } hold)
                 await hold;
-            await _lifecycle.StartAtBootAsync(stoppingToken, _shutdown.Token);
+            await _lifecycle.StartAtBootAsync(stoppingToken, _shutdown.Token, _autoPauseWatcher.FindActiveTrigger());
         }
 
         // The control pipe stays up even when the engine can't start. Without it the app
@@ -230,6 +235,38 @@ public class EngineWorker : BackgroundService
         _controlPlane.Stamp(await _lifecycle.ResumeAsync(_prerequisitesMet, cancellationToken, _shutdown.Token));
 
     internal DiagnosticInfo GetDiagnosticInfo() => _controlPlane.Stamp(_lifecycle.GetDiagnosticInfo());
+
+    internal async Task<AutoPauseConfig> UpdateAutoPauseConfigAsync(AutoPauseConfig config)
+    {
+        _stateStore.SaveAutoPauseConfig(config, normalized => _autoPauseWatcher.SetConfig(normalized));
+        await EvaluateAutoPauseAsync(_shutdown.Token);
+        return _autoPauseWatcher.GetConfig();
+    }
+
+    internal async Task EvaluateAutoPauseAsync(CancellationToken ct)
+    {
+        if (!_prerequisitesMet || ct.IsCancellationRequested)
+            return;
+
+        var eval = _autoPauseWatcher.Evaluate(
+            isPaused: _lifecycle.IsPaused,
+            isAutoPaused: _lifecycle.AutoPausedByProcess is not null,
+            isStayPaused: _lifecycle.IsStayPaused,
+            currentTrigger: _lifecycle.AutoPausedByProcess);
+
+        switch (eval.Decision)
+        {
+            case AutoPauseDecision.Pause when eval.TriggerProcess is not null:
+                await _lifecycle.PauseForAutoPauseAsync(_prerequisitesMet, eval.TriggerProcess, ct, _shutdown.Token);
+                break;
+            case AutoPauseDecision.UpdateTrigger when eval.TriggerProcess is not null:
+                await _lifecycle.UpdateAutoPauseTriggerAsync(eval.TriggerProcess, ct);
+                break;
+            case AutoPauseDecision.Resume:
+                await _lifecycle.ResumeFromAutoPauseAsync(_prerequisitesMet, ct, _shutdown.Token);
+                break;
+        }
+    }
 
     internal static string DescribeStartFailure(Exception ex) => EngineLifecycleController.DescribeStartFailure(ex);
 
@@ -287,6 +324,7 @@ public class EngineWorker : BackgroundService
         _pcLimit = _stateStore.LoadPcLimit();
         _rateLimiter.SetPcLimit(_pcLimit);
         _stateStore.LoadAskMode(_askGate);
+        _autoPauseWatcher.SetConfig(_stateStore.LoadAutoPauseConfig());
         LoadPlugins();
         StartQuotaCounts();
         _reconciler.Reconcile();

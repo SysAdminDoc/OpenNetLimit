@@ -332,6 +332,25 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     /// <summary>Latest non-secret service diagnostics reported by STATUS, or null while disconnected.</summary>
     public DiagnosticInfo? EngineDiagnostics => _engineStatus;
+
+    public async Task<AutoPauseConfig?> GetAutoPauseConfigAsync()
+    {
+        var reply = await _client.SendCommandAsync("AUTO_PAUSE");
+        if (reply is null || RulesViewModel.ErrorOf(reply) is not null)
+            return null;
+        return AutoPauseConfig.TryParseJson(reply, out var config, out _) ? config : null;
+    }
+
+    public async Task<string?> SaveAutoPauseConfigAsync(AutoPauseConfig config)
+    {
+        var payload = JsonSerializer.Serialize(config.Normalized(), JsonOptions);
+        var reply = await _client.SendCommandAsync($"SET_AUTO_PAUSE {payload}");
+        if (reply is null)
+            return LocalizationManager.Text("Engine_ConnectionLost");
+        if (RulesViewModel.ErrorOf(reply) is { } err)
+            return err;
+        return AutoPauseConfig.TryParseJson(reply, out _, out var parseError) ? null : parseError ?? "Invalid service response";
+    }
     private bool _engineCommandRunning;
 
     public bool IsPaused => _engineStatus?.Paused == true;

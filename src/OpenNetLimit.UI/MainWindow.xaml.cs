@@ -527,11 +527,22 @@ public partial class MainWindow : Window
 
     private async void OnMakeDiagnostics(object sender, RoutedEventArgs e) => await _viewModel.MakeDiagnosticsFileAsync();
 
-    private void OnOpenSettings(object sender, RoutedEventArgs e)
+    private async void OnOpenSettings(object sender, RoutedEventArgs e)
     {
         var currentPrefs = UiPreferences.Load();
         var currentStartup = StartupRegistration.IsEnabled();
-        var dialog = new SettingsDialog(currentPrefs, currentStartup, _viewModel.EngineDiagnostics) { Owner = this };
+        var autoPause = !MarketingCapture.IsEnabled && _viewModel.EngineDiagnostics is not null
+            ? await _viewModel.GetAutoPauseConfigAsync()
+            : null;
+        bool canEditAutoPause = !MarketingCapture.IsEnabled
+            && _viewModel.IsAdmin
+            && _viewModel.EngineDiagnostics is { ChangesRefused: null }
+            && autoPause is not null;
+
+        var dialog = new SettingsDialog(currentPrefs, currentStartup, _viewModel.EngineDiagnostics, autoPause, canEditAutoPause)
+        {
+            Owner = this
+        };
         if (dialog.ShowDialog() != true)
             return;
 
@@ -540,6 +551,16 @@ public partial class MainWindow : Window
         if (dialog.ResultStartMinimized != currentStartup)
             StartupRegistration.SetEnabled(dialog.ResultStartMinimized);
         UpdateTrayPreferenceItems();
+
+        if (dialog.ResultAutoPauseConfig is { } updatedAutoPause && autoPause is not null
+            && (updatedAutoPause.Enabled != autoPause.Enabled
+                || !updatedAutoPause.Processes.SequenceEqual(autoPause.Processes, StringComparer.OrdinalIgnoreCase)))
+        {
+            var error = await _viewModel.SaveAutoPauseConfigAsync(updatedAutoPause);
+            if (error is not null)
+                System.Windows.MessageBox.Show(this, error, LocalizationManager.Text("Settings_Title"),
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void OnOpenReleasePage(object sender, RoutedEventArgs e)

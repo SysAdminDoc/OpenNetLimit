@@ -70,6 +70,7 @@ internal sealed class StateFileStore
     public string PcLimitPath { get; }
     public string AskModePath { get; }
     public string QuotasPath { get; }
+    public string AutoPausePath { get; }
 
     public TrackedFile RulesFile { get; }
     public TrackedFile AlertsFile { get; }
@@ -95,6 +96,7 @@ internal sealed class StateFileStore
         PcLimitPath = Path.Combine(dataDir, "pc-limit.json");
         AskModePath = Path.Combine(dataDir, "ask-mode.json");
         QuotasPath = Path.Combine(dataDir, "quotas.json");
+        AutoPausePath = Path.Combine(dataDir, "auto-pause.json");
     }
 
     public void EnsureDataDirectory()
@@ -281,6 +283,51 @@ internal sealed class StateFileStore
             }
         }
         return gate.Status();
+    }
+
+    public AutoPauseConfig LoadAutoPauseConfig()
+    {
+        if (!File.Exists(AutoPausePath))
+            return new AutoPauseConfig();
+        try
+        {
+            var raw = ReadAllTextWithSharingRetry(AutoPausePath);
+            if (!AutoPauseConfig.TryParseJson(raw, out var parsed, out var error) || parsed is null)
+                throw new InvalidDataException(error ?? "invalid auto-pause file");
+            _logger.LogInformation("Loaded auto-pause watchlist ({Count} processes, enabled={Enabled})",
+                parsed.Processes.Count, parsed.Enabled);
+            return parsed;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            _logger.LogError(ex, "Failed to load auto-pause watchlist from {Path}; using empty list", AutoPausePath);
+            RecordLastError("auto-pause", $"Failed to load the auto-pause watchlist: {ex.Message}");
+            return new AutoPauseConfig();
+        }
+    }
+
+    public AutoPauseConfig SaveAutoPauseConfig(AutoPauseConfig config, Action<AutoPauseConfig>? applyInMemory = null)
+    {
+        var normalized = config.Normalized();
+        lock (_saveLock)
+        {
+            applyInMemory?.Invoke(normalized);
+            var temp = AutoPausePath + ".tmp";
+            try
+            {
+                File.WriteAllText(temp, JsonSerializer.Serialize(normalized, PcLimitJson));
+                File.Move(temp, AutoPausePath, overwrite: true);
+                ClearLastError("auto-pause");
+                _logger.LogInformation("Saved auto-pause watchlist ({Count} processes, enabled={Enabled}) to {Path}",
+                    normalized.Processes.Count, normalized.Enabled, AutoPausePath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogError(ex, "Failed to save auto-pause watchlist to {Path}", AutoPausePath);
+                RecordLastError("auto-pause", $"Auto-pause watchlist is active but wasn't saved, so a restart will lose it: {ex.Message}");
+            }
+        }
+        return normalized;
     }
 
     public void LoadQuotas(QuotaTracker? quotaTracker)

@@ -491,4 +491,15 @@ Exit OpenNetLimit anyway?</value></data>
   <data name="Settings_StatusUnavailable" xml:space="preserve"><value>Service disconnected</value></data>
   <data name="Settings_RetentionDays" xml:space="preserve"><value>{0} days</value></data>
   <data name="Settings_IntegrationsNote" xml:space="preserve"><value>Keys and service integrations are configured on the service host and are never exposed in the UI.</value></data>
+  <data name="AutoPause_PausedDetail" xml:space="preserve"><value>Auto-paused while {0} is running.</value></data>
+  <data name="AutoPause_Started_Title" xml:space="preserve"><value>Auto-paused for game / anti-cheat</value></data>
+  <data name="AutoPause_Started_Body" xml:space="preserve"><value>Filtering paused and WinDivert unloaded while {0} is running. It resumes automatically when it exits.</value></data>
+  <data name="AutoPause_StartedHeld_Body" xml:space="preserve"><value>Auto-paused for {0}, but WinDivert is still loaded: {1}</value></data>
+  <data name="AutoPause_Resumed_Title" xml:space="preserve"><value>Filtering resumed</value></data>
+  <data name="AutoPause_Resumed_Body" xml:space="preserve"><value>Auto-pause ended after {0} exited.</value></data>
+  <data name="Settings_SectionAutoPause" xml:space="preserve"><value>Anti-cheat auto-pause</value></data>
+  <data name="Settings_AutoPauseEnabled" xml:space="preserve"><value>Auto-pause WinDivert while listed processes run</value></data>
+  <data name="Settings_AutoPauseListLabel" xml:space="preserve"><value>Watched process names (one per line, e.g. VALORANT-Win64-Shipping, cod)</value></data>
+  <data name="Settings_AutoPauseHint" xml:space="preserve"><value>Automatically unloads WinDivert when any listed process starts and resumes after all exit (unless Stay paused is set).</value></data>
+  <data name="Settings_AutoPauseReadOnly" xml:space="preserve"><value>Run as Administrator while connected to the service to edit the auto-pause watchlist.</value></data>
 </root>

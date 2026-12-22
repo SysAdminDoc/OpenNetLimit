@@ -13,6 +13,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- Display units -->
@@ -45,8 +46,30 @@
             </StackPanel>
         </Border>
 
+        <!-- Anti-cheat Auto-Pause Watchlist -->
+        <Border Grid.Row="2" Style="{StaticResource CardBorder}" Padding="14,12" Margin="0,0,0,12">
+            <StackPanel>
+                <TextBlock Text="{loc:Loc Settings_SectionAutoPause}" Style="{StaticResource SectionTitle}" Margin="0,0,0,6"/>
+                <CheckBox x:Name="AutoPauseEnabledCheck"
+                          Content="{loc:Loc Settings_AutoPauseEnabled}"
+                          Margin="0,0,0,8"
+                          AutomationProperties.Name="{loc:Loc Settings_AutoPauseEnabled}"/>
+                <TextBlock Text="{loc:Loc Settings_AutoPauseListLabel}"
+                           Foreground="{DynamicResource MutedTextBrush}" FontSize="12" Margin="0,0,0,4"/>
+                <TextBox x:Name="AutoPauseProcessesBox"
+                         AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                         Height="68" Padding="8,6" FontSize="12"
+                         ToolTip="{loc:Loc Settings_AutoPauseHint}"
+                         AutomationProperties.Name="{loc:Loc Settings_AutoPauseListLabel}"/>
+                <TextBlock x:Name="AutoPauseHintText"
+                           Text="{loc:Loc Settings_AutoPauseHint}"
+                           Foreground="{DynamicResource MutedTextBrush}"
+                           FontSize="11.5" TextWrapping="Wrap" Margin="0,6,0,0"/>
+            </StackPanel>
+        </Border>
+
         <!-- Service & Integrations (read-only status, no secrets) -->
-        <Border Grid.Row="2" Style="{StaticResource CardBorder}" Padding="14,12" Margin="0,0,0,16">
+        <Border Grid.Row="3" Style="{StaticResource CardBorder}" Padding="14,12" Margin="0,0,0,16">
             <StackPanel>
                 <TextBlock Text="{loc:Loc Settings_SectionIntegrations}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
                 <Grid>
@@ -84,7 +107,7 @@
         </Border>
 
         <!-- Actions -->
-        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
+        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
             <Button x:Name="CancelButton" Content="{loc:Loc Action_Cancel}" IsCancel="True" MinWidth="84" Margin="0,0,8,0"/>
             <Button x:Name="SaveButton" Content="{loc:Loc Action_Save}" Style="{StaticResource PrimaryButton}"
                     IsDefault="True" MinWidth="84" Click="OnSaveClick"/>

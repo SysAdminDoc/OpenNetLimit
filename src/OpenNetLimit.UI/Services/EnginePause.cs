@@ -128,25 +128,56 @@ public static class EnginePause
     /// error of a resume refused while the driver was unloading, it says Resume works now instead. An error
     /// that stays (a resume that failed for another reason) isn't fixed by the unload, so it doesn't.
     /// </summary>
-    public static TrayNotice? AfterPoll(DiagnosticInfo? previous, DiagnosticInfo current) =>
-        previous is { Paused: true } && !string.IsNullOrWhiteSpace(previous.DriverLoadedReason) &&
-        current.Paused && string.IsNullOrWhiteSpace(current.DriverLoadedReason)
-            ? new TrayNotice("Pause_Unloaded_Title",
-                BodyKey: !string.IsNullOrWhiteSpace(previous.EngineError) && string.IsNullOrWhiteSpace(current.EngineError)
-                    ? "Pause_CanResume_Body" : "Pause_Unloaded_Body")
-            : null;
+    public static TrayNotice? AfterPoll(DiagnosticInfo? previous, DiagnosticInfo current)
+    {
+        if (current.Paused && !string.IsNullOrWhiteSpace(current.AutoPausedByProcess)
+            && !string.Equals(previous?.AutoPausedByProcess, current.AutoPausedByProcess, StringComparison.OrdinalIgnoreCase))
+        {
+            var process = current.AutoPausedByProcess;
+            if (!string.IsNullOrWhiteSpace(current.DriverLoadedReason))
+                return new TrayNotice("AutoPause_Started_Title",
+                    Body: LocalizationManager.Format("AutoPause_StartedHeld_Body", process, current.DriverLoadedReason),
+                    IsWarning: true);
+            return new TrayNotice("AutoPause_Started_Title",
+                Body: LocalizationManager.Format("AutoPause_Started_Body", process));
+        }
+
+        if (previous is { Paused: true } && !string.IsNullOrWhiteSpace(previous.AutoPausedByProcess)
+            && !current.Paused && current.Running)
+        {
+            return new TrayNotice("AutoPause_Resumed_Title",
+                Body: LocalizationManager.Format("AutoPause_Resumed_Body", previous.AutoPausedByProcess));
+        }
+
+        return previous is { Paused: true } && !string.IsNullOrWhiteSpace(previous.DriverLoadedReason) &&
+            current.Paused && string.IsNullOrWhiteSpace(current.DriverLoadedReason)
+                ? new TrayNotice("Pause_Unloaded_Title",
+                    BodyKey: !string.IsNullOrWhiteSpace(previous.EngineError) && string.IsNullOrWhiteSpace(current.EngineError)
+                        ? "Pause_CanResume_Body" : "Pause_Unloaded_Body")
+                : null;
+    }
 
     /// <summary>
-    /// What to say about a paused engine: why a resume failed or was refused, and what still holds the
-    /// driver. A refusal already names the holder, so that's said once. Null when there's nothing to add.
+    /// What to say about a paused engine: auto-pause trigger, why a resume failed or was refused,
+    /// and what still holds the driver. Null when there's nothing to add.
     /// </summary>
     public static string? PausedDetail(DiagnosticInfo status)
     {
+        var autoPause = string.IsNullOrWhiteSpace(status.AutoPausedByProcess)
+            ? null
+            : LocalizationManager.Format("AutoPause_PausedDetail", status.AutoPausedByProcess);
         var error = string.IsNullOrWhiteSpace(status.EngineError) ? null : status.EngineError;
         var reason = string.IsNullOrWhiteSpace(status.DriverLoadedReason) ? null : status.DriverLoadedReason;
-        if (error is null)
-            return reason;
-        return reason is null || error.Contains(reason, StringComparison.Ordinal) ? error : error + " " + reason;
+
+        var parts = new List<string>(3);
+        if (autoPause is not null)
+            parts.Add(autoPause);
+        if (error is not null)
+            parts.Add(error);
+        if (reason is not null && (error is null || !error.Contains(reason, StringComparison.Ordinal)))
+            parts.Add(reason);
+
+        return parts.Count == 0 ? null : string.Join(" ", parts);
     }
 
     private static string? Reason(string? reply, DiagnosticInfo? status)

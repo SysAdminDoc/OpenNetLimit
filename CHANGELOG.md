@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Anti-cheat safe auto-pause process watchlist: configure watched processes in Settings, `onl auto-pause`, or `/api/v1/auto-pause` so WinDivert automatically pauses and unloads whenever a listed game/anti-cheat starts, notifies the tray/status bar with the trigger process name, and resumes automatically once all listed processes exit (respecting Stay-paused).
 - Offline local-first GeoIP support via MaxMind DB / DB-IP Country Lite (`.mmdb`) databases: set `OPENNETLIMIT_GEOIP_DB` or place `dbip-country-lite.mmdb` in `%ProgramData%\OpenNetLimit\` to resolve IPv4/IPv6 country codes offline with zero outbound HTTP calls, taking precedence over `freeipapi.com`.
 - In-app **Settings** dialog in the main window header to toggle `B/s` (`KB/s`, `MB/s`) vs `bits/s` (`Kbps`, `Mbps`) across live speeds, chart axes, and limit labels, manage tray/startup preferences, and view non-secret service integration status (VirusTotal, GeoIP, REST API key, and history retention).
 - Filterable **Connection Log** tab showing recent `Blocked`, `Waiting`, and `Established` events with timestamp, process, remote endpoint/domain, action, and rule name, plus quick action filters (`All` / `Blocked` / `Waiting`), search, Copy, and Clear.

@@ -53,6 +53,10 @@ public sealed class ControlPlaneState
     /// </summary>
     public Func<AskAnswer, AskStatus>? AskAnswerHandler { get; set; }
 
+    /// <summary>Gets or updates the anti-cheat auto-pause process watchlist.</summary>
+    public Func<AutoPauseConfig>? AutoPauseProvider { get; set; }
+    public Func<AutoPauseConfig, Task<AutoPauseConfig>>? AutoPauseHandler { get; set; }
+
     /// <summary>Saves or removes the REST API key for <c>onl api-key</c>.</summary>
     public ApiKeySettings? ApiKeys { get; set; }
 
@@ -63,6 +67,8 @@ public sealed class ControlPlaneState
 
     public IReadOnlyList<OpenConnection> GetOpenConnections(uint? processId) =>
         OpenConnectionsProvider?.Invoke(processId) ?? [];
+
+    public AutoPauseConfig GetAutoPauseConfig() => AutoPauseProvider?.Invoke() ?? new AutoPauseConfig();
 
     public AskStatus GetAskStatus() => AskStatusProvider?.Invoke() ?? new AskStatus();
 

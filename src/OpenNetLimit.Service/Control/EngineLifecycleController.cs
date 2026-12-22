@@ -32,6 +32,7 @@ internal sealed class EngineLifecycleController
     private int _driverReasonVersion;
     private volatile bool _paused;
     private volatile bool _stayPaused;
+    private volatile string? _autoPausedByProcess;
     private volatile string? _driverLoadedReason;
     private volatile bool _changingDriver;
     private volatile string? _resumeRefusal;
@@ -76,9 +77,14 @@ internal sealed class EngineLifecycleController
         _logger = logger;
     }
 
+    public bool IsPaused => _paused;
+    public bool IsStayPaused => _stayPaused;
+    public string? AutoPausedByProcess => _autoPausedByProcess;
+
     public void SetPrerequisiteFailure(string error) => _engineError = error;
 
-    public async Task StartAtBootAsync(CancellationToken stoppingToken, CancellationToken shutdownToken)
+    public async Task StartAtBootAsync(CancellationToken stoppingToken, CancellationToken shutdownToken,
+        string? initialAutoPauseTrigger = null)
     {
         await _engineGate.WaitAsync(CancellationToken.None);
         try
@@ -90,6 +96,15 @@ internal sealed class EngineLifecycleController
                 MarkDriverChanging();
                 _paused = _stayPaused = true;
                 _logger.LogInformation("The packet engine stays paused, as asked before the restart");
+                UnloadDriver(shutdownToken);
+            }
+            else if (!_paused && !string.IsNullOrWhiteSpace(initialAutoPauseTrigger))
+            {
+                MarkDriverChanging();
+                _paused = true;
+                _autoPausedByProcess = initialAutoPauseTrigger;
+                _logger.LogInformation("The packet engine starts auto-paused because {Process} is already running",
+                    initialAutoPauseTrigger);
                 UnloadDriver(shutdownToken);
             }
             if (_paused || await TryStartInterceptorAsync(stoppingToken))
@@ -117,6 +132,7 @@ internal sealed class EngineLifecycleController
             try
             {
                 _paused = true;
+                _autoPausedByProcess = null;
                 _engineError = null;
                 try
                 {
@@ -198,6 +214,7 @@ internal sealed class EngineLifecycleController
                 {
                     _engineError = null;
                     _paused = false;
+                    _autoPausedByProcess = null;
                     SetDriverReason(null);
                     _stayPaused = _stateStore.SetStayPausedMarker(false);
                     if (_stayPaused)
@@ -213,6 +230,143 @@ internal sealed class EngineLifecycleController
                         UnloadDriver(shutdownToken);
                     else
                         SetDriverReason(wasPaused ? _driverUnloader.WhyLoaded(out _) : null);
+                }
+            }
+            finally
+            {
+                Interlocked.Increment(ref _engineChangeVersion);
+                _changingDriver = false;
+            }
+        }
+        finally
+        {
+            _engineGate.Release();
+        }
+        return GetDiagnosticInfo();
+    }
+
+    /// <summary>
+    /// Automatically pauses WinDivert interception when a watchlisted anti-cheat process starts,
+    /// without altering the user's Stay-paused marker or overriding an explicit manual pause.
+    /// </summary>
+    public async Task<DiagnosticInfo> PauseForAutoPauseAsync(bool prerequisitesMet, string processName,
+        CancellationToken cancellationToken, CancellationToken shutdownToken)
+    {
+        if (!prerequisitesMet)
+            return GetDiagnosticInfo();
+        await _engineGate.WaitAsync(cancellationToken);
+        try
+        {
+            if (_stopping || _paused)
+                return GetDiagnosticInfo();
+
+            MarkDriverChanging();
+            Interlocked.Increment(ref _engineChangeVersion);
+            try
+            {
+                _paused = true;
+                _autoPausedByProcess = processName;
+                _engineError = null;
+                try
+                {
+                    await _interceptor.StopAsync();
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Error stopping the packet interceptor for auto-pause ({Process})", processName);
+                }
+                _logger.LogInformation("Packet engine auto-paused because {Process} started", processName);
+                UnloadDriver(shutdownToken);
+            }
+            finally
+            {
+                Interlocked.Increment(ref _engineChangeVersion);
+                _changingDriver = false;
+            }
+        }
+        finally
+        {
+            _engineGate.Release();
+        }
+        return GetDiagnosticInfo();
+    }
+
+    public async Task UpdateAutoPauseTriggerAsync(string processName, CancellationToken cancellationToken)
+    {
+        await _engineGate.WaitAsync(cancellationToken);
+        try
+        {
+            if (!_stopping && _paused && _autoPausedByProcess is not null)
+                _autoPausedByProcess = processName;
+        }
+        finally
+        {
+            _engineGate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Resumes WinDivert interception after all watchlisted processes exit, unless the user
+    /// manually paused or selected Stay-paused.
+    /// </summary>
+    public async Task<DiagnosticInfo> ResumeFromAutoPauseAsync(bool prerequisitesMet,
+        CancellationToken cancellationToken, CancellationToken shutdownToken)
+    {
+        if (!prerequisitesMet || !_paused || _autoPausedByProcess is null || _stayPaused)
+            return GetDiagnosticInfo();
+
+        await _engineGate.WaitAsync(cancellationToken);
+        try
+        {
+            if (_stopping || !_paused || _autoPausedByProcess is null || _stayPaused)
+                return GetDiagnosticInfo();
+
+            if (_driverUnloader.IsStopPending() &&
+                _driverUnloader.WhyLoaded(out bool stopPending, out _) is not null && stopPending)
+            {
+                return GetDiagnosticInfo();
+            }
+
+            bool driverWasUnloaded = _driverUnloader.IsUnloaded();
+            lock (_driverReasonLock)
+            {
+                _engineError = null;
+                _resumeRefusal = null;
+                _refusalHolders = [];
+            }
+            Interlocked.Increment(ref _engineChangeVersion);
+            MarkDriverChanging(LoadingReason, nothingHoldsIt: driverWasUnloaded);
+            try
+            {
+                try
+                {
+                    await _interceptor.StopAsync();
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Error closing the packet interceptor before auto-resume");
+                }
+
+                if (await TryStartInterceptorAsync(shutdownToken))
+                {
+                    var previousTrigger = _autoPausedByProcess;
+                    _engineError = null;
+                    _paused = false;
+                    _autoPausedByProcess = null;
+                    SetDriverReason(null);
+                    _stateStore.ClearLastError("engine");
+                    EnsureBackgroundStarted();
+                    _logger.LogInformation("Packet engine automatically resumed after {Process} exited", previousTrigger);
+                }
+                else
+                {
+                    // Clear the trigger because the watched process has already exited; leaving it set
+                    // would cause the 2s loop to retry indefinitely and display a false "while X is running" label.
+                    _autoPausedByProcess = null;
+                    if (driverWasUnloaded && !shutdownToken.IsCancellationRequested)
+                        UnloadDriver(shutdownToken);
+                    else
+                        SetDriverReason(_driverUnloader.WhyLoaded(out _));
                 }
             }
             finally
@@ -291,6 +445,7 @@ internal sealed class EngineLifecycleController
             EngineError = engineError,
             Paused = paused,
             StayPaused = _stayPaused,
+            AutoPausedByProcess = paused ? _autoPausedByProcess : null,
             DriverLoadedReason = paused ? driverLoadedReason : null,
             ChangesRefused = _controlPlane.ChangesRefused,
             ActiveFlows = _flowTracker.GetActiveConnections().Count,

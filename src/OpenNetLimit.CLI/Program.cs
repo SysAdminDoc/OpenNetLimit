@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using OpenNetLimit.Core;
 using OpenNetLimit.Core.Diagnostics;
+using OpenNetLimit.Core.Models;
 
 namespace OpenNetLimit.CLI;
 
@@ -44,6 +45,7 @@ public static class Program
                 "diagnose" => await RunDiagnose(args[1..]),
                 "pause" => await PauseEngine(args[1..]),
                 "resume" => await ResumeEngine(),
+                "auto-pause" => await HandleAutoPause(args[1..]),
                 "pc-limit" => await HandlePcLimit(args[1..]),
                 "api-key" => await ApiKeyCommand.RunAsync(args[1..], ApiKeyCommand.Terminal.FromConsole(), SendPipeAsync),
                 "help" or "--help" or "-h" => PrintUsage(),
@@ -242,6 +244,90 @@ public static class Program
             return 1;
         }
         return await GetJson($"/api/v1/connections/open?pid={processId}");
+    }
+
+    private static async Task<int> HandleAutoPause(string[] args)
+    {
+        if (args.Length == 0 || args[0].Equals("list", StringComparison.OrdinalIgnoreCase) || args[0].Equals("status", StringComparison.OrdinalIgnoreCase))
+            return await GetJson("/api/v1/auto-pause");
+
+        var (ok, currentBody) = await SendWithPipeFallbackAsync(HttpMethod.Get, "/api/v1/auto-pause", null);
+        if (!ok || !AutoPauseConfig.TryParseJson(currentBody, out var current, out _) || current is null)
+        {
+            PrintFormatted(currentBody);
+            return 1;
+        }
+
+        var updated = ApplyAutoPauseArgs(current, args, Console.Error);
+        if (updated is null)
+            return 1;
+
+        return await PutJson("/api/v1/auto-pause", updated);
+    }
+
+    internal static AutoPauseConfig? ApplyAutoPauseArgs(AutoPauseConfig current, string[] args, TextWriter error)
+    {
+        var next = current.Normalized();
+        switch (args[0].ToLowerInvariant())
+        {
+            case "on":
+                next.Enabled = true;
+                return next;
+            case "off":
+                next.Enabled = false;
+                return next;
+            case "clear":
+                next.Processes.Clear();
+                return next;
+            case "add":
+                if (args.Length < 2)
+                {
+                    error.WriteLine("Error: give a process name to add (e.g. `onl auto-pause add VALORANT-Win64-Shipping`).");
+                    return null;
+                }
+                var toAdd = AutoPauseConfig.NormalizeSingleName(args[1]);
+                if (toAdd is null)
+                {
+                    error.WriteLine($"Error: '{args[1]}' is not a valid process name.");
+                    return null;
+                }
+                if (!next.Processes.Contains(toAdd, StringComparer.OrdinalIgnoreCase))
+                {
+                    if (next.Processes.Count >= AutoPauseConfig.MaxEntries)
+                    {
+                        error.WriteLine($"Error: auto-pause watchlist cannot exceed {AutoPauseConfig.MaxEntries} entries.");
+                        return null;
+                    }
+                    next.Processes.Add(toAdd);
+                }
+                return next;
+            case "remove":
+            case "rm":
+                if (args.Length < 2)
+                {
+                    error.WriteLine("Error: give a process name to remove.");
+                    return null;
+                }
+                var toRemove = AutoPauseConfig.NormalizeSingleName(args[1]);
+                if (toRemove is null)
+                {
+                    error.WriteLine($"Error: '{args[1]}' is not a valid process name.");
+                    return null;
+                }
+                next.Processes.RemoveAll(p => p.Equals(toRemove, StringComparison.OrdinalIgnoreCase));
+                return next;
+            case "set":
+                if (args.Length < 2)
+                {
+                    error.WriteLine("Error: give a comma-separated list of process names.");
+                    return null;
+                }
+                next.Processes = AutoPauseConfig.ParseProcessList(string.Join(",", args[1..]));
+                return next;
+            default:
+                error.WriteLine($"Error: unknown auto-pause subcommand '{args[0]}'. Use list, on, off, add, remove, set, or clear.");
+                return null;
+        }
     }
 
     private static async Task<int> HandleAsk(string[] args)
@@ -744,6 +830,8 @@ public static class Program
                                               if the driver is still loaded, and says why.
                                               --stay-paused keeps it paused after a restart
               resume                          Start limiting again
+              auto-pause [on|off|add|remove|set|clear]
+                                              Manage the anti-cheat auto-pause process watchlist
 
               pc-limit                        Show the whole-PC limit
               pc-limit set                    Cap the whole PC's internet traffic, shared

@@ -177,6 +177,8 @@ internal static class LocalPipeTransport
             }
             if (path.Equals("/api/v1/ask", StringComparison.OrdinalIgnoreCase))
                 return "ASK";
+            if (path.Equals("/api/v1/auto-pause", StringComparison.OrdinalIgnoreCase))
+                return "AUTO_PAUSE";
             if (path.Equals("/api/v1/pc-limit", StringComparison.OrdinalIgnoreCase))
                 return "PC_LIMIT";
             // The pipe's stats commands always cover their default span, so any other one stays on REST.
@@ -232,6 +234,8 @@ internal static class LocalPipeTransport
         {
             if (path.Equals("/api/v1/ask", StringComparison.OrdinalIgnoreCase))
                 return $"SET_ASK_MODE {CompactJson(jsonBody)}";
+            if (path.Equals("/api/v1/auto-pause", StringComparison.OrdinalIgnoreCase))
+                return $"SET_AUTO_PAUSE {CompactJson(jsonBody)}";
             if (path.Equals("/api/v1/pc-limit", StringComparison.OrdinalIgnoreCase))
                 return $"SET_PC_LIMIT {CompactJson(jsonBody)}";
             return null;
@@ -296,7 +300,9 @@ internal static class LocalPipeTransport
     internal static TimeSpan ReplyTimeoutFor(string command)
     {
         var verb = command.Split(' ', 2)[0];
-        return verb.Equals("PAUSE", StringComparison.OrdinalIgnoreCase) || verb.Equals("RESUME", StringComparison.OrdinalIgnoreCase)
+        return verb.Equals("PAUSE", StringComparison.OrdinalIgnoreCase)
+            || verb.Equals("RESUME", StringComparison.OrdinalIgnoreCase)
+            || verb.Equals("SET_AUTO_PAUSE", StringComparison.OrdinalIgnoreCase)
             ? EngineReplyTimeout
             : DefaultReplyTimeout;
     }

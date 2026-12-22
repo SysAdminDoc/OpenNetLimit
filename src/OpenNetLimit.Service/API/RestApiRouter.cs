@@ -71,7 +71,8 @@ public sealed class RestApiRouter
         if (method != "GET" && _controlPlane.ChangesRefused is { } refused &&
             (path.StartsWith("/api/v1/rules", StringComparison.OrdinalIgnoreCase) ||
              path.StartsWith("/api/v1/alerts/rules", StringComparison.OrdinalIgnoreCase) ||
-             path.Equals("/api/v1/pc-limit", StringComparison.OrdinalIgnoreCase)))
+             path.Equals("/api/v1/pc-limit", StringComparison.OrdinalIgnoreCase) ||
+             path.Equals("/api/v1/auto-pause", StringComparison.OrdinalIgnoreCase)))
             return RestApiResponse.Error(503, refused, JsonOptions);
 
         return path switch
@@ -106,6 +107,10 @@ public sealed class RestApiRouter
                 SetAskMode(request.Body),
             "/api/v1/ask/answer" when method == "POST" =>
                 AnswerAsk(request.Body),
+            "/api/v1/auto-pause" when method == "GET" =>
+                RestApiResponse.Json(200, _controlPlane.GetAutoPauseConfig(), JsonOptions),
+            "/api/v1/auto-pause" when method == "PUT" =>
+                await SetAutoPauseAsync(request.Body),
             "/api/v1/verification" when method == "GET" =>
                 await VerifyProcessAsync(query, ct),
             "/api/v1/verification/cache" when method == "GET" =>
@@ -221,6 +226,16 @@ public sealed class RestApiRouter
             // A rule with no program is the caller's mistake, not a server error.
             return RestApiResponse.Error(400, ex.Message, JsonOptions);
         }
+    }
+
+    private async Task<RestApiResponse> SetAutoPauseAsync(string body)
+    {
+        if (_controlPlane.AutoPauseHandler is not { } set)
+            return RestApiResponse.Error(503, "engine control unavailable", JsonOptions);
+        if (!AutoPauseConfig.TryParseJson(body, out var config, out var error) || config is null)
+            return RestApiResponse.Error(400, error ?? "invalid auto-pause configuration", JsonOptions);
+        var saved = await set(config);
+        return RestApiResponse.Json(200, saved, JsonOptions);
     }
 
     private RestApiResponse GetOpenConnections(IReadOnlyDictionary<string, string> query)

@@ -19,6 +19,7 @@ internal sealed class PeriodicMaintenanceRunner
     private static readonly TimeSpan FlowPurgeInterval = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan QuotaResetInterval = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan AlertInterval = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan AutoPauseInterval = TimeSpan.FromSeconds(2);
 
     private readonly ITrafficMonitor _trafficMonitor;
     private readonly IFlowTracker _flowTracker;
@@ -28,6 +29,7 @@ internal sealed class PeriodicMaintenanceRunner
     private readonly Func<QuotaTracker?> _getQuotaTracker;
     private readonly Func<RuleReconciler?> _getReconciler;
     private readonly Action<bool> _saveQuotas;
+    private readonly Func<CancellationToken, Task>? _evaluateAutoPause;
     private readonly ILogger _logger;
 
     private readonly object _statsDbLock = new();
@@ -45,7 +47,8 @@ internal sealed class PeriodicMaintenanceRunner
         Func<QuotaTracker?> getQuotaTracker,
         Func<RuleReconciler?> getReconciler,
         Action<bool> saveQuotas,
-        ILogger logger)
+        ILogger logger,
+        Func<CancellationToken, Task>? evaluateAutoPause = null)
     {
         _trafficMonitor = trafficMonitor;
         _flowTracker = flowTracker;
@@ -55,6 +58,7 @@ internal sealed class PeriodicMaintenanceRunner
         _getQuotaTracker = getQuotaTracker;
         _getReconciler = getReconciler;
         _saveQuotas = saveQuotas;
+        _evaluateAutoPause = evaluateAutoPause;
         _logger = logger;
     }
 
@@ -85,6 +89,8 @@ internal sealed class PeriodicMaintenanceRunner
         _loops.Add(RunScheduleLoopAsync(ct));
         _loops.Add(RunPeriodicAsync(QuotaResetInterval, CheckQuotaResets, _logger, ct));
         _loops.Add(RunPeriodicAsync(AlertInterval, UpdateAlerts, _logger, ct));
+        if (_evaluateAutoPause is not null)
+            _loops.Add(RunPeriodicAsyncTask(AutoPauseInterval, _evaluateAutoPause, _logger, ct));
     }
 
     public async Task StopAsync()
@@ -138,6 +144,38 @@ internal sealed class PeriodicMaintenanceRunner
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
+        }
+    }
+
+    private static async Task RunPeriodicAsyncTask(TimeSpan period, Func<CancellationToken, Task> action, ILogger logger, CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(period);
+        try
+        {
+            await RunOnceAsync(action, logger, ct).ConfigureAwait(false);
+            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+                await RunOnceAsync(action, logger, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+    }
+
+    private static async Task RunOnceAsync(Func<CancellationToken, Task> action, ILogger logger, CancellationToken ct)
+    {
+        try
+        {
+            await action(ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            try
+            {
+                logger.LogError(ex, "A periodic async maintenance task failed; it runs again at the next tick");
+            }
+            catch
+            {
+            }
         }
     }
 

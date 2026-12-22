@@ -1,5 +1,6 @@
 using System.Windows;
 using OpenNetLimit.Core.IPC;
+using OpenNetLimit.Core.Models;
 using OpenNetLimit.UI.Services;
 
 namespace OpenNetLimit.UI;
@@ -8,18 +9,34 @@ public partial class SettingsDialog : Window
 {
     public UiPreferencesData ResultPreferences { get; private set; }
     public bool ResultStartMinimized { get; private set; }
+    public AutoPauseConfig? ResultAutoPauseConfig { get; private set; }
+    private readonly bool _canEditAutoPause;
 
-    public SettingsDialog(UiPreferencesData preferences, bool startMinimized, DiagnosticInfo? diagnostics)
+    public SettingsDialog(
+        UiPreferencesData preferences,
+        bool startMinimized,
+        DiagnosticInfo? diagnostics,
+        AutoPauseConfig? autoPauseConfig = null,
+        bool canEditAutoPause = false)
     {
         InitializeComponent();
 
         ResultPreferences = preferences;
         ResultStartMinimized = startMinimized;
+        _canEditAutoPause = canEditAutoPause;
 
         BytesPerSecondRadio.IsChecked = !preferences.UseBitsPerSecond;
         BitsPerSecondRadio.IsChecked = preferences.UseBitsPerSecond;
         CloseToTrayCheck.IsChecked = preferences.CloseToTray;
         StartMinimizedCheck.IsChecked = startMinimized;
+
+        var autoPause = autoPauseConfig ?? new AutoPauseConfig();
+        AutoPauseEnabledCheck.IsChecked = autoPause.Enabled;
+        AutoPauseProcessesBox.Text = AutoPauseConfig.FormatProcessList(autoPause.Processes);
+        AutoPauseEnabledCheck.IsEnabled = canEditAutoPause;
+        AutoPauseProcessesBox.IsEnabled = canEditAutoPause;
+        if (!canEditAutoPause)
+            AutoPauseHintText.Text = LocalizationManager.Text("Settings_AutoPauseReadOnly");
 
         PopulateIntegrationStatus(diagnostics);
     }
@@ -67,6 +84,14 @@ public partial class SettingsDialog : Window
             UseBitsPerSecond = BitsPerSecondRadio.IsChecked == true
         };
         ResultStartMinimized = StartMinimizedCheck.IsChecked == true;
+        if (_canEditAutoPause)
+        {
+            ResultAutoPauseConfig = new AutoPauseConfig
+            {
+                Enabled = AutoPauseEnabledCheck.IsChecked == true,
+                Processes = AutoPauseConfig.ParseProcessList(AutoPauseProcessesBox.Text)
+            };
+        }
         DialogResult = true;
     }
 }

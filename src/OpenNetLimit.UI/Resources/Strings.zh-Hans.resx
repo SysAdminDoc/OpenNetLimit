@@ -492,4 +492,15 @@
   <data name="Settings_StatusUnavailable" xml:space="preserve"><value>服务未连接</value></data>
   <data name="Settings_RetentionDays" xml:space="preserve"><value>{0} 天</value></data>
   <data name="Settings_IntegrationsNote" xml:space="preserve"><value>密钥与服务集成在服务主机上配置，界面中不会显示任何敏感密钥。</value></data>
+  <data name="AutoPause_PausedDetail" xml:space="preserve"><value>检测到 {0} 运行，已自动暂停。</value></data>
+  <data name="AutoPause_Started_Title" xml:space="preserve"><value>已为游戏 / 反作弊自动暂停</value></data>
+  <data name="AutoPause_Started_Body" xml:space="preserve"><value>检测到 {0} 运行，已暂停过滤并卸载 WinDivert，退出后将自动恢复。</value></data>
+  <data name="AutoPause_StartedHeld_Body" xml:space="preserve"><value>已为 {0} 自动暂停，但 WinDivert 仍处于加载状态：{1}</value></data>
+  <data name="AutoPause_Resumed_Title" xml:space="preserve"><value>已恢复过滤</value></data>
+  <data name="AutoPause_Resumed_Body" xml:space="preserve"><value>{0} 已退出，自动暂停已结束。</value></data>
+  <data name="Settings_SectionAutoPause" xml:space="preserve"><value>反作弊自动暂停</value></data>
+  <data name="Settings_AutoPauseEnabled" xml:space="preserve"><value>列表中的进程运行时自动暂停 WinDivert</value></data>
+  <data name="Settings_AutoPauseListLabel" xml:space="preserve"><value>监视的进程名（每行一个，如 VALORANT-Win64-Shipping、cod）</value></data>
+  <data name="Settings_AutoPauseHint" xml:space="preserve"><value>当列表中任意进程启动时自动卸载 WinDivert，全部退出后自动恢复（除非已选择保持暂停）。</value></data>
+  <data name="Settings_AutoPauseReadOnly" xml:space="preserve"><value>请以管理员身份运行并连接服务以编辑自动暂停列表。</value></data>
 </root>

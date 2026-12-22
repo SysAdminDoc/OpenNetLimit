@@ -77,7 +77,7 @@ public sealed class PipeClient : IDisposable
     internal static TimeSpan ReplyTimeoutFor(string command)
     {
         var verb = command.Split(' ', 2)[0];
-        return verb is "PAUSE" or "RESUME" or "IMPORT_RULES" || verb.StartsWith("STATS_", StringComparison.Ordinal)
+        return verb is "PAUSE" or "RESUME" or "IMPORT_RULES" or "SET_AUTO_PAUSE" || verb.StartsWith("STATS_", StringComparison.Ordinal)
             ? SlowReplyTimeout
             : DefaultReplyTimeout;
     }
