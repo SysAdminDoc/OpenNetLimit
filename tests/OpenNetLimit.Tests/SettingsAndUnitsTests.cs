@@ -165,6 +165,46 @@ public sealed class SettingsAndUnitsTests
     }
 
     [Fact]
+    public void AllSecondaryDialogs_InitializeCleanlyInBothThemes()
+    {
+        WpfApp.Run(() =>
+        {
+            var previous = ThemeManager.CurrentTheme;
+            try
+            {
+                foreach (var theme in new[] { AppTheme.Dark, AppTheme.Light })
+                {
+                    ThemeManager.ApplyTheme(theme, save: false);
+
+                    var limit = new SetLimitDialog { ProcessName = "steam" };
+                    Assert.Equal("0", limit.DownloadBox.Text);
+                    Assert.Equal("0", limit.UploadBox.Text);
+                    limit.Close();
+
+                    var wholePc = SetLimitDialog.ForWholePc(new WholePcLimit { DownloadBytesPerSecond = 1024 * 100 });
+                    wholePc.Close();
+
+                    var power = new PowerWatchDialog("steam");
+                    power.Close();
+
+                    var alert = new AlertEditorDialog(null, _ => Task.FromResult<string?>(null));
+                    alert.Close();
+
+                    var rule = new RuleEditorDialog(null, _ => Task.FromResult<string?>(null));
+                    rule.Close();
+
+                    var wizard = new SetupWizard();
+                    wizard.Close();
+                }
+            }
+            finally
+            {
+                ThemeManager.ApplyTheme(previous, save: false);
+            }
+        });
+    }
+
+    [Fact]
     public void DiagnoseBundle_PreservesBooleanApiKeyConfigured_WhileRedactingStringApiKey()
     {
         var raw = """{"apiKeyConfigured":true,"apiKey":"super-secret-value","virusTotalConfigured":false}""";

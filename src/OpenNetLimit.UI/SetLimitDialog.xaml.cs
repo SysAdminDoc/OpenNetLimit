@@ -150,7 +150,8 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
         if (TryParseKBps(box.Text, out _))
         {
             box.ClearValue(WpfControl.BorderBrushProperty);
-            if (TryParseKBps(DownloadBox.Text, out _) && TryParseKBps(UploadBox.Text, out _))
+            if (DownloadBox is not null && UploadBox is not null && ErrorText is not null
+                && TryParseKBps(DownloadBox.Text, out _) && TryParseKBps(UploadBox.Text, out _))
                 ErrorText.Visibility = Visibility.Collapsed;
         }
         else

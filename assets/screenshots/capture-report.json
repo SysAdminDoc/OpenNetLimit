@@ -8,7 +8,7 @@
       "Title": "OpenNetLimit: First-Run Setup",
       "Width": 900,
       "Height": 625,
-      "SampledColors": 71
+      "SampledColors": 70
     },
     {
       "View": "live",
@@ -16,7 +16,7 @@
       "Title": "OpenNetLimit",
       "Width": 1400,
       "Height": 1075,
-      "SampledColors": 62
+      "SampledColors": 85
     },
     {
       "View": "history",
@@ -24,15 +24,15 @@
       "Title": "OpenNetLimit",
       "Width": 1400,
       "Height": 1075,
-      "SampledColors": 50
+      "SampledColors": 55
     },
     {
       "View": "limit",
       "File": "04-set-limit.png",
       "Title": "Set Bandwidth Limit",
       "Width": 625,
-      "Height": 545,
-      "SampledColors": 57
+      "Height": 563,
+      "SampledColors": 53
     },
     {
       "View": "live-light",
@@ -40,7 +40,7 @@
       "Title": "OpenNetLimit",
       "Width": 1400,
       "Height": 1075,
-      "SampledColors": 59
+      "SampledColors": 84
     },
     {
       "View": "rules",
@@ -48,7 +48,7 @@
       "Title": "OpenNetLimit",
       "Width": 1400,
       "Height": 1075,
-      "SampledColors": 48
+      "SampledColors": 62
     }
   ]
 }
