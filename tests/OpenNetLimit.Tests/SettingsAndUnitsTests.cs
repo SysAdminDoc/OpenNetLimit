@@ -475,4 +475,59 @@ public sealed class SettingsAndUnitsTests
             }
         });
     }
+
+    [Fact]
+    public void SecondaryDialogs_PropagateRtlAndLtrFlowDirectionFromUiCulture()
+    {
+        WpfApp.Run(() =>
+        {
+            var previousCulture = Thread.CurrentThread.CurrentUICulture;
+            try
+            {
+                foreach (var (cultureName, expected) in new[]
+                {
+                    ("ar-SA", FlowDirection.RightToLeft),
+                    ("en-US", FlowDirection.LeftToRight)
+                })
+                {
+                    Thread.CurrentThread.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(cultureName);
+                    Assert.Equal(expected, LocalizationManager.CurrentFlowDirection);
+
+                    var settings = new SettingsDialog(new UiPreferencesData(), false, null);
+                    Assert.Equal(expected, settings.FlowDirection);
+                    settings.Close();
+
+                    var rule = new RuleEditorDialog(null, _ => Task.FromResult<string?>(null));
+                    Assert.Equal(expected, rule.FlowDirection);
+                    rule.Close();
+
+                    var alert = new AlertEditorDialog(null, _ => Task.FromResult<string?>(null));
+                    Assert.Equal(expected, alert.FlowDirection);
+                    alert.Close();
+
+                    var power = new PowerWatchDialog("steam");
+                    Assert.Equal(expected, power.FlowDirection);
+                    power.Close();
+
+                    var limit = new SetLimitDialog { ProcessName = "steam" };
+                    Assert.Equal(expected, limit.FlowDirection);
+                    limit.Close();
+
+                    var wizard = new SetupWizard();
+                    Assert.Equal(expected, wizard.FlowDirection);
+                    wizard.Close();
+
+                    using var vm = new MainViewModel();
+                    vm.AskMode.ApplyMarketingFixture(MarketingFixtures.SampleAskPrompts);
+                    var ask = new AskPromptWindow(vm);
+                    Assert.Equal(expected, ask.FlowDirection);
+                    ask.Close();
+                }
+            }
+            finally
+            {
+                Thread.CurrentThread.CurrentUICulture = previousCulture;
+            }
+        });
+    }
 }

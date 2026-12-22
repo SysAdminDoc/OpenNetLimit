@@ -134,6 +134,7 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
     public SetLimitDialog()
     {
         _rateUnit = DisplayUnits.RateUnit;
+        LocalizationManager.ApplyFlowDirection(this);
         InitializeComponent();
         MaxHeight = Math.Max(380, SystemParameters.WorkArea.Height - 40);
         DataContext = this;

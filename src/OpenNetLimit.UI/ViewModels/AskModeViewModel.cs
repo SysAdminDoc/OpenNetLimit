@@ -94,6 +94,14 @@ public sealed class AskModeViewModel : INotifyPropertyChanged
             AskPromptsArrived?.Invoke();
     }
 
+    internal void ApplyMarketingFixture(IReadOnlyList<AskPrompt> prompts)
+    {
+        AskModeEnabled = true;
+        _seenAskIds.Clear();
+        _seenAskIds.UnionWith(prompts.Select(p => p.Id));
+        AskPending = prompts;
+    }
+
     /// <summary>Turns Ask mode on or off and returns the status message to display on the Applications card.</summary>
     internal async Task<LimitOutcome> SetAskModeAsync(bool enabled)
     {

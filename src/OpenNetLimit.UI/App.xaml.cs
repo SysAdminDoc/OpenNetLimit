@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using OpenNetLimit.UI.Services;
+using OpenNetLimit.UI.ViewModels;
 
 namespace OpenNetLimit.UI;
 
@@ -34,8 +35,13 @@ public partial class App : System.Windows.Application
             new RoutedEventHandler((s, _) =>
             {
                 if (s is Window w)
+                {
+                    LocalizationManager.ApplyFlowDirection(w);
                     ThemeManager.ApplyWindowTitleBar(w);
+                }
             }));
+
+        LocalizationManager.CultureChanged += ApplyFlowDirectionToOpenWindows;
 
         if (!MarketingCapture.IsEnabled && !TryAcquireSingleInstance())
         {
@@ -50,7 +56,7 @@ public partial class App : System.Windows.Application
         if (MarketingCapture.IsEnabled)
         {
             DisplayUnits.SetUseBitsPerSecond(false);
-            ThemeManager.ApplyTheme(MarketingCapture.View == "live-light" ? AppTheme.Light : AppTheme.Dark);
+            ThemeManager.ApplyTheme(MarketingCapture.IsLightTheme ? AppTheme.Light : AppTheme.Dark);
         }
         else
         {
@@ -60,17 +66,51 @@ public partial class App : System.Windows.Application
 
         if (MarketingCapture.IsEnabled)
         {
-            if (MarketingCapture.View == "setup")
+            switch (MarketingCapture.BaseView)
             {
-                new SetupWizard().Show();
-                return;
-            }
-
-            if (MarketingCapture.View == "limit")
-            {
-                // The name as the app list shows it, which is what the live dialog gets.
-                new SetLimitDialog { ProcessName = "steam" }.Show();
-                return;
+                case "setup":
+                    new SetupWizard().Show();
+                    return;
+                case "limit":
+                    // The name as the app list shows it, which is what the live dialog gets.
+                    new SetLimitDialog { ProcessName = "steam" }.Show();
+                    return;
+                case "settings":
+                    new SettingsDialog(
+                        new UiPreferencesData { CloseToTray = true, UseBitsPerSecond = false },
+                        startMinimized: true,
+                        diagnostics: MarketingFixtures.DiagnosticsFixture,
+                        autoPauseConfig: MarketingFixtures.AutoPauseFixture,
+                        canEditAutoPause: true).Show();
+                    return;
+                case "rule-editor":
+                    new RuleEditorDialog(
+                        MarketingFixtures.SampleRuleFixture,
+                        _ => Task.FromResult<string?>(null),
+                        MarketingFixtures.NetworkStateFixture,
+                        ["Default", "Gaming", "Work"]).Show();
+                    return;
+                case "alert-editor":
+                    new AlertEditorDialog(
+                        MarketingFixtures.SampleAlertFixture,
+                        _ => Task.FromResult<string?>(null)).Show();
+                    return;
+                case "power-watch":
+                    new PowerWatchDialog("steam", MarketingFixtures.SamplePowerWatchFixture).Show();
+                    return;
+                case "ask-prompt":
+                {
+                    var vm = new MainViewModel();
+                    vm.AskMode.ApplyMarketingFixture(MarketingFixtures.SampleAskPrompts);
+                    var promptWindow = new AskPromptWindow(vm)
+                    {
+                        WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                        Topmost = false
+                    };
+                    promptWindow.Closed += (_, _) => vm.Dispose();
+                    promptWindow.Show();
+                    return;
+                }
             }
         }
 
@@ -179,8 +219,30 @@ public partial class App : System.Windows.Application
             (MainWindow as MainWindow)?.RequestForceClose();
     }
 
+    private void ApplyFlowDirectionToOpenWindows()
+    {
+        var flow = LocalizationManager.CurrentFlowDirection;
+        var appliedCulture = System.Globalization.CultureInfo.DefaultThreadCurrentUICulture;
+        if (Dispatcher.CheckAccess())
+        {
+            foreach (Window window in Windows)
+                window.FlowDirection = flow;
+        }
+        else
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (appliedCulture is not null)
+                    Thread.CurrentThread.CurrentUICulture = appliedCulture;
+                foreach (Window window in Windows)
+                    window.FlowDirection = flow;
+            });
+        }
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
+        LocalizationManager.CultureChanged -= ApplyFlowDirectionToOpenWindows;
         _singleInstance?.Dispose();
         _singleInstance = null;
         base.OnExit(e);

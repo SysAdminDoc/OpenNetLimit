@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.UI.Services;
 
@@ -15,6 +16,105 @@ internal static class MarketingFixtures
         DownloadBytesPerSecond = 20L * 1024 * 1024,
         UploadBytesPerSecond = 3L * 1024 * 1024
     };
+
+    public static DiagnosticInfo DiagnosticsFixture { get; } = new()
+    {
+        Running = true,
+        VirusTotalConfigured = true,
+        GeoIpEnabled = true,
+        GeoIpSource = "Local MMDB",
+        ApiKeyConfigured = true,
+        StatsRetentionDays = 90
+    };
+
+    public static AutoPauseConfig AutoPauseFixture { get; } = new()
+    {
+        Enabled = true,
+        Processes = ["EasyAntiCheat_EOS", "vgc"]
+    };
+
+    public static NetworkState NetworkStateFixture { get; } = new()
+    {
+        NetworkNames = ["Home Fiber 5G"],
+        Metered = false
+    };
+
+    public static BandwidthRule SampleRuleFixture { get; } = new()
+    {
+        Name = "Steam downloads",
+        ProcessName = "steam",
+        ProcessPath = @"C:\Program Files (x86)\Steam\steam.exe",
+        Action = RuleAction.Limit,
+        TrafficPriority = TrafficPriority.Low,
+        Direction = RuleDirection.Both,
+        DownloadBytesPerSecond = 8L * 1024 * 1024,
+        UploadBytesPerSecond = 1024L * 1024,
+        GroupName = "Games",
+        ProfileName = "Gaming",
+        Enabled = true,
+        Schedule = new RuleSchedule
+        {
+            StartTime = new TimeOnly(9, 0),
+            EndTime = new TimeOnly(17, 0),
+            ActiveDays = [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday]
+        },
+        RemotePortFilter = 443,
+        ProtocolFilter = "Tcp",
+        DnsDomainFilter = "*.steamcontent.com",
+        Quota = new QuotaConfig
+        {
+            LimitBytes = 5120L * 1024 * 1024,
+            Period = QuotaPeriod.Daily,
+            OnExceeded = QuotaAction.Throttle,
+            ThrottleBytesPerSecond = 256L * 1024
+        }
+    };
+
+    public static BandwidthAlertRule SampleAlertFixture { get; } = new()
+    {
+        Name = "Big download",
+        ProcessName = "steam",
+        Direction = RuleDirection.Download,
+        ThresholdBytesPerSecond = 50L * 1024 * 1024,
+        CooldownSeconds = 600,
+        Enabled = true
+    };
+
+    public static TransferPowerWatchConfig SamplePowerWatchFixture { get; } = new(
+        "steam",
+        PowerWatchAction.Sleep,
+        64L * 1024,
+        TimeSpan.FromMinutes(3));
+
+    public static IReadOnlyList<AskPrompt> SampleAskPrompts { get; } =
+    [
+        new AskPrompt
+        {
+            Id = Guid.Parse("11111111-2222-3333-4444-555555555555"),
+            ProcessName = "Discord",
+            ProcessPath = @"C:\Users\Alex\AppData\Local\Discord\app-1.0.9168\Discord.exe",
+            SuggestedWildcardPath = @"C:\Users\Alex\AppData\Local\Discord\app-*\Discord.exe",
+            VerifiedPublisher = "Discord Inc.",
+            RemoteAddress = "162.159.135.234",
+            RemoteHost = "gateway.discord.gg",
+            RemotePort = 443,
+            Protocol = "Tcp",
+            HeldPackets = 4,
+            FirstAttemptAt = new DateTime(2026, 12, 21, 18, 30, 0, DateTimeKind.Utc)
+        },
+        new AskPrompt
+        {
+            Id = Guid.Parse("22222222-3333-4444-5555-666666666666"),
+            ProcessName = "curl",
+            ProcessPath = @"C:\Windows\System32\curl.exe",
+            RemoteAddress = "93.184.216.34",
+            RemoteHost = "example.com",
+            RemotePort = 443,
+            Protocol = "Tcp",
+            HeldPackets = 2,
+            FirstAttemptAt = new DateTime(2026, 12, 21, 18, 31, 0, DateTimeKind.Utc)
+        }
+    ];
 
     public static void PopulateMainView(
         TrafficChartViewModel chart,

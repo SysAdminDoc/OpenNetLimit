@@ -16,6 +16,7 @@ public partial class SetupWizard : Window
 
     public SetupWizard()
     {
+        LocalizationManager.ApplyFlowDirection(this);
         InitializeComponent();
         UpdateStepVisuals();
     }

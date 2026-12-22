@@ -17,7 +17,7 @@ internal static class Program
     private const uint PwRenderFullContent = 0x00000002;
     private const uint WaitTimeout = 0x00000102;
 
-    private static readonly (string View, string FileName)[] Views =
+    private static readonly (string View, string FileName)[] MarketingViews =
     [
         ("setup", "01-first-run.png"),
         ("live", "02-live-traffic.png"),
@@ -25,6 +25,22 @@ internal static class Program
         ("limit", "04-set-limit.png"),
         ("live-light", "05-light-theme.png"),
         ("rules", "06-rules.png")
+    ];
+
+    private static readonly (string View, string FileName)[] DialogViews =
+    [
+        ("settings", "dialog-settings-dark.png"),
+        ("settings-light", "dialog-settings-light.png"),
+        ("rule-editor", "dialog-rule-editor-dark.png"),
+        ("rule-editor-light", "dialog-rule-editor-light.png"),
+        ("alert-editor", "dialog-alert-editor-dark.png"),
+        ("alert-editor-light", "dialog-alert-editor-light.png"),
+        ("power-watch", "dialog-power-watch-dark.png"),
+        ("power-watch-light", "dialog-power-watch-light.png"),
+        ("ask-prompt", "dialog-ask-prompt-dark.png"),
+        ("ask-prompt-light", "dialog-ask-prompt-light.png"),
+        ("connection-log", "tab-connection-log-dark.png"),
+        ("connection-log-light", "tab-connection-log-light.png")
     ];
 
     [STAThread]
@@ -41,8 +57,17 @@ internal static class Program
             Directory.CreateDirectory(output);
             SetProcessDpiAwarenessContext(new IntPtr(-4));
 
+            var suite = options.GetValueOrDefault("suite", "marketing").Trim().ToLowerInvariant();
+            (string View, string FileName)[] selectedViews = suite switch
+            {
+                "marketing" => MarketingViews,
+                "dialogs" => DialogViews,
+                "all" => [.. MarketingViews, .. DialogViews],
+                _ => throw new ArgumentException($"Unknown --suite '{suite}'. Expected marketing, dialogs, or all.")
+            };
+
             var results = new List<CaptureResult>();
-            foreach (var (view, fileName) in Views)
+            foreach (var (view, fileName) in selectedViews)
             {
                 var destination = Path.Combine(output, fileName);
                 results.Add(CaptureView(executable, output, view, destination));
@@ -70,12 +95,12 @@ internal static class Program
         for (var index = 0; index < args.Length; index++)
         {
             if (!args[index].StartsWith("--", StringComparison.Ordinal) || index + 1 >= args.Length)
-                throw new ArgumentException("Usage: OpenNetLimit.MarketingCapture --app <exe> --output <directory>");
+                throw new ArgumentException("Usage: OpenNetLimit.MarketingCapture --app <exe> --output <directory> [--suite marketing|dialogs|all]");
             options[args[index][2..]] = args[++index];
         }
 
         if (!options.ContainsKey("app") || !options.ContainsKey("output"))
-            throw new ArgumentException("Usage: OpenNetLimit.MarketingCapture --app <exe> --output <directory>");
+            throw new ArgumentException("Usage: OpenNetLimit.MarketingCapture --app <exe> --output <directory> [--suite marketing|dialogs|all]");
         return options;
     }
 
@@ -115,7 +140,7 @@ internal static class Program
             CloseHandle(processInfo.hThread);
             processInfo.hThread = IntPtr.Zero;
             var window = WaitForWindow(desktop, processInfo.dwProcessId, TimeSpan.FromSeconds(45));
-            Thread.Sleep(view is "live" or "live-light" or "history" ? 2600 : 1300);
+            Thread.Sleep(view is "live" or "live-light" or "history" or "history-light" or "connection-log" or "connection-log-light" ? 2600 : 1300);
 
             var (width, height, colorCount) = CaptureWindow(window.Handle, destination);
             if (colorCount < 16)

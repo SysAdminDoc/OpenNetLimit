@@ -17,6 +17,7 @@ public partial class PowerWatchDialog : Window
 
     public PowerWatchDialog(string processName, TransferPowerWatchConfig? existing = null)
     {
+        LocalizationManager.ApplyFlowDirection(this);
         InitializeComponent();
         MaxHeight = Math.Max(360, SystemParameters.WorkArea.Height - 40);
         _processName = processName.Trim();

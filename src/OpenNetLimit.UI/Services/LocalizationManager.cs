@@ -37,6 +37,14 @@ public sealed class LocalizationManager : INotifyPropertyChanged
 
     public static IReadOnlyList<string> SupportedCultureCodes => CultureOrder;
 
+    public static System.Windows.FlowDirection CurrentFlowDirection =>
+        CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft
+            ? System.Windows.FlowDirection.RightToLeft
+            : System.Windows.FlowDirection.LeftToRight;
+
+    public static void ApplyFlowDirection(System.Windows.Window window) =>
+        window.FlowDirection = CurrentFlowDirection;
+
     public string this[string key] => Translate(key);
 
     public static string Text(string key) => Instance.Translate(key);

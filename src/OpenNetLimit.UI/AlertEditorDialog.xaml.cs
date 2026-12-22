@@ -17,6 +17,7 @@ public partial class AlertEditorDialog : Window
 
     public AlertEditorDialog(BandwidthAlertRule? original, Func<BandwidthAlertRule, Task<string?>> save)
     {
+        LocalizationManager.ApplyFlowDirection(this);
         InitializeComponent();
         MaxHeight = Math.Max(420, SystemParameters.WorkArea.Height - 40);
         _original = original;

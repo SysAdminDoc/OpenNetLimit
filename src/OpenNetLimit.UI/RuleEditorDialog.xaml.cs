@@ -30,6 +30,7 @@ public partial class RuleEditorDialog : Window
     public RuleEditorDialog(BandwidthRule? original, Func<BandwidthRule, Task<string?>> save,
         NetworkState? currentNetwork = null, IReadOnlyList<string>? availableProfiles = null)
     {
+        LocalizationManager.ApplyFlowDirection(this);
         InitializeComponent();
         _original = original;
         _save = save;

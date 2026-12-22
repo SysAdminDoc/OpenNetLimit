@@ -19,6 +19,7 @@ public partial class SettingsDialog : Window
         AutoPauseConfig? autoPauseConfig = null,
         bool canEditAutoPause = false)
     {
+        LocalizationManager.ApplyFlowDirection(this);
         InitializeComponent();
         MaxHeight = Math.Max(420, SystemParameters.WorkArea.Height - 40);
 

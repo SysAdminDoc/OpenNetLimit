@@ -37,10 +37,15 @@ public partial class MainWindow : Window
         if (!MarketingCapture.IsEnabled)
             WindowFit.Apply(this, WindowFit.WorkAreaUnderCursor(this));
         DataContext = _viewModel;
-        if (MarketingCapture.IsEnabled && MarketingCapture.View == "history")
-            HistoryTab.IsSelected = true;
-        else if (MarketingCapture.IsEnabled && MarketingCapture.View == "rules")
-            RulesTab.IsSelected = true;
+        if (MarketingCapture.IsEnabled)
+        {
+            if (MarketingCapture.BaseView == "history")
+                HistoryTab.IsSelected = true;
+            else if (MarketingCapture.BaseView == "rules")
+                RulesTab.IsSelected = true;
+            else if (MarketingCapture.BaseView == "connection-log")
+                ConnectionLogTab.IsSelected = true;
+        }
         _viewModel.BandwidthAlertRaised += OnBandwidthAlertRaised;
         _viewModel.TrayNoticeRaised += OnTrayNotice;
         _viewModel.EngineStateChanged += UpdateTrayPauseState;
@@ -811,6 +816,7 @@ public partial class MainWindow : Window
             Content = body
         };
         dialog.SetResourceReference(BackgroundProperty, "WindowBackgroundBrush");
+        LocalizationManager.ApplyFlowDirection(dialog);
         input.TextChanged += (_, _) => errorText.Visibility = Visibility.Collapsed;
         okButton.Click += (_, _) =>
         {
@@ -1085,6 +1091,20 @@ public partial class MainWindow : Window
 
     private void OnCultureChanged()
     {
+        var flow = LocalizationManager.CurrentFlowDirection;
+        var appliedCulture = CultureInfo.DefaultThreadCurrentUICulture;
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(() => ApplyCultureOnUiThread(flow, appliedCulture));
+            return;
+        }
+        ApplyCultureOnUiThread(flow, appliedCulture);
+    }
+
+    private void ApplyCultureOnUiThread(System.Windows.FlowDirection flow, CultureInfo? appliedCulture)
+    {
+        if (appliedCulture is not null)
+            Thread.CurrentThread.CurrentUICulture = appliedCulture;
         if (_showTrayItem is not null)
             _showTrayItem.Text = LocalizationManager.Text("Tray_Show");
         if (_exitTrayItem is not null)
@@ -1093,7 +1113,7 @@ public partial class MainWindow : Window
         UpdateTrayProfileMenu();
         UpdateTrayPreferenceItems();
         UpdateLimitColumnHeader();
-        ApplyFlowDirection();
+        FlowDirection = flow;
     }
 
     private void OnDisplayUnitChanged(OpenNetLimit.Core.RateDisplayUnit _)
@@ -1110,10 +1130,5 @@ public partial class MainWindow : Window
             LimitColumn.Header = LocalizationManager.Text(DisplayUnits.UseBitsPerSecond ? "Column_LimitKilobits" : "Column_LimitKbps");
     }
 
-    private void ApplyFlowDirection()
-    {
-        FlowDirection = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft
-            ? System.Windows.FlowDirection.RightToLeft
-            : System.Windows.FlowDirection.LeftToRight;
-    }
+    private void ApplyFlowDirection() => LocalizationManager.ApplyFlowDirection(this);
 }

@@ -22,6 +22,7 @@ public partial class AskPromptWindow : Window
 
     public AskPromptWindow(MainViewModel viewModel)
     {
+        LocalizationManager.ApplyFlowDirection(this);
         InitializeComponent();
         MaxHeight = Math.Max(360, SystemParameters.WorkArea.Height - 40);
         _viewModel = viewModel;
@@ -52,8 +53,20 @@ public partial class AskPromptWindow : Window
 
     private void OnCultureChanged()
     {
-        if (!Dispatcher.CheckAccess() || !IsLoaded)
+        var flow = LocalizationManager.CurrentFlowDirection;
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(() => ApplyCultureOnUiThread(flow));
             return;
+        }
+        ApplyCultureOnUiThread(flow);
+    }
+
+    private void ApplyCultureOnUiThread(System.Windows.FlowDirection flow)
+    {
+        if (!IsLoaded)
+            return;
+        FlowDirection = flow;
         var selected = EditorChoices.Selected(DurationCombo, RuleDurationPreset.Forever);
         FillDurationChoices();
         EditorChoices.Select(DurationCombo, selected);
