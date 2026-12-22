@@ -271,6 +271,48 @@ public sealed class SettingsAndUnitsTests
         });
     }
 
+    [Theory]
+    [InlineData("ProcessGrid")]
+    [InlineData("RulesGrid")]
+    [InlineData("AlertsGrid")]
+    public void RightClickMenu_InReadOnlyMode_OffersToRestartAsAdministrator(string gridName)
+    {
+        WpfApp.Run(() =>
+        {
+            var window = new MainWindow();
+            try
+            {
+                var viewModel = Assert.IsType<MainViewModel>(window.DataContext);
+                var grid = Assert.IsType<DataGrid>(window.FindName(gridName));
+                var menu = Assert.IsType<ContextMenu>(grid.ContextMenu);
+                // An open menu takes its DataContext from the list it was opened on. This one never opens.
+                menu.DataContext = gridName == "ProcessGrid" ? viewModel : viewModel.RulesViewModel;
+
+                viewModel.IsAdmin = false;
+                RunPendingBindings();
+                var restart = Assert.IsType<MenuItem>(menu.Items[0]);
+                Assert.Equal(LocalizationManager.Text("Action_RestartAsAdmin"), restart.Header);
+                Assert.Equal(Visibility.Visible, restart.Visibility);
+                Assert.True(restart.IsEnabled);
+                Assert.Equal(Visibility.Visible, Assert.IsType<Separator>(menu.Items[1]).Visibility);
+                Assert.False(Assert.IsType<MenuItem>(menu.Items[2]).IsEnabled);
+
+                viewModel.IsAdmin = true;
+                RunPendingBindings();
+                Assert.Equal(Visibility.Collapsed, restart.Visibility);
+                Assert.Equal(Visibility.Collapsed, Assert.IsType<Separator>(menu.Items[1]).Visibility);
+            }
+            finally
+            {
+                window.RequestForceClose();
+                window.Close();
+            }
+        });
+
+        static void RunPendingBindings() => System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(
+            () => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
     [Fact]
     public void BitsPerSecondMode_ConvertsSpeedInputsAndPreservesUntouchedByteValues()
     {

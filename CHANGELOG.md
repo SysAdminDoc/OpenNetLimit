@@ -7,6 +7,8 @@
 - Propagated `FlowDirection` (RTL/LTR) automatically to all secondary dialogs and open windows on creation and culture changes, and added `--suite dialogs|all` isolated-desktop visual capture support for Settings, Rule Editor, Alert Editor, Power Watch, Ask Prompt, and Connection Log in Dark and Light themes.
 
 ### Fixed
+- When the app isn't running as administrator, the right-click menus on the app list, rules and alerts now start with **Restart as Administrator**. Every item in them used to be greyed out, with the reason only in a tooltip (#9)
+- Divider lines in right-click menus run the full width in the theme's color. They were bright white and started partway across
 - `TrafficMonitor.SampleRates` now divides sampled bytes by the actual elapsed monotonic time on delayed ticks instead of a fixed 1-second divisor, preventing inflated speed spikes on busy machines.
 - `NlmNetworks.Advise` now isolates per-connection-point failures (such as `E_NOINTERFACE` on Windows Server cost events) and releases failed COM connection points so network change subscriptions stay active.
 - `onl selftest` now checks post-removal throughput against twice the held-limit tolerance (`2.6x`) instead of requiring full initial headroom (`4x`), preventing false failures when loopback slows on a loaded machine.

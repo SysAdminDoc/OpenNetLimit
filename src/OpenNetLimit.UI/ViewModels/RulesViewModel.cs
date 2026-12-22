@@ -134,6 +134,14 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         }
     }
 
+    private bool _canElevate;
+    /// <summary>The app isn't running as administrator, so the right-click menus offer to restart it that way.</summary>
+    public bool CanElevate
+    {
+        get => _canElevate;
+        set => SetField(ref _canElevate, value);
+    }
+
     private string? _editHint;
     /// <summary>Why the edit buttons are off, or null when they're on so no empty tooltip shows.</summary>
     public string? EditHint

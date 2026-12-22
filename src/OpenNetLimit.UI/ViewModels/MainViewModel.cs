@@ -238,6 +238,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         RulesViewModel.CanEdit = EditHint is null;
         RulesViewModel.EditHint = EditHint;
+        RulesViewModel.CanElevate = CanElevate;
         RulesViewModel.ChangesRefused = ChangesRefused;
     }
 

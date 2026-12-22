@@ -617,6 +617,9 @@
             </Setter>
         </Style>
 
+        <!-- Menus look their separators up under this key and never use the implicit style. -->
+        <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator" BasedOn="{StaticResource {x:Type Separator}}"/>
+
         <Style TargetType="ContextMenu">
             <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>

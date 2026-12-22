@@ -76,6 +76,8 @@ Once a day the app asks GitHub whether there's a newer release. When there is, a
 2. Open OpenNetLimit from the Start menu, or leave the box at the end of setup ticked.
 3. Right-click an application in the traffic list to set or remove its limit.
 
+Changing limits and rules takes administrator rights. If the status bar says Read-only, select **Restart as Administrator** next to it or at the top of the right-click menu.
+
 The service starts with Windows. Uninstall it from Settings > Apps like any other program. Your rules and traffic history in `%ProgramData%\OpenNetLimit` stay where they are.
 
 From the ZIP instead: extract it to a permanent folder, run `./Install-Service.ps1` from an Administrator PowerShell window in that folder, then launch `OpenNetLimit.UI.exe`. `./Uninstall-Service.ps1` removes the service.

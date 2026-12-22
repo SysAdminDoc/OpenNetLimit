@@ -479,6 +479,10 @@
                                 </DataGrid.RowDetailsTemplate>
                                 <DataGrid.ContextMenu>
                                     <ContextMenu>
+                                        <MenuItem Header="{loc:Loc Action_RestartAsAdmin}" Click="OnRestartAsAdmin"
+                                                  Visibility="{Binding CanElevate, Converter={StaticResource BoolToVisibility}}"
+                                                  ToolTip="{loc:Loc Action_RestartAsAdminHint}"/>
+                                        <Separator Visibility="{Binding CanElevate, Converter={StaticResource BoolToVisibility}}"/>
                                         <MenuItem Header="{loc:Loc Menu_SetBandwidthLimit}" Click="OnSetLimit" IsEnabled="{Binding CanEditLimits}"
                                                   ToolTipService.ShowOnDisabled="True"
                                                   ToolTip="{Binding LimitMenuHint}"/>
@@ -716,6 +720,10 @@
                                       AutomationProperties.Name="{loc:Loc Rules_GridAutomation}">
                                 <DataGrid.ContextMenu>
                                     <ContextMenu>
+                                        <MenuItem Header="{loc:Loc Action_RestartAsAdmin}" Click="OnRestartAsAdmin"
+                                                  Visibility="{Binding CanElevate, Converter={StaticResource BoolToVisibility}}"
+                                                  ToolTip="{loc:Loc Action_RestartAsAdminHint}"/>
+                                        <Separator Visibility="{Binding CanElevate, Converter={StaticResource BoolToVisibility}}"/>
                                         <MenuItem Header="{loc:Loc Rules_Edit}" Click="OnEditRule"
                                                   IsEnabled="{Binding CanChangeSelectedRule}"
                                                   ToolTipService.ShowOnDisabled="True" ToolTip="{Binding EditHint}"/>
@@ -802,6 +810,10 @@
                                       AutomationProperties.Name="{loc:Loc Alerts_GridAutomation}">
                                 <DataGrid.ContextMenu>
                                     <ContextMenu>
+                                        <MenuItem Header="{loc:Loc Action_RestartAsAdmin}" Click="OnRestartAsAdmin"
+                                                  Visibility="{Binding CanElevate, Converter={StaticResource BoolToVisibility}}"
+                                                  ToolTip="{loc:Loc Action_RestartAsAdminHint}"/>
+                                        <Separator Visibility="{Binding CanElevate, Converter={StaticResource BoolToVisibility}}"/>
                                         <MenuItem Header="{loc:Loc Rules_Edit}" Click="OnEditAlert"
                                                   IsEnabled="{Binding CanChangeSelectedAlert}"
                                                   ToolTipService.ShowOnDisabled="True" ToolTip="{Binding EditHint}"/>
