@@ -26,6 +26,12 @@ public sealed class AuthenticodeSignerCache
     private readonly object _evictLock = new();
     private long _generation;
 
+    /// <summary>
+    /// Raised when verification discovers a signed publisher for an uncached path or detects a
+    /// publisher change on an existing cached path, so callers can re-reconcile publisher rules.
+    /// </summary>
+    public event Action<string, string?>? PublisherVerified;
+
     private readonly record struct CacheEntry(string? Publisher, long Length, long LastWriteUtcTicks, DateTime CheckedAtUtc, long Generation);
 
     public AuthenticodeSignerCache()
@@ -138,10 +144,23 @@ public sealed class AuthenticodeSignerCache
                 Monitor.Exit(_evictLock);
             }
         }
-        _cache.AddOrUpdate(
+        bool hadPrevious = _cache.TryGetValue(path, out var previous);
+        var stored = _cache.AddOrUpdate(
             path,
             entry,
             (_, existing) => entry.Generation > existing.Generation ? entry : existing);
+
+        if (stored.Generation == entry.Generation)
+        {
+            bool changed = !hadPrevious
+                ? entry.Publisher is not null
+                : !string.Equals(previous.Publisher, entry.Publisher, StringComparison.OrdinalIgnoreCase);
+            if (changed)
+            {
+                try { PublisherVerified?.Invoke(path, entry.Publisher); }
+                catch { /* Subscribers must not break signer verification. */ }
+            }
+        }
     }
 
     private static bool TryNormalizeLocalPath(string? processPath, out string trimmed)

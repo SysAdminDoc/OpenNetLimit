@@ -47,6 +47,11 @@ public interface IRuleEngine
     /// </summary>
     string ActiveProfile { get; set; }
 
+    /// <summary>
+    /// Optional resolver mapping a local executable path to its verified Authenticode publisher name.
+    /// </summary>
+    Func<string, string?>? PublisherResolver { get; set; }
+
     IReadOnlyList<BandwidthRule> GetRulesByGroup(string groupName);
     IReadOnlyList<string> GetGroupNames();
     void LoadRules(string filePath);

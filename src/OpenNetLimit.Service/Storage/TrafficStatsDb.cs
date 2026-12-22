@@ -60,6 +60,8 @@ public sealed class TrafficStatsDb : IDisposable
 
         lock (_dbLock)
         {
+            if (_disposed)
+                return;
             using var transaction = _connection.BeginTransaction();
             try
             {
@@ -122,6 +124,8 @@ public sealed class TrafficStatsDb : IDisposable
     {
         lock (_dbLock)
         {
+            if (_disposed)
+                return [];
             var since = DateTime.UtcNow.AddHours(-hours).ToString("yyyy-MM-ddTHH");
             using var cmd = _connection.CreateCommand();
 
@@ -160,6 +164,8 @@ public sealed class TrafficStatsDb : IDisposable
     {
         lock (_dbLock)
         {
+            if (_disposed)
+                return [];
             var since = DateTime.UtcNow.AddDays(-days).ToString("yyyy-MM-dd");
             using var cmd = _connection.CreateCommand();
 
@@ -198,6 +204,8 @@ public sealed class TrafficStatsDb : IDisposable
     {
         lock (_dbLock)
         {
+            if (_disposed)
+                return [];
             using var cmd = _connection.CreateCommand();
             if (days == 1)
             {
@@ -251,6 +259,8 @@ public sealed class TrafficStatsDb : IDisposable
     {
         lock (_dbLock)
         {
+            if (_disposed)
+                return;
             var cutoff = DateTime.UtcNow.AddDays(-days);
             var hourCutoff = cutoff.ToString("yyyy-MM-ddTHH");
             var dateCutoff = cutoff.ToString("yyyy-MM-dd");

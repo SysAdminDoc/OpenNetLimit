@@ -631,6 +631,9 @@ public class RuleEngine : IRuleEngine
             && existing?.NetworkNames?.SequenceEqual(networks, StringComparer.Ordinal) != true)
             throw new ArgumentException(
                 "A network name can't be empty. Use the network's name as Windows shows it in Settings, or leave it out.");
+        if (rule.CountryFilter is { } countries && countries.Any(string.IsNullOrWhiteSpace)
+            && existing?.CountryFilter?.SequenceEqual(countries, StringComparer.Ordinal) != true)
+            throw new ArgumentException("A country code in CountryFilter can't be empty.");
         if (rule.ServiceName is { } service)
         {
             // A service rule covers whatever process the service runs in, so a name or path

@@ -610,9 +610,10 @@ public static class Program
         var download = GetArg(args, "--download", null);
         if (download is not null)
         {
-            if (!long.TryParse(download, out var dlValue) || dlValue < 0)
+            if (!long.TryParse(download, NumberStyles.None, CultureInfo.InvariantCulture, out var dlValue)
+                || dlValue > long.MaxValue / 1024)
             {
-                error.WriteLine($"Error: --download value '{download}' is not a valid number");
+                error.WriteLine($"Error: --download value '{download}' is not a valid number of KB/s");
                 return null;
             }
             body["downloadBytesPerSecond"] = dlValue * 1024;
@@ -621,9 +622,10 @@ public static class Program
         var upload = GetArg(args, "--upload", null);
         if (upload is not null)
         {
-            if (!long.TryParse(upload, out var ulValue) || ulValue < 0)
+            if (!long.TryParse(upload, NumberStyles.None, CultureInfo.InvariantCulture, out var ulValue)
+                || ulValue > long.MaxValue / 1024)
             {
-                error.WriteLine($"Error: --upload value '{upload}' is not a valid number");
+                error.WriteLine($"Error: --upload value '{upload}' is not a valid number of KB/s");
                 return null;
             }
             body["uploadBytesPerSecond"] = ulValue * 1024;

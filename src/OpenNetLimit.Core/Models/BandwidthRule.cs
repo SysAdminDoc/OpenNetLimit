@@ -357,7 +357,7 @@ public class BandwidthRule
             return false;
         for (int i = 0; i < CountryFilter.Length; i++)
         {
-            if (CountryFilter[i].Equals(countryCode, StringComparison.OrdinalIgnoreCase))
+            if (CountryFilter[i] is { } code && code.Equals(countryCode, StringComparison.OrdinalIgnoreCase))
                 return true;
         }
         return false;

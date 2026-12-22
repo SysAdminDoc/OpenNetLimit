@@ -8,6 +8,31 @@ namespace OpenNetLimit.Tests;
 public class RuleEngineTests
 {
     [Fact]
+    public void CountryFilter_RejectsNullOrBlankElementsOnValidation_AndNeverThrowsOnMatch()
+    {
+        var engine = new RuleEngine();
+        Assert.Throws<ArgumentException>(() => engine.AddRule(new BandwidthRule
+        {
+            ProcessName = "chrome",
+            CountryFilter = ["US", null!]
+        }));
+        Assert.Throws<ArgumentException>(() => engine.AddRule(new BandwidthRule
+        {
+            ProcessName = "chrome",
+            CountryFilter = ["  "]
+        }));
+
+        // Even if a hand-edited rules.json deserializes a null entry, MatchesCountry must never throw.
+        var handEdited = new BandwidthRule
+        {
+            ProcessName = "chrome",
+            CountryFilter = [null!, "DE"]
+        };
+        Assert.True(handEdited.MatchesCountry("DE"));
+        Assert.False(handEdited.MatchesCountry("US"));
+    }
+
+    [Fact]
     public void AddRule_FindsMatchingRule()
     {
         var engine = new RuleEngine();

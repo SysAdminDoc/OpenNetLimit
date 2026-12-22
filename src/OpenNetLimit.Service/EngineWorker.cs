@@ -29,6 +29,7 @@ public class EngineWorker : BackgroundService
     private readonly IServiceHosts? _serviceHosts;
     private readonly AskGate? _askGate;
     private readonly INetworkWatcher? _network;
+    private readonly AuthenticodeSignerCache? _signerCache;
     private readonly Func<CancellationToken, Task> _runControlPipe;
     private readonly Func<bool> _isAdmin;
     private readonly BandwidthAlertTracker _alertTracker;
@@ -101,10 +102,11 @@ public class EngineWorker : BackgroundService
         IServiceHosts serviceHosts,
         AskGate askGate,
         INetworkWatcher network,
+        AuthenticodeSignerCache signerCache,
         ILogger<EngineWorker> logger)
         : this(interceptor, ruleEngine, rateLimiter, flowTracker, trafficMonitor, pipeServer.StartAsync,
             alertTracker, pluginManager, controlPlane, logger, DefaultDataDir, IsRunningAsAdmin, driverUnloader,
-            serviceHosts, askGate, network)
+            serviceHosts, askGate, network, signerCache: signerCache)
     {
     }
 
@@ -125,12 +127,14 @@ public class EngineWorker : BackgroundService
         IServiceHosts? serviceHosts = null,
         AskGate? askGate = null,
         INetworkWatcher? network = null,
-        AutoPauseWatcher? autoPauseWatcher = null)
+        AutoPauseWatcher? autoPauseWatcher = null,
+        AuthenticodeSignerCache? signerCache = null)
     {
         _interceptor = interceptor;
         _serviceHosts = serviceHosts;
         _askGate = askGate;
         _network = network;
+        _signerCache = signerCache;
         _ruleEngine = ruleEngine;
         _rateLimiter = rateLimiter;
         _flowTracker = flowTracker;
@@ -203,6 +207,8 @@ public class EngineWorker : BackgroundService
 
     public override void Dispose()
     {
+        if (_signerCache is not null)
+            _signerCache.PublisherVerified -= OnPublisherVerified;
         if (!_shutdown.IsCancellationRequested)
             _shutdown.Cancel();
         base.Dispose();
@@ -283,9 +289,14 @@ public class EngineWorker : BackgroundService
 
     private void LoadState(CancellationToken stoppingToken)
     {
-        _quotaTracker = new QuotaTracker(_ruleEngine, _trafficMonitor);
+        _quotaTracker = new QuotaTracker(
+            _ruleEngine,
+            _trafficMonitor,
+            publisherResolver: _signerCache is not null ? _signerCache.GetVerifiedPublisher : null);
         _reconciler = new RuleReconciler(_ruleEngine, _rateLimiter, _flowTracker, _quotaTracker, _serviceHosts,
             tokenCheck: ProtectedProcesses.CheckToken);
+        if (_signerCache is not null)
+            _signerCache.PublisherVerified += OnPublisherVerified;
         if (_serviceHosts is not null)
             _serviceHosts.Changed += OnServicesChanged;
         if (_network is not null)
@@ -518,6 +529,22 @@ public class EngineWorker : BackgroundService
         if (activeChanged)
             ReconcileAfterProfileChange();
         return GetProfilesSnapshot();
+    }
+
+    private void OnPublisherVerified(string path, string? publisher)
+    {
+        if (_reconciler is not { } reconciler)
+            return;
+        if (!_ruleEngine.GetAllRules().Any(r => r.Enabled && !string.IsNullOrWhiteSpace(r.PublisherFilter)))
+            return;
+        try
+        {
+            reconciler.Reconcile();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Rule reconciliation after Authenticode verification failed for {Path}", path);
+        }
     }
 
     private void ReconcileAfterProfileChange()

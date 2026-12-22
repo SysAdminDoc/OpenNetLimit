@@ -23,6 +23,32 @@ namespace OpenNetLimit.Tests
             Assert.True(Unsafe.SizeOf<WinDivertDataSocket>() <= 64);
             Assert.True(Unsafe.SizeOf<WinDivertDataReflect>() <= 64);
 
+            // Verify individual field offsets match WinDivert 2.2 C ABI structs.
+            Assert.Equal(0, Marshal.OffsetOf<WinDivertDataFlow>(nameof(WinDivertDataFlow.EndpointId)).ToInt32());
+            Assert.Equal(8, Marshal.OffsetOf<WinDivertDataFlow>(nameof(WinDivertDataFlow.ParentEndpointId)).ToInt32());
+            Assert.Equal(16, Marshal.OffsetOf<WinDivertDataFlow>(nameof(WinDivertDataFlow.ProcessId)).ToInt32());
+            Assert.Equal(20, Marshal.OffsetOf<WinDivertDataFlow>(nameof(WinDivertDataFlow.LocalAddr)).ToInt32());
+            Assert.Equal(36, Marshal.OffsetOf<WinDivertDataFlow>(nameof(WinDivertDataFlow.RemoteAddr)).ToInt32());
+            Assert.Equal(52, Marshal.OffsetOf<WinDivertDataFlow>(nameof(WinDivertDataFlow.LocalPort)).ToInt32());
+            Assert.Equal(54, Marshal.OffsetOf<WinDivertDataFlow>(nameof(WinDivertDataFlow.RemotePort)).ToInt32());
+            Assert.Equal(56, Marshal.OffsetOf<WinDivertDataFlow>(nameof(WinDivertDataFlow.Protocol)).ToInt32());
+
+            Assert.Equal(16, Marshal.OffsetOf<WinDivertDataSocket>(nameof(WinDivertDataSocket.ProcessId)).ToInt32());
+            Assert.Equal(20, Marshal.OffsetOf<WinDivertDataSocket>(nameof(WinDivertDataSocket.LocalAddr)).ToInt32());
+            Assert.Equal(36, Marshal.OffsetOf<WinDivertDataSocket>(nameof(WinDivertDataSocket.RemoteAddr)).ToInt32());
+            Assert.Equal(52, Marshal.OffsetOf<WinDivertDataSocket>(nameof(WinDivertDataSocket.LocalPort)).ToInt32());
+            Assert.Equal(54, Marshal.OffsetOf<WinDivertDataSocket>(nameof(WinDivertDataSocket.RemotePort)).ToInt32());
+            Assert.Equal(56, Marshal.OffsetOf<WinDivertDataSocket>(nameof(WinDivertDataSocket.Protocol)).ToInt32());
+
+            Assert.Equal(0, Marshal.OffsetOf<WinDivertDataReflect>(nameof(WinDivertDataReflect.Timestamp)).ToInt32());
+            Assert.Equal(8, Marshal.OffsetOf<WinDivertDataReflect>(nameof(WinDivertDataReflect.ProcessId)).ToInt32());
+            Assert.Equal(12, Marshal.OffsetOf<WinDivertDataReflect>(nameof(WinDivertDataReflect.Layer)).ToInt32());
+            Assert.Equal(16, Marshal.OffsetOf<WinDivertDataReflect>(nameof(WinDivertDataReflect.Flags)).ToInt32());
+            Assert.Equal(24, Marshal.OffsetOf<WinDivertDataReflect>(nameof(WinDivertDataReflect.Priority)).ToInt32());
+
+            Assert.Throws<ArgumentNullException>(() =>
+                new WinDivert(null!, WinDivert.Layer.Network, 0, WinDivert.Flag.Sniff));
+
             // Verify field offsets inside WinDivertAddress match WinDivert 2.2 WINDIVERT_ADDRESS.
             Assert.Equal(0, Marshal.OffsetOf<WinDivertAddress>(nameof(WinDivertAddress.Timestamp)).ToInt32());
             Assert.Equal(16, Marshal.OffsetOf<WinDivertAddress>(nameof(WinDivertAddress.Network)).ToInt32());

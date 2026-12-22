@@ -16,6 +16,19 @@ public class TrafficStatsDbTests : IDisposable
     }
 
     [Fact]
+    public void DisposedDb_ReturnsEmptyAndIgnoresWritesWithoutThrowing()
+    {
+        _db.RecordUsage(Usage(("chrome", 1000, 500)));
+        _db.Dispose();
+
+        Assert.Empty(_db.GetHourlyStats("chrome", 1));
+        Assert.Empty(_db.GetDailyStats("chrome", 1));
+        Assert.Empty(_db.GetTopProcesses(days: 1));
+        _db.RecordUsage(Usage(("chrome", 100, 100)));
+        _db.PurgeOlderThan(1);
+    }
+
+    [Fact]
     public void RecordUsage_StoresHourlyData()
     {
         _db.RecordUsage(Usage(("chrome", 1000, 500)));

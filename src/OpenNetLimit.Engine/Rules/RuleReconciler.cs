@@ -227,7 +227,7 @@ public class RuleReconciler
         if (ProtectedProcesses.Of(processName, services, processPath, tokenCheck) != ProcessProtection.None)
             return null;
         var policy = RuleLimitFor(processName, processPath, services);
-        var publisherResolver = (_ruleEngine as RuleEngine)?.PublisherResolver;
+        var publisherResolver = _ruleEngine.PublisherResolver;
         foreach (var rule in _usedUpQuotas)
         {
             if (!rule.MatchesProcess(processName, processPath, services, publisherResolver))
@@ -263,7 +263,8 @@ public class RuleReconciler
         var rule = _ruleEngine is RuleEngine concrete
             ? concrete.FindProcessWideRule(processName, processPath, services)
             : _ruleEngine.GetAllRules().FirstOrDefault(r =>
-                !r.HasConnectionFilters && r.IsActiveNow(network, activeProfile) && r.MatchesProcess(processName, processPath, services));
+                !r.HasConnectionFilters && r.IsActiveNow(network, activeProfile)
+                && r.MatchesProcess(processName, processPath, services, _ruleEngine.PublisherResolver));
         if (rule is null || rule.Action == RuleAction.Block || !rule.IsActiveNow(network, activeProfile))
             return null;
 

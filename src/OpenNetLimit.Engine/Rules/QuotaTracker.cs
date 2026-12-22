@@ -23,6 +23,7 @@ public class QuotaTracker
 
     private readonly IRuleEngine _ruleEngine;
     private readonly ITrafficMonitor _trafficMonitor;
+    private readonly Func<string, string?>? _publisherResolver;
 
     /// <summary>
     /// Serializes <see cref="Update"/> and <see cref="ResetPeriod"/>. A rule edit updates quotas
@@ -77,22 +78,24 @@ public class QuotaTracker
     public event Action<string, QuotaState>? OnQuotaWarning;
     public event Action<string, QuotaState>? OnQuotaExceeded;
 
-    public QuotaTracker(IRuleEngine ruleEngine, ITrafficMonitor trafficMonitor)
-        : this(ruleEngine, trafficMonitor, () => Environment.TickCount64)
+    public QuotaTracker(IRuleEngine ruleEngine, ITrafficMonitor trafficMonitor, Func<string, string?>? publisherResolver = null)
+        : this(ruleEngine, trafficMonitor, () => Environment.TickCount64, () => DateTime.Now, publisherResolver)
     {
     }
 
     internal QuotaTracker(IRuleEngine ruleEngine, ITrafficMonitor trafficMonitor, Func<long> nowMs)
-        : this(ruleEngine, trafficMonitor, nowMs, () => DateTime.Now)
+        : this(ruleEngine, trafficMonitor, nowMs, () => DateTime.Now, null)
     {
     }
 
-    internal QuotaTracker(IRuleEngine ruleEngine, ITrafficMonitor trafficMonitor, Func<long> nowMs, Func<DateTime> localNow)
+    internal QuotaTracker(IRuleEngine ruleEngine, ITrafficMonitor trafficMonitor, Func<long> nowMs, Func<DateTime> localNow,
+        Func<string, string?>? publisherResolver = null)
     {
         _ruleEngine = ruleEngine;
         _trafficMonitor = trafficMonitor;
         _nowMs = nowMs;
         _localNow = localNow;
+        _publisherResolver = publisherResolver;
     }
 
     /// <summary>
@@ -300,7 +303,7 @@ public class QuotaTracker
                 // the way up.
                 if (state.IsExceeded)
                 {
-                    if (raisedPastUsedUp && state.PercentUsed < 100)
+                    if (raisedPastUsedUp && state.UsedBytes < state.LimitBytes)
                     {
                         state.IsExceeded = false;
                         state.ExceededNotified = false;
@@ -314,7 +317,7 @@ public class QuotaTracker
 
                 // Each alert carries a copy taken here: the live state can change, or be reset,
                 // before a handler (or a plugin on another thread) reads it.
-                if (state.PercentUsed >= 100 && !state.ExceededNotified)
+                if (state.LimitBytes > 0 && state.UsedBytes >= state.LimitBytes && !state.ExceededNotified)
                 {
                     state.IsExceeded = true;
                     state.UsedUpAtLimitBytes = state.LimitBytes;
@@ -414,7 +417,7 @@ public class QuotaTracker
     /// </summary>
     private long UsageOf(BandwidthRule rule, IReadOnlyList<ProcessTrafficInfo> processes)
     {
-        var publisherResolver = (_ruleEngine as RuleEngine)?.PublisherResolver;
+        var publisherResolver = _publisherResolver ?? _ruleEngine.PublisherResolver;
         return processes
             .Where(p => rule.MatchesProcess(p.ProcessName, p.ProcessPath, p.Services, publisherResolver))
             .Sum(p => p.TotalBytesReceived + p.TotalBytesSent);
@@ -545,7 +548,16 @@ public class QuotaState
     /// the next update counts. Always true for a rule that doesn't follow the network.
     /// </summary>
     internal bool AppliedAtLastUpdate { get; set; }
-    public int PercentUsed => LimitBytes > 0 ? (int)(UsedBytes * 100 / LimitBytes) : 0;
+    public int PercentUsed
+    {
+        get
+        {
+            if (LimitBytes <= 0 || UsedBytes <= 0)
+                return 0;
+            Int128 pct = ((Int128)UsedBytes * 100) / LimitBytes;
+            return pct >= int.MaxValue ? int.MaxValue : (int)pct;
+        }
+    }
 
     /// <summary>Whether this state still counts the apps <paramref name="rule"/> matches.</summary>
     internal bool IsFor(BandwidthRule rule) =>

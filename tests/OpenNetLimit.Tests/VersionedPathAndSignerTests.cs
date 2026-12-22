@@ -192,6 +192,56 @@ public sealed class VersionedPathAndSignerTests
     }
 
     [Fact]
+    public async Task AuthenticodeSignerCache_RaisesPublisherVerifiedOnBackgroundWarm_AndHandlesVerifierThrows()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"onl-sig-bg-{Guid.NewGuid():N}.bin");
+        File.WriteAllText(file, "signed-payload");
+        try
+        {
+            var verifiedTcs = new TaskCompletionSource<(string Path, string? Publisher)>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var now = new DateTime(2026, 12, 22, 0, 0, 0, DateTimeKind.Utc);
+            var cache = new AuthenticodeSignerCache(_ => "Contoso Ltd.", () => now);
+            cache.PublisherVerified += (p, pub) => verifiedTcs.TrySetResult((p, pub));
+
+            // Cold lookup fails closed and warms asynchronously.
+            Assert.Null(cache.GetCachedPublisher(file));
+            var (verifiedPath, verifiedPub) = await verifiedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(file, verifiedPath);
+            Assert.Equal("Contoso Ltd.", verifiedPub);
+            Assert.Equal("Contoso Ltd.", cache.GetCachedPublisher(file));
+
+            // Verifier throwing exceptions fails closed cleanly without crashing.
+            var throwingCache = new AuthenticodeSignerCache(_ => throw new InvalidOperationException("boom"));
+            Assert.Null(throwingCache.GetVerifiedPublisher(file));
+        }
+        finally
+        {
+            try { File.Delete(file); } catch { }
+        }
+    }
+
+    [Fact]
+    public void BuildAddRuleBody_RejectsOverflowDownloadAndUploadKilobytes()
+    {
+        var err = new StringWriter();
+        // 2^54 KB * 1024 would silently wrap to 0 without an upper-bound check.
+        Assert.Null(Cli.BuildAddRuleBody(["--process", "app", "--download", "18014398509481984"], err));
+        Assert.Contains("--download", err.ToString());
+
+        var err2 = new StringWriter();
+        // 2^53 KB * 1024 would wrap negative to long.MinValue.
+        Assert.Null(Cli.BuildAddRuleBody(["--process", "app", "--upload", "9007199254740992"], err2));
+        Assert.Contains("--upload", err2.ToString());
+
+        // 0 KB/s remains valid (unlimited).
+        var err3 = new StringWriter();
+        var body = Cli.BuildAddRuleBody(["--process", "app", "--download", "0", "--upload", "0"], err3);
+        Assert.NotNull(body);
+        Assert.Equal(0L, body!["downloadBytesPerSecond"]);
+        Assert.Equal(0L, body["uploadBytesPerSecond"]);
+    }
+
+    [Fact]
     public void AskGateAndAskRules_SuggestWildcardAndAttachVerifiedPublisher()
     {
         var path = @"C:\Users\me\AppData\Local\Discord\app-1.0.9165\Discord.exe";

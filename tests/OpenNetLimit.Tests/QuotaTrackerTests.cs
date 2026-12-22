@@ -15,6 +15,31 @@ public class QuotaTrackerTests
         Quota = new QuotaConfig { LimitBytes = limitBytes, Period = QuotaPeriod.Daily, OnExceeded = action }
     };
 
+    [Fact]
+    public void PercentUsed_DoesNotOverflowNegative_AndSmallQuotaRemainsExceeded()
+    {
+        var ruleEngine = new RuleEngine();
+        var monitor = new TrafficMonitor();
+        var rule = QuotaRule(QuotaAction.Block, limitBytes: 1);
+        ruleEngine.AddRule(rule);
+        var tracker = new QuotaTracker(ruleEngine, monitor);
+        tracker.Update();
+
+        // 50 MB against a 1-byte limit: UsedBytes * 100 / LimitBytes exceeds int.MaxValue.
+        monitor.RecordBytes(1, "curl", 50_000_000, false);
+        tracker.Update();
+
+        var state = tracker.GetQuotaState("curl")!;
+        Assert.Equal(int.MaxValue, state.PercentUsed);
+        Assert.True(state.IsExceeded);
+
+        // Raising the limit from 1 B to 2 B while still 50 MB over must NOT lift the block.
+        rule.Quota!.LimitBytes = 2;
+        ruleEngine.UpdateRule(rule);
+        tracker.Update();
+        Assert.True(tracker.GetQuotaState("curl")!.IsExceeded);
+    }
+
     [Theory]
     [InlineData(QuotaAction.Block)]
     [InlineData(QuotaAction.Throttle)]
