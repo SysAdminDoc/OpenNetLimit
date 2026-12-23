@@ -86,9 +86,6 @@ internal sealed class MmdbReader
         return Load(bytes);
     }
 
-    internal static bool IsDisallowedPath(string path) =>
-        !LocalDrivePathValidator.HasLocalDrivePrefix(path);
-
     private static byte[] ReadBounded(Stream stream, long maxBytes)
     {
         using var ms = new MemoryStream();

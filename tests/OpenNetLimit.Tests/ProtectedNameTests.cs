@@ -417,16 +417,4 @@ public class ProtectedNameTests
             cache.Get(next++);
         Assert.True(cache.Count <= TokenCheckCache.MaxEntries);
     }
-
-    [Fact]
-    public void ProcessToken_CachedCheck_IsKeyedByProcessIdAlone()
-    {
-        var self = (uint)Environment.ProcessId;
-        var now = ProcessToken.IsSystemOrServiceCached(self, DateTime.UtcNow);
-
-        // When the process was first seen no longer splits the cache into one entry per call.
-        Assert.Equal(now, ProcessToken.IsSystemOrServiceCached(self, DateTime.UtcNow.AddMinutes(-5)));
-        Assert.Equal(now, ProcessToken.IsSystemOrServiceCached(self));
-        Assert.Equal(ProcessToken.ToBool(ProcessToken.CheckCached(self)), now);
-    }
 }

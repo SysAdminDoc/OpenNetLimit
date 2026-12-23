@@ -2,13 +2,6 @@ using System.Text.Json;
 
 namespace OpenNetLimit.Core.Models;
 
-public class Profile
-{
-    public string Name { get; set; } = string.Empty;
-    public bool IsActive { get; set; }
-    public List<Guid> RuleIds { get; set; } = [];
-}
-
 /// <summary>Summary of one configured rule profile returned by the service control plane.</summary>
 public sealed class ProfileSummary
 {

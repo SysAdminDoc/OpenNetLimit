@@ -20,7 +20,6 @@ public sealed class LocalMmdbGeoIpResolver : IGeoIpResolver
     private readonly object _evictLock = new();
 
     public bool IsLoaded => _reader is not null;
-    public string? LoadError => _loadError;
     public string DatabasePath { get; }
 
     public LocalMmdbGeoIpResolver(string databasePath, ILogger<LocalMmdbGeoIpResolver> logger)

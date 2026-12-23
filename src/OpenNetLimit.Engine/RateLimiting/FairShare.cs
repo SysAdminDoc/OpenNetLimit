@@ -121,13 +121,6 @@ internal sealed class FairShare
         }
     }
 
-    /// <summary>The rate the app's share is set to now, 0 when it has none. For tests.</summary>
-    internal long ShareOf(uint processId)
-    {
-        lock (_lock)
-            return _members.TryGetValue(processId, out var member) ? member.Bucket.RefillBytesPerSecond : 0;
-    }
-
     private void Share(long now, bool measure)
     {
         if (measure)

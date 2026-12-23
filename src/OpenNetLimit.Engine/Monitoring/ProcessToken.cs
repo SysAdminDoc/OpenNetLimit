@@ -54,19 +54,8 @@ internal static class ProcessToken
     /// <summary>Cached by process ID, safe for the packet path. See <see cref="TokenCheckCache"/>.</summary>
     public static TokenCheck CheckCached(uint processId) => Shared.Get(processId);
 
-    /// <summary>
-    /// <see cref="CheckCached"/> as true (system or service), false (user) or null (anything
-    /// else). <paramref name="identifiedAt"/> is ignored: entries go by process ID alone and are
-    /// dropped when the process exits (<see cref="Forget"/>). Keyed by it, every flow of one
-    /// svchost missed the cache and read the token again on every packet.
-    /// </summary>
-    public static bool? IsSystemOrServiceCached(uint processId, DateTime? identifiedAt = null) =>
-        ToBool(Shared.Get(processId));
-
     /// <summary>Drops what's cached for a process that exited, before its ID goes to another.</summary>
     public static void Forget(uint processId) => Shared.Forget(processId);
-
-    internal static void ClearCache() => Shared.Clear();
 
     internal static bool? ToBool(TokenCheck check) => check switch
     {
@@ -278,6 +267,4 @@ internal sealed class TokenCheckCache
         Interlocked.Increment(ref _forgets);
         _entries.TryRemove(processId, out _);
     }
-
-    public void Clear() => _entries.Clear();
 }
