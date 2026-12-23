@@ -27,6 +27,9 @@ public static class Program
             return 1;
         }
 
+        if (WordsOfPlainCommand(args) is { } words && CommandOptions.Parse(args[words..], Console.Error) is null)
+            return 1;
+
         if (ServiceUrl(Environment.GetEnvironmentVariable("OPENNETLIMIT_API_URL"), Console.Error) is not { } baseUrl)
             return 1;
         BaseUrl = baseUrl;
@@ -76,6 +79,28 @@ public static class Program
             Console.Error.WriteLine($"Error: {ex.Message}");
             return 1;
         }
+    }
+
+    /// <summary>
+    /// How many words a command that takes nothing after them has, or null for one that does and
+    /// reads the rest itself. Anything more is an error: `onl pc-limit off --download` would
+    /// otherwise turn off the upload limit too.
+    /// </summary>
+    internal static int? WordsOfPlainCommand(string[] args)
+    {
+        var second = args.Length > 1 ? args[1].ToLowerInvariant() : null;
+        return (args[0].ToLowerInvariant(), second) switch
+        {
+            ("status" or "snapshot" or "processes" or "quotas" or "alerts" or "health" or "resume", _) => 1,
+            ("rules", "list" or "export") => 2,
+            ("groups", "list") => 2,
+            ("connections", "log") => 2,
+            ("ask", "status" or "on" or "off") => 2,
+            ("auto-pause", "list" or "status") => 2,
+            ("profile" or "profiles", "list") => 2,
+            ("pc-limit", "show" or "off") => 2,
+            _ => null
+        };
     }
 
     /// <summary>

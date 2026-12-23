@@ -27,6 +27,49 @@ public sealed class CommandOptionsTests
     }
 
     [Theory]
+    [InlineData("pc-limit off --download", "--download")]
+    [InlineData("rules export --group Games", "--group")]
+    [InlineData("rules list chrome", "chrome")]
+    [InlineData("connections log --pid 4", "--pid")]
+    [InlineData("status --json", "--json")]
+    [InlineData("resume --stay-paused", "--stay-paused")]
+    [InlineData("ask off now", "now")]
+    [InlineData("AUTO-PAUSE List all", "all")]
+    [InlineData("profile list Work", "Work")]
+    [InlineData("groups list Work", "Work")]
+    public async Task ACommandThatTakesNothingMore_StopsAtAnExtraWordAndNamesIt(string commandLine, string named)
+    {
+        var error = new StringWriter();
+        var args = commandLine.Split(' ');
+
+        var words = Assert.IsType<int>(Cli.WordsOfPlainCommand(args));
+
+        Assert.Null(OpenNetLimit.CLI.CommandOptions.Parse(args[words..], error));
+        Assert.Contains(named, error.ToString());
+        // Before anything is sent to the service.
+        Assert.Equal(1, await Cli.Main(args));
+    }
+
+    [Theory]
+    [InlineData("status")]
+    [InlineData("pc-limit off")]
+    [InlineData("ask on")]
+    public void ACommandThatTakesNothingMore_GoesAheadWithNothingMore(string commandLine)
+    {
+        var args = commandLine.Split(' ');
+        Assert.Equal(args.Length, Cli.WordsOfPlainCommand(args));
+    }
+
+    [Theory]
+    [InlineData("pc-limit set --download 100")]
+    [InlineData("connections open --pid 4")]
+    [InlineData("groups Work")]
+    [InlineData("rules")]
+    [InlineData("profile use Work")]
+    public void ACommandThatReadsItsOwnArguments_IsLeftToIt(string commandLine) =>
+        Assert.Null(Cli.WordsOfPlainCommand(commandLine.Split(' ')));
+
+    [Theory]
     [InlineData("--ip", "")]
     [InlineData("--ip", "ten")]
     [InlineData("--ip", "10.0.0.0/99")]
