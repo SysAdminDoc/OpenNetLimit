@@ -5,7 +5,7 @@
 <p align="center"><strong>See which apps use your connection. Set the limits that matter.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/SysAdminDoc/OpenNetLimit/releases/latest"><img alt="Version 1.3.0" src="https://img.shields.io/badge/version-1.3.0-27C7F3?style=flat-square"></a>
+  <a href="https://github.com/SysAdminDoc/OpenNetLimit/releases/latest"><img alt="Version 1.3.1" src="https://img.shields.io/badge/version-1.3.1-27C7F3?style=flat-square"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-4BE5A2?style=flat-square"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0A84FF?style=flat-square">
   <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10.0-6D4AFF?style=flat-square">

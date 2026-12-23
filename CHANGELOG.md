@@ -1,13 +1,12 @@
 # Changelog
 
-## 1.3.0 (unreleased)
+## 1.3.1 (unreleased)
 
 ### Added
 - Messages like "limit set" or "deleted the rule" come up beside the tabs, with an **Undo** button when there's something to undo. They leave by themselves unless it's an error or there's still an undo to use, and the page never moves under your pointer
 - The live chart always covers a full minute with the newest second at the right edge, and both charts step in round numbers. An empty chart or list says what goes there, and one that's loading shows it's loading
 - The rule form is short until you need more of it. Schedule, networks, data cap, connections and grouping are sections that say what's set in them while they're closed, and saving with a mistake in one opens it
-- Speed input boxes across the inline app list, Set Limit, Whole-PC Limit, Rule Editor (limits and quota throttle), Alert Editor, Power Watch, and Ask mode prompts now accept and display `Kbps` (`1 Kbps = 1,000 bits/s`) when `bits/s` display units are enabled in Settings, updating live on unit changes while preserving untouched byte-exact values on edit.
-- Propagated `FlowDirection` (RTL/LTR) automatically to all secondary dialogs and open windows on creation and culture changes, and added `--suite dialogs|all` isolated-desktop visual capture support for Settings, Rule Editor, Alert Editor, Power Watch, Ask Prompt, and Connection Log in Dark and Light themes.
+- Boxes for a speed take Kbps when Settings shows speeds in bits per second, and a limit you leave alone keeps its exact value
 
 ### Changed
 - The whole app got a redesign pass, dark and light. Every dialog has the same header, rows and buttons, labels say what they do in fewer words, and speeds and sizes line up so you can compare them
@@ -19,13 +18,13 @@
 - Changing a limit or answering Ask mode again after a temporary one ran out uses that rule again, so the list doesn't fill up with dead ones
 
 ### Security
-- Only administrators can change the files in `%ProgramData%\OpenNetLimit`. Any user of the PC could leave rules or an API key there before the service made its own, and the service trusted them. It now renames what another account left there to end in `.untrusted`
+- Only administrators can change the files in `%ProgramData%\OpenNetLimit`. Any user of the PC could leave rules or an API key there before the service made its own, and the service trusted them. It now renames what another account left there to end in `.untrusted`, and never uses a file it can't rename. Webhook manifests in `plugins` and country databases (`.mmdb`) stay, since those are yours to add
 - `Install-Service.ps1` copies the service to `C:\Program Files\OpenNetLimit Service` and runs it from there. It ran from wherever you unpacked the ZIP, where another program could replace a file that Windows starts with full rights. If you installed from the ZIP, run the new script once to move it. The setup exe already used a protected folder
 - The service closes connections to its local pipe that come from another PC
 - The diagnostics file leaves app names and paths out of the event log and error text too, unless you add `--include-apps`
 
 ### Fixed
-- **Set limit** opens with the limit the app has. It opened at 0 and 0, so changing the download took the upload limit off
+- **Set limit** opens with the limit the app has, a rule on its folder included. It opened at 0 and 0, so changing the download took the upload limit off
 - Typing in one limit box in the app list leaves the other one alone. The other box can show a speed from a used-up data cap, and that speed got saved as the app's limit
 - The **Undo** for a deleted rule comes back after another message covered it
 - **Restart as administrator** keeps a running "When transfer finishes" watch, and the watch doesn't take a paused engine or a PC that slept for a finished download
@@ -36,24 +35,28 @@
 - The window comes back from the tray maximized if that's how you left it
 - A limited app whose upload is backed up doesn't lose downloads anymore
 - Packets a limit drops aren't counted. The app sends them again, so totals and data caps ran ahead of what really went through
-- A rule on a domain holds for as long as the connection lasts. It could stop applying to a long download once the name lookup got old
+- A rule on a domain holds for as long as the connection is in use, and still holds after a pause. It could stop applying to a long download once the name lookup got old
 - The list of open connections drops ones that have ended, and is empty when the engine stops
 - If the engine hits an error it can't get past, traffic goes through unlimited. It could cut the PC off instead
 - A path like `C:\Games*` or `*steam*` covers the folders below it too
 - A data cap on a publisher keeps its count when the app updates itself into a new folder
 - A rule can't be saved with a protocol, domain, country, action or other value that could never apply. It used to be accepted and do nothing
 - `activeFrom` and `activeUntil` with a time zone offset mean that moment. The offset was ignored
+- An alert needs a speed above 0, and saving one that was deleted somewhere else doesn't bring it back
+- The **History** tab works on a PC whose Windows format counts years differently, like Thai, Saudi or Persian. History already recorded there moves to its real dates
+- Settings says when the country database couldn't be loaded. It said GeoIP was off. The rule form tells you when a rule on countries won't apply to anything because GeoIP isn't working
 - A change that couldn't be saved to disk says so, since a restart would lose it
 - A name that can't be a program is pointed out in the auto-pause list instead of vanishing from it, and changing the list through the API doesn't turn auto-pause back on
+- Installing, updating or removing OpenNetLimit doesn't stop a WinDivert driver that another program loaded. After that, OpenNetLimit couldn't start until the other program closed
 - When Windows blocks the driver, the error names the Windows Driver Policy and links to what you can check. The driver guide lists the right hashes for App Control
 - Opening a row in the app list shows that app's connections. The row opened, but nothing appeared in it (#5)
 - Screen readers read out messages, errors in dialogs, the paused state and empty lists as they appear
-- Some Spanish labels were cut off, and numbers didn't use your language's separators everywhere
+- Some Spanish labels and buttons were cut off, and numbers didn't use your language's separators everywhere
 - When the app isn't running as administrator, the right-click menus on the app list, rules and alerts now start with **Restart as administrator**. Every item in them used to be greyed out, with the reason only in a tooltip (#9)
 - Divider lines in right-click menus run the full width in the theme's color. They were bright white and started partway across
-- `TrafficMonitor.SampleRates` now divides sampled bytes by the actual elapsed monotonic time on delayed ticks instead of a fixed 1-second divisor, preventing inflated speed spikes on busy machines.
-- `NlmNetworks.Advise` now isolates per-connection-point failures (such as `E_NOINTERFACE` on Windows Server cost events) and releases failed COM connection points so network change subscriptions stay active.
-- `onl selftest` now checks post-removal throughput against twice the held-limit tolerance (`2.6x`) instead of requiring full initial headroom (`4x`), preventing false failures when loopback slows on a loaded machine.
+- Speeds don't jump up for a moment when the PC is busy
+- Rules for a network or a metered connection keep up with changes on Windows Server
+- `onl selftest` doesn't fail just because the PC is busy
 
 ## 1.2.0 (2026-12-21)
 
