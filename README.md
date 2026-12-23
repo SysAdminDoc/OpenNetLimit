@@ -66,9 +66,17 @@ Most people want the installer, the file that ends in `-setup-win-x64.exe`. It s
 
 [Download the latest release](https://github.com/SysAdminDoc/OpenNetLimit/releases/latest)
 
-Every download has a SHA-256 checksum file beside it. Check the file against it if you got it anywhere other than this repository.
+Every download has a SHA-256 checksum file beside it. `Get-FileHash` in PowerShell shows the checksum of the file you have.
 
 Once a day the app asks GitHub whether there's a newer release. When there is, a button in the status bar takes you to it. Nothing gets downloaded. The **Updates** button in the status bar turns the check off, and setting `OPENNETLIMIT_NO_UPDATE_CHECK=1` turns it off for every user on a managed PC.
+
+### Before you install
+
+**Can it get me banned from a game?** Nobody has reported a ban to this project, and I haven't found one that was traced to WinDivert, the driver it uses. Game makers don't publish what their anti-cheat looks for, so I can't promise anything. Some anti-cheats do refuse to run while a packet driver is loaded. [Pause for games](#pause-for-games) takes the driver out of memory before you play, and it can do that on its own for the games you list.
+
+**Why does Windows warn me about the setup?** It isn't signed yet, so SmartScreen says "Windows protected your PC". Compare the file's checksum with the one beside the download first. If they match, select **More info**, then **Run anyway**. Smart App Control, which is on for some Windows 11 PCs, has no such button and blocks the setup. The only way around it is to turn it off for the whole PC, and I wouldn't do that for one app.
+
+**Where's the official download?** Only at [github.com/SysAdminDoc/OpenNetLimit/releases](https://github.com/SysAdminDoc/OpenNetLimit/releases). There are copies of this repository under other names. I don't make those and can't tell you what's in them.
 
 ## Quick start
 
