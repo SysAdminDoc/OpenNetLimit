@@ -11,6 +11,15 @@ public class ProcessRateLimiter : IRateLimiter
     private readonly Func<long> _clockMs;
     private volatile MachineBuckets? _machine;
 
+    /// <summary>Limits change one at a time, so two processes of an app can't each make its budget. Packets don't wait for it.</summary>
+    private readonly object _changeLock = new();
+
+    /// <summary>The app each process belongs to, and the number its share of the whole-PC limit goes by.</summary>
+    private readonly ConcurrentDictionary<uint, (string Name, long ShareId)> _apps = new();
+
+    /// <summary>Above every process ID, which stand for the shares of processes with no app.</summary>
+    private long _lastShareId = uint.MaxValue;
+
     public ProcessRateLimiter() : this(TokenBucket.MonotonicMilliseconds)
     {
     }
@@ -55,6 +64,63 @@ public class ProcessRateLimiter : IRateLimiter
         : bucket is null ? new TokenBucket(bytesPerSecond, _clockMs)
         : bucket.RefillBytesPerSecond == bytesPerSecond ? bucket
         : bucket.WithRate(bytesPerSecond);
+
+    /// <summary>
+    /// The budget a process gets: the one it has when that's under the same key, else the one
+    /// another process has under it, else a new one. A new one starts with the debt of the one the
+    /// process had, so leaving a shared limit lets no burst out.
+    /// </summary>
+    private Budget BudgetFor(Budget? held, string? key, long download, long upload, Func<ProcessBuckets, Budget?> budgetOf)
+    {
+        var budget = held?.Key == key ? held : null;
+        if (budget is null && key is not null)
+        {
+            foreach (var (_, other) in _buckets)
+            {
+                if (budgetOf(other) is { } shared && shared.Key == key)
+                {
+                    budget = shared;
+                    break;
+                }
+            }
+        }
+        if (budget is null)
+            return new Budget(key, new RuleBuckets(StartFrom(held?.Rates.Download, download), StartFrom(held?.Rates.Upload, upload)));
+        if (!budget.Rates.Has(download, upload))
+            budget.Rates = new RuleBuckets(Keep(budget.Rates.Download, download), Keep(budget.Rates.Upload, upload));
+        return budget;
+    }
+
+    /// <summary>Like <see cref="Keep"/>, but always a bucket of its own: the old one may still be another process's.</summary>
+    private TokenBucket? StartFrom(TokenBucket? bucket, long bytesPerSecond) =>
+        bytesPerSecond <= 0 ? null : bucket?.WithRate(bytesPerSecond) ?? new TokenBucket(bytesPerSecond, _clockMs);
+
+    /// <summary>The number the process's share of the whole-PC limit goes by: its app's, or its own ID.</summary>
+    private long ShareOf(uint processId) => _apps.TryGetValue(processId, out var app) ? app.ShareId : processId;
+
+    public void SetApp(uint processId, string? app)
+    {
+        lock (_changeLock)
+        {
+            if (app is null)
+            {
+                _apps.TryRemove(processId, out _);
+                return;
+            }
+            if (_apps.TryGetValue(processId, out var current) && current.Name == app)
+                return;
+            long shareId = 0;
+            foreach (var (_, other) in _apps)
+            {
+                if (other.Name == app)
+                {
+                    shareId = other.ShareId;
+                    break;
+                }
+            }
+            _apps[processId] = (app, shareId != 0 ? shareId : ++_lastShareId);
+        }
+    }
 
     public bool TryConsume(uint processId, int byteCount, bool isUpload)
     {
@@ -140,11 +206,12 @@ public class ProcessRateLimiter : IRateLimiter
             return true;
         var shares = isUpload ? machine!.UploadShares : machine!.DownloadShares;
         var shareDelay = TimeSpan.Zero;
-        if (shares is not null && !shares.TryReserve(processId, byteCount, maxDelay, out shareDelay))
+        long shareId = ShareOf(processId);
+        if (shares is not null && !shares.TryReserve(shareId, processId, byteCount, maxDelay, out shareDelay))
             return false;
         if (!shared.TryReserve(byteCount, maxDelay, out delay))
         {
-            shares?.Refund(processId, byteCount);
+            shares?.Refund(shareId, byteCount);
             delay = TimeSpan.Zero;
             return false;
         }
@@ -153,10 +220,14 @@ public class ProcessRateLimiter : IRateLimiter
         return true;
     }
 
-    public void SetPriority(uint processId, TrafficPriority priority) =>
-        _buckets.AddOrUpdate(processId,
-            _ => ProcessBuckets.None with { Priority = priority },
-            (_, current) => current.Priority == priority ? current : current with { Priority = priority });
+    public void SetPriority(uint processId, TrafficPriority priority)
+    {
+        lock (_changeLock)
+            _buckets[processId] = Current(processId) with { Priority = priority };
+    }
+
+    private ProcessBuckets Current(uint processId) =>
+        _buckets.TryGetValue(processId, out var buckets) ? buckets : ProcessBuckets.None;
 
     public TrafficPriority PriorityOf(uint processId) =>
         _buckets.TryGetValue(processId, out var buckets) ? buckets.Priority : TrafficPriority.Normal;
@@ -167,38 +238,40 @@ public class ProcessRateLimiter : IRateLimiter
         if (!_buckets.TryGetValue(processId, out var buckets))
             return false;
 
-        downloadBytesPerSecond = buckets.Download?.RefillBytesPerSecond ?? 0;
-        uploadBytesPerSecond = buckets.Upload?.RefillBytesPerSecond ?? 0;
+        downloadBytesPerSecond = Tighter(buckets.Download, buckets.QuotaDownload);
+        uploadBytesPerSecond = Tighter(buckets.Upload, buckets.QuotaUpload);
         return true;
     }
 
-    public void SetLimit(uint processId, long downloadBytesPerSecond, long uploadBytesPerSecond)
+    private static long Tighter(TokenBucket? limit, TokenBucket? quota) =>
+        limit is null ? quota?.RefillBytesPerSecond ?? 0
+        : quota is null ? limit.RefillBytesPerSecond
+        : Math.Min(limit.RefillBytesPerSecond, quota.RefillBytesPerSecond);
+
+    public void SetLimit(uint processId, long downloadBytesPerSecond, long uploadBytesPerSecond) =>
+        SetLimit(processId, downloadBytesPerSecond, uploadBytesPerSecond, sharedBy: null);
+
+    public void SetLimit(uint processId, long downloadBytesPerSecond, long uploadBytesPerSecond, string? sharedBy)
     {
         long download = Math.Max(downloadBytesPerSecond, 0);
         long upload = Math.Max(uploadBytesPerSecond, 0);
         // Setting the same rate keeps the buckets; changing a rate carries any queued debt over
         // scaled to the new rate so packets already in PacketScheduler aren't overtaken.
-        _buckets.AddOrUpdate(processId,
-            _ => ForRates(download, upload),
-            (_, current) => current.Has(download, upload) ? current
-                : new ProcessBuckets(
-                    Keep(current.Download, download),
-                    Keep(current.Upload, upload),
-                    Blocked: false,
-                    Priority: current.Priority,
-                    QuotaDownload: current.QuotaDownload,
-                    QuotaUpload: current.QuotaUpload));
+        lock (_changeLock)
+        {
+            var current = Current(processId);
+            _buckets[processId] = current with
+            {
+                Limit = BudgetFor(current.Limit, sharedBy, download, upload, static b => b.Limit),
+                Blocked = false
+            };
+        }
     }
-
-    private ProcessBuckets ForRates(long download, long upload) => new(
-        download > 0 ? new TokenBucket(download, _clockMs) : null,
-        upload > 0 ? new TokenBucket(upload, _clockMs) : null);
 
     public void Block(uint processId)
     {
-        _buckets.AddOrUpdate(processId,
-            _ => ProcessBuckets.BlockAll,
-            (_, current) => ProcessBuckets.BlockAll with { Priority = current.Priority });
+        lock (_changeLock)
+            _buckets[processId] = ProcessBuckets.BlockAll with { Priority = Current(processId).Priority };
     }
 
     public bool IsBlocked(uint processId)
@@ -208,7 +281,9 @@ public class ProcessRateLimiter : IRateLimiter
 
     public void RemoveLimit(uint processId)
     {
-        _buckets.TryRemove(processId, out _);
+        lock (_changeLock)
+            _buckets.TryRemove(processId, out _);
+        // An app's share stays: its other processes may be using it, and it goes once it's idle.
         var machine = _machine;
         machine?.DownloadShares?.Remove(processId);
         machine?.UploadShares?.Remove(processId);
@@ -221,14 +296,8 @@ public class ProcessRateLimiter : IRateLimiter
     /// </summary>
     public void RemoveAll()
     {
-        var machine = _machine;
         foreach (var processId in _buckets.Keys)
-        {
-            if (!_buckets.TryRemove(processId, out _))
-                continue;
-            machine?.DownloadShares?.Remove(processId);
-            machine?.UploadShares?.Remove(processId);
-        }
+            RemoveLimit(processId);
         _ruleBuckets.Clear();
     }
 
@@ -263,37 +332,27 @@ public class ProcessRateLimiter : IRateLimiter
         }
     }
 
-    public void SetQuotaThrottle(uint processId, long bytesPerSecond)
+    public void SetQuotaThrottle(uint processId, long bytesPerSecond) =>
+        SetQuotaThrottle(processId, bytesPerSecond, sharedBy: null);
+
+    public void SetQuotaThrottle(uint processId, long bytesPerSecond, string? sharedBy)
     {
         long rate = Math.Max(bytesPerSecond, 0);
-        if (rate == 0)
+        lock (_changeLock)
         {
-            while (_buckets.TryGetValue(processId, out var current))
+            if (rate == 0)
             {
-                if (current.QuotaDownload is null && current.QuotaUpload is null)
-                    break;
-                if (_buckets.TryUpdate(processId, current with { QuotaDownload = null, QuotaUpload = null }, current))
-                    break;
+                if (_buckets.TryGetValue(processId, out var throttled) && throttled.Quota is not null)
+                    _buckets[processId] = throttled with { Quota = null };
+                return;
             }
-            return;
+            var current = Current(processId);
+            _buckets[processId] = current with { Quota = BudgetFor(current.Quota, sharedBy, rate, rate, static b => b.Quota) };
         }
-        _buckets.AddOrUpdate(processId,
-            _ => ProcessBuckets.None with
-            {
-                QuotaDownload = new TokenBucket(rate, _clockMs),
-                QuotaUpload = new TokenBucket(rate, _clockMs)
-            },
-            (_, current) => current.HasQuota(rate) ? current
-                : current with
-                {
-                    QuotaDownload = Keep(current.QuotaDownload, rate),
-                    QuotaUpload = Keep(current.QuotaUpload, rate)
-                });
     }
 
     public bool HasQuotaThrottle(uint processId) =>
-        _buckets.TryGetValue(processId, out var pb)
-        && (pb.QuotaDownload is not null || pb.QuotaUpload is not null);
+        _buckets.TryGetValue(processId, out var pb) && pb.Quota is not null;
 
     public bool HasRuleRateLimit(Guid ruleId, bool isUpload) =>
         _ruleBuckets.TryGetValue(ruleId, out var rb)
@@ -350,26 +409,33 @@ public class ProcessRateLimiter : IRateLimiter
     public bool HasRateLimit(uint processId)
     {
         return _buckets.TryGetValue(processId, out var buckets)
-            && (buckets.Download is not null || buckets.Upload is not null);
+            && (buckets.Download is not null || buckets.Upload is not null || buckets.Quota is not null);
     }
 
-    private sealed record ProcessBuckets(TokenBucket? Download, TokenBucket? Upload, bool Blocked = false,
-        TrafficPriority Priority = TrafficPriority.Normal,
-        TokenBucket? QuotaDownload = null, TokenBucket? QuotaUpload = null)
+    private sealed record ProcessBuckets(Budget? Limit = null, bool Blocked = false,
+        TrafficPriority Priority = TrafficPriority.Normal, Budget? Quota = null)
     {
-        public static readonly ProcessBuckets BlockAll = new(null, null, Blocked: true);
+        public static readonly ProcessBuckets BlockAll = new(Blocked: true);
 
         /// <summary>No limit either way: a priority with nothing else.</summary>
-        public static readonly ProcessBuckets None = new(null, null);
+        public static readonly ProcessBuckets None = new();
 
-        public bool Has(long download, long upload) =>
-            !Blocked
-            && (Download?.RefillBytesPerSecond ?? 0) == download
-            && (Upload?.RefillBytesPerSecond ?? 0) == upload;
+        public TokenBucket? Download => Limit?.Rates.Download;
+        public TokenBucket? Upload => Limit?.Rates.Upload;
+        public TokenBucket? QuotaDownload => Quota?.Rates.Download;
+        public TokenBucket? QuotaUpload => Quota?.Rates.Upload;
+    }
 
-        public bool HasQuota(long rate) =>
-            (QuotaDownload?.RefillBytesPerSecond ?? 0) == rate
-            && (QuotaUpload?.RefillBytesPerSecond ?? 0) == rate;
+    /// <summary>
+    /// What a limit lets through each way. The processes of an app hold the same one, under one key,
+    /// so together they get the limit once. Without a key it's one process's own.
+    /// </summary>
+    private sealed class Budget(string? key, RuleBuckets rates)
+    {
+        private volatile RuleBuckets _rates = rates;
+
+        public string? Key { get; } = key;
+        public RuleBuckets Rates { get => _rates; set => _rates = value; }
     }
 
     private sealed record RuleBuckets(TokenBucket? Download, TokenBucket? Upload)

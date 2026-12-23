@@ -275,6 +275,21 @@ public sealed class InlineAppControlsTests
     }
 
     [Fact]
+    public async Task ARuleOfItsOwn_KeepsGivingEachProcessTheWholeLimit()
+    {
+        var folder = Folder(RuleAction.Limit, 2);
+        folder.LimitEachProcess = true;
+        _rules = [folder];
+
+        await Create().SetPriorityAsync("steam", SteamPath, TrafficPriority.High);
+        Assert.True(Sent(1, "ADD_RULE").LimitEachProcess);
+
+        _sent.Clear();
+        await Create().SetAsync("steam", 65_536, null, processPath: SteamPath);
+        Assert.True(Sent(1, "ADD_RULE").LimitEachProcess);
+    }
+
+    [Fact]
     public async Task Unblock_InAskMode_WithARuleForAnotherProfileOnly_StillAddsAnAllow()
     {
         // That rule doesn't answer Ask mode in this profile, so the app stayed held.

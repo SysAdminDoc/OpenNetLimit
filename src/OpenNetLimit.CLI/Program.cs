@@ -724,7 +724,7 @@ public static class Program
     {
         // Everything typed has to be used. A filter that was dropped for a typo or a missing value
         // would leave a rule on all of the app's traffic, and nothing would say so.
-        if (CommandOptions.Parse(args, error, valued: AddRuleOptions, repeated: ["--network"], switches: ["--metered-only"]) is not { } options)
+        if (CommandOptions.Parse(args, error, valued: AddRuleOptions, repeated: ["--network"], switches: ["--metered-only", "--each-process"]) is not { } options)
             return null;
         var body = RuleTarget(args, error);
         if (body is null)
@@ -755,6 +755,8 @@ public static class Program
         }
 
         body["action"] = options.Value("--action") ?? "Limit";
+        if (options.Has("--each-process"))
+            body["limitEachProcess"] = true;
 
         var priority = options.Value("--priority");
         if (priority is not null)
@@ -1049,6 +1051,8 @@ public static class Program
                 | --service <name>              or one on a Windows service (DoSvc, BITS)
                 [--download <KB/s>]             Download limit in KB/s
                 [--upload <KB/s>]               Upload limit in KB/s
+                [--each-process]                Give each process the whole limit. Without it
+                                                all processes of the program share one
                 [--action Limit|Block|Allow]     Rule action (default: Limit)
                 [--priority Low|Normal|High]    Its share of the whole-PC limit beside
                                                 other apps (High gets 4x Normal, Normal

@@ -68,6 +68,7 @@ public class RuleReconciler
 
         lock (_lock)
         {
+            _rateLimiter.SetApp(processId, null);
             bool removed = _applied.Remove(processId);
             if (_rateLimiter.HasLimit(processId))
             {
@@ -98,7 +99,9 @@ public class RuleReconciler
             foreach (var conn in connections)
             {
                 connected.Add(conn.ProcessId);
-                if (PolicyFor(conn.ProcessId, conn.ProcessName, conn.ProcessPath) is { } policy)
+                var found = PolicyFor(conn.ProcessId, conn.ProcessName, conn.ProcessPath);
+                SetApp(conn.ProcessId, conn.ProcessName, conn.ProcessPath, found);
+                if (found is { } policy)
                 {
                     Apply(conn.ProcessId, conn.ProcessName, conn.ProcessPath, policy);
                     processesWithLimits.Add(conn.ProcessId);
@@ -188,7 +191,9 @@ public class RuleReconciler
                 _rateLimiter.RemoveLimit(processId);
                 _applied.Remove(processId);
             }
-            if (PolicyFor(processId, processName, processPath) is { } policy)
+            var found = PolicyFor(processId, processName, processPath);
+            SetApp(processId, processName, processPath, found);
+            if (found is { } policy)
                 Apply(processId, processName, processPath, policy);
 
             UpdateFastRefreshLocked();
@@ -210,6 +215,18 @@ public class RuleReconciler
         _serviceHosts.SetFastRefresh(fastRefresh);
     }
 
+    /// <summary>
+    /// Says whose share of the whole-PC limit the process uses: its program's, or its own under a
+    /// rule that limits each process. Each svchost has its own, since they run unrelated services.
+    /// </summary>
+    private void SetApp(uint processId, string processName, string? processPath, Policy? policy) =>
+        _rateLimiter.SetApp(processId, policy is { EachProcess: true } || BandwidthRule.IsServiceHost(processName, processPath)
+            ? null : ProgramOf(processName, processPath));
+
+    /// <summary>What the processes of one program have in common, whatever the case it's written in.</summary>
+    private static string ProgramOf(string processName, string? processPath) =>
+        (processPath ?? processName).ToUpperInvariant();
+
     private void Apply(uint processId, string processName, string? processPath, Policy policy)
     {
         Enforce(processId, policy);
@@ -224,9 +241,9 @@ public class RuleReconciler
         }
         else
         {
-            _rateLimiter.SetLimit(processId, policy.Download, policy.Upload);
+            _rateLimiter.SetLimit(processId, policy.Download, policy.Upload, policy.SharedBy);
             _rateLimiter.SetPriority(processId, policy.Priority);
-            _rateLimiter.SetQuotaThrottle(processId, policy.QuotaThrottle);
+            _rateLimiter.SetQuotaThrottle(processId, policy.QuotaThrottle, policy.QuotaSharedBy);
         }
     }
 
@@ -255,7 +272,7 @@ public class RuleReconciler
                 continue;
             if (rule.Quota!.OnExceeded == QuotaAction.Block)
                 return Policy.Blocked;
-            policy = Throttle(policy, rule.Quota.ThrottleBytesPerSecond);
+            policy = Throttle(policy, rule, ProgramOf(processName, processPath));
         }
         return policy;
     }
@@ -295,23 +312,42 @@ public class RuleReconciler
             ? rule.DownloadBytesPerSecond : 0;
         long upload = limits && rule.Direction is RuleDirection.Both or RuleDirection.Upload
             ? rule.UploadBytesPerSecond : 0;
-        return download > 0 || upload > 0 || rule.TrafficPriority != TrafficPriority.Normal
-            ? new Policy(download, upload, Drop: false, rule.TrafficPriority)
+        return download > 0 || upload > 0 || rule.TrafficPriority != TrafficPriority.Normal || rule.LimitEachProcess
+            ? new Policy(download, upload, Drop: false, rule.TrafficPriority, EachProcess: rule.LimitEachProcess,
+                SharedBy: rule.LimitEachProcess ? null : BudgetKey(rule, ProgramOf(processName, processPath)))
             : null;
     }
 
-    /// <summary>A quota throttle caps both directions, unless the rule's own limit is lower.</summary>
-    private static Policy? Throttle(Policy? policy, long bytesPerSecond)
+    /// <summary>
+    /// The processes of one program share a rule's rates. Each program a wider rule takes in (one on
+    /// a folder, say) gets the rates once.
+    /// </summary>
+    private static string BudgetKey(BandwidthRule rule, string program) => $"{rule.Id:N}|{program}";
+
+    /// <summary>
+    /// A quota throttle caps both directions, unless the rule's own limit is lower. The quota's rule
+    /// says whether the program's processes share it, and it's part of what they share the limit by:
+    /// one it doesn't cover keeps the rule's own rates.
+    /// </summary>
+    private static Policy? Throttle(Policy? policy, BandwidthRule quotaRule, string program)
     {
+        long bytesPerSecond = quotaRule.Quota!.ThrottleBytesPerSecond;
         if (bytesPerSecond <= 0)
             return policy;
+        var sharedBy = quotaRule.LimitEachProcess ? null : BudgetKey(quotaRule, program);
         if (policy is not { } current)
-            return new Policy(bytesPerSecond, bytesPerSecond, Drop: false, QuotaThrottle: bytesPerSecond);
+            return new Policy(bytesPerSecond, bytesPerSecond, Drop: false, QuotaThrottle: bytesPerSecond,
+                EachProcess: quotaRule.LimitEachProcess, SharedBy: sharedBy, QuotaSharedBy: sharedBy);
+        bool tightest = current.QuotaThrottle <= 0 || bytesPerSecond < current.QuotaThrottle;
+        // A slowdown each process gets to itself can't go into rates they share.
+        bool apart = quotaRule.LimitEachProcess && current.SharedBy is not null;
         return current with
         {
-            Download = Tighter(current.Download, bytesPerSecond),
-            Upload = Tighter(current.Upload, bytesPerSecond),
-            QuotaThrottle = Tighter(current.QuotaThrottle, bytesPerSecond)
+            Download = apart ? current.Download : Tighter(current.Download, bytesPerSecond),
+            Upload = apart ? current.Upload : Tighter(current.Upload, bytesPerSecond),
+            QuotaThrottle = Tighter(current.QuotaThrottle, bytesPerSecond),
+            SharedBy = current.SharedBy is { } key && !apart ? $"{key}|{quotaRule.Id:N}" : current.SharedBy,
+            QuotaSharedBy = tightest ? sharedBy : current.QuotaSharedBy
         };
     }
 
@@ -340,7 +376,8 @@ public class RuleReconciler
     }
 
     private readonly record struct Policy(long Download, long Upload, bool Drop,
-        TrafficPriority Priority = TrafficPriority.Normal, long QuotaThrottle = 0)
+        TrafficPriority Priority = TrafficPriority.Normal, long QuotaThrottle = 0,
+        bool EachProcess = false, string? SharedBy = null, string? QuotaSharedBy = null)
     {
         public static Policy Blocked => new(0, 0, Drop: true);
     }

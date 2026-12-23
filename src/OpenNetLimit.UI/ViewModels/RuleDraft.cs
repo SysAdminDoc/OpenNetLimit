@@ -70,6 +70,9 @@ public sealed class RuleDraft
     public RateDisplayUnit RateUnit { get; set; } = RateDisplayUnit.BytesPerSecond;
     public string DownloadKbps { get; set; } = "0";
     public string UploadKbps { get; set; } = "0";
+
+    /// <summary>Every process of the program gets the speeds to itself instead of sharing them.</summary>
+    public bool LimitEachProcess { get; set; }
     public string ScheduleStart { get; set; } = string.Empty;
     public string ScheduleEnd { get; set; } = string.Empty;
 
@@ -119,6 +122,7 @@ public sealed class RuleDraft
             // Show what the engine applies: a direction the rule leaves out isn't limited.
             DownloadKbps = Units(rule.Direction is RuleDirection.Upload ? 0 : rule.DownloadBytesPerSecond, speedUnit),
             UploadKbps = Units(rule.Direction is RuleDirection.Download ? 0 : rule.UploadBytesPerSecond, speedUnit),
+            LimitEachProcess = rule.LimitEachProcess,
             ScheduleStart = rule.Schedule?.StartTime is { } start ? FormatTime(start) : string.Empty,
             ScheduleEnd = rule.Schedule?.EndTime is { } end ? FormatTime(end) : string.Empty,
             MeteredOnly = rule.MeteredOnly,
@@ -173,6 +177,7 @@ public sealed class RuleDraft
             return Fail("RuleEditor_UseService", DraftField.Service);
         rule.Action = Action;
         rule.TrafficPriority = Action == RuleAction.Block ? TrafficPriority.Normal : TrafficPriority;
+        rule.LimitEachProcess = LimitEachProcess;
         rule.Enabled = Enabled;
         rule.GroupName = GroupName.Trim() is { Length: > 0 } group ? group : null;
         rule.ProfileName = ProfileName.Trim() is { Length: > 0 } profile ? profile : null;

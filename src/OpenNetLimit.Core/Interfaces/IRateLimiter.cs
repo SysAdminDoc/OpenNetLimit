@@ -56,6 +56,19 @@ public interface IRateLimiter
     void SetLimit(uint processId, long downloadBytesPerSecond, long uploadBytesPerSecond);
 
     /// <summary>
+    /// Like the other overload, and processes given the same <paramref name="sharedBy"/> get the
+    /// rates once between them. Null gives the process the limit to itself.
+    /// </summary>
+    void SetLimit(uint processId, long downloadBytesPerSecond, long uploadBytesPerSecond, string? sharedBy) =>
+        SetLimit(processId, downloadBytesPerSecond, uploadBytesPerSecond);
+
+    /// <summary>
+    /// The app a process belongs to. The processes of an app take one share of the whole-PC limit
+    /// between them; a process with none (null) takes a share of its own.
+    /// </summary>
+    void SetApp(uint processId, string? app) { }
+
+    /// <summary>
     /// Drops all of the process's traffic until <see cref="SetLimit"/> or
     /// <see cref="RemoveLimit"/> replaces the block. A used-up quota with the Block action sets it.
     /// </summary>
@@ -83,6 +96,13 @@ public interface IRateLimiter
 
     /// <summary>Sets or clears a process's used-up quota throttle (applies even under connection-filtered rules).</summary>
     void SetQuotaThrottle(uint processId, long bytesPerSecond) { }
+
+    /// <summary>
+    /// Like the other overload, and processes given the same <paramref name="sharedBy"/> get the
+    /// rate once between them. Null gives the process the throttle to itself.
+    /// </summary>
+    void SetQuotaThrottle(uint processId, long bytesPerSecond, string? sharedBy) =>
+        SetQuotaThrottle(processId, bytesPerSecond);
 
     /// <summary>Whether the process has an active used-up quota throttle.</summary>
     bool HasQuotaThrottle(uint processId) => false;

@@ -198,6 +198,7 @@ public partial class RuleEditorDialog : Window
         EditorChoices.Select(PriorityCombo, draft.TrafficPriority);
         DownloadBox.Text = draft.DownloadKbps;
         UploadBox.Text = draft.UploadKbps;
+        EachProcessCheck.IsChecked = draft.LimitEachProcess;
         StartBox.Text = draft.ScheduleStart;
         EndBox.Text = draft.ScheduleEnd;
         for (var i = 0; i < 7; i++)
@@ -255,6 +256,7 @@ public partial class RuleEditorDialog : Window
             RateUnit = _rateUnit,
             DownloadKbps = DownloadBox.Text,
             UploadKbps = UploadBox.Text,
+            LimitEachProcess = EachProcessCheck.IsChecked == true,
             ScheduleStart = StartBox.Text,
             ScheduleEnd = EndBox.Text,
             Duration = EditorChoices.Selected(DurationCombo, RuleDurationPreset.Forever),

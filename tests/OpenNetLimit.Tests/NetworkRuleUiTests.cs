@@ -79,6 +79,40 @@ public sealed class NetworkRuleUiTests
     }
 
     [Fact]
+    public void TheEditorWindow_ShowsAndSavesWhetherEachProcessGetsTheWholeLimit() => WpfApp.Run(() =>
+    {
+        BandwidthRule? saved = null;
+        var rule = new BandwidthRule { ProcessName = "steam", DownloadBytesPerSecond = 65_536, LimitEachProcess = true };
+        var editor = new RuleEditorDialog(rule, edited =>
+        {
+            saved = edited;
+            return Task.FromResult<string?>(null);
+        });
+
+        bool? shown = editor.EachProcessCheck.IsChecked;
+        editor.EachProcessCheck.IsChecked = false;
+        editor.SaveButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+        Assert.True(shown);
+        Assert.False(saved!.LimitEachProcess);
+    });
+
+    [Fact]
+    public void TheRulesList_SaysWhenEachProcessGetsTheWholeLimit()
+    {
+        var note = LocalizationManager.Text("Rules_EachProcessNote");
+        var each = new BandwidthRule { ProcessName = "steam", DownloadBytesPerSecond = 65_536, LimitEachProcess = true };
+        var shared = new BandwidthRule { ProcessName = "steam", DownloadBytesPerSecond = 65_536 };
+        // One limit for all it matches, so the note would be wrong here.
+        var filtered = new BandwidthRule { ProcessName = "steam", DownloadBytesPerSecond = 65_536, LimitEachProcess = true, RemotePortFilter = 443 };
+
+        Assert.Equal(RuleRow.LimitOf(each) + " · " + note, RuleRow.LimitAndPriorityOf(each));
+        Assert.Equal(RuleRow.LimitOf(shared), RuleRow.LimitAndPriorityOf(shared));
+        Assert.Equal(RuleRow.LimitOf(filtered), RuleRow.LimitAndPriorityOf(filtered));
+        Assert.DoesNotContain("Rules_", note);
+    }
+
+    [Fact]
     public void TheEditorWindow_ShowsTheConditionAndAddsTheNetworkThePcIsOn() => WpfApp.Run(() =>
     {
         BandwidthRule? saved = null;

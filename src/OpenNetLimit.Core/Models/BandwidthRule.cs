@@ -99,6 +99,13 @@ public class BandwidthRule
     public long UploadBytesPerSecond { get; set; }
 
     /// <summary>
+    /// Every process of the program gets the rates, and a used-up data cap's slowdown, to itself.
+    /// Off unless set: the program's processes share them, and one share of the whole-PC limit. A
+    /// rule with a connection filter has one limit for all it matches, whatever this says.
+    /// </summary>
+    public bool LimitEachProcess { get; set; }
+
+    /// <summary>
     /// How the app shares the whole-PC limit with other apps when traffic fills it. Applies to
     /// Limit and Allow rules. <see cref="Priority"/> is something else: the order rules match in.
     /// </summary>
@@ -524,6 +531,7 @@ public class BandwidthRule
         Direction = Direction,
         DownloadBytesPerSecond = DownloadBytesPerSecond,
         UploadBytesPerSecond = UploadBytesPerSecond,
+        LimitEachProcess = LimitEachProcess,
         TrafficPriority = TrafficPriority,
         RemoteAddressFilter = RemoteAddressFilter,
         RemotePortFilter = RemotePortFilter,

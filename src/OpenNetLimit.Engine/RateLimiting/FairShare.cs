@@ -2,7 +2,7 @@ namespace OpenNetLimit.Engine.RateLimiting;
 
 /// <summary>
 /// Splits one direction of the whole-PC limit between the apps that use it. Each app gets a
-/// bucket of its own, and every <see cref="PeriodMs"/> the rate is shared out again from what each
+/// bucket of its own, for all its processes together, and every <see cref="PeriodMs"/> the rate is shared out again from what each
 /// app asked for in the last one: an app that wants less than its share gets what it wants (and
 /// a quarter more, so it can grow), and the rest is split by weight between the apps that want
 /// more. Whatever nobody wants goes to everyone by weight, so an app alone gets the whole limit.
@@ -27,14 +27,17 @@ internal sealed class FairShare
     private const long MinimumRate = 1024;
 
     private readonly object _lock = new();
-    private readonly Dictionary<uint, Member> _members = new();
+    private readonly Dictionary<long, Member> _members = new();
     private readonly Func<long> _clockMs;
     private readonly Func<uint, int> _weightOf;
     private long _periodStartMs;
 
     public long Rate { get; }
 
-    /// <param name="weightOf">An app's weight, read again each period so a priority change takes hold within one.</param>
+    /// <param name="weightOf">
+    /// The weight of an app by the process that last used its share, read again each period so a
+    /// priority change takes hold within one.
+    /// </param>
     public FairShare(long bytesPerSecond, Func<long> clockMs, Func<uint, int> weightOf)
     {
         Rate = bytesPerSecond;
@@ -47,17 +50,19 @@ internal sealed class FairShare
     /// Charges a packet to the app's share: it goes now, waits <paramref name="delay"/>, or (false)
     /// would wait past <paramref name="maxDelay"/>, which leaves the share uncharged.
     /// </summary>
-    public bool TryReserve(uint processId, int byteCount, TimeSpan maxDelay, out TimeSpan delay)
+    /// <param name="shareId">The share: one number for all the processes of an app.</param>
+    /// <param name="processId">The process the packet belongs to.</param>
+    public bool TryReserve(long shareId, uint processId, int byteCount, TimeSpan maxDelay, out TimeSpan delay)
     {
         lock (_lock)
         {
             long now = _clockMs();
             if (now - _periodStartMs >= PeriodMs)
                 Share(now, measure: true);
-            if (!_members.TryGetValue(processId, out var member))
+            if (!_members.TryGetValue(shareId, out var member))
             {
-                member = new Member(new TokenBucket(Rate, _clockMs));
-                _members[processId] = member;
+                member = new Member(new TokenBucket(Rate, _clockMs)) { ProcessId = processId };
+                _members[shareId] = member;
                 // A newcomer gets its share now, not a period from now.
                 Share(now, measure: false);
             }
@@ -73,25 +78,26 @@ internal sealed class FairShare
             // Counted whether it goes or not: a dropped packet was still wanted.
             member.Asked += byteCount;
             member.LastSeenMs = now;
+            member.ProcessId = processId;
             return member.Bucket.TryReserve(byteCount, maxDelay, out delay);
         }
     }
 
     /// <summary>Gives back a packet's charge when another limit dropped it after all.</summary>
-    public void Refund(uint processId, int byteCount)
+    public void Refund(long shareId, int byteCount)
     {
         lock (_lock)
         {
-            if (_members.TryGetValue(processId, out var member))
+            if (_members.TryGetValue(shareId, out var member))
                 member.Bucket.Refund(byteCount);
         }
     }
 
     /// <summary>Drops a process that exited or lost its entry so a reused PID doesn't inherit its share.</summary>
-    public void Remove(uint processId)
+    public void Remove(long shareId)
     {
         lock (_lock)
-            _members.Remove(processId);
+            _members.Remove(shareId);
     }
 
     /// <summary>
@@ -104,10 +110,11 @@ internal sealed class FairShare
         lock (_lock)
         {
             var next = new FairShare(bytesPerSecond, _clockMs, _weightOf) { _periodStartMs = _periodStartMs };
-            foreach (var (processId, member) in _members)
+            foreach (var (shareId, member) in _members)
             {
-                next._members[processId] = new Member(member.Bucket)
+                next._members[shareId] = new Member(member.Bucket)
                 {
+                    ProcessId = member.ProcessId,
                     Asked = member.Asked,
                     Wants = member.Wants,
                     Quiet = member.Quiet,
@@ -127,12 +134,12 @@ internal sealed class FairShare
         {
             double seconds = Math.Max(now - _periodStartMs, 1) / 1000.0;
             _periodStartMs = now;
-            List<uint>? idle = null;
-            foreach (var (processId, member) in _members)
+            List<long>? idle = null;
+            foreach (var (shareId, member) in _members)
             {
                 if (now - member.LastSeenMs >= IdleMs)
                 {
-                    (idle ??= []).Add(processId);
+                    (idle ??= []).Add(shareId);
                     continue;
                 }
                 member.Wants = member.Asked / seconds * Headroom;
@@ -142,8 +149,8 @@ internal sealed class FairShare
             }
             if (idle is not null)
             {
-                foreach (var processId in idle)
-                    _members.Remove(processId);
+                foreach (var shareId in idle)
+                    _members.Remove(shareId);
             }
         }
 
@@ -154,9 +161,9 @@ internal sealed class FairShare
         var entries = new (int Weight, double Wants)[count];
         var members = new Member[count];
         int idx = 0;
-        foreach (var (processId, member) in _members)
+        foreach (var (_, member) in _members)
         {
-            int weight = Math.Max(_weightOf(processId), 1);
+            int weight = Math.Max(_weightOf(member.ProcessId), 1);
             member.Weight = weight;
             entries[idx] = (weight, member.Wants);
             members[idx] = member;
@@ -248,6 +255,9 @@ internal sealed class FairShare
     private sealed class Member(TokenBucket bucket)
     {
         public TokenBucket Bucket { get; set; } = bucket;
+
+        /// <summary>The process that used the share last, whose priority the app goes by.</summary>
+        public uint ProcessId { get; set; }
 
         /// <summary>Bytes charged in the current period.</summary>
         public long Asked { get; set; }

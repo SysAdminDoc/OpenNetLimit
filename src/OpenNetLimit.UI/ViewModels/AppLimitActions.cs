@@ -101,8 +101,10 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
         if (rule is null)
         {
             rule = LimitMenu.NewLimit(processName, serviceName, down, up, processPath);
-            // Keeps the priority the rule deciding for the program gave it.
+            // Keeps the priority the rule deciding for the program gave it, and whether each
+            // process has the limit to itself.
             rule.TrafficPriority = deciding?.TrafficPriority ?? TrafficPriority.Normal;
+            rule.LimitEachProcess = deciding?.LimitEachProcess ?? false;
         }
         else
         {
@@ -334,6 +336,7 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
                 own.Direction = deciding.Direction;
                 own.DownloadBytesPerSecond = deciding.DownloadBytesPerSecond;
                 own.UploadBytesPerSecond = deciding.UploadBytesPerSecond;
+                own.LimitEachProcess = deciding.LimitEachProcess;
                 own.Schedule = deciding.Schedule;
                 own.ActiveFrom = deciding.ActiveFrom;
                 own.ActiveUntil = deciding.ActiveUntil;

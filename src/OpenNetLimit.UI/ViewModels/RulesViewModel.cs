@@ -799,14 +799,18 @@ public sealed class RuleRow
         : rule.ProcessPath ?? rule.ProcessName ?? string.Empty;
 
     /// <summary>
-    /// The Limit column: a Limit rule's rates, then the priority when it isn't Normal. A blocked
-    /// program has nothing to share, so a Block rule shows neither.
+    /// The Limit column: a Limit rule's rates, whether each process has them to itself, then the
+    /// priority when it isn't Normal. A blocked program has nothing to share, so a Block rule shows
+    /// none of it.
     /// </summary>
     internal static string LimitAndPriorityOf(BandwidthRule rule)
     {
-        var parts = new List<string>(2);
+        var parts = new List<string>(3);
         if (rule.Action == RuleAction.Limit)
             parts.Add(LimitOf(rule));
+        // With a connection filter the rule has one limit for all it matches.
+        if (rule.Action == RuleAction.Limit && rule.LimitEachProcess && !rule.HasConnectionFilters)
+            parts.Add(LocalizationManager.Text("Rules_EachProcessNote"));
         if (rule.Action != RuleAction.Block && rule.TrafficPriority != TrafficPriority.Normal)
             parts.Add(LocalizationManager.Format("Rules_PriorityNote", AppLimitActions.PriorityName(rule.TrafficPriority)));
         return string.Join(" · ", parts);

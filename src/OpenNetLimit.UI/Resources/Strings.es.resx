@@ -281,6 +281,9 @@
   <data name="RuleEditor_DownloadLabel" xml:space="preserve"><value>Descarga</value></data>
   <data name="RuleEditor_UploadLabel" xml:space="preserve"><value>Subida</value></data>
   <data name="RuleEditor_ZeroHint" xml:space="preserve"><value>0 deja esa dirección sin límite.</value></data>
+  <data name="RuleEditor_EachProcess" xml:space="preserve"><value>Dar a cada proceso el límite completo</value></data>
+  <data name="RuleEditor_EachProcessHint" xml:space="preserve"><value>Si está desactivado, todos los procesos del programa comparten un solo límite. Si está activado, un programa con cuatro procesos puede usar cuatro veces más. Una regla con filtro de conexión siempre tiene un solo límite para todo lo que abarca.</value></data>
+  <data name="Rules_EachProcessNote" xml:space="preserve"><value>cada proceso</value></data>
   <data name="RuleEditor_HoursLabel" xml:space="preserve"><value>Horas</value></data>
   <data name="RuleEditor_To" xml:space="preserve"><value>a</value></data>
   <data name="RuleEditor_SpeedLabel" xml:space="preserve"><value>Velocidad</value></data>
