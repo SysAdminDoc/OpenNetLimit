@@ -152,9 +152,16 @@ internal sealed class SocketOwners
                 }
                 if (TimeSpan.FromMilliseconds(readAt.TickMs - adopted.MovedAtMs) < QuietFlowEndsAfter)
                     continue;
+                if (_flowTracker is FlowTracker tracker)
+                {
+                    // Only this entry: a packet right after that opens the flow again, under a new one.
+                    tracker.EndQuietFlow(flowKey);
+                    _adopted.TryRemove(KeyValuePair.Create(flowKey, adopted));
+                    continue;
+                }
             }
             _flowTracker.UnregisterFlow(flowKey);
-            _adopted.TryRemove(flowKey, out _);
+            _adopted.TryRemove(KeyValuePair.Create(flowKey, adopted));
         }
     }
 

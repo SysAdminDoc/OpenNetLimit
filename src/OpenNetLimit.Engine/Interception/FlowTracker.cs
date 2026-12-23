@@ -39,7 +39,29 @@ public class FlowTracker : IFlowTracker
 
         /// <summary>By the tick count, until when a newer lookup can still say what those names are.</summary>
         public long NamesSettleAtMs { get; init; }
+
+        /// <summary>Closed only for having been quiet, so its next packet opens it again as it was.</summary>
+        public bool EndedQuiet { get; init; }
     }
+
+    /// <summary>Whose flow it was and what was known of its names, for the flows open when the engine stopped.</summary>
+    private readonly record struct KeptFlow(uint ProcessId, IReadOnlyList<string>? RemoteNames, long NamesSettleAtMs);
+
+    /// <summary>
+    /// A pause drops every flow, and one that's still open afterwards comes back looking new. A rule
+    /// on the name it was opened with would let the rest of the download go, and one that had no
+    /// name would take and keep one from a lookup that isn't its own.
+    /// </summary>
+    private readonly ConcurrentDictionary<FlowKey, KeptFlow> _kept = new();
+
+    /// <summary>
+    /// How long after the first flow that follows a pause the others can still take back what they
+    /// had. After that the ports are more likely in use for another connection.
+    /// </summary>
+    internal static readonly TimeSpan KeptFor = TimeSpan.FromMinutes(15);
+
+    /// <summary>By the tick count, until when <see cref="_kept"/> is good. 0 with nothing in it, the maximum until the first flow.</summary>
+    private long _keptUntilMs;
 
     /// <summary>
     /// How long after a flow starts a lookup can still be the one it was opened for. Windows'
@@ -51,16 +73,20 @@ public class FlowTracker : IFlowTracker
     /// The names a flow's far end was looked up by when the flow was opened. A lookup's answer is
     /// only good for a minute or so, while a download can last for hours, and by then the address
     /// can have been looked up again under another name. So once the flow has names and is past
-    /// <see cref="NamesSettleAfter"/>, it keeps them.
+    /// <see cref="NamesSettleAfter"/>, it keeps them. One still without a name by then goes by
+    /// what the address is known as now and keeps none of it, since that lookup wasn't its own.
     /// </summary>
     internal IReadOnlyList<string>? NamesOf(ConnectionInfo connection, DnsDomainCache cache, System.Net.IPAddress remote)
     {
         if (connection is not Tracked flow)
             return cache.LookupDomains(remote);
-        if (flow.RemoteNames is null || _tickMs() < flow.NamesSettleAtMs)
-            flow.RemoteNames = cache.LookupDomains(remote) ?? flow.RemoteNames;
-        return flow.RemoteNames;
+        if (_tickMs() >= flow.NamesSettleAtMs)
+            return flow.RemoteNames ?? cache.LookupDomains(remote);
+        return flow.RemoteNames = cache.LookupDomains(remote) ?? flow.RemoteNames;
     }
+
+    /// <summary>Whether the flow was closed by <see cref="EndQuietFlow"/>, so a packet on it means it's open after all.</summary>
+    internal static bool EndedQuiet(ConnectionInfo connection) => connection is Tracked { EndedQuiet: true };
 
     /// <summary>
     /// <see cref="ConnectionInfo.IdentifiedAt"/> by <see cref="Environment.TickCount64"/>, for a
@@ -114,6 +140,8 @@ public class FlowTracker : IFlowTracker
         if (Forgotten(processId, namedAt, namedAtMs, now))
             return;
         AfterNameChecked?.Invoke();
+        var kept = TakeKept(flowKey, processId, now.TickMs);
+        long settleAtMs = kept?.NamesSettleAtMs ?? now.TickMs + (long)NamesSettleAfter.TotalMilliseconds;
         var connection = new Tracked
         {
             FlowKey = flowKey,
@@ -123,7 +151,8 @@ public class FlowTracker : IFlowTracker
             EstablishedAt = registeredAt,
             IdentifiedAt = namedAt,
             IdentifiedAtMs = namedAtMs,
-            NamesSettleAtMs = now.TickMs + (long)NamesSettleAfter.TotalMilliseconds
+            RemoteNames = kept?.RemoteNames,
+            NamesSettleAtMs = settleAtMs
         };
         var stored = _flows.AddOrUpdate(flowKey, connection, (_, existing) =>
         {
@@ -134,6 +163,12 @@ public class FlowTracker : IFlowTracker
             // established again on the same ports (a UDP flow Windows deleted for being idle, and
             // the app sent on again), and every report it makes, System's included, is followed by
             // a deleted event of its own.
+            var earlier = (Tracked)existing;
+            bool sameProcess = existing.ProcessId == processId;
+            // Still open, or closed only for being quiet, it's the connection it was, whose names
+            // had their time to settle. Under System first, it's only been named better.
+            bool sameConnection = kept is null && (existing.IsActive || earlier.EndedQuiet)
+                && (sameProcess || existing.ProcessId is 0 or 4);
             var updated = new Tracked
             {
                 FlowKey = flowKey,
@@ -141,12 +176,12 @@ public class FlowTracker : IFlowTracker
                 ProcessName = processName,
                 ProcessPath = processPath,
                 // Named again, it's still the connection it was.
-                EstablishedAt = existing.ProcessId == processId ? existing.EstablishedAt : registeredAt,
+                EstablishedAt = sameProcess ? existing.EstablishedAt : registeredAt,
                 IdentifiedAt = namedAt,
                 IdentifiedAtMs = namedAtMs,
                 // Closed and opened again, it can be for another name.
-                RemoteNames = existing.IsActive ? (existing as Tracked)?.RemoteNames : null,
-                NamesSettleAtMs = now.TickMs + (long)NamesSettleAfter.TotalMilliseconds
+                RemoteNames = sameConnection ? earlier.RemoteNames : kept?.RemoteNames,
+                NamesSettleAtMs = sameConnection ? earlier.NamesSettleAtMs : settleAtMs
             };
             updated.AddBytesSent(existing.BytesSent);
             updated.AddBytesReceived(existing.BytesReceived);
@@ -160,6 +195,28 @@ public class FlowTracker : IFlowTracker
             return;
         }
         FlowRegistered?.Invoke(processId, processName, processPath);
+    }
+
+    /// <summary>What the flow had before a pause, when it's still the same process's and that wasn't too long ago.</summary>
+    private KeptFlow? TakeKept(FlowKey flowKey, uint processId, long tickMs)
+    {
+        long until = Volatile.Read(ref _keptUntilMs);
+        if (until == 0)
+            return null;
+        if (until == long.MaxValue)
+        {
+            until = tickMs + (long)KeptFor.TotalMilliseconds;
+            Interlocked.CompareExchange(ref _keptUntilMs, until, long.MaxValue);
+        }
+        if (tickMs >= until)
+        {
+            _kept.Clear();
+            Volatile.Write(ref _keptUntilMs, 0);
+            return null;
+        }
+        return _kept.TryGetValue(flowKey, out var kept) && kept.ProcessId == processId && _kept.TryRemove(flowKey, out _)
+            ? kept
+            : null;
     }
 
     /// <summary>
@@ -209,7 +266,12 @@ public class FlowTracker : IFlowTracker
         return now.Utc - mark.MadeAt >= age - HeldProcess.ClockSlack;
     }
 
-    public void UnregisterFlow(FlowKey flowKey)
+    public void UnregisterFlow(FlowKey flowKey) => Close(flowKey, quiet: false);
+
+    /// <summary>Closes a flow nothing has moved on for a while. It may still be open.</summary>
+    internal void EndQuietFlow(FlowKey flowKey) => Close(flowKey, quiet: true);
+
+    private void Close(FlowKey flowKey, bool quiet)
     {
         // Replace with a new ConnectionInfo that has ClosedAt set,
         // avoiding torn DateTime? reads by PurgeStale on the timer thread.
@@ -228,6 +290,7 @@ public class FlowTracker : IFlowTracker
                 IdentifiedAtMs = (existing as Tracked)?.IdentifiedAtMs,
                 RemoteNames = (existing as Tracked)?.RemoteNames,
                 NamesSettleAtMs = (existing as Tracked)?.NamesSettleAtMs ?? 0,
+                EndedQuiet = quiet,
                 ClosedAt = _utcNow()
             };
             // What it moved stays with it: the connection list shows a closed flow's totals, and
@@ -373,5 +436,13 @@ public class FlowTracker : IFlowTracker
             _flows.TryRemove(key, out _);
     }
 
-    public void Clear() => _flows.Clear();
+    public void Clear()
+    {
+        _kept.Clear();
+        foreach (var (flowKey, connection) in _flows)
+            if (connection is Tracked flow && (flow.IsActive || flow.EndedQuiet))
+                _kept[flowKey] = new KeptFlow(flow.ProcessId, flow.RemoteNames, flow.NamesSettleAtMs);
+        Volatile.Write(ref _keptUntilMs, _kept.IsEmpty ? 0 : long.MaxValue);
+        _flows.Clear();
+    }
 }

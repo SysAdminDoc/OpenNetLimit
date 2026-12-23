@@ -147,6 +147,139 @@ public class WinDivertInterceptorTests
     }
 
     [Fact]
+    public void AConnectionWithNoLookupOfItsOwn_NeverKeepsALaterOnesName()
+    {
+        long tick = 1_000;
+        var flows = new FlowTracker(() => DateTime.UtcNow, () => tick);
+        var cache = new DnsDomainCache();
+        var key = new FlowKey(TransportProtocol.Tcp, Pc, 50123, Server, 443);
+        flows.RegisterFlow(key, 4242, "game", null);
+        var connection = flows.LookupConnection(key)!;
+        Assert.Null(flows.NamesOf(connection, cache, Server));
+
+        // An hour in, some other app looks up a name on the same address.
+        tick += 3_600_000;
+        cache.RecordMapping(Server, "other.example", TimeSpan.FromMinutes(1));
+        Assert.Equal(["other.example"], flows.NamesOf(connection, cache, Server));
+        cache.RecordMapping(Server, "other.example", TimeSpan.FromMinutes(-1));
+
+        Assert.Null(flows.NamesOf(connection, cache, Server));
+    }
+
+    [Fact]
+    public void AConnectionOpenThroughAPause_KeepsTheNameItWasOpenedWith()
+    {
+        long tick = 1_000;
+        var flows = new FlowTracker(() => DateTime.UtcNow, () => tick);
+        var cache = new DnsDomainCache();
+        var key = new FlowKey(TransportProtocol.Tcp, Pc, 50123, Server, 443);
+        IReadOnlyList<string>? Names() => flows.NamesOf(flows.LookupConnection(key)!, cache, Server);
+        cache.RecordMapping(Server, "updates.example", TimeSpan.FromMinutes(1));
+        flows.RegisterFlow(key, 4242, "game", null);
+        Assert.Equal(["updates.example"], Names());
+
+        flows.Clear();
+        cache.RecordMapping(Server, "updates.example", TimeSpan.FromMinutes(-1));
+        cache.RecordMapping(Server, "other.example", TimeSpan.FromMinutes(1));
+        tick += 3_600_000;
+        flows.RegisterFlow(key, 4242, "game", null);
+        Assert.Equal(["updates.example"], Names());
+
+        // The flow layer and the socket table can both report it.
+        flows.RegisterFlow(key, 4242, "game", null);
+        Assert.Equal(["updates.example"], Names());
+
+        // Closed and opened again, it's for the new name.
+        flows.UnregisterFlow(key);
+        flows.RegisterFlow(key, 4242, "game", null);
+        Assert.Equal(["other.example"], Names());
+
+        // And one that wasn't open anymore, or is another program's, takes nothing from before.
+        flows.UnregisterFlow(key);
+        flows.Clear();
+        flows.RegisterFlow(key, 4242, "game", null);
+        flows.Clear();
+        cache.RecordMapping(Server, "other.example", TimeSpan.FromMinutes(-1));
+        flows.RegisterFlow(key, 5353, "browser", null);
+        Assert.Null(Names());
+    }
+
+    [Fact]
+    public void AConnectionWithNoLookupOfItsOwn_KeepsNoneThroughAPauseEither()
+    {
+        long tick = 1_000;
+        var flows = new FlowTracker(() => DateTime.UtcNow, () => tick);
+        var cache = new DnsDomainCache();
+        var key = new FlowKey(TransportProtocol.Tcp, Pc, 50123, Server, 443);
+        flows.RegisterFlow(key, 4242, "game", null);
+        tick += 60_000;
+
+        cache.RecordMapping(Server, "other.example", TimeSpan.FromMinutes(1));
+        flows.Clear();
+        flows.RegisterFlow(key, 4242, "game", null);
+        Assert.Equal(["other.example"], flows.NamesOf(flows.LookupConnection(key)!, cache, Server));
+        cache.RecordMapping(Server, "other.example", TimeSpan.FromMinutes(-1));
+
+        Assert.Null(flows.NamesOf(flows.LookupConnection(key)!, cache, Server));
+    }
+
+    [Fact]
+    public void ANameFromBeforeAPause_IsGoneAWhileAfterIt()
+    {
+        long tick = 1_000;
+        var flows = new FlowTracker(() => DateTime.UtcNow, () => tick);
+        var cache = new DnsDomainCache();
+        var key = new FlowKey(TransportProtocol.Tcp, Pc, 50123, Server, 443);
+        cache.RecordMapping(Server, "first.example", TimeSpan.FromMinutes(1));
+        flows.RegisterFlow(key, 4242, "game", null);
+        Assert.Equal(["first.example"], flows.NamesOf(flows.LookupConnection(key)!, cache, Server));
+
+        // It closes during the pause, and much later the game uses the port again for something else.
+        flows.Clear();
+        tick += 3_600_000;
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Tcp, Pc, 50124, Server, 443), 4242, "game", null);
+        tick += (long)FlowTracker.KeptFor.TotalMilliseconds;
+        cache.RecordMapping(Server, "first.example", TimeSpan.FromMinutes(-1));
+        cache.RecordMapping(Server, "second.example", TimeSpan.FromMinutes(1));
+        flows.RegisterFlow(key, 4242, "game", null);
+
+        Assert.Equal(["second.example"], flows.NamesOf(flows.LookupConnection(key)!, cache, Server));
+    }
+
+    [Fact]
+    public void AnotherProgramOnThePortsOfAnOpenConnection_StartsWithoutItsNames()
+    {
+        long tick = 1_000;
+        var flows = new FlowTracker(() => DateTime.UtcNow, () => tick);
+        var cache = new DnsDomainCache();
+        var key = new FlowKey(TransportProtocol.Tcp, Pc, 50123, Server, 443);
+        cache.RecordMapping(Server, "game.example", TimeSpan.FromMinutes(1));
+        // System first: Windows can name the connection before it says whose it is.
+        flows.RegisterFlow(key, 4, "System", null);
+        Assert.Equal(["game.example"], flows.NamesOf(flows.LookupConnection(key)!, cache, Server));
+        cache.RecordMapping(Server, "game.example", TimeSpan.FromMinutes(-1));
+        flows.RegisterFlow(key, 4242, "game", null);
+        Assert.Equal(["game.example"], flows.NamesOf(flows.LookupConnection(key)!, cache, Server));
+
+        flows.RegisterFlow(key, 5353, "browser", null);
+
+        Assert.Null(flows.NamesOf(flows.LookupConnection(key)!, cache, Server));
+    }
+
+    [Fact]
+    public void AStoppedEngine_ListsNoOpenConnections()
+    {
+        var flows = new FlowTracker();
+        using var monitor = NewMonitor();
+        using var interceptor = new WinDivertInterceptor(flows, new ProcessRateLimiter(), new RuleEngine(), monitor,
+            new DriverPreflightTests.FakeDriverService(), new FakeServiceHosts());
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Tcp, Pc, 50123, Server, 443), 4242, "game", null);
+
+        Assert.Empty(interceptor.GetOpenConnections(null));
+        Assert.Empty(interceptor.GetOpenConnections(4242));
+    }
+
+    [Fact]
     public void APacketTheLimitDrops_CountsForNothing()
     {
         var flows = new FlowTracker();

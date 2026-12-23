@@ -122,6 +122,9 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
 
     public IReadOnlyList<OpenConnection> GetOpenConnections(uint? processId)
     {
+        // Stopped by an error, nothing sees them close anymore.
+        if (!_isRunning)
+            return [];
         var connections = processId is { } id
             ? _flowTracker.GetConnectionsByProcess(id)
             : _flowTracker.GetActiveConnections();
@@ -717,7 +720,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
 
         var endpoints = PacketEndpoints.From(flowKey, isOutbound);
         var connection = _flowTracker.LookupConnection(flowKey);
-        if (connection is null && _socketOwners.TryAdopt(flowKey, isOutbound))
+        if ((connection is null || FlowTracker.EndedQuiet(connection)) && _socketOwners.TryAdopt(flowKey, isOutbound))
             connection = _flowTracker.LookupConnection(flowKey);
         if (connection is null)
         {

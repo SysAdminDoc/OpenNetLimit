@@ -449,7 +449,7 @@ internal sealed class EngineLifecycleController
             AutoPausedByProcess = paused ? _autoPausedByProcess : null,
             DriverLoadedReason = paused ? driverLoadedReason : null,
             ChangesRefused = _controlPlane.ChangesRefused,
-            ActiveFlows = _flowTracker.GetActiveConnections().Count,
+            ActiveFlows = running ? _flowTracker.GetActiveConnections().Count : 0,
             ActiveRules = _ruleEngine.GetAllRules().Count(rule => rule.IsActiveNow(network, activeProfile)),
             ActiveProfile = activeProfile,
             Network = network,

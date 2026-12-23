@@ -297,6 +297,45 @@ public class SocketOwnersTests
     }
 
     [Fact]
+    public void AnAdoptedFlowEndedForBeingQuiet_OpensAgainAsItWas()
+    {
+        long tick = 1_000;
+        var tracker = new FlowTracker(() => DateTime.UtcNow, () => tick);
+        var tables = new FakeTables();
+        tables.Sockets.Add(new OpenSocket(TransportProtocol.Tcp, Local, 51000, 4242));
+        var owners = tables.Create(tracker);
+        var cache = new DnsDomainCache();
+        owners.Refresh();
+        owners.TryAdopt(Https, isOutbound: true);
+        cache.RecordMapping(Remote, "updates.example", TimeSpan.FromMinutes(1));
+        var connection = tracker.LookupConnection(Https)!;
+        connection.AddBytesReceived(1);
+        Assert.Equal(["updates.example"], tracker.NamesOf(connection, cache, Remote));
+        Assert.False(FlowTracker.EndedQuiet(connection));
+        owners.Refresh();
+
+        cache.RecordMapping(Remote, "updates.example", TimeSpan.FromMinutes(-1));
+        cache.RecordMapping(Remote, "other.example", TimeSpan.FromMinutes(1));
+        tables.TickMs += (long)SocketOwners.QuietFlowEndsAfter.TotalMilliseconds;
+        tick += (long)SocketOwners.QuietFlowEndsAfter.TotalMilliseconds;
+        owners.Refresh();
+        Assert.Empty(tracker.GetActiveConnections());
+        Assert.True(FlowTracker.EndedQuiet(tracker.LookupConnection(Https)!));
+
+        Assert.True(owners.TryAdopt(Https, isOutbound: true));
+
+        var again = Assert.Single(tracker.GetActiveConnections());
+        Assert.False(FlowTracker.EndedQuiet(again));
+        Assert.Equal(1, again.BytesReceived);
+        Assert.Equal(["updates.example"], tracker.NamesOf(again, cache, Remote));
+
+        // One that really closed isn't open again for a late packet.
+        tables.Sockets.Clear();
+        owners.Refresh();
+        Assert.False(FlowTracker.EndedQuiet(tracker.LookupConnection(Https)!));
+    }
+
+    [Fact]
     public void WhenTheEngineStops_NoFlowIsLeftOpen()
     {
         var tracker = new FlowTracker();
