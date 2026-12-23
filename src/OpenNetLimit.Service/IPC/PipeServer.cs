@@ -134,6 +134,13 @@ public class PipeServer
                 throw;
             }
 
+            if (!IsFromThisPc(pipe))
+            {
+                _logger.LogWarning("Closed an IPC connection from another PC");
+                pipe.Dispose();
+                continue;
+            }
+
             if (Interlocked.Increment(ref _clients) > MaxClients)
             {
                 Interlocked.Decrement(ref _clients);
@@ -213,6 +220,24 @@ public class PipeServer
             outBufferSize: 4096,
             BuildPipeSecurity());
     }
+
+    /// <summary>
+    /// Whether the client runs on this PC. Windows also offers a pipe to other PCs over file
+    /// sharing, so anyone with an account here could read which apps are running and where they
+    /// connect. Turning away network logons in the pipe's rights would stop onl over SSH as well,
+    /// which runs here, so the check is on where the connection comes from.
+    /// </summary>
+    private static bool IsFromThisPc(NamedPipeServerStream pipe)
+    {
+        const int ErrorPipeLocal = 229;
+        var name = new char[256];
+        return !GetNamedPipeClientComputerName(pipe.SafePipeHandle, name, (uint)(name.Length * sizeof(char)))
+            && Marshal.GetLastPInvokeError() == ErrorPipeLocal;
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "GetNamedPipeClientComputerNameW", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetNamedPipeClientComputerName(SafePipeHandle pipe, [Out] char[] name, uint bytes);
 
     internal static PipeSecurity BuildPipeSecurity()
     {
@@ -784,7 +809,7 @@ public class PipeServer
     {
         if (_controlPlane.AutoPauseHandler is not { } set)
             return ErrorResponse("engine control unavailable");
-        if (!AutoPauseConfig.TryParseJson(payload, out var config, out var error) || config is null)
+        if (!AutoPauseConfig.TryApplyJson(payload, _controlPlane.GetAutoPauseConfig(), out var config, out var error) || config is null)
             return ErrorResponse(error ?? "invalid auto-pause configuration");
         var saved = await set(config);
         return JsonSerializer.Serialize(saved, JsonOptions);

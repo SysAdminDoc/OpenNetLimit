@@ -85,6 +85,14 @@ Name: "startminimized"; Description: "{cm:TaskStartMinimized}"; GroupDescription
 ; The installer registers the service itself, so the ZIP's service scripts stay out.
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "Install-Service.ps1,Uninstall-Service.ps1"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[InstallDelete]
+; The service files Install-Service.ps1 copied, once setup has taken the service over.
+Type: filesandordirs; Name: "{commonpf}\OpenNetLimit Service"
+
+[UninstallDelete]
+; Someone may have run the ZIP's script after setup. The uninstaller removes that service as well.
+Type: filesandordirs; Name: "{commonpf}\OpenNetLimit Service"
+
 [Icons]
 Name: "{group}\OpenNetLimit"; Filename: "{app}\OpenNetLimit.UI.exe"; WorkingDir: "{app}"
 Name: "{group}\{cm:UninstallProgram,OpenNetLimit}"; Filename: "{uninstallexe}"

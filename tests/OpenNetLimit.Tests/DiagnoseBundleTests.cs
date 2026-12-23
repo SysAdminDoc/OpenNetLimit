@@ -325,6 +325,33 @@ public sealed class DiagnoseBundleTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("Quota warning for Baldur's Gate: 3: 80% used (8/10 bytes)", "Quota warning for [REDACTED-APP]: 80% used (8/10 bytes)")]
+    [InlineData("Quota exceeded for chrome: 11/10 bytes — action: Block", "Quota exceeded for [REDACTED-APP]: 11/10 bytes — action: Block")]
+    [InlineData("Bandwidth alert: steam went over 5 MB/s", "Bandwidth alert: [REDACTED-APP]")]
+    [InlineData("Error stopping the packet interceptor for auto-pause (dota2)", "Error stopping the packet interceptor for auto-pause ([REDACTED-APP])")]
+    [InlineData(@"verification failed for C:\Program Files (x86)\Some Game\game.exe", "verification failed for [REDACTED-APP]")]
+    [InlineData(@"\\nas\tools\sync.exe is unsigned, and so is torrent.exe.", "[REDACTED-APP] is unsigned, and so is [REDACTED-APP].")]
+    [InlineData(@"C:\Program Files\OpenNetLimit\service\OpenNetLimit.Service.exe and svchost.exe", @"C:\Program Files\OpenNetLimit\service\OpenNetLimit.Service.exe and svchost.exe")]
+    public async Task CreateAsync_TheEventLogNamesNoAppsUnlessTheyWereAskedFor(string logged, string expected)
+    {
+        var dataDir = Path.Combine(_tempDir, "data-apps");
+        Directory.CreateDirectory(dataDir);
+        File.WriteAllText(Path.Combine(dataDir, "last-error.txt"), logged);
+        var sources = Quiet() with { ServiceEvents = _ => Task.FromResult($"Event[0]:\n  Description:\n{logged}\r\n\r\nEvent[1]:\n") };
+
+        foreach (var includeApps in new[] { false, true })
+        {
+            var zipPath = Path.Combine(_tempDir, $"diag-apps-{includeApps}.zip");
+            await DiagnoseBundle.CreateAsync(zipPath, includeApps, dataDir, (_, _) => Task.FromResult<string?>(null), sources);
+
+            using var zip = ZipFile.OpenRead(zipPath);
+            var shown = includeApps ? logged : expected;
+            Assert.Equal($"Event[0]:\n  Description:\n{shown}\r\n\r\nEvent[1]:\n", Read(zip, "service-events.txt"));
+            Assert.Equal(shown, Read(zip, "last-error.txt"));
+        }
+    }
+
     [Fact]
     public async Task CreateAsync_APartThatCantBeRead_IsAWarning_AndTheRestIsStillWritten()
     {

@@ -161,7 +161,7 @@ public static partial class DiagnoseBundle
         else
             WriteEntry(archive, "service-events.txt", string.IsNullOrWhiteSpace(eventsPart.Text)
                 ? "The Application event log has no entries from OpenNetLimit."
-                : RedactText(Capped(eventsPart.Text, MaxEventsText)), entries);
+                : RedactLog(Capped(eventsPart.Text, MaxEventsText), includeApps), entries);
         if (selfTest is not null)
             WriteEntry(archive, "last-selftest.txt", RedactText(Capped(selfTest, MaxSelfTestText)), entries);
 
@@ -198,7 +198,7 @@ public static partial class DiagnoseBundle
         }
 
         // 4. The service's data folder: last-error.txt and its state files, redacted
-        await TryCollectTextFileAsync(archive, Path.Combine(dataDir, "last-error.txt"), "last-error.txt", entries, warnings, ct);
+        await TryCollectTextFileAsync(archive, Path.Combine(dataDir, "last-error.txt"), "last-error.txt", includeApps, entries, warnings, ct);
         foreach (var file in DataFiles)
             await TryCollectJsonFileAsync(archive, Path.Combine(dataDir, file), $"data/{file}", includeApps, entries, warnings, ct);
         if (includeApps)
@@ -213,7 +213,7 @@ public static partial class DiagnoseBundle
             version = typeof(DiagnoseBundle).Assembly.GetName().Version?.ToString() ?? "unknown",
             generatedAtUtc = DateTime.UtcNow.ToString("O"),
             includeApps,
-            redacted = new[]
+            redacted = new List<string>(includeApps ? [] : ["App names and paths"])
             {
                 "API keys & tokens", "Webhook addresses", "Remote IP addresses and domains",
                 "Windows user profile names", "Email addresses", "Tokens in web addresses",
@@ -271,6 +271,21 @@ public static partial class DiagnoseBundle
         });
 
         return result;
+    }
+
+    /// <summary>
+    /// Text the service logged. It names apps in quota and alert warnings and in the paths of
+    /// programs it checked, so those go too unless they were asked for.
+    /// </summary>
+    internal static string RedactLog(string text, bool includeApps)
+    {
+        if (!includeApps)
+        {
+            text = AppInMessageRegex().Replace(text, "$1$2$3[REDACTED-APP]");
+            text = ProgramFileRegex().Replace(text, match =>
+                OwnProgramRegex().IsMatch(match.Value) ? match.Value : "[REDACTED-APP]");
+        }
+        return RedactText(text);
     }
 
     internal static string RedactJson(string json, bool includeApps)
@@ -491,6 +506,7 @@ public static partial class DiagnoseBundle
         ZipArchive archive,
         string filePath,
         string entryName,
+        bool includeApps,
         List<string> entries,
         List<string> warnings,
         CancellationToken ct)
@@ -500,7 +516,7 @@ public static partial class DiagnoseBundle
         try
         {
             var text = await File.ReadAllTextAsync(filePath, ct);
-            WriteEntry(archive, entryName, RedactText(text), entries);
+            WriteEntry(archive, entryName, RedactLog(text, includeApps), entries);
         }
         catch (Exception ex)
         {
@@ -557,6 +573,18 @@ public static partial class DiagnoseBundle
     // Backslashes, doubled backslashes (JSON) or forward slashes: C:\Users\x, C:\\Users\\x, C:/Users/x.
     [GeneratedRegex(@"(?i)([A-Z]:[\\/]+Users[\\/]+)([^\\/:*?""<>|\r\n]+)")]
     private static partial Regex UserProfilePathRegex();
+
+    /// <summary>The service's own messages that name an app, up to the name.</summary>
+    [GeneratedRegex(@"(?i)(\bQuota (?:warning|exceeded) for |\bA quota alert handler for )[^\r\n]+?(?=: [\d.,]+[%/]| failed\b)|(\bBandwidth alert: )[^\r\n]+|(\bfor auto-pause \()[^)\r\n]+")]
+    private static partial Regex AppInMessageRegex();
+
+    /// <summary>A program, with its folders when they're there. Only a full path can hold spaces.</summary>
+    [GeneratedRegex(@"(?i)(?:[A-Z]:\\|\\\\)[^""'<>|*?:\r\n]*?\.exe\b|[^\s\\/:""'<>|*?()\[\]]+\.exe\b")]
+    private static partial Regex ProgramFileRegex();
+
+    /// <summary>OpenNetLimit's own programs and the Windows ones it runs or watches, which say nothing about the person.</summary>
+    [GeneratedRegex(@"(?i)(?:^|\\)(?:OpenNetLimit[^\\]*|onl|svchost|sc|wevtutil)\.exe$")]
+    private static partial Regex OwnProgramRegex();
 
     [GeneratedRegex(@"\b\d{1,3}(?:\.\d{1,3}){3}\b")]
     private static partial Regex Ipv4Regex();

@@ -10,6 +10,11 @@ using OpenNetLimit.Service.Geo;
 using OpenNetLimit.Service.IPC;
 using OpenNetLimit.Service.Plugins;
 using OpenNetLimit.Service.Security;
+using OpenNetLimit.Service.Storage;
+
+// Before anything reads the folder: the saved API key and the country database are looked up
+// while the services are put together.
+var dataFolderWarnings = DataFolderAccess.Secure(EngineWorker.DefaultDataDir);
 
 var builder = Host.CreateApplicationBuilder(args);
 
@@ -37,7 +42,7 @@ builder.Services.AddSingleton<IRuleEngine>(services =>
 {
     var signers = services.GetRequiredService<AuthenticodeSignerCache>();
     OpenNetLimit.Core.Models.BandwidthRule.DefaultPublisherResolver = signers.GetCachedPublisher;
-    var engine = new RuleEngine { PublisherResolver = signers.GetCachedPublisher };
+    var engine = new RuleEngine { PublisherResolver = signers.GetCachedPublisher, PublisherUnchecked = signers.IsUnchecked };
     OpenNetLimit.Core.Models.BandwidthRule.DefaultActiveProfileProvider = () => engine.ActiveProfile;
     return engine;
 });
@@ -112,4 +117,10 @@ builder.Services.AddWindowsService(options =>
 var host = builder.Build();
 System.Diagnostics.Trace.Listeners.Add(new LoggerTraceListener(
     host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("OpenNetLimit.Engine")));
+if (dataFolderWarnings.Count > 0)
+{
+    var dataFolderLog = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("OpenNetLimit.DataFolder");
+    foreach (var warning in dataFolderWarnings)
+        dataFolderLog.LogWarning("{Warning}", warning);
+}
 host.Run();

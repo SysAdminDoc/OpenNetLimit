@@ -609,6 +609,52 @@ public class PipeServerTests
         Assert.Equal(elevated, PipeServer.IsClientElevated(serverEnd));
     }
 
+    [Fact]
+    public async Task AClientComingInOverTheNetwork_IsClosedWithoutAnAnswer()
+    {
+        // Windows offers a pipe to other PCs over file sharing, so anyone with an account on this one
+        // could read from theirs which apps run here and where they connect.
+        var pipeName = $"OpenNetLimit-test-{Guid.NewGuid():N}";
+        var logger = new RecordingLogger();
+        var server = CreateServer(new RuleEngine(), logger, pipeName);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var serving = server.StartAsync(cts.Token);
+        try
+        {
+            using var remote = new NamedPipeClientStream("localhost", pipeName, PipeDirection.InOut);
+            try
+            {
+                await remote.ConnectAsync(5000, cts.Token);
+            }
+            catch (Exception ex) when (ex is IOException or TimeoutException or UnauthorizedAccessException)
+            {
+                return; // This PC doesn't share files, so nothing reaches the pipe that way.
+            }
+            string? answer = null;
+            try
+            {
+                using var reader = new StreamReader(remote, Encoding.UTF8);
+                using var writer = new StreamWriter(remote, Encoding.UTF8) { AutoFlush = true };
+                await writer.WriteLineAsync("RULES");
+                answer = await reader.ReadLineAsync(cts.Token);
+            }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+            {
+                // Closed from the other side.
+            }
+            Assert.Null(answer);
+            Assert.Contains(logger.Messages, m => m.Contains("another PC", StringComparison.Ordinal));
+
+            // One from this PC is still served.
+            Assert.Equal("[]", await SendOnce(pipeName, "RULES", cts.Token));
+        }
+        finally
+        {
+            await cts.CancelAsync();
+            await serving;
+        }
+    }
+
     /// <summary>Connects as the UI does, sends one line and reads one back. Null when the pipe closed first.</summary>
     private static async Task<string?> SendOnce(string pipeName, string line, CancellationToken ct)
     {

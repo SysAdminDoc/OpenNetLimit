@@ -3,7 +3,11 @@ param()
 
 $ErrorActionPreference = 'Stop'
 $serviceName = 'OpenNetLimit'
-$serviceExecutable = Join-Path $PSScriptRoot 'service\OpenNetLimit.Service.exe'
+$source = Join-Path $PSScriptRoot 'service'
+# The service runs as SYSTEM, so its files go where only administrators can change them. In a
+# folder like C:\Tools any user could swap the program for one of their own.
+$serviceFolder = Join-Path $env:ProgramFiles 'OpenNetLimit Service'
+$serviceExecutable = Join-Path $serviceFolder 'OpenNetLimit.Service.exe'
 
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = [Security.Principal.WindowsPrincipal]::new($identity)
@@ -14,12 +18,31 @@ if (-not $isAdministrator) {
     exit 1
 }
 
-if (-not (Test-Path -LiteralPath $serviceExecutable -PathType Leaf)) {
-    Write-Error "Service executable not found: $serviceExecutable"
+if (-not (Test-Path -LiteralPath (Join-Path $source 'OpenNetLimit.Service.exe') -PathType Leaf)) {
+    Write-Error "Service executable not found in $source"
     exit 1
 }
 
 $existing = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+if ($null -ne $existing -and $existing.Status -ne 'Stopped') {
+    Stop-Service -Name $serviceName -Force
+    $existing.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(15))
+}
+# The driver keeps its own file open until it unloads. It says so when it isn't there, which is fine.
+& sc.exe stop WinDivert | Out-Null
+
+# The folder is replaced, so nothing from an older version stays behind.
+for ($try = 1; Test-Path -LiteralPath $serviceFolder; $try++) {
+    try {
+        Remove-Item -LiteralPath $serviceFolder -Recurse -Force
+    }
+    catch {
+        if ($try -ge 10) { throw }
+        Start-Sleep -Seconds 1
+    }
+}
+Copy-Item -LiteralPath $source -Destination $serviceFolder -Recurse
+
 if ($null -eq $existing) {
     New-Service `
         -Name $serviceName `
@@ -29,14 +52,15 @@ if ($null -eq $existing) {
         -StartupType Automatic | Out-Null
 }
 else {
-    if ($existing.Status -ne 'Stopped') {
-        Stop-Service -Name $serviceName -Force
-        $existing.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(15))
-    }
-
-    & sc.exe config $serviceName binPath= ('"{0}"' -f $serviceExecutable) start= auto | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        throw "Could not update the $serviceName service. sc.exe returned $LASTEXITCODE."
+    # Not sc.exe: Windows PowerShell drops the quotes around the path on the way to it, and
+    # Windows then tries C:\Program.exe before a service under C:\Program Files.
+    $change = Get-CimInstance -ClassName Win32_Service -Filter "Name='$serviceName'" |
+        Invoke-CimMethod -MethodName Change -Arguments @{
+            PathName  = '"{0}"' -f $serviceExecutable
+            StartMode = 'Automatic'
+        }
+    if ($change.ReturnValue -ne 0) {
+        throw "Could not update the $serviceName service. Windows returned $($change.ReturnValue)."
     }
 }
 

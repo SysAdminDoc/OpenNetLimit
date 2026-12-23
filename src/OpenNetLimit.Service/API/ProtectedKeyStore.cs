@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using OpenNetLimit.Service.Storage;
 
 namespace OpenNetLimit.Service.API;
 
@@ -21,7 +22,7 @@ public static class ProtectedKeyStore
         if (key is not null)
             return key;
 
-        key = LoadFromDpapiLegacy();
+        key = LoadFromDpapiLegacy(LegacyKeyFilePath, DataFolderAccess.HasTrustedOwner);
         if (key is not null)
         {
             try
@@ -114,14 +115,18 @@ public static class ProtectedKeyStore
             throw new InvalidOperationException($"CredDelete failed: {error}");
     }
 
-    private static string? LoadFromDpapiLegacy()
+    /// <summary>
+    /// Any account on this PC can protect data with its machine-wide DPAPI key, so decrypting it
+    /// proves nothing about who saved it. Only the file's owner does.
+    /// </summary>
+    internal static string? LoadFromDpapiLegacy(string path, Func<string, bool> hasTrustedOwner)
     {
-        if (!File.Exists(LegacyKeyFilePath))
+        if (!File.Exists(path) || !hasTrustedOwner(path))
             return null;
 
         try
         {
-            var encrypted = File.ReadAllBytes(LegacyKeyFilePath);
+            var encrypted = File.ReadAllBytes(path);
             var decrypted = ProtectedData.Unprotect(encrypted, null, DataProtectionScope.LocalMachine);
             return Encoding.UTF8.GetString(decrypted);
         }
