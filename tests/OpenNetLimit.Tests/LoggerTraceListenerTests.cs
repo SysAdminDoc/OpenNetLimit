@@ -26,6 +26,23 @@ public class LoggerTraceListenerTests
         }
     }
 
+    private sealed class FullEventLog : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => throw new InvalidOperationException("The event log file is full");
+    }
+
+    [Fact]
+    public void ALogThatCantBeWritten_DoesntReachTheLoopThatReported()
+    {
+        var listener = new LoggerTraceListener(new FullEventLog());
+
+        listener.TraceEvent(null, "", TraceEventType.Error, 0, "NetworkLoop error (1)");
+        listener.WriteLine("anything");
+    }
+
     [Fact]
     public void PacketLoopError_ReachesTheServiceLog()
     {

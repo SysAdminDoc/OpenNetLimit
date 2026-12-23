@@ -25,6 +25,12 @@ public interface IFlowTracker
     void PurgeStale(TimeSpan maxAge);
 
     /// <summary>
+    /// Drops every flow, open or closed. For when the engine stops: nothing reports the end of a
+    /// flow from then on, and one still going is found again by its socket after the next start.
+    /// </summary>
+    void Clear();
+
+    /// <summary>
     /// Raised in <see cref="ForgetProcess"/> and <see cref="ForgetHeldProcess"/> before the flows
     /// go, with the process ID and the time the sweep goes by (null when everything of the ID
     /// goes), then the same time by the tick count when it has one, so whatever else could hand a

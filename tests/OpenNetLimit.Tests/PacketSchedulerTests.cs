@@ -103,6 +103,26 @@ public class PacketSchedulerTests
     }
 
     [Fact]
+    public void AFullUploadLine_LeavesRoomForTheSameAppsDownloads()
+    {
+        using var scheduler = new PacketScheduler();
+        var packetData = new byte[64];
+        var upload = new WinDivertAddress[1];
+        upload[0].Outbound = true;
+        var download = new WinDivertAddress[1];
+
+        for (int i = 0; i < PacketScheduler.MaxQueuePerProcess; i++)
+            scheduler.Enqueue(42, packetData, upload, TimeSpan.FromMilliseconds(500));
+
+        Assert.False(scheduler.HasRoom(42, Guid.Empty, isOutbound: true));
+        Assert.True(scheduler.HasRoom(42, Guid.Empty, isOutbound: false));
+        scheduler.Enqueue(42, packetData, download, TimeSpan.FromMilliseconds(500));
+        Assert.Equal(0, scheduler.TotalDropped);
+        scheduler.Enqueue(42, packetData, upload, TimeSpan.FromMilliseconds(500));
+        Assert.Equal(1, scheduler.TotalDropped);
+    }
+
+    [Fact]
     public void Enqueue_MultipleProcesses_SeparateQueues()
     {
         using var scheduler = new PacketScheduler();

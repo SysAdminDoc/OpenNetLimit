@@ -254,6 +254,68 @@ public class SocketOwnersTests
     }
 
     [Fact]
+    public void AFlowThatEndedOnASocketStillOpen_IsNotKept()
+    {
+        var tracker = new FlowTracker();
+        var tables = new FakeTables();
+        tables.Sockets.Add(new OpenSocket(TransportProtocol.Tcp, System.Net.IPAddress.Any, 51000, 4242));
+        var owners = tables.Create(tracker);
+        owners.Refresh();
+        owners.TryAdopt(Https, isOutbound: true);
+        Assert.Equal(1, owners.AdoptedFlowCount);
+
+        tracker.UnregisterFlow(Https);
+        owners.Refresh();
+
+        Assert.Equal(0, owners.AdoptedFlowCount);
+    }
+
+    [Fact]
+    public void AnAdoptedFlowWithNothingLeftToMove_EndsAfterAWhile()
+    {
+        var tracker = new FlowTracker();
+        var tables = new FakeTables();
+        tables.Sockets.Add(new OpenSocket(TransportProtocol.Tcp, System.Net.IPAddress.Any, 51000, 4242));
+        var owners = tables.Create(tracker);
+        owners.Refresh();
+        owners.TryAdopt(Https, isOutbound: true);
+        var connection = tracker.LookupConnection(Https)!;
+        var almost = (long)SocketOwners.QuietFlowEndsAfter.TotalMilliseconds - 1;
+
+        connection.AddBytesReceived(1);
+        tables.TickMs += almost;
+        owners.Refresh();
+        tables.TickMs += almost;
+        owners.Refresh();
+        Assert.Single(tracker.GetActiveConnections());
+
+        tables.TickMs += 1;
+        owners.Refresh();
+
+        Assert.Empty(tracker.GetActiveConnections());
+        Assert.Equal(0, owners.AdoptedFlowCount);
+    }
+
+    [Fact]
+    public void WhenTheEngineStops_NoFlowIsLeftOpen()
+    {
+        var tracker = new FlowTracker();
+        var tables = new FakeTables();
+        tables.Sockets.Add(new OpenSocket(TransportProtocol.Tcp, Local, 51000, 4242));
+        var owners = tables.Create(tracker);
+        owners.Refresh();
+        owners.TryAdopt(Https, isOutbound: true);
+        tracker.RegisterFlow(new FlowKey(TransportProtocol.Tcp, Local, 51001, Remote, 443), 4243, "other", null);
+
+        owners.EndAll();
+
+        Assert.Empty(tracker.GetActiveConnections());
+        Assert.Equal(0, owners.AdoptedFlowCount);
+        // One still going is found again by its socket.
+        Assert.True(owners.TryAdopt(Https, isOutbound: true));
+    }
+
+    [Fact]
     public void ClosedSocket_EndsItsAdoptedFlow()
     {
         var tracker = new FlowTracker();

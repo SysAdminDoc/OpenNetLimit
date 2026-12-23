@@ -49,6 +49,10 @@ public sealed class PacketScheduler : IDisposable
 
     private readonly ThrottledTrace _sendFailures = new(TimeSpan.FromMinutes(1));
 
+    /// <summary>
+    /// Packets a process can have waiting in one direction. Each direction has its own cap, so an
+    /// upload that fills its line doesn't get the same app's downloads dropped.
+    /// </summary>
     public const int MaxQueuePerProcess = 512;
     public static readonly TimeSpan MaxDelay = TimeSpan.FromSeconds(2);
 
@@ -149,11 +153,13 @@ public sealed class PacketScheduler : IDisposable
         SignalWake();
     }
 
-    /// <summary>Whether a process's queue (or a specific connection-filtered rule lane) can take another packet.</summary>
-    public bool HasRoom(uint processId) => HasRoom(processId, Guid.Empty);
-
-    internal bool HasRoom(uint processId, Guid ruleId) =>
-        !_queues.TryGetValue(new QueueKey(processId, ruleId), out var queue) || queue.Count < MaxQueuePerProcess;
+    /// <summary>
+    /// Whether a process's queue (or a specific connection-filtered rule's) can take another packet
+    /// in one direction.
+    /// </summary>
+    internal bool HasRoom(uint processId, Guid ruleId, bool isOutbound) =>
+        !_queues.TryGetValue(new QueueKey(processId, ruleId), out var queue)
+        || queue.CountIn(ProcessPacketQueue.LaneOf(isOutbound)) < MaxQueuePerProcess;
 
     /// <summary>
     /// Whether a process still has packets waiting, or on their way out, in one direction. A packet
@@ -641,7 +647,7 @@ internal readonly struct QueuedPacket
 internal enum EnqueueResult { Added, Full, Retired }
 
 /// <summary>
-/// One process's delayed packets: a first-in, first-out line per direction, capped together. A
+/// One process's delayed packets: a first-in, first-out line per direction, each with its own cap. A
 /// packet the pacer has taken but not yet sent still counts as waiting, so nothing behind it can
 /// overtake it in that window.
 /// </summary>
@@ -653,7 +659,6 @@ internal sealed class ProcessPacketQueue
     private readonly Queue<QueuedPacket>[] _lanes = [new Queue<QueuedPacket>(), new Queue<QueuedPacket>()];
     private readonly int[] _inFlight = new int[LaneCount];
     private readonly int _maxSize;
-    private int _count;
     private bool _retired;
     public long LastActivityTimestamp = Stopwatch.GetTimestamp();
 
@@ -671,18 +676,18 @@ internal sealed class ProcessPacketQueue
         {
             if (_retired)
                 return EnqueueResult.Retired;
-            if (_count >= _maxSize)
+            if (_lanes[packet.Lane].Count >= _maxSize)
                 return EnqueueResult.Full;
             _lanes[packet.Lane].Enqueue(packet);
-            _count++;
             return EnqueueResult.Added;
         }
     }
 
-    /// <summary>Packets waiting in both directions.</summary>
-    public int Count
+    /// <summary>Packets waiting in one direction.</summary>
+    public int CountIn(int lane)
     {
-        get { lock (_lock) return _count; }
+        lock (_lock)
+            return _lanes[lane].Count;
     }
 
     public bool TryPeek(int lane, out QueuedPacket packet)
@@ -700,7 +705,6 @@ internal sealed class ProcessPacketQueue
         {
             if (!_lanes[lane].TryDequeue(out packet))
                 return false;
-            _count--;
             _inFlight[lane]++;
             return true;
         }
@@ -710,10 +714,7 @@ internal sealed class ProcessPacketQueue
     {
         lock (_lock)
         {
-            if (!_lanes[lane].TryDequeue(out packet))
-                return false;
-            _count--;
-            return true;
+            return _lanes[lane].TryDequeue(out packet);
         }
     }
 
@@ -734,7 +735,7 @@ internal sealed class ProcessPacketQueue
     {
         lock (_lock)
         {
-            if (_count > 0 || _inFlight[0] > 0 || _inFlight[1] > 0
+            if (_lanes[0].Count > 0 || _lanes[1].Count > 0 || _inFlight[0] > 0 || _inFlight[1] > 0
                 || now - Volatile.Read(ref LastActivityTimestamp) <= idleTicks)
                 return false;
             _retired = true;
@@ -757,7 +758,6 @@ internal sealed class ProcessPacketQueue
                     released++;
                 }
             }
-            _count = 0;
             return released;
         }
     }

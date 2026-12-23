@@ -93,6 +93,86 @@ public class WinDivertInterceptorTests
     }
 
     [Fact]
+    public void ADomainRule_HoldsForAConnectionThatOutlivesTheLookup()
+    {
+        long tick = 1_000;
+        var flows = new FlowTracker(() => DateTime.UtcNow, () => tick);
+        var rules = new RuleEngine();
+        rules.AddRule(new BandwidthRule { ProcessName = "game", Action = RuleAction.Block, DnsDomainFilter = "*.updates.example" });
+        using var monitor = NewMonitor();
+        using var interceptor = new WinDivertInterceptor(flows, new ProcessRateLimiter(), rules, monitor,
+            new DriverPreflightTests.FakeDriverService(), new FakeServiceHosts());
+        var updates = new FlowKey(TransportProtocol.Tcp, Pc, 50123, Server, 443);
+        bool Passes() => interceptor.ProcessNetworkPacket(Ipv4Tcp(Server, 443, Pc, 50123, 1000), Network(outbound: false));
+
+        interceptor.DnsCache.RecordMapping(Server, "cdn.updates.example", TimeSpan.FromMinutes(1));
+        flows.RegisterFlow(updates, 4242, "game", null);
+        Assert.False(Passes());
+
+        // The answer's time runs out, and the game goes on downloading.
+        interceptor.DnsCache.RecordMapping(Server, "cdn.updates.example", TimeSpan.FromMinutes(-1));
+        Assert.False(Passes());
+
+        // The address is looked up again for something else, long after this connection opened.
+        tick += (long)FlowTracker.NamesSettleAfter.TotalMilliseconds;
+        interceptor.DnsCache.RecordMapping(Server, "www.other.example", TimeSpan.FromMinutes(1));
+        Assert.False(Passes());
+
+        // A connection opened now is for the new name.
+        flows.UnregisterFlow(updates);
+        flows.RegisterFlow(updates, 4242, "game", null);
+        Assert.True(Passes());
+    }
+
+    [Fact]
+    public void ALookupReportedAfterTheFirstPackets_StillNamesTheConnection()
+    {
+        long tick = 1_000;
+        var flows = new FlowTracker(() => DateTime.UtcNow, () => tick);
+        var cache = new DnsDomainCache();
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Tcp, Pc, 50123, Server, 443), 4242, "game", null);
+        var connection = flows.LookupConnection(new FlowKey(TransportProtocol.Tcp, Pc, 50123, Server, 443))!;
+        Assert.Null(flows.NamesOf(connection, cache, Server));
+
+        cache.RecordMapping(Server, "old.example");
+        Assert.Equal(["old.example"], flows.NamesOf(connection, cache, Server));
+        cache.RecordMapping(Server, "right.example");
+        Assert.Equal(["right.example"], flows.NamesOf(connection, cache, Server));
+
+        // Never named yet, it takes a name whenever one comes.
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Tcp, Pc, 50124, Server, 443), 4242, "game", null);
+        var second = flows.LookupConnection(new FlowKey(TransportProtocol.Tcp, Pc, 50124, Server, 443))!;
+        tick += 60_000;
+        Assert.Equal(["right.example"], flows.NamesOf(second, cache, Server));
+    }
+
+    [Fact]
+    public void APacketTheLimitDrops_CountsForNothing()
+    {
+        var flows = new FlowTracker();
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Tcp, Pc, 50123, Server, 443), 4242, "game", null);
+        var limiter = new ProcessRateLimiter();
+        limiter.SetLimit(4242, 1_000, 1_000);
+        using var monitor = NewMonitor();
+        using var interceptor = new WinDivertInterceptor(flows, limiter, new RuleEngine(), monitor,
+            new DriverPreflightTests.FakeDriverService(), new FakeServiceHosts());
+        var packet = Ipv4Tcp(Server, 443, Pc, 50123, 1400);
+
+        long let = 0;
+        for (int i = 0; i < 400; i++)
+        {
+            long dropped = interceptor.TotalDropped;
+            interceptor.ProcessNetworkPacket(packet, Network(outbound: false));
+            if (interceptor.TotalDropped == dropped)
+                let++;
+        }
+
+        Assert.InRange(let, 1, 399);
+        Assert.Equal(let * 1400, Assert.Single(monitor.GetAllProcesses()).TotalBytesReceived);
+        Assert.Equal(let * 1400, Assert.Single(flows.GetActiveConnections()).BytesReceived);
+    }
+
+    [Fact]
     public void APacketNoProgramOwns_LeavesLookupsAcksAndTheLocalNetworkFree()
     {
         using var monitor = NewMonitor();

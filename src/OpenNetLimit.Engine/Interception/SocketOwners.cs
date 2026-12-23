@@ -47,7 +47,18 @@ internal sealed class SocketOwners
     private readonly Func<long> _clock;
     private readonly Func<DateTime> _utcNow;
     private readonly Func<long> _tickMs;
-    private readonly ConcurrentDictionary<FlowKey, (SocketKey Socket, uint ProcessId)> _adopted = new();
+    /// <summary>
+    /// How long an adopted flow can go without moving a byte before it's taken for closed. A
+    /// socket that takes connections, or a UDP one with many peers, stays open long after any one
+    /// of its flows ends. One that was only quiet is adopted again with its next packet.
+    /// </summary>
+    internal static readonly TimeSpan QuietFlowEndsAfter = TimeSpan.FromMinutes(10);
+
+    /// <param name="Moved">The bytes the flow had moved when a read last saw it move.</param>
+    /// <param name="MovedAtMs">The tick count of that read.</param>
+    private readonly record struct AdoptedFlow(SocketKey Socket, uint ProcessId, long Moved, long MovedAtMs);
+
+    private readonly ConcurrentDictionary<FlowKey, AdoptedFlow> _adopted = new();
     private readonly object _refreshLock = new();
     private volatile Dictionary<SocketKey, Owner> _owners = new();
     private long _lastReadStarted = long.MinValue;
@@ -125,11 +136,33 @@ internal sealed class SocketOwners
 
         foreach (var (flowKey, adopted) in _adopted)
         {
-            if (owners.TryGetValue(adopted.Socket, out var owner) && owner.ProcessId == adopted.ProcessId)
+            // The flow layer reported its end after all, or its process is gone.
+            if (_flowTracker.LookupConnection(flowKey) is not { IsActive: true } connection)
+            {
+                _adopted.TryRemove(KeyValuePair.Create(flowKey, adopted));
                 continue;
+            }
+            if (owners.TryGetValue(adopted.Socket, out var owner) && owner.ProcessId == adopted.ProcessId)
+            {
+                long moved = connection.BytesSent + connection.BytesReceived;
+                if (moved != adopted.Moved)
+                {
+                    _adopted.TryUpdate(flowKey, adopted with { Moved = moved, MovedAtMs = readAt.TickMs }, adopted);
+                    continue;
+                }
+                if (TimeSpan.FromMilliseconds(readAt.TickMs - adopted.MovedAtMs) < QuietFlowEndsAfter)
+                    continue;
+            }
             _flowTracker.UnregisterFlow(flowKey);
             _adopted.TryRemove(flowKey, out _);
         }
+    }
+
+    /// <summary>Drops every flow once the engine has stopped, adopted or not.</summary>
+    public void EndAll()
+    {
+        _adopted.Clear();
+        _flowTracker.Clear();
     }
 
     /// <summary>
@@ -292,7 +325,7 @@ internal sealed class SocketOwners
         // its ID went to another, the flow goes with it.
         _flowTracker.RegisterFlow(flowKey, owner.ProcessId, owner.Identity.Name, owner.Identity.Path, owner.IdentifiedAt,
             owner.IdentifiedAtMs);
-        _adopted[flowKey] = (socket, owner.ProcessId);
+        _adopted[flowKey] = new AdoptedFlow(socket, owner.ProcessId, 0, _tickMs());
         return true;
     }
 

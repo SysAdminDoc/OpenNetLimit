@@ -201,6 +201,31 @@ public sealed class AskModeTests
     }
 
     [Fact]
+    public void AnAnswer_ReplacesOnlyItsOwnEarlierAnswerThatRanOut()
+    {
+        var prompt = new AskPrompt { ProcessName = "tool", ProcessPath = AppPath };
+        BandwidthRule Answer(Action<BandwidthRule>? change = null)
+        {
+            var rule = AskRules.RuleFor(prompt, new AskAnswer { Id = prompt.Id, Choice = AskChoice.Allow });
+            rule.ActiveUntil = DateTime.UtcNow.AddHours(-1);
+            change?.Invoke(rule);
+            return rule;
+        }
+        var answer = AskRules.RuleFor(prompt, new AskAnswer { Id = prompt.Id, Choice = AskChoice.Allow });
+
+        Assert.True(AskRules.Replaces(answer, Answer()));
+        Assert.False(AskRules.Replaces(answer, answer));
+        Assert.False(AskRules.Replaces(answer, Answer(r => r.ActiveUntil = DateTime.UtcNow.AddHours(1))));
+        Assert.False(AskRules.Replaces(answer, Answer(r => r.ActiveUntil = null)));
+        Assert.False(AskRules.Replaces(answer, Answer(r => r.ProcessPath = @"C:\Other\tool.exe")));
+        Assert.False(AskRules.Replaces(answer, Answer(r => r.Name = "Evenings")));
+        Assert.False(AskRules.Replaces(answer, Answer(r => r.Enabled = false)));
+        Assert.False(AskRules.Replaces(answer, Answer(r => r.RemotePortFilter = 443)));
+        Assert.False(AskRules.Replaces(answer, Answer(r => r.Quota = new QuotaConfig { LimitBytes = 1 << 30 })));
+        Assert.False(AskRules.Replaces(answer, Answer(r => r.ProfileName = "Travel")));
+    }
+
+    [Fact]
     public void ALimitWithNoRate_IsRefused()
     {
         var prompt = new AskPrompt { ProcessName = "tool" };
@@ -354,6 +379,50 @@ public sealed class AskModeTests
 
         Assert.Equal(AskGate.Verdict.Pass, verdict);
         Assert.Empty(gate.Pending());
+    }
+
+    /// <summary>
+    /// The signature of a program that just started (or just updated) is checked in the
+    /// background, and until it's known no rule for its publisher matches.
+    /// </summary>
+    [Fact]
+    public void AProgramWithARuleForItsPublisher_IsntAskedAboutWhileItsSignatureIsChecked()
+    {
+        var gate = NewGate();
+        string? publisher = null;
+        bool isChecked = false;
+        var rules = new RuleEngine { PublisherResolver = _ => publisher, PublisherUnchecked = _ => !isChecked };
+        rules.AddRule(new BandwidthRule { ProcessName = "tool", PublisherFilter = "Contoso Ltd.", Action = RuleAction.Allow });
+        AskGate.Verdict Packet() => gate.Check(100, "tool", AppPath, ProcessProtection.None, loopback: false, Remote, 443, "Tcp",
+            "example.com", () => rules.HasRuleFor("tool", AppPath), () => rules.AwaitsPublisherOf("tool", AppPath));
+
+        var before = Packet();
+        var askedBefore = gate.Pending().Count;
+        publisher = "Contoso Ltd.";
+        isChecked = true;
+        var after = Packet();
+
+        Assert.Equal(AskGate.Verdict.Hold, before);
+        Assert.Equal(0, askedBefore);
+        Assert.Equal(AskGate.Verdict.Pass, after);
+        Assert.Empty(gate.Pending());
+    }
+
+    [Fact]
+    public void AProgramSignedBySomeoneElse_IsAskedAboutOnceItsSignatureIsChecked()
+    {
+        var gate = NewGate();
+        bool isChecked = false;
+        var rules = new RuleEngine { PublisherResolver = _ => isChecked ? "Someone Else" : null, PublisherUnchecked = _ => !isChecked };
+        rules.AddRule(new BandwidthRule { ProcessName = "tool", PublisherFilter = "Contoso Ltd.", Action = RuleAction.Allow });
+        AskGate.Verdict Packet() => gate.Check(100, "tool", AppPath, ProcessProtection.None, loopback: false, Remote, 443, "Tcp",
+            "example.com", () => rules.HasRuleFor("tool", AppPath), () => rules.AwaitsPublisherOf("tool", AppPath));
+
+        Assert.Equal(AskGate.Verdict.Hold, Packet());
+        isChecked = true;
+
+        Assert.Equal(AskGate.Verdict.HoldAndAsk, Packet());
+        Assert.Single(gate.Pending());
     }
 
     [Fact]

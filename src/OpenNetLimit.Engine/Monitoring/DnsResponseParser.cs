@@ -53,8 +53,10 @@ public static class DnsResponseParser
         // canonical name and the originally queried alias(es) (e.g. www.youtube.com -> CDN).
         Dictionary<string, List<string>>? cnameAliases = null;
         var addressRecords = new List<DnsRecord>();
+        int aliasCount = 0;
 
-        for (int i = 0; i < anCount && offset < payload.Length; i++)
+        for (int i = 0; i < anCount && offset < payload.Length
+            && addressRecords.Count < MaxRecords; i++)
         {
             var nameResult = ReadName(payload, offset);
             if (nameResult is null) break;
@@ -83,7 +85,7 @@ public static class DnsResponseParser
                 var ip = new IPAddress(payload.Slice(offset, 16));
                 addressRecords.Add(new DnsRecord(name, ip, TimeSpan.FromSeconds(Math.Max(ttl, 60))));
             }
-            else if (type == 5 && rdLength > 0) // CNAME record
+            else if (type == 5 && rdLength > 0 && aliasCount < MaxRecords) // CNAME record
             {
                 var targetResult = ReadName(payload, offset);
                 if (targetResult is { } target && !string.IsNullOrEmpty(target.name) && !string.IsNullOrEmpty(name))
@@ -92,6 +94,7 @@ public static class DnsResponseParser
                     if (!cnameAliases.TryGetValue(target.name, out var aliases))
                         cnameAliases[target.name] = aliases = [];
                     aliases.Add(name);
+                    aliasCount++;
                 }
             }
 
@@ -157,7 +160,7 @@ public static class DnsResponseParser
         isResponse = (message[2] & 0x80) != 0;
         if (BinaryPrimitives.ReadUInt16BigEndian(message[4..]) != 1)
             return false;
-        if (ReadName(message, 12) is not { } question || question.name.Length is 0 or > MaxNameLength)
+        if (ReadName(message, 12) is not { } question || question.name.Length == 0)
             return false;
         name = question.name;
         return true;
@@ -203,6 +206,10 @@ public static class DnsResponseParser
         return -1;
     }
 
+    /// <summary>
+    /// A name in dotted form, or null when it's cut off or longer than DNS allows. Pointers let a
+    /// few bytes stand for a name as long as the whole message, once for every record.
+    /// </summary>
     private static (string name, int newOffset)? ReadName(ReadOnlySpan<byte> data, int offset)
     {
         var sb = new StringBuilder(64);
@@ -233,6 +240,7 @@ public static class DnsResponseParser
             offset++;
             if (offset + len > data.Length) return null;
 
+            if (sb.Length + 1 + len > MaxNameLength) return null;
             if (!first) sb.Append('.');
             first = false;
 

@@ -282,6 +282,44 @@ public class DnsDomainTests
         Assert.True(cache.LookupDomains(first)!.Count <= DnsDomainCache.MaxNamesPerAddress);
     }
 
+    [Fact]
+    public void DnsResponseParser_NamesPointedAtOverAndOver_StayWithinDnsLimits()
+    {
+        // One long name and thousands of records that each point back at it, every one of them
+        // once built out to its full length.
+        var ms = new System.IO.MemoryStream();
+        var writer = new System.IO.BinaryWriter(ms);
+        const int recordCount = 3000;
+        writer.Write((ushort)0x1234);
+        writer.Write(SwapBytes((ushort)0x8180));
+        writer.Write(SwapBytes((ushort)0));
+        writer.Write(SwapBytes((ushort)(recordCount + 1)));
+        writer.Write(SwapBytes((ushort)0));
+        writer.Write(SwapBytes((ushort)0));
+        void Address(int i)
+        {
+            writer.Write(SwapBytes((ushort)1));
+            writer.Write(SwapBytes((ushort)1));
+            writer.Write(SwapBytes((uint)300));
+            writer.Write(SwapBytes((ushort)4));
+            writer.Write(new byte[] { 10, 0, (byte)(i >> 8), (byte)i });
+        }
+        WriteDnsName(writer, "short.example");
+        Address(0);
+        int longName = (int)ms.Position;
+        WriteDnsName(writer, string.Join('.', Enumerable.Repeat(new string('a', 60), 80)));
+        Address(1);
+        for (int i = 2; i < recordCount; i++)
+        {
+            writer.Write(SwapBytes((ushort)(0xC000 | longName)));
+            Address(i);
+        }
+
+        var records = DnsResponseParser.ParseResponse(ms.ToArray());
+
+        Assert.Equal("short.example", Assert.Single(records).Domain);
+    }
+
     private static readonly IPAddress Pc = IPAddress.Parse("192.168.1.27");
     private static readonly IPAddress Resolver = IPAddress.Parse("1.1.1.1");
 

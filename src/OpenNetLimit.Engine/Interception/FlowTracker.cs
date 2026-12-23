@@ -33,6 +33,33 @@ public class FlowTracker : IFlowTracker
     private sealed class Tracked : ConnectionInfo
     {
         public long? IdentifiedAtMs { get; init; }
+
+        /// <summary>The names the far end was looked up by when the flow was new; see <see cref="NamesOf"/>.</summary>
+        public IReadOnlyList<string>? RemoteNames { get; set; }
+
+        /// <summary>By the tick count, until when a newer lookup can still say what those names are.</summary>
+        public long NamesSettleAtMs { get; init; }
+    }
+
+    /// <summary>
+    /// How long after a flow starts a lookup can still be the one it was opened for. Windows'
+    /// report of a lookup can come in after the first packets.
+    /// </summary>
+    internal static readonly TimeSpan NamesSettleAfter = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// The names a flow's far end was looked up by when the flow was opened. A lookup's answer is
+    /// only good for a minute or so, while a download can last for hours, and by then the address
+    /// can have been looked up again under another name. So once the flow has names and is past
+    /// <see cref="NamesSettleAfter"/>, it keeps them.
+    /// </summary>
+    internal IReadOnlyList<string>? NamesOf(ConnectionInfo connection, DnsDomainCache cache, System.Net.IPAddress remote)
+    {
+        if (connection is not Tracked flow)
+            return cache.LookupDomains(remote);
+        if (flow.RemoteNames is null || _tickMs() < flow.NamesSettleAtMs)
+            flow.RemoteNames = cache.LookupDomains(remote) ?? flow.RemoteNames;
+        return flow.RemoteNames;
     }
 
     /// <summary>
@@ -95,7 +122,8 @@ public class FlowTracker : IFlowTracker
             ProcessPath = processPath,
             EstablishedAt = registeredAt,
             IdentifiedAt = namedAt,
-            IdentifiedAtMs = namedAtMs
+            IdentifiedAtMs = namedAtMs,
+            NamesSettleAtMs = now.TickMs + (long)NamesSettleAfter.TotalMilliseconds
         };
         var stored = _flows.AddOrUpdate(flowKey, connection, (_, existing) =>
         {
@@ -115,7 +143,10 @@ public class FlowTracker : IFlowTracker
                 // Named again, it's still the connection it was.
                 EstablishedAt = existing.ProcessId == processId ? existing.EstablishedAt : registeredAt,
                 IdentifiedAt = namedAt,
-                IdentifiedAtMs = namedAtMs
+                IdentifiedAtMs = namedAtMs,
+                // Closed and opened again, it can be for another name.
+                RemoteNames = existing.IsActive ? (existing as Tracked)?.RemoteNames : null,
+                NamesSettleAtMs = now.TickMs + (long)NamesSettleAfter.TotalMilliseconds
             };
             updated.AddBytesSent(existing.BytesSent);
             updated.AddBytesReceived(existing.BytesReceived);
@@ -195,6 +226,8 @@ public class FlowTracker : IFlowTracker
                 EstablishedAt = existing.EstablishedAt,
                 IdentifiedAt = existing.IdentifiedAt,
                 IdentifiedAtMs = (existing as Tracked)?.IdentifiedAtMs,
+                RemoteNames = (existing as Tracked)?.RemoteNames,
+                NamesSettleAtMs = (existing as Tracked)?.NamesSettleAtMs ?? 0,
                 ClosedAt = _utcNow()
             };
             // What it moved stays with it: the connection list shows a closed flow's totals, and
@@ -339,4 +372,6 @@ public class FlowTracker : IFlowTracker
         foreach (var key in staleKeys)
             _flows.TryRemove(key, out _);
     }
+
+    public void Clear() => _flows.Clear();
 }

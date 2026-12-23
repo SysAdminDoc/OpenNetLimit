@@ -29,6 +29,9 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     private const int MaxRecentBlockedLogs = 1024;
     private const long BlockedLogCooldownMs = 3_000;
     private readonly DnsDomainCache _dnsCache = new();
+
+    /// <summary>What addresses were looked up by. Tests put names in.</summary>
+    internal DnsDomainCache DnsCache => _dnsCache;
     private readonly EtwDnsWatcher _etwDns;
     private readonly TunnelAdapters _tunnelAdapters;
     private readonly LookupPortTunnels _lookupPortTunnels = new();
@@ -364,27 +367,10 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         ShutdownReceive(_forwardHandle);
         ShutdownReceive(_flowHandle);
 
-        try
-        {
-            if (_networkTask is not null)
-                await _networkTask.ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) { }
-
-        try
-        {
-            if (_forwardTask is not null)
-                await _forwardTask.ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) { }
+        await EndOfLoop(_networkTask).ConfigureAwait(false);
+        await EndOfLoop(_forwardTask).ConfigureAwait(false);
+        await EndOfLoop(_flowTask).ConfigureAwait(false);
         _forwardTask = null;
-
-        try
-        {
-            if (_flowTask is not null)
-                await _flowTask.ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) { }
 
         // Detached, not disposed, so a later start can attach the new handle.
         _scheduler.Detach();
@@ -395,9 +381,39 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         _networkHandle = null;
         _forwardHandle = null;
         _flowHandle = null;
+        _socketOwners.EndAll();
 
         _isRunning = false;
         _opened = false;
+    }
+
+    /// <summary>Waits for a loop, however it ended: the handles still have to be closed after it.</summary>
+    private static async Task EndOfLoop(Task? loop)
+    {
+        try
+        {
+            if (loop is not null)
+                await loop.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            Trace.TraceError($"A packet loop had ended with an error: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Called by a loop that can't go on. A handle nobody reads from still takes every packet,
+    /// which cuts the PC off, so all of them stop taking packets and traffic goes by unfiltered
+    /// until the engine is started again.
+    /// </summary>
+    private void GiveUp(string name)
+    {
+        _isRunning = false;
+        ShutdownReceive(_networkHandle);
+        ShutdownReceive(_forwardHandle);
+        ShutdownReceive(_flowHandle);
+        Trace.TraceError($"{name}: too many consecutive errors, stopping");
     }
 
     private static void ShutdownReceive(WinDivert? handle)
@@ -417,7 +433,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         var addrBuffer = new WinDivertAddress[FlowBatchSize];
         int consecutiveErrors = 0;
 
-        while (!ct.IsCancellationRequested)
+        while (!ct.IsCancellationRequested && _isRunning)
         {
             try
             {
@@ -438,7 +454,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
                     }
                 }
             }
-            catch (Exception) when (ct.IsCancellationRequested)
+            catch (Exception) when (ct.IsCancellationRequested || !_isRunning)
             {
                 break;
             }
@@ -448,8 +464,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
                 Trace.TraceError($"FlowLoop error ({consecutiveErrors}): {ex.Message}");
                 if (consecutiveErrors >= 10)
                 {
-                    Trace.TraceError("FlowLoop: too many consecutive errors, stopping");
-                    _isRunning = false;
+                    GiveUp("FlowLoop");
                     break;
                 }
                 Thread.Sleep(Math.Min(consecutiveErrors * 100, 1000));
@@ -497,7 +512,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         Action<Exception> onPacketError = ex => OnPacketError(scheduler, ex);
         int consecutiveErrors = 0;
 
-        while (!ct.IsCancellationRequested)
+        while (!ct.IsCancellationRequested && _isRunning)
         {
             try
             {
@@ -517,7 +532,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
                     _sendFailures.Warn($"Reinjecting packets failed, {lost} or more lost: {sendError?.Message}");
                 }
             }
-            catch (Exception) when (ct.IsCancellationRequested)
+            catch (Exception) when (ct.IsCancellationRequested || !_isRunning)
             {
                 break;
             }
@@ -527,8 +542,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
                 Trace.TraceError($"{name} error ({consecutiveErrors}): {ex.Message}");
                 if (consecutiveErrors >= 10)
                 {
-                    Trace.TraceError($"{name}: too many consecutive errors, stopping");
-                    _isRunning = false;
+                    GiveUp(name);
                     break;
                 }
                 Thread.Sleep(Math.Min(consecutiveErrors * 100, 1000));
@@ -724,7 +738,9 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         var remoteAddr = endpoints.RemoteAddress;
         var remotePort = endpoints.RemotePort;
         var protocolStr = ProtocolName(flowKey.Protocol);
-        var resolvedDomains = _dnsCache.LookupDomains(remoteAddr);
+        var resolvedDomains = _flowTracker is FlowTracker tracker
+            ? tracker.NamesOf(connection, _dnsCache, remoteAddr)
+            : _dnsCache.LookupDomains(remoteAddr);
         var resolvedDomain = resolvedDomains is { Count: > 0 } ? resolvedDomains[0] : null;
         var countryCode = _countryLookup is not null && (_ruleEngine as RuleEngine)?.HasCountryRules != false
             ? _countryLookup(remoteAddr)
@@ -741,7 +757,9 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             var verdict = askGate.Check(processId, processName, connection.ProcessPath, protection,
                 addr.Loopback, remoteAddr, remotePort, protocolStr, resolvedDomain,
                 () => _ruleEngine.HasRuleFor(processName, connection.ProcessPath,
-                    _serviceHosts.ServicesIn(processId)));
+                    _serviceHosts.ServicesIn(processId)),
+                () => (_ruleEngine as RuleEngine)?.AwaitsPublisherOf(processName, connection.ProcessPath,
+                    _serviceHosts.ServicesIn(processId)) == true);
             if (verdict != AskGate.Verdict.Pass)
             {
                 // Held, not blocked: nothing counts, and the app still shows in the list.
@@ -786,14 +804,6 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             return false;
         }
 
-        if (isOutbound)
-            connection.AddBytesSent(payloadLength);
-        else
-            connection.AddBytesReceived(payloadLength);
-
-        _trafficMonitor.RecordBytes(processId, processName, payloadLength, isOutbound, connection.ProcessPath,
-            connection.IdentifiedAt, namedAtMs);
-
         bool kernel = processId == SocketOwners.SystemProcessId;
         var fate = Charge(_rateLimiter, _scheduler, processId, protection, flowKey.Protocol, remotePort,
             payloadLength, closesFlow, isOutbound, remoteAddr, addr.Loopback,
@@ -803,6 +813,16 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
                     || CarriesATransitionTunnel(processId, flowKey.Protocol, endpoints.LocalPort, remoteAddr)),
             tunnelOnLookupPort: kernel && _lookupPortTunnels.Saw(flowKey.Protocol, endpoints, payloadLength),
             matchingRule: matchingRule);
+
+        // One the limit drops isn't traffic either: the app sends or gets it again, and that one counts.
+        var counted = fate == PacketFate.Drop ? 0 : payloadLength;
+        if (isOutbound)
+            connection.AddBytesSent(counted);
+        else
+            connection.AddBytesReceived(counted);
+        _trafficMonitor.RecordBytes(processId, processName, counted, isOutbound, connection.ProcessPath,
+            connection.IdentifiedAt, namedAtMs);
+
         var laneId = matchingRule is { HasConnectionFilters: true } ? matchingRule.Id : Guid.Empty;
         return Apply(fate, processId, laneId, packet, addr, delay, _scheduler);
     }
@@ -1156,7 +1176,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         delay = TimeSpan.Zero;
         if (!limits.Any)
             return PacketFate.Send;
-        if (!scheduler.HasRoom(processId, laneId))
+        if (!scheduler.HasRoom(processId, laneId, isOutbound))
             return PacketFate.Drop;
         bool reserved;
         if (limits.App)
