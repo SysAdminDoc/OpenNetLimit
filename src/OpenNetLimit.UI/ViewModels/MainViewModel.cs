@@ -593,7 +593,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     public event Action<TrayNotice>? TrayNoticeRaised;
     public event Action<PowerWatchAction, string, TimeSpan>? PowerWatchRestoreRequested;
 
-    private readonly TransferPowerWatch _powerWatch = new();
+    private readonly TransferPowerWatch _powerWatch = new(maxGap: TransferPowerWatch.MaxCheckGap);
     internal Action<PowerWatchAction> ExecutePowerAction { get; set; } = TransferPowerWatch.ExecuteSystemPowerAction;
     internal bool IsEditingPowerWatch { get; set; }
 
@@ -614,6 +614,18 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         NotifyPowerWatchChanged();
     }
 
+    /// <summary>What a copy of the app started as administrator needs to carry the watch on, or null when there's none.</summary>
+    internal PowerWatchHandOver? PowerWatchToHandOver =>
+        _powerWatch is { IsActive: true, Config: { } config }
+            ? new PowerWatchHandOver(config, _powerWatch.Phase != PowerWatchPhase.WaitingForTraffic)
+            : null;
+
+    internal void TakeOverPowerWatch(PowerWatchHandOver watch)
+    {
+        _powerWatch.TakeOver(watch.Config, watch.Armed);
+        NotifyPowerWatchChanged();
+    }
+
     public void CancelPowerWatch()
     {
         _powerWatch.Cancel();
@@ -624,6 +636,14 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         if (!_powerWatch.IsActive || IsEditingPowerWatch)
             return;
+
+        // A paused or stopped engine counts nothing, so every transfer looks finished.
+        if (_engineStatus is { Paused: true } or { Running: false })
+        {
+            _powerWatch.OnServiceDisconnected();
+            NotifyPowerWatchChanged();
+            return;
+        }
 
         var result = _powerWatch.Tick(processes);
         NotifyPowerWatchChanged();
@@ -686,7 +706,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private void ApplyEngineStatus(DiagnosticInfo? status, bool announceUnload)
+    internal void ApplyEngineStatus(DiagnosticInfo? status, bool announceUnload)
     {
         var previous = _engineStatus;
         _engineStatus = status;
@@ -1076,6 +1096,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             if (poll % QuotaPollEvery == 1
                 || (diagnostics is not null && !string.Equals(diagnostics.ActiveProfile, ActiveProfile, StringComparison.OrdinalIgnoreCase)))
                 ApplyProfilesReply(await _client.SendCommandAsync("PROFILES"));
+            RulesViewModel.ShowRulesThatRanOut();
             await PollConnectionsAsync();
             AskMode.ApplyStatusReply(await _client.SendCommandAsync("ASK"));
             await PollAlertEventsAsync();
@@ -1302,6 +1323,10 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>The limits in force on the row's program and its services, for the Set limit dialog to start from.</summary>
+    internal Task<Func<string?, BandwidthRule?>> ReadLimitsAsync(ProcessViewModel row) =>
+        _appLimits.ReadLimitsAsync(row.ProcessName, row.ProcessPath);
+
     public async Task SetLimitAsync(string processName, long downloadBytesPerSec, long uploadBytesPerSec,
         string? serviceName = null, string? processPath = null, bool setActiveUntil = false, DateTime? activeUntil = null) =>
         ShowLimitOutcome(await _appLimits.SetAsync(processName, downloadBytesPerSec, uploadBytesPerSec, serviceName, processPath,
@@ -1310,12 +1335,13 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>
     /// Limits every selected app to the same rates, from a preset or the dialog. An app whose limit
     /// can't be set from the list (a Windows process, a svchost, a blocked app) is left alone and
-    /// the notice says why.
+    /// the notice says why. <paramref name="rows"/> are the apps the dialog was opened for: one that
+    /// exits meanwhile leaves the selection and would miss its limit without a word.
     /// </summary>
     public async Task LimitSelectedAsync(long downloadBytesPerSec, long uploadBytesPerSec,
-        bool setActiveUntil = false, DateTime? activeUntil = null)
+        bool setActiveUntil = false, DateTime? activeUntil = null, IReadOnlyList<ProcessViewModel>? rows = null)
     {
-        var rows = Selection.ToList();
+        rows ??= Selection.ToList();
         if (rows.Count == 0 || !CanEditLimits)
             return;
         ShowLimitOutcome(await AppLimitActions.ForEachAsync(
@@ -1432,10 +1458,14 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             row.RevertLimitText();
             return;
         }
+        // Only the box that was typed in changes. The other can show the speed a used-up data cap
+        // slowed the app to, which would stay on as its limit after the cap resets.
+        long? newDown = down == row.DownloadLimitBytes ? null : down;
+        long? newUp = up == row.UploadLimitBytes ? null : up;
         await RunRowActionAsync(row,
             () => down == 0 && up == 0
                 ? _appLimits.ClearLimitAsync(row.ProcessName, row.ProcessPath)
-                : _appLimits.SetAsync(row.ProcessName, down, up, serviceName: null, row.ProcessPath),
+                : _appLimits.SetAsync(row.ProcessName, newDown, newUp, serviceName: null, row.ProcessPath),
             outcome =>
             {
                 if (outcome.IsError)
@@ -1487,7 +1517,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         ApplyStatus(_statusTracker.Current);
         // It was worded in the language before. Making the diagnostics file says how it went when it's done.
         if (!_makingDiagnostics)
-            Notice.Dismiss();
+            Notice.Clear();
         OnLimitMenuChanged();
         UpdateRulesAccess();
         RulesViewModel.Relocalize();
@@ -1539,7 +1569,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         _pollTimer.Stop();
         _client.Disconnect();
         if (!_makingDiagnostics)
-            Notice.Dismiss();
+            Notice.Clear();
         Processes.Clear();
         ActiveAppCount = 0;
         ActiveRuleCount = 0;
@@ -1609,7 +1639,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         LocalizationManager.CultureChanged -= OnCultureChanged;
         DisplayUnits.UnitChanged -= OnDisplayUnitChanged;
         AskMode.PropertyChanged -= OnAskModePropertyChanged;
-        Notice.Dismiss();
+        Notice.Clear();
         _pollTimer.Stop();
         _reconnectTimer.Stop();
         _updateTimer?.Stop();

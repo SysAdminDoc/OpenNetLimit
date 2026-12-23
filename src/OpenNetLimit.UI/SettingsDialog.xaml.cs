@@ -87,8 +87,30 @@ public partial class SettingsDialog : Window
         RetentionStatusText.Text = retention;
     }
 
+    private void OnAutoPauseProcessesChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        if (ErrorText.Visibility != Visibility.Visible || AutoPauseConfig.InvalidNames(AutoPauseProcessesBox.Text).Count > 0)
+            return;
+        ErrorText.Visibility = Visibility.Collapsed;
+        AutoPauseProcessesBox.ClearValue(BorderBrushProperty);
+    }
+
     private void OnSaveClick(object sender, RoutedEventArgs e)
     {
+        // A name that can't be a program used to vanish from the list on Save, and its game
+        // started with the driver still loaded.
+        if (_canEditAutoPause && AutoPauseConfig.InvalidNames(AutoPauseProcessesBox.Text) is [var invalid, ..])
+        {
+            ErrorText.Text = LocalizationManager.Format("Settings_AutoPauseBadName", invalid);
+            ErrorText.Visibility = Visibility.Visible;
+            Announce.Now(ErrorText);
+            AutoPauseProcessesBox.SetResourceReference(BorderBrushProperty, "DangerBrush");
+            AutoPauseProcessesBox.Focus();
+            int at = AutoPauseProcessesBox.Text.IndexOf(invalid, StringComparison.Ordinal);
+            if (at >= 0)
+                AutoPauseProcessesBox.Select(at, invalid.Length);
+            return;
+        }
         ResultPreferences = ResultPreferences with
         {
             CloseToTray = CloseToTrayCheck.IsChecked == true,

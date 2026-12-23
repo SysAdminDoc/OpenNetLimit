@@ -132,6 +132,8 @@ public partial class App : System.Windows.Application
 
         var mainWindow = new MainWindow();
         MainWindow = mainWindow;
+        if (PowerWatchHandOver.FromArguments(e.Args) is { } powerWatch)
+            mainWindow.TakeOverPowerWatch(powerWatch);
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         if (!startMinimized)
             mainWindow.Show();

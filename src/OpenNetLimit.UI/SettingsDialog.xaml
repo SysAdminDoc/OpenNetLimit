@@ -57,6 +57,7 @@
                         <TextBlock Text="{loc:Loc Settings_AutoPauseListLabel}" Style="{StaticResource FieldLabel}"/>
                         <TextBox x:Name="AutoPauseProcessesBox" Height="72"
                                  AcceptsReturn="True" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                                 TextChanged="OnAutoPauseProcessesChanged"
                                  AutomationProperties.Name="{loc:Loc Settings_AutoPauseListLabel}"/>
                         <TextBlock x:Name="AutoPauseHintText" Text="{loc:Loc Settings_AutoPauseHint}" Style="{StaticResource FieldHint}"/>
                     </StackPanel>
@@ -89,11 +90,22 @@
         </ScrollViewer>
 
         <Border Grid.Row="2" Style="{StaticResource DialogFooter}">
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button x:Name="CancelButton" Content="{loc:Loc Action_Cancel}" MinWidth="90" Margin="0,0,8,0" IsCancel="True"/>
-                <Button x:Name="SaveButton" Content="{loc:Loc Action_Save}" Style="{StaticResource PrimaryButton}"
-                        MinWidth="96" IsDefault="True" Click="OnSaveClick"/>
-            </StackPanel>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <DockPanel>
+                    <TextBlock Style="{StaticResource DialogErrorMark}"
+                               Visibility="{Binding Visibility, ElementName=ErrorText}"/>
+                    <TextBlock x:Name="ErrorText" Style="{StaticResource DialogError}" Visibility="Collapsed"/>
+                </DockPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="CancelButton" Content="{loc:Loc Action_Cancel}" MinWidth="90" Margin="0,0,8,0" IsCancel="True"/>
+                    <Button x:Name="SaveButton" Content="{loc:Loc Action_Save}" Style="{StaticResource PrimaryButton}"
+                            MinWidth="96" IsDefault="True" Click="OnSaveClick"/>
+                </StackPanel>
+            </Grid>
         </Border>
     </Grid>
 </Window>

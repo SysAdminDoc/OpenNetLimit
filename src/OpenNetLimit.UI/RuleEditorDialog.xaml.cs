@@ -60,7 +60,7 @@ public partial class RuleEditorDialog : Window
         EditorChoices.Fill(QuotaActionCombo,
             (QuotaAction.Throttle, "RuleEditor_QuotaThrottle"), (QuotaAction.Block, "RuleEditor_QuotaBlock"),
             (QuotaAction.WarnOnly, "RuleEditor_QuotaWarn"));
-        FillDurationChoices(original?.ActiveUntil);
+        EditorChoices.FillDurations(DurationCombo, original?.ActiveUntil);
         FillProfileChoices(availableProfiles, original?.ProfileName);
         ProtocolCombo.Items.Add(new WpfComboBoxItem { Content = LocalizationManager.Text("RuleEditor_ProtocolAny"), Tag = string.Empty });
         ProtocolCombo.Items.Add(new WpfComboBoxItem { Content = "TCP", Tag = "Tcp" });
@@ -147,26 +147,6 @@ public partial class RuleEditorDialog : Window
             _dayChecks[(int)day] = check;
             DaysPanel.Children.Add(check);
         }
-    }
-
-    private void FillDurationChoices(DateTime? existingActiveUntil)
-    {
-        if (existingActiveUntil is { } until)
-        {
-            var local = (until.Kind == DateTimeKind.Local ? until : DateTime.SpecifyKind(until, DateTimeKind.Utc).ToLocalTime())
-                .ToString("g", CultureInfo.CurrentCulture);
-            DurationCombo.Items.Add(new WpfComboBoxItem
-            {
-                Content = LocalizationManager.Format("Duration_KeepUntil", local),
-                Tag = RuleDurationPreset.KeepExisting
-            });
-        }
-        EditorChoices.Fill(DurationCombo,
-            (RuleDurationPreset.Forever, "Duration_Forever"),
-            (RuleDurationPreset.Minutes15, "Duration_15m"),
-            (RuleDurationPreset.Hours1, "Duration_1h"),
-            (RuleDurationPreset.Hours4, "Duration_4h"),
-            (RuleDurationPreset.Hours24, "Duration_24h"));
     }
 
     private void FillProfileChoices(IReadOnlyList<string>? availableProfiles, string? existingProfile)
@@ -386,6 +366,7 @@ public partial class RuleEditorDialog : Window
         DraftField.Throttle => ThrottleBox,
         DraftField.RemoteAddress => RemoteAddressBox,
         DraftField.RemotePort => RemotePortBox,
+        DraftField.Domain => DomainBox,
         DraftField.Country => CountryBox,
         _ => null
     };
@@ -421,6 +402,29 @@ internal static class EditorChoices
     {
         foreach (var (value, key) in choices)
             combo.Items.Add(new WpfComboBoxItem { Content = LocalizationManager.Text(key), Tag = value });
+    }
+
+    /// <summary>How long a rule lasts, with keeping the end it has first when it has one.</summary>
+    public static void FillDurations(WpfComboBox combo, DateTime? existingActiveUntil = null)
+    {
+        combo.Items.Clear();
+        if (existingActiveUntil is { } until)
+        {
+            var local = (until.Kind == DateTimeKind.Local ? until : DateTime.SpecifyKind(until, DateTimeKind.Utc).ToLocalTime())
+                .ToString("g", CultureInfo.CurrentCulture);
+            combo.Items.Add(new WpfComboBoxItem
+            {
+                Content = LocalizationManager.Format("Duration_KeepUntil", local),
+                Tag = RuleDurationPreset.KeepExisting
+            });
+        }
+        Fill(combo,
+            (RuleDurationPreset.Forever, "Duration_Forever"),
+            (RuleDurationPreset.Minutes15, "Duration_15m"),
+            (RuleDurationPreset.Hours1, "Duration_1h"),
+            (RuleDurationPreset.Hours4, "Duration_4h"),
+            (RuleDurationPreset.Hours24, "Duration_24h"));
+        combo.SelectedIndex = 0;
     }
 
     public static void Select<T>(WpfComboBox combo, T value) where T : struct, Enum

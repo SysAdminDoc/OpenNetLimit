@@ -217,6 +217,7 @@
   <data name="Rules_QuotaUsedUp" xml:space="preserve"><value>（已用完）</value></data>
   <data name="Rules_On" xml:space="preserve"><value>开</value></data>
   <data name="Rules_Off" xml:space="preserve"><value>关</value></data>
+  <data name="Rules_Expired" xml:space="preserve"><value>已过期</value></data>
   <data name="Rules_NoService" xml:space="preserve"><value>无法连接 OpenNetLimit 服务，请确认它正在运行。</value></data>
   <data name="Rules_ServiceError" xml:space="preserve"><value>服务拒绝了该操作：{0}</value></data>
   <data name="Rules_Added" xml:space="preserve"><value>已为 {0} 添加规则。</value></data>
@@ -271,7 +272,7 @@
   <data name="RuleEditor_HoursLabel" xml:space="preserve"><value>时段</value></data>
   <data name="RuleEditor_To" xml:space="preserve"><value>至</value></data>
   <data name="RuleEditor_SpeedLabel" xml:space="preserve"><value>速度</value></data>
-  <data name="RuleEditor_ScheduleHint" xml:space="preserve"><value>24 小时制时间，如 09:00。不填时段则全天生效，不勾选星期则每天都生效。</value></data>
+  <data name="RuleEditor_ScheduleHint" xml:space="preserve"><value>24 小时制时间，如 09:00。不填时段则全天生效，不勾选星期则每天都生效。午夜之后的时段算作开始那天的。</value></data>
   <data name="RuleEditor_DaysLabel" xml:space="preserve"><value>星期</value></data>
   <data name="RuleEditor_MeteredOnly" xml:space="preserve"><value>仅在按流量计费的连接上生效</value></data>
   <data name="RuleEditor_MeteredHint" xml:space="preserve"><value>按流量计费指在 Windows 设置中为该网络打开了「按流量计费的连接」，或是有费用的数据套餐，或处于漫游。</value></data>
@@ -419,6 +420,7 @@
   <data name="RuleEditor_CountryHint" xml:space="preserve"><value>两位国家代码，用逗号分隔，例如 US, DE。</value></data>
   <data name="RuleEditor_ConnectionFiltersHint" xml:space="preserve"><value>留空则适用于该程序的所有连接。</value></data>
   <data name="RuleEditor_BadAddress" xml:space="preserve"><value>请输入 IP 地址或网段，例如 192.168.0.0/16。</value></data>
+  <data name="RuleEditor_BadDomain" xml:space="preserve"><value>请输入主机名，例如 example.com；要包含其所有子域名，请输入 *.example.com。</value></data>
   <data name="RuleEditor_BadPort" xml:space="preserve"><value>请输入 1 到 65535 之间的端口。</value></data>
   <data name="RuleEditor_BadCountry" xml:space="preserve"><value>请输入两位国家代码，例如 US, DE。</value></data>
   <data name="History_ProcessFilterAutomation" xml:space="preserve"><value>查看单个应用的历史记录</value></data>
@@ -483,6 +485,7 @@
   <data name="Settings_AutoPauseListLabel" xml:space="preserve"><value>程序，每行一个</value></data>
   <data name="Settings_AutoPauseHint" xml:space="preserve"><value>例如 VALORANT-Win64-Shipping 或 cod。任一程序启动时卸载 WinDivert 驱动，全部关闭后恢复，除非你选择了保持暂停。</value></data>
   <data name="Settings_AutoPauseReadOnly" xml:space="preserve"><value>若要更改，请以管理员身份运行 OpenNetLimit 并连接服务。</value></data>
+  <data name="Settings_AutoPauseBadName" xml:space="preserve"><value>“{0}”不能作为程序名。请只输入名称，例如 cod，不要带文件夹。</value></data>
   <data name="Ask_WildcardPathAutomation" xml:space="preserve"><value>应用更新后仍保留此规则</value></data>
   <data name="Ask_WildcardPath" xml:space="preserve"><value>更新后仍有效（{0}）</value></data>
   <data name="Ask_PublisherVerified" xml:space="preserve"><value>由 {0} 签名。该规则仅适用于使用此签名的程序。</value></data>

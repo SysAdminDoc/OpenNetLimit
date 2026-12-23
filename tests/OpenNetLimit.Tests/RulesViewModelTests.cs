@@ -235,6 +235,67 @@ public sealed class RulesViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task ARuleThatRanOut_SaysSo_AndTurningItOnClearsItsEnd()
+    {
+        // It said On, and turning it off and on again left it dead with the old end time.
+        _replies["RULES"] = $$"""[{"id":"{{Guid.NewGuid()}}","processName":"steam","activeUntil":"2026-01-01T00:00:00Z"}]""";
+        var vm = Create();
+        vm.CanEdit = true;
+        await vm.RefreshAsync();
+        var row = vm.Rules[0];
+        vm.SelectedRule = row;
+
+        Assert.Equal(LocalizationManager.Text("Rules_Expired"), row.StateDisplay);
+        Assert.True(row.IsOff);
+        Assert.Equal(LocalizationManager.Text("Rules_TurnOn"), vm.ToggleLabel);
+
+        _sent.Clear();
+        await vm.SetEnabledAsync(row, enabled: true);
+
+        var sent = JsonNode.Parse(_sent[0]["UPDATE_RULE ".Length..])!;
+        Assert.True(sent["enabled"]!.GetValue<bool>());
+        Assert.Null(sent["activeUntil"]);
+    }
+
+    [Fact]
+    public async Task ARuleThatRunsOutWhileItsOnScreen_ChangesOnTheNextPoll()
+    {
+        _replies["RULES"] = $$"""[{"id":"{{Guid.NewGuid()}}","processName":"steam","activeUntil":"{{DateTime.UtcNow.AddHours(1):O}}"}]""";
+        var vm = Create();
+        await vm.RefreshAsync();
+        vm.ShowRulesThatRanOut();
+        Assert.Equal(LocalizationManager.Text("Rules_On"), vm.Rules[0].StateDisplay);
+
+        vm.Rules[0].Rule.ActiveUntil = DateTime.UtcNow.AddSeconds(-1);
+        vm.ShowRulesThatRanOut();
+
+        Assert.Equal(LocalizationManager.Text("Rules_Expired"), vm.Rules[0].StateDisplay);
+    }
+
+    [Fact]
+    public async Task ADeletedRulesUndo_StandsUntilItsUsedOrAnotherRuleChanges()
+    {
+        _replies["RULES"] = $$"""[{"id":"{{Guid.NewGuid()}}","processName":"steam"},{"id":"{{Guid.NewGuid()}}","processName":"zoom"}]""";
+        var vm = Create();
+        vm.CanEdit = true;
+        await vm.RefreshAsync();
+        var notices = new List<Notice>();
+        vm.NoticeRaised += notices.Add;
+
+        await vm.DeleteRuleAsync(vm.Rules[0]);
+        var first = notices[^1];
+        Assert.True(first.StillStands!());
+
+        await vm.DeleteRuleAsync(vm.Rules[1]);
+        var second = notices[^1];
+        Assert.False(first.StillStands());
+        Assert.True(second.StillStands!());
+
+        await vm.UndoAsync();
+        Assert.False(second.StillStands());
+    }
+
+    [Fact]
     public async Task Delete_WhenTheReloadFails_SaysItWasDeletedAndWhyTheListIsOld()
     {
         _replies["RULES"] = $$"""[{"id":"{{Guid.NewGuid()}}","processName":"steam"}]""";

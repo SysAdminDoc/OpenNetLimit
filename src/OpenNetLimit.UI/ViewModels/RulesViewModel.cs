@@ -186,7 +186,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     public string? RuleActionHint => EditHint ?? (SelectedRule is null ? LocalizationManager.Text("Rules_SelectRowHint") : null);
     public string? AlertActionHint => EditHint ?? (SelectedAlert is null ? LocalizationManager.Text("Alerts_SelectRowHint") : null);
 
-    public string ToggleLabel => LocalizationManager.Text(SelectedRule is { Rule.Enabled: false } ? "Rules_TurnOn" : "Rules_TurnOff");
+    public string ToggleLabel => LocalizationManager.Text(SelectedRule is { IsOff: true } ? "Rules_TurnOn" : "Rules_TurnOff");
 
     private string _message = string.Empty;
     public string Message
@@ -333,6 +333,9 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     {
         var rule = row.Rule.Clone();
         rule.Enabled = enabled;
+        // Turning on one that has run out means it's wanted again. Left with its old end it would stay dead.
+        if (enabled && rule.IsExpired())
+            rule.ActiveUntil = null;
         var reply = await _send($"UPDATE_RULE {JsonSerializer.Serialize(rule, JsonOptions)}");
         if (IsRuleGone(reply))
         {
@@ -505,6 +508,13 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         await ReloadAfterChangeAsync(LocalizationManager.Format("Rules_Imported", rules.Count, Path.GetFileName(path)));
     }
 
+    /// <summary>Shows a rule that ran out while it was on screen as expired. Called on every poll.</summary>
+    internal void ShowRulesThatRanOut()
+    {
+        if (Rules.Any(row => !row.IsExpired && row.Rule.IsExpired()))
+            Rebuild();
+    }
+
     /// <summary>Rebuilds the rows in the current language.</summary>
     public void Relocalize()
     {
@@ -577,9 +587,14 @@ public sealed class RulesViewModel : INotifyPropertyChanged
 
     private void RaiseNotice(bool offerUndo, string? detail)
     {
-        var undo = offerUndo && CanUndo;
-        NoticeRaised?.Invoke(new Notice(Message, MessageIsError, detail,
-            undo ? LocalizationManager.Text("Rules_Undo") : null, undo ? UndoAsync : null));
+        if (!offerUndo || !CanUndo)
+        {
+            NoticeRaised?.Invoke(new Notice(Message, MessageIsError, detail));
+            return;
+        }
+        var undo = _undo;
+        NoticeRaised?.Invoke(new Notice(Message, MessageIsError, detail, LocalizationManager.Text("Rules_Undo"), UndoAsync,
+            StillStands: () => CanUndo && ReferenceEquals(_undo, undo)));
     }
 
     /// <summary>
@@ -747,8 +762,10 @@ public sealed class RuleRow
             ? LocalizationManager.Text("Rules_ProfileAll")
             : ProfileText.NameOf(rule.ProfileName);
         QuotaDisplay = QuotaOf(rule.Quota, quota);
+        IsExpired = rule.IsExpired();
         StateDisplay = !rule.Enabled
             ? LocalizationManager.Text("Rules_Off")
+            : IsExpired ? LocalizationManager.Text("Rules_Expired")
             : !rule.AppliesInProfile(activeProfile ?? ProfilesState.DefaultProfileName)
                 ? LocalizationManager.Text("Rules_InactiveProfile")
                 : LocalizationManager.Text("Rules_On");
@@ -756,7 +773,10 @@ public sealed class RuleRow
     }
 
     public BandwidthRule Rule { get; }
-    public bool IsOff => !Rule.Enabled;
+    /// <summary>It was set to end at a time that has passed.</summary>
+    public bool IsExpired { get; }
+    /// <summary>Does nothing until it's turned on, whether it was turned off or ran out.</summary>
+    public bool IsOff => !Rule.Enabled || IsExpired;
     public string Target { get; }
     public string TargetShort { get; }
     public string Name { get; }

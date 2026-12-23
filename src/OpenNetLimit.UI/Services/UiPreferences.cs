@@ -129,15 +129,19 @@ public static class UiPreferences
         return false;
     }
 
-    public static ProcessStartInfo? BuildElevationStartInfo(string? executablePath)
+    /// <param name="arguments">What the elevated copy carries on with, such as a running power watch.</param>
+    public static ProcessStartInfo? BuildElevationStartInfo(string? executablePath, IEnumerable<string>? arguments = null)
     {
         if (string.IsNullOrWhiteSpace(executablePath))
             return null;
-        return new ProcessStartInfo(executablePath)
+        var startInfo = new ProcessStartInfo(executablePath)
         {
             UseShellExecute = true,
             Verb = "runas"
         };
+        foreach (var argument in arguments ?? [])
+            startInfo.ArgumentList.Add(argument);
+        return startInfo;
     }
 
     public static bool IsUacCancelled(Win32Exception ex) => ex.NativeErrorCode == ErrorCancelled;

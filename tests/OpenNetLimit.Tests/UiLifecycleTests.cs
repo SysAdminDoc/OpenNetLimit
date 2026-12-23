@@ -62,6 +62,14 @@ public sealed class UiLifecycleTests : IDisposable
     }
 
     [Fact]
+    public void BuildElevationStartInfo_PassesItsArgumentsOnWhole()
+    {
+        var psi = UiPreferences.BuildElevationStartInfo(@"C:\Apps\OpenNetLimit.UI.exe", ["--power-watch", "Sleep|65536|180|armed|My game"]);
+
+        Assert.Equal(["--power-watch", "Sleep|65536|180|armed|My game"], psi!.ArgumentList);
+    }
+
+    [Fact]
     public void DecideWindowClose_RespectsForceCloseCloseToTrayAndAskModePrompt()
     {
         int promptCalls = 0;

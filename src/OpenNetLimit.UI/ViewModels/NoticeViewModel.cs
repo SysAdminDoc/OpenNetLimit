@@ -8,18 +8,21 @@ namespace OpenNetLimit.UI.ViewModels;
 /// <param name="Detail">A longer version for the tooltip, when there's more to say than fits.</param>
 /// <param name="ActionText">What the button beside it says, such as Undo.</param>
 /// <param name="Stays">Work still going on, so it's up until the outcome takes its place.</param>
+/// <param name="StillStands">Whether the button still has something to do. With it, the notice comes back after another covered it.</param>
 public sealed record Notice(
     string Text,
     bool IsError = false,
     string? Detail = null,
     string? ActionText = null,
     Func<Task>? Action = null,
-    bool Stays = false);
+    bool Stays = false,
+    Func<bool>? StillStands = null);
 
 /// <summary>
 /// The one line beside the tabs that says how things turned out, for every tab. The latest takes
 /// the place of the one before. One that only confirms something leaves by itself. An error, or
-/// one that offers Undo, waits to be dismissed.
+/// one that offers Undo, waits to be dismissed. Undo for a deleted rule also comes back after
+/// others covered it, since it's the only way to get the rule back.
 /// </summary>
 public sealed class NoticeViewModel : INotifyPropertyChanged
 {
@@ -27,6 +30,7 @@ public sealed class NoticeViewModel : INotifyPropertyChanged
 
     private readonly DispatcherTimer _timer;
     private Notice? _current;
+    private Notice? _covered;
     private bool _held;
 
     public NoticeViewModel()
@@ -47,18 +51,32 @@ public sealed class NoticeViewModel : INotifyPropertyChanged
 
     public void Show(Notice notice)
     {
+        if (notice.Action is not null)
+            _covered = null;
+        else if (_current?.StillStands is not null)
+            _covered = _current;
         _current = notice;
         OnChanged();
         StartTimer();
     }
 
+    /// <summary>Takes the line away. A deleted rule's Undo that it covered comes back while it still works.</summary>
     public void Dismiss()
     {
         if (_current is null)
             return;
-        _current = null;
+        var covered = _covered;
+        _covered = null;
+        _current = covered?.StillStands?.Invoke() == true ? covered : null;
         _timer.Stop();
         OnChanged();
+    }
+
+    /// <summary>Takes away the line and anything it covered, once none of it applies anymore.</summary>
+    public void Clear()
+    {
+        _covered = null;
+        Dismiss();
     }
 
     /// <summary>An error about a service that has come back since says nothing useful anymore.</summary>
@@ -86,7 +104,7 @@ public sealed class NoticeViewModel : INotifyPropertyChanged
     {
         if (_current?.Action is not { } action)
             return;
-        Dismiss();
+        Clear();
         await action();
     }
 

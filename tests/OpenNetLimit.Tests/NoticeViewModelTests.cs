@@ -89,6 +89,40 @@ public sealed class NoticeViewModelTests
     });
 
     [Fact]
+    public void ADeletedRulesUndo_ComesBackOnceTheNoticeOverItIsGone() => WpfApp.Run(() =>
+    {
+        // Limiting an app from the list covered it for good, and the deleted rule couldn't be put back.
+        var stands = true;
+        var undo = new Notice("Deleted", ActionText: "Undo", Action: Nothing, StillStands: () => stands);
+        var notice = new NoticeViewModel();
+        notice.Show(undo);
+        notice.Show(new Notice("Limited"));
+        notice.Show(new Notice("Couldn't save", IsError: true));
+        Assert.False(notice.HasAction);
+
+        notice.Dismiss();
+        Assert.Equal("Deleted", notice.Text);
+        Assert.True(notice.HasAction);
+        Assert.False(notice.IsLeaving);
+
+        notice.Dismiss();
+        Assert.False(notice.IsVisible);
+
+        // Used already, or gone with the service.
+        notice.Show(undo);
+        notice.Show(new Notice("Limited"));
+        stands = false;
+        notice.TimeUp();
+        Assert.False(notice.IsVisible);
+
+        stands = true;
+        notice.Show(undo);
+        notice.Show(new Notice("Limited"));
+        notice.Clear();
+        Assert.False(notice.IsVisible);
+    });
+
+    [Fact]
     public void TheTooltip_HasTheLongerVersionWhenThereIsOne() => WpfApp.Run(() =>
     {
         var notice = new NoticeViewModel();

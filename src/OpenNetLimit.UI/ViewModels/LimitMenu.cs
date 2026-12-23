@@ -83,6 +83,23 @@ public static class LimitMenu
     }
 
     /// <summary>
+    /// A limit on the same target that was set for a while and has run out, for Set limit to use
+    /// again. Only a plain one: hours, networks or a data cap would come back with it unasked.
+    /// </summary>
+    internal static BandwidthRule? RanOut(IEnumerable<BandwidthRule> rules, string processName, string? serviceName,
+        string? processPath, DiagnosticInfo? status)
+    {
+        var program = ProcessNames.Normalize(processName) ?? processName;
+        return rules.FirstOrDefault(r => r.Action == RuleAction.Limit && r.Enabled && r.IsExpired()
+            && !r.HasConnectionFilters && string.IsNullOrWhiteSpace(r.PublisherFilter)
+            && r.Schedule is null && r.Quota is null && !r.MeteredOnly && r.NetworkNames is not { Length: > 0 }
+            && r.AppliesInProfile(status?.ActiveProfile)
+            && (serviceName is not null
+                ? string.Equals(r.ServiceName, serviceName, StringComparison.OrdinalIgnoreCase)
+                : IsProgramsOwn(r, program, processPath)));
+    }
+
+    /// <summary>
     /// A new Limit rule on the service when <paramref name="serviceName"/> names one, otherwise on
     /// the program, and on its path too when it's a svchost copy.
     /// </summary>

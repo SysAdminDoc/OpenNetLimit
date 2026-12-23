@@ -268,6 +268,9 @@ public partial class MainWindow : Window
             notice.ResolveBody(),
             notice.IsWarning ? Forms.ToolTipIcon.Warning : Forms.ToolTipIcon.Info);
 
+    /// <summary>How the window was before it was minimized, which is how it comes back from the tray.</summary>
+    private WindowState _stateBeforeTray = WindowState.Normal;
+
     private void OnStateChanged(object? sender, EventArgs e)
     {
         if (WindowState == WindowState.Minimized)
@@ -276,7 +279,13 @@ public partial class MainWindow : Window
             if (_trayIcon is not null)
                 _trayIcon.Visible = true;
         }
+        else
+        {
+            _stateBeforeTray = WindowState;
+        }
     }
+
+    internal void TakeOverPowerWatch(PowerWatchHandOver watch) => _viewModel.TakeOverPowerWatch(watch);
 
     internal void RequestForceClose() => _forceClose = true;
 
@@ -320,7 +329,8 @@ public partial class MainWindow : Window
 
     private void OnRestartAsAdmin(object sender, RoutedEventArgs e)
     {
-        var startInfo = UiPreferences.BuildElevationStartInfo(Environment.ProcessPath);
+        var startInfo = UiPreferences.BuildElevationStartInfo(Environment.ProcessPath,
+            _viewModel.PowerWatchToHandOver?.ToArguments());
         if (startInfo is null)
             return;
         try
@@ -340,7 +350,8 @@ public partial class MainWindow : Window
     private void RestoreFromTray()
     {
         Show();
-        WindowState = WindowState.Normal;
+        if (WindowState == WindowState.Minimized)
+            WindowState = _stateBeforeTray;
         Activate();
     }
 
@@ -499,8 +510,12 @@ public partial class MainWindow : Window
             Forms.ToolTipIcon.Warning);
     }
 
+    /// <summary>The app's limit is being read for the dialog, so a second click doesn't open another.</summary>
+    private bool _openingLimit;
+
     private async void OnSetLimit(object sender, RoutedEventArgs e)
     {
+        // The apps picked now. One that exits while the dialog is open still gets its limit.
         var selected = ProcessGrid.SelectedItems.OfType<ProcessViewModel>().ToList();
         if (selected.Count > 1)
         {
@@ -512,15 +527,26 @@ public partial class MainWindow : Window
             };
             if (many.ShowDialog() == true)
                 await _viewModel.LimitSelectedAsync(many.DownloadBytesPerSecond, many.UploadBytesPerSecond,
-                    setActiveUntil: true, activeUntil: many.ComputeActiveUntil());
+                    setActiveUntil: true, activeUntil: many.ComputeActiveUntil(), rows: selected);
             return;
         }
-        if (ProcessGrid.SelectedItem is not ProcessViewModel process) return;
+        if (ProcessGrid.SelectedItem is not ProcessViewModel process || _openingLimit) return;
 
+        // What the limit is now, so changing one number doesn't clear the other or its end time.
+        Func<string?, Core.Models.BandwidthRule?> current;
+        _openingLimit = true;
+        try
+        {
+            current = await _viewModel.ReadLimitsAsync(process);
+        }
+        finally
+        {
+            _openingLimit = false;
+        }
         // Rules reach a svchost only through a service in it, so its limit goes on one of those.
         var dialog = ProcessRowText.IsServiceHost(process.ProcessName) && process.Services is { Count: > 0 } services
-            ? SetLimitDialog.ForServices(process.ProcessName, services)
-            : new SetLimitDialog { ProcessName = process.ProcessName };
+            ? SetLimitDialog.ForServices(process.ProcessName, services, current)
+            : SetLimitDialog.ForApp(process.ProcessName, current(null));
         dialog.Owner = this;
 
         if (dialog.ShowDialog() == true)
@@ -917,7 +943,7 @@ public partial class MainWindow : Window
     private async void OnToggleRule(object sender, RoutedEventArgs e)
     {
         if (Rules.CanChangeSelectedRule && Rules.SelectedRule is { } row)
-            await Rules.SetEnabledAsync(row, !row.Rule.Enabled);
+            await Rules.SetEnabledAsync(row, row.IsOff);
     }
 
     private async void OnDeleteRule(object sender, RoutedEventArgs e)

@@ -35,14 +35,31 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
     /// Limits the program, or the service when <paramref name="serviceName"/> names one in a
     /// svchost. Changes the rule the service applies to it when there is one, else adds one.
     /// <paramref name="processPath"/> lets a svchost copy outside Windows' folders be limited by
-    /// its path. A rule deleted somewhere else meanwhile is added again.
+    /// its path. A rule deleted somewhere else meanwhile is added again. A null rate leaves that
+    /// direction at what the rule says, which isn't what the row shows while a used-up data cap
+    /// slows the app down.
     /// </summary>
-    public Task<LimitOutcome> SetAsync(string processName, long downloadBytesPerSec, long uploadBytesPerSec,
+    public Task<LimitOutcome> SetAsync(string processName, long? downloadBytesPerSec, long? uploadBytesPerSec,
         string? serviceName = null, string? processPath = null, bool setActiveUntil = false, DateTime? activeUntil = null) =>
         AgainIfGoneAsync(() => SetOnceAsync(processName, downloadBytesPerSec, uploadBytesPerSec, serviceName, processPath,
             setActiveUntil, activeUntil), processName);
 
-    private async Task<LimitOutcome> SetOnceAsync(string processName, long downloadBytesPerSec, long uploadBytesPerSec,
+    /// <summary>
+    /// The limits in force on the program and on the services in it, for the Set limit dialog to
+    /// start from: give it a service's name, or null for the program. None when the rules can't be read.
+    /// </summary>
+    public async Task<Func<string?, BandwidthRule?>> ReadLimitsAsync(string processName, string? processPath)
+    {
+        var (rules, _) = await ReadRulesAsync();
+        return service => rules is null ? null : LimitMenu.ExistingLimit(rules, processName, service, processPath, Status);
+    }
+
+    /// <summary>The rate a Limit rule holds the direction to, 0 for none.</summary>
+    internal static long RateOf(BandwidthRule? rule, RuleDirection direction) =>
+        rule is not { Action: RuleAction.Limit } || rule.Direction != RuleDirection.Both && rule.Direction != direction ? 0
+        : direction == RuleDirection.Download ? rule.DownloadBytesPerSecond : rule.UploadBytesPerSecond;
+
+    private async Task<LimitOutcome> SetOnceAsync(string processName, long? downloadBytesPerSec, long? uploadBytesPerSec,
         string? serviceName, string? processPath, bool setActiveUntil, DateTime? activeUntil)
     {
         var (rules, readError) = await ReadRulesAsync();
@@ -54,19 +71,34 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
         var hadLimit = rule is not null;
         // An Allow rule of the program's own (one that only set its priority, say) turns into the limit.
         rule ??= serviceName is null ? OwnInForce(rules, processName, processPath, RuleAction.Allow) : null;
-        var isNew = rule is null;
         var deciding = LimitMenu.Deciding(rules, processName, processPath, services, Status);
+        // The row shows the deciding rule's rates, so those are the ones left alone.
+        var shown = deciding is { Action: RuleAction.Limit } ? deciding : rule;
+        long down = downloadBytesPerSec ?? RateOf(shown, RuleDirection.Download);
+        long up = uploadBytesPerSec ?? RateOf(shown, RuleDirection.Upload);
+        // A limit for an hour is used again once it has run out. Each new one would leave another
+        // dead rule in the list. Behind a block it's added new, since its old place could be ahead.
+        if (rule is null && deciding is not { Action: RuleAction.Block })
+        {
+            rule = LimitMenu.RanOut(rules, processName, serviceName, processPath, Status);
+            if (rule is not null)
+            {
+                rule.ActiveUntil = null;
+                rule.TrafficPriority = deciding?.TrafficPriority ?? rule.TrafficPriority;
+            }
+        }
+        var isNew = rule is null;
         if (rule is null)
         {
-            rule = LimitMenu.NewLimit(processName, serviceName, downloadBytesPerSec, uploadBytesPerSec, processPath);
+            rule = LimitMenu.NewLimit(processName, serviceName, down, up, processPath);
             // Keeps the priority the rule deciding for the program gave it.
             rule.TrafficPriority = deciding?.TrafficPriority ?? TrafficPriority.Normal;
         }
         else
         {
             rule.Action = RuleAction.Limit;
-            rule.DownloadBytesPerSecond = downloadBytesPerSec;
-            rule.UploadBytesPerSecond = uploadBytesPerSec;
+            rule.DownloadBytesPerSecond = down;
+            rule.UploadBytesPerSecond = up;
             // Both rates come from the dialog, 0 for no limit that way. A rule kept on one
             // direction would ignore the other one typed in.
             rule.Direction = RuleDirection.Both;
@@ -195,7 +227,7 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
         var rest = rules.Except(ownBlocks).ToList();
         var deciding = LimitMenu.Deciding(rest, processName, processPath, status: Status);
         bool stillHeld = deciding is { Action: RuleAction.Block }
-            || askMode && !rest.Any(r => r.Enabled && !r.IsExpired() && r.MatchesProcessIgnoringPublisher(program, processPath));
+            || askMode && !rest.Any(r => AnswersAskMode(r, program, processPath));
         if (ownBlocks.Count == 0 && !stillHeld)
         {
             // Nothing but a used-up data cap cuts it off, and that lifts only when the cap resets.
@@ -271,8 +303,7 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
         if (deciding is null && askMode)
         {
             var program = ProcessNames.Normalize(processName) ?? processName;
-            // The service asks about a program no turned-on, non-expired rule names, filtered ones included.
-            if (!rules.Any(r => r.Enabled && !r.IsExpired() && r.MatchesProcessIgnoringPublisher(program, processPath)))
+            if (!rules.Any(r => AnswersAskMode(r, program, processPath)))
                 return Failed(LocalizationManager.Format("AppLimit_PriorityAskFirst", processName));
         }
 
@@ -287,14 +318,18 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
             var own = LimitMenu.NewOwn(processName, processPath, deciding?.Action ?? RuleAction.Allow);
             if (deciding is not null)
             {
-                // The copy limits the program just as the wider rule did: the same rates, hours,
-                // dates and data cap, so a new priority doesn't also take those off.
+                // The copy limits the program just as the wider rule did, and when it did: the same
+                // rates, hours, dates, networks, profile and data cap. Without the network, say, a
+                // limit for metered connections would hold the program back at home as well.
                 own.Direction = deciding.Direction;
                 own.DownloadBytesPerSecond = deciding.DownloadBytesPerSecond;
                 own.UploadBytesPerSecond = deciding.UploadBytesPerSecond;
                 own.Schedule = deciding.Schedule;
                 own.ActiveFrom = deciding.ActiveFrom;
                 own.ActiveUntil = deciding.ActiveUntil;
+                own.MeteredOnly = deciding.MeteredOnly;
+                own.NetworkNames = deciding.NetworkNames;
+                own.ProfileName = deciding.ProfileName;
                 own.Quota = deciding.Quota;
             }
             own.TrafficPriority = priority;
@@ -309,6 +344,14 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
             return Failed(error);
         return Done("AppLimit_Priority", processName, PriorityName(priority));
     }
+
+    /// <summary>
+    /// Whether the rule keeps Ask mode from asking about the program, by the service's own test: it's
+    /// on, hasn't run out, belongs to the active profile and names the program, connection filters or not.
+    /// </summary>
+    private bool AnswersAskMode(BandwidthRule rule, string program, string? processPath) =>
+        rule.Enabled && !rule.IsExpired() && (Status is not { } now || rule.AppliesInProfile(now.ActiveProfile))
+        && rule.MatchesProcessIgnoringPublisher(program, processPath);
 
     /// <summary>The priority's name in the language shown.</summary>
     public static string PriorityName(TrafficPriority priority) => LocalizationManager.Text(priority switch

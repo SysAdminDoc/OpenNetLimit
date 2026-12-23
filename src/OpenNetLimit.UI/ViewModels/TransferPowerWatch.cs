@@ -70,7 +70,12 @@ public sealed class TransferPowerWatch
 {
     internal static readonly TimeSpan FinalWarningWindow = TimeSpan.FromSeconds(60);
 
+    /// <summary>How long the main window's once-a-second checks may stop before the watch counts as having missed something.</summary>
+    internal static readonly TimeSpan MaxCheckGap = TimeSpan.FromSeconds(30);
+
     private readonly Func<DateTime> _utcNow;
+    private readonly TimeSpan? _maxGap;
+    private DateTime? _lastTickUtc;
     private DateTime? _quietSinceUtc;
     private bool _restoredForFinalWarning;
 
@@ -80,9 +85,23 @@ public sealed class TransferPowerWatch
     public bool IsActive => Config is not null && Phase is PowerWatchPhase.WaitingForTraffic or PowerWatchPhase.Armed or PowerWatchPhase.CountingDown;
     public bool IsFinalWarning => Phase == PowerWatchPhase.CountingDown && Remaining <= FinalWarningWindow;
 
-    public TransferPowerWatch(Func<DateTime>? utcNow = null)
+    /// <param name="maxGap">
+    /// The longest time between two checks that still counts as quiet. After a longer one (the PC
+    /// slept, or the watch was being edited) nobody saw whether the transfer went on, so that time
+    /// is left out and the final warning runs in full again. Null counts every gap.
+    /// </param>
+    public TransferPowerWatch(Func<DateTime>? utcNow = null, TimeSpan? maxGap = null)
     {
         _utcNow = utcNow ?? (() => DateTime.UtcNow);
+        _maxGap = maxGap;
+    }
+
+    /// <summary>Takes a watch over from the copy of the app this one replaced, armed if it was there.</summary>
+    public void TakeOver(TransferPowerWatchConfig config, bool armed)
+    {
+        Start(config);
+        if (armed)
+            Phase = PowerWatchPhase.Armed;
     }
 
     public void Start(TransferPowerWatchConfig config)
@@ -122,8 +141,8 @@ public sealed class TransferPowerWatch
     }
 
     /// <summary>
-    /// Suspends any active quiet countdown if the service disconnects so a temporary pipe drop
-    /// cannot falsely count toward shutdown while a transfer is still running.
+    /// Suspends any active quiet countdown while the service can't see the traffic (it disconnected,
+    /// or the engine is paused or stopped), since a transfer still running would look quiet.
     /// </summary>
     public void OnServiceDisconnected()
     {
@@ -167,6 +186,8 @@ public sealed class TransferPowerWatch
             return default;
 
         var now = _utcNow();
+        var gap = now - (_lastTickUtc ?? now);
+        _lastTickUtc = now;
         if (combinedBytesPerSecond >= cfg.ThresholdBytesPerSecond)
         {
             Phase = PowerWatchPhase.Armed;
@@ -189,6 +210,14 @@ public sealed class TransferPowerWatch
         }
 
         // Phase == CountingDown
+        if (gap > _maxGap)
+        {
+            var left = Remaining > FinalWarningWindow ? Remaining : FinalWarningWindow;
+            if (left > cfg.QuietDuration)
+                left = cfg.QuietDuration;
+            _quietSinceUtc = now - (cfg.QuietDuration - left);
+            _restoredForFinalWarning = false;
+        }
         var elapsed = now - (_quietSinceUtc ?? now);
         if (elapsed < TimeSpan.Zero)
             elapsed = TimeSpan.Zero;

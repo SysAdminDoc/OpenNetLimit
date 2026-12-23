@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Threading;
 using OpenNetLimit.Core;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.UI.Services;
@@ -20,18 +21,29 @@ public partial class AskPromptWindow : Window
     private bool _answering;
     private bool _wildcardCheckboxTouched;
 
+    /// <summary>
+    /// Running while a program that took another's place by itself is too new to answer. The second
+    /// click of a double-click, or a click meant for the one before, would otherwise decide for it.
+    /// </summary>
+    private readonly DispatcherTimer _settling = new()
+    {
+        Interval = TimeSpan.FromMilliseconds(System.Windows.Forms.SystemInformation.DoubleClickTime)
+    };
+
     public AskPromptWindow(MainViewModel viewModel)
     {
         LocalizationManager.ApplyFlowDirection(this);
         InitializeComponent();
         MaxHeight = Math.Max(360, SystemParameters.WorkArea.Height - 40);
         _viewModel = viewModel;
-        FillDurationChoices();
+        EditorChoices.FillDurations(DurationCombo);
         _viewModel.PropertyChanged += OnViewModelChanged;
         LocalizationManager.CultureChanged += OnCultureChanged;
         DisplayUnits.UnitChanged += OnDisplayUnitChanged;
+        _settling.Tick += (_, _) => Settled();
         Closed += (_, _) =>
         {
+            _settling.Stop();
             _viewModel.PropertyChanged -= OnViewModelChanged;
             LocalizationManager.CultureChanged -= OnCultureChanged;
             DisplayUnits.UnitChanged -= OnDisplayUnitChanged;
@@ -68,7 +80,7 @@ public partial class AskPromptWindow : Window
             return;
         FlowDirection = flow;
         var selected = EditorChoices.Selected(DurationCombo, RuleDurationPreset.Forever);
-        FillDurationChoices();
+        EditorChoices.FillDurations(DurationCombo);
         EditorChoices.Select(DurationCombo, selected);
         UpdateRateUnitUi();
         Refresh();
@@ -91,18 +103,6 @@ public partial class AskPromptWindow : Window
         AutomationProperties.SetName(UploadBox, LocalizationManager.Text(useBits ? "Inline_UploadAutomationBits" : "Inline_UploadAutomation"));
     }
 
-    private void FillDurationChoices()
-    {
-        DurationCombo.Items.Clear();
-        EditorChoices.Fill(DurationCombo,
-            (RuleDurationPreset.Forever, "Duration_Forever"),
-            (RuleDurationPreset.Minutes15, "Duration_15m"),
-            (RuleDurationPreset.Hours1, "Duration_1h"),
-            (RuleDurationPreset.Hours4, "Duration_4h"),
-            (RuleDurationPreset.Hours24, "Duration_24h"));
-        DurationCombo.SelectedIndex = 0;
-    }
-
     private DateTime? SelectedActiveUntil() =>
         RuleDurationPresets.ResolveActiveUntil(
             EditorChoices.Selected(DurationCombo, RuleDurationPreset.Forever),
@@ -112,6 +112,12 @@ public partial class AskPromptWindow : Window
     {
         if (e.PropertyName is nameof(MainViewModel.AskPending) or nameof(MainViewModel.IsAdmin))
             Refresh();
+    }
+
+    internal void Settled()
+    {
+        _settling.Stop();
+        Refresh();
     }
 
     private AskPrompt? Shown => _viewModel.AskPending.FirstOrDefault(p => p.Id == _shownId);
@@ -138,6 +144,10 @@ public partial class AskPromptWindow : Window
             WildcardPathCheck.IsChecked = !string.IsNullOrWhiteSpace(prompt.SuggestedWildcardPath)
                 && !string.IsNullOrWhiteSpace(prompt.VerifiedPublisher);
             ShowError(null);
+            _settling.Stop();
+            // Moving with Previous and Next is the user's own doing, and so is opening the window.
+            if (_shownId is not null && targetId is null)
+                _settling.Start();
         }
         else if (!_wildcardCheckboxTouched
             && !string.IsNullOrWhiteSpace(prompt.SuggestedWildcardPath)
@@ -171,7 +181,7 @@ public partial class AskPromptWindow : Window
         PreviousButton.IsEnabled = index > 0;
         NextButton.IsEnabled = index < pending.Count - 1;
 
-        bool canAnswer = _viewModel.IsAdmin && !_answering;
+        bool canAnswer = _viewModel.IsAdmin && !_answering && !_settling.IsEnabled;
         AllowButton.IsEnabled = AllowOnceButton.IsEnabled = BlockButton.IsEnabled = LimitButton.IsEnabled = canAnswer;
         DownloadBox.IsEnabled = UploadBox.IsEnabled = DurationCombo.IsEnabled = WildcardPathCheck.IsEnabled = canAnswer;
         var disabledTip = _viewModel.IsAdmin ? null : LocalizationManager.Text("Ask_AdminRequired");

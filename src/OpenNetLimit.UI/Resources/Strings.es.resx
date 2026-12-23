@@ -227,6 +227,7 @@
   <data name="Rules_QuotaUsedUp" xml:space="preserve"><value>(agotado)</value></data>
   <data name="Rules_On" xml:space="preserve"><value>Activada</value></data>
   <data name="Rules_Off" xml:space="preserve"><value>Desactivada</value></data>
+  <data name="Rules_Expired" xml:space="preserve"><value>Caducada</value></data>
   <data name="Rules_NoService" xml:space="preserve"><value>No se pudo conectar con el servicio de OpenNetLimit. Comprueba que esté en ejecución.</value></data>
   <data name="Rules_ServiceError" xml:space="preserve"><value>El servicio lo rechazó: {0}</value></data>
   <data name="Rules_Added" xml:space="preserve"><value>Se agregó una regla para {0}.</value></data>
@@ -281,7 +282,7 @@
   <data name="RuleEditor_HoursLabel" xml:space="preserve"><value>Horas</value></data>
   <data name="RuleEditor_To" xml:space="preserve"><value>a</value></data>
   <data name="RuleEditor_SpeedLabel" xml:space="preserve"><value>Velocidad</value></data>
-  <data name="RuleEditor_ScheduleHint" xml:space="preserve"><value>Horas en formato de 24 horas, como 09:00. Sin horas se aplica todo el día, y sin días marcados, todos los días.</value></data>
+  <data name="RuleEditor_ScheduleHint" xml:space="preserve"><value>Horas en formato de 24 horas, como 09:00. Sin horas se aplica todo el día, y sin días marcados, todos los días. Las horas después de medianoche cuentan para el día en que empieza el horario.</value></data>
   <data name="RuleEditor_DaysLabel" xml:space="preserve"><value>Días</value></data>
   <data name="RuleEditor_MeteredOnly" xml:space="preserve"><value>Solo con una conexión de uso medido</value></data>
   <data name="RuleEditor_MeteredHint" xml:space="preserve"><value>De uso medido quiere decir que la red tiene activada "Conexión de uso medido" en la Configuración de Windows, o que es un plan de datos con costo, o itinerancia.</value></data>
@@ -418,6 +419,7 @@
   <data name="RuleEditor_CountryHint" xml:space="preserve"><value>Códigos de dos letras separados por comas, como US, DE.</value></data>
   <data name="RuleEditor_ConnectionFiltersHint" xml:space="preserve"><value>Déjalos vacíos para abarcar todo lo que hace el programa.</value></data>
   <data name="RuleEditor_BadAddress" xml:space="preserve"><value>Escribe una dirección IP o un rango, como 192.168.0.0/16.</value></data>
+  <data name="RuleEditor_BadDomain" xml:space="preserve"><value>Escribe un nombre de host como example.com, o *.example.com para incluir todos sus subdominios.</value></data>
   <data name="RuleEditor_BadPort" xml:space="preserve"><value>Escribe un puerto entre 1 y 65535.</value></data>
   <data name="RuleEditor_BadCountry" xml:space="preserve"><value>Escribe códigos de país de dos letras, como US, DE.</value></data>
   <data name="History_ProcessFilterAutomation" xml:space="preserve"><value>Mostrar el historial de una aplicación</value></data>
@@ -482,6 +484,7 @@
   <data name="Settings_AutoPauseListLabel" xml:space="preserve"><value>Programas, uno por línea</value></data>
   <data name="Settings_AutoPauseHint" xml:space="preserve"><value>Nombres como VALORANT-Win64-Shipping o cod. El controlador WinDivert se descarga al iniciar uno y vuelve cuando se cierran todos, salvo que hayas elegido mantener la pausa.</value></data>
   <data name="Settings_AutoPauseReadOnly" xml:space="preserve"><value>Para cambiar esto, ejecuta OpenNetLimit como administrador con el servicio conectado.</value></data>
+  <data name="Settings_AutoPauseBadName" xml:space="preserve"><value>{0} no puede ser el nombre de un programa. Escribe solo el nombre, como cod, sin la carpeta.</value></data>
   <data name="Ask_WildcardPathAutomation" xml:space="preserve"><value>Mantener esta regla cuando la aplicación se actualice</value></data>
   <data name="Ask_WildcardPath" xml:space="preserve"><value>Mantener tras actualizar ({0})</value></data>
   <data name="Ask_PublisherVerified" xml:space="preserve"><value>Firmado por {0}, así que la regla solo sirve para programas firmados con ese nombre.</value></data>

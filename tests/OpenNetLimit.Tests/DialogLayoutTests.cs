@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.UI;
 using OpenNetLimit.UI.Services;
@@ -109,6 +110,94 @@ public sealed class DialogLayoutTests
         Assert.Equal(Visibility.Collapsed, only.ServiceRow.Visibility);
         Assert.Equal("How fast the BITS service can go.", only.ProcessLabel);
     });
+
+    [Fact]
+    public void SetLimit_OpensWithTheLimitTheAppHas_AndKeepsWhatWasntChanged() => InEnglish(() =>
+    {
+        // It opened at 0 and 0, so changing only the download took the upload limit and the end time off.
+        var until = DateTime.UtcNow.AddHours(3);
+        var dialog = SetLimitDialog.ForApp("steam", new BandwidthRule
+        {
+            ProcessName = "steam", DownloadBytesPerSecond = 1500, UploadBytesPerSecond = 300 * 1024, ActiveUntil = until
+        });
+        Assert.Equal("2", dialog.DownloadBox.Text);
+        Assert.Equal("300", dialog.UploadBox.Text);
+        Assert.Equal(RuleDurationPreset.KeepExisting, dialog.DurationPreset);
+        Assert.False(dialog.DownloadEdited);
+
+        dialog.UploadBox.Text = "400";
+        Assert.True(dialog.ReadRates());
+
+        Assert.Equal(1500, dialog.DownloadBytesPerSecond);
+        Assert.Equal(400 * 1024, dialog.UploadBytesPerSecond);
+        Assert.Equal(until, dialog.ComputeActiveUntil());
+    });
+
+    [Fact]
+    public void SetLimit_OnAnAppWithNone_StartsAtZero() => InEnglish(() =>
+    {
+        var dialog = SetLimitDialog.ForApp("steam", null);
+
+        Assert.Equal("0", dialog.DownloadBox.Text);
+        Assert.Equal("0", dialog.UploadBox.Text);
+        Assert.Equal(RuleDurationPreset.Forever, dialog.DurationPreset);
+        Assert.Null(dialog.ComputeActiveUntil());
+    });
+
+    [Fact]
+    public void SetLimit_PickingAnotherService_ShowsItsLimit_UnlessSomethingWasTyped() => InEnglish(() =>
+    {
+        var dialog = SetLimitDialog.ForServices("svchost", ["BITS", "DoSvc"], service => new BandwidthRule
+        {
+            ServiceName = service, DownloadBytesPerSecond = service == "BITS" ? 100 * 1024 : 200 * 1024
+        });
+        Assert.Equal("100", dialog.DownloadBox.Text);
+
+        dialog.ServiceCombo.SelectedIndex = 1;
+        Assert.Equal("200", dialog.DownloadBox.Text);
+
+        dialog.DownloadBox.Text = "50";
+        dialog.ServiceCombo.SelectedIndex = 0;
+        Assert.Equal("50", dialog.DownloadBox.Text);
+    });
+
+    [Fact]
+    public void TheAskPrompt_WhenTheNextAppTakesTheAnsweredOnesPlace_WaitsBeforeItCanBeAnswered() => InEnglish(() =>
+    {
+        using var vm = new MainViewModel { IsAdmin = true };
+        var first = Prompt("first");
+        var second = Prompt("second");
+        vm.ApplyEngineStatus(new DiagnosticInfo { Running = true }, announceUnload: false);
+        ShowPrompts(vm, first, second);
+        var window = new AskPromptWindow(vm);
+        Assert.True(window.AllowButton.IsEnabled);
+
+        // The second click of a double-click on Allow landed on the next app.
+        ShowPrompts(vm, second);
+        Assert.Contains("second", window.TitleText.Text);
+        Assert.False(window.AllowButton.IsEnabled);
+        Assert.False(window.BlockButton.IsEnabled);
+
+        window.Settled();
+        Assert.True(window.AllowButton.IsEnabled);
+
+        // Next is the user's own click, so that one can be answered right away.
+        ShowPrompts(vm, second, first);
+        window.NextButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Assert.Contains("first", window.TitleText.Text);
+        Assert.True(window.AllowButton.IsEnabled);
+        window.Close();
+    });
+
+    private static AskPrompt Prompt(string name) => new()
+    {
+        ProcessName = name, Protocol = "Tcp", RemoteAddress = "93.184.216.34", RemotePort = 443,
+        HeldPackets = 1, FirstAttemptAt = DateTime.UtcNow
+    };
+
+    private static void ShowPrompts(MainViewModel vm, params AskPrompt[] prompts) =>
+        vm.AskMode.ApplyStatusReply(JsonSerializer.Serialize(new AskStatus { Enabled = true, Pending = [.. prompts] },
+            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
 
     [Theory]
     [InlineData(1, Visibility.Collapsed)]

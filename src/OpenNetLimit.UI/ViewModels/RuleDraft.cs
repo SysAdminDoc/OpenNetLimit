@@ -6,7 +6,7 @@ using OpenNetLimit.UI.Services;
 namespace OpenNetLimit.UI.ViewModels;
 
 /// <summary>The editor field an error is about, so the dialog can put the cursor there.</summary>
-public enum DraftField { None, Target, Service, Download, Upload, Start, End, Quota, Throttle, RemoteAddress, RemotePort, Country }
+public enum DraftField { None, Target, Service, Download, Upload, Start, End, Quota, Throttle, RemoteAddress, RemotePort, Domain, Country }
 
 /// <summary>Preset duration choices offered in SetLimitDialog, RuleEditorDialog, and AskPromptWindow.</summary>
 public enum RuleDurationPreset
@@ -205,6 +205,9 @@ public sealed class RuleDraft
         rule.ProtocolFilter = protocolText.Length == 0 ? null : protocolText;
 
         var domainText = DnsDomainFilter.Trim();
+        if (domainText.Length > 0 && !BandwidthRule.IsValidDomainFilter(domainText)
+            && !string.Equals(domainText, original?.DnsDomainFilter, StringComparison.Ordinal))
+            return Fail("RuleEditor_BadDomain", DraftField.Domain);
         rule.DnsDomainFilter = domainText.Length == 0 ? null : domainText;
 
         if (!RuleDuration.TryParseCountryCodes(CountryFilter, out var countryCodes))

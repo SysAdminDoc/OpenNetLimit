@@ -42,11 +42,26 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
     public long UploadUnits { get; private set; }
     public long DownloadKBps => DownloadUnits;
     public long UploadKBps => UploadUnits;
-    public long DownloadBytesPerSecond => DownloadUnits * DisplayUnits.InputUnitBytes(_rateUnit);
-    public long UploadBytesPerSecond => UploadUnits * DisplayUnits.InputUnitBytes(_rateUnit);
+    public long DownloadBytesPerSecond => BytesOf(DownloadUnits, _shownDownload);
+    public long UploadBytesPerSecond => BytesOf(UploadUnits, _shownUpload);
     public RuleDurationPreset DurationPreset => EditorChoices.Selected(DurationCombo, RuleDurationPreset.Forever);
     public DateTime? ComputeActiveUntil(DateTime? utcNow = null) =>
-        RuleDurationPresets.ResolveActiveUntil(DurationPreset, existingActiveUntil: null, utcNow);
+        RuleDurationPresets.ResolveActiveUntil(DurationPreset, _shownUntil, utcNow);
+
+    // The limit the dialog opened with, 0 and null for none.
+    private long _shownDownload;
+    private long _shownUpload;
+    private DateTime? _shownUntil;
+
+    /// <summary>A number left as it was shown means the exact rate it stood for, which can be a part of a KB.</summary>
+    private long BytesOf(long units, long shown)
+    {
+        var unitBytes = DisplayUnits.InputUnitBytes(_rateUnit);
+        return shown > 0 && units == UnitsShown(shown) ? shown : units * unitBytes;
+    }
+
+    /// <summary>Rounded up, as the app list and the rule editor show it.</summary>
+    private long UnitsShown(long bytes) => RuleDraft.UnitsValue(bytes, DisplayUnits.InputUnitBytes(_rateUnit));
 
     /// <summary>The whole-PC limit should count the local network too.</summary>
     public bool IncludeLan => IncludeLanBox.IsChecked == true;
@@ -83,6 +98,31 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
         return dialog;
     }
 
+    /// <summary>The dialog for a program, filled in with the limit it has now.</summary>
+    public static SetLimitDialog ForApp(string processName, BandwidthRule? current)
+    {
+        var dialog = new SetLimitDialog { ProcessName = processName };
+        dialog.StartFrom(current);
+        return dialog;
+    }
+
+    /// <summary>
+    /// Fills in the limit that's there. At 0 for both, changing only the download would take the
+    /// upload limit off, and picking OK would clear an end time nobody touched.
+    /// </summary>
+    private void StartFrom(BandwidthRule? current)
+    {
+        _trackEdits = false;
+        _shownDownload = AppLimitActions.RateOf(current, RuleDirection.Download);
+        _shownUpload = AppLimitActions.RateOf(current, RuleDirection.Upload);
+        _shownUntil = current?.ActiveUntil;
+        DownloadBox.Text = UnitsShown(_shownDownload).ToString(CultureInfo.InvariantCulture);
+        UploadBox.Text = UnitsShown(_shownUpload).ToString(CultureInfo.InvariantCulture);
+        EditorChoices.FillDurations(DurationCombo, _shownUntil);
+        _trackEdits = true;
+    }
+
+    private Func<string?, BandwidthRule?>? _current;
     private IReadOnlyList<string>? _services;
 
     /// <summary>The service the limit goes on, or null when it goes on the program.</summary>
@@ -93,23 +133,33 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
     /// runs, picked from a list when there's more than one, and the services sharing the
     /// process are named since the limit slows them too.
     /// </summary>
-    public static SetLimitDialog ForServices(string processName, IReadOnlyList<string> services)
+    /// <param name="current">The limit a service has now, to fill in when it's picked.</param>
+    public static SetLimitDialog ForServices(string processName, IReadOnlyList<string> services,
+        Func<string?, BandwidthRule?>? current = null)
     {
         if (services.Count == 0)
             throw new ArgumentException("A svchost with no known services can't take a service limit.", nameof(services));
         var dialog = new SetLimitDialog
         {
             _processName = processName,
-            _services = services
+            _services = services,
+            _current = current
         };
         dialog.ServiceCombo.ItemsSource = services;
         dialog.ServiceRow.Visibility = services.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         dialog.ServiceCombo.SelectedIndex = 0;
+        dialog.StartFrom(current?.Invoke(dialog.ServiceName));
         dialog.ShowSharedNote();
         return dialog;
     }
 
-    private void OnServiceChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) => ShowSharedNote();
+    private void OnServiceChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        // Numbers already typed in are meant for the service picked after them.
+        if (_trackEdits && !DownloadEdited && !UploadEdited)
+            StartFrom(_current?.Invoke(ServiceName));
+        ShowSharedNote();
+    }
 
     private void ShowSharedNote()
     {
@@ -144,13 +194,7 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
         bool useBits = _rateUnit == RateDisplayUnit.BitsPerSecond;
         AutomationProperties.SetName(DownloadBox, LocalizationManager.Text(useBits ? "SetLimit_DownloadAutomationBits" : "SetLimit_DownloadAutomation"));
         AutomationProperties.SetName(UploadBox, LocalizationManager.Text(useBits ? "SetLimit_UploadAutomationBits" : "SetLimit_UploadAutomation"));
-        EditorChoices.Fill(DurationCombo,
-            (RuleDurationPreset.Forever, "Duration_Forever"),
-            (RuleDurationPreset.Minutes15, "Duration_15m"),
-            (RuleDurationPreset.Hours1, "Duration_1h"),
-            (RuleDurationPreset.Hours4, "Duration_4h"),
-            (RuleDurationPreset.Hours24, "Duration_24h"));
-        DurationCombo.SelectedIndex = 0;
+        EditorChoices.FillDurations(DurationCombo);
         if (MarketingCapture.IsEnabled)
         {
             DownloadBox.Text = "8192";
@@ -184,12 +228,20 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
         }
     }
 
+    /// <summary>Takes the speeds from the boxes. False, with nothing taken, when one of them isn't a speed.</summary>
+    internal bool ReadRates()
+    {
+        if (!TryParseRate(DownloadBox.Text, _rateUnit, out var down) || !TryParseRate(UploadBox.Text, _rateUnit, out var up))
+            return false;
+        DownloadUnits = down;
+        UploadUnits = up;
+        return true;
+    }
+
     private void OnOk(object sender, RoutedEventArgs e)
     {
-        if (TryParseRate(DownloadBox.Text, _rateUnit, out var down) && TryParseRate(UploadBox.Text, _rateUnit, out var up))
+        if (ReadRates())
         {
-            DownloadUnits = down;
-            UploadUnits = up;
             DialogResult = true;
         }
         else

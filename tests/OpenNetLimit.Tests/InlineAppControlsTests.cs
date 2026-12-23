@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Text.Json;
 using OpenNetLimit.Core;
+using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.UI;
 using OpenNetLimit.UI.Services;
@@ -31,11 +32,11 @@ public sealed class InlineAppControlsTests
     /// <summary>The rules as the service lists them: in the order it tries them.</summary>
     private List<BandwidthRule> _rules = [];
 
-    private AppLimitActions Create() => new(command =>
+    private AppLimitActions Create(DiagnosticInfo? status = null) => new(command =>
     {
         _sent.Add(command);
         return Task.FromResult<string?>(command == "RULES" ? JsonSerializer.Serialize(_rules, WriteJson) : Ok);
-    });
+    }, () => status);
 
     private IEnumerable<string> Verbs => _sent.Select(c => c.Split(' ', 2)[0]);
 
@@ -245,6 +246,119 @@ public sealed class InlineAppControlsTests
         Assert.Equal(folder.ActiveUntil, own.ActiveUntil);
         Assert.Equal(5L << 30, own.Quota?.LimitBytes);
         Assert.Equal(QuotaAction.Block, own.Quota?.OnExceeded);
+    }
+
+    [Fact]
+    public async Task SetPriority_UnderALimitForSomeNetworksOrAProfile_StaysOnThose()
+    {
+        // The copy left these out, so a limit for metered connections held the app back at home too.
+        var folder = Folder(RuleAction.Limit, 2);
+        folder.ProfileName = "Travel";
+        _rules = [folder];
+        var status = new DiagnosticInfo { ActiveProfile = "Travel" };
+
+        await Create(status).SetPriorityAsync("steam", SteamPath, TrafficPriority.High);
+
+        Assert.Equal("Travel", Sent(1, "ADD_RULE").ProfileName);
+
+        _sent.Clear();
+        folder.ProfileName = null;
+        folder.MeteredOnly = true;
+        folder.NetworkNames = ["Phone"];
+        status = new DiagnosticInfo { Network = new NetworkState { Metered = true, NetworkNames = ["Phone"] } };
+
+        await Create(status).SetPriorityAsync("steam", SteamPath, TrafficPriority.High);
+
+        var own = Sent(1, "ADD_RULE");
+        Assert.True(own.MeteredOnly);
+        Assert.Equal(["Phone"], own.NetworkNames!);
+    }
+
+    [Fact]
+    public async Task Unblock_InAskMode_WithARuleForAnotherProfileOnly_StillAddsAnAllow()
+    {
+        // That rule doesn't answer Ask mode in this profile, so the app stayed held.
+        var elsewhere = Own(RuleAction.Allow);
+        elsewhere.ProfileName = "Travel";
+        _rules = [elsewhere];
+
+        await Create(new DiagnosticInfo { ActiveProfile = ProfilesState.DefaultProfileName })
+            .UnblockAsync("steam", SteamPath, askMode: true);
+
+        Assert.Equal(["RULES", "ADD_RULE"], Verbs);
+        Assert.Equal(RuleAction.Allow, Sent(1, "ADD_RULE").Action);
+    }
+
+    [Fact]
+    public async Task SetLimit_OneWayOnly_LeavesTheOtherAsTheRuleHasIt()
+    {
+        // The row can show the speed a used-up data cap slowed the app to. Sent along with the box
+        // typed in, that stayed on as its upload limit after the cap reset.
+        var limit = Own(RuleAction.Limit);
+        limit.UploadBytesPerSecond = 900 * 1024;
+        _rules = [limit];
+
+        await Create().SetAsync("steam", 200 * 1024, null, processPath: SteamPath);
+
+        var sent = Sent(1, "UPDATE_RULE");
+        Assert.Equal(200 * 1024, sent.DownloadBytesPerSecond);
+        Assert.Equal(900 * 1024, sent.UploadBytesPerSecond);
+    }
+
+    [Fact]
+    public async Task SetLimit_OneWayOnly_UnderAWiderLimit_KeepsTheRateTheRowShowed()
+    {
+        var folder = Folder(RuleAction.Limit);
+        folder.UploadBytesPerSecond = 70_000;
+        _rules = [folder];
+
+        await Create().SetAsync("steam", null, 10_000, processPath: SteamPath);
+
+        var own = Sent(1, "ADD_RULE");
+        Assert.Equal(50_000, own.DownloadBytesPerSecond);
+        Assert.Equal(10_000, own.UploadBytesPerSecond);
+    }
+
+    [Fact]
+    public async Task SetLimit_AfterATemporaryOneRanOut_UsesThatRuleAgain()
+    {
+        var ranOut = Own(RuleAction.Limit);
+        ranOut.ActiveUntil = DateTime.UtcNow.AddHours(-1);
+        _rules = [ranOut];
+
+        var outcome = await Create().SetAsync("steam", 200 * 1024, 0, processPath: SteamPath);
+
+        Assert.Equal(["RULES", "UPDATE_RULE"], Verbs);
+        var sent = Sent(1, "UPDATE_RULE");
+        Assert.Equal(ranOut.Id, sent.Id);
+        Assert.Null(sent.ActiveUntil);
+        Assert.Equal(200 * 1024, sent.DownloadBytesPerSecond);
+        Assert.False(outcome.IsError);
+    }
+
+    [Fact]
+    public async Task SetLimit_AfterATemporaryOneRanOut_NeverMovesAheadOfABlock()
+    {
+        var ranOut = Own(RuleAction.Limit, 5);
+        ranOut.ActiveUntil = DateTime.UtcNow.AddHours(-1);
+        _rules = [ranOut, Own(RuleAction.Block, 1)];
+
+        await Create().SetAsync("steam", 200 * 1024, 0, processPath: SteamPath);
+
+        Assert.Equal(["RULES", "ADD_RULE"], Verbs);
+        Assert.Equal(1, Sent(1, "ADD_RULE").Priority);
+    }
+
+    [Fact]
+    public async Task ReadLimits_GivesTheOneInForce_AndNoneWhenTheServiceDoesntAnswer()
+    {
+        _rules = [Own(RuleAction.Limit)];
+
+        var limits = await Create().ReadLimitsAsync("steam", SteamPath);
+
+        Assert.Equal(100 * 1024, limits(null)!.DownloadBytesPerSecond);
+        Assert.Null(limits("BITS"));
+        Assert.Null((await new AppLimitActions(_ => Task.FromResult<string?>(null)).ReadLimitsAsync("steam", SteamPath))(null));
     }
 
     [Fact]

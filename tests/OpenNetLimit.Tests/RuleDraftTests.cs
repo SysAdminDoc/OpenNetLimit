@@ -94,6 +94,20 @@ public sealed class RuleDraftTests
         Assert.Equal(DraftField.Upload, result.Field);
     }
 
+    [Theory]
+    [InlineData("https://example.com/files")]
+    [InlineData("example com")]
+    public void ADomainThatNoNameCouldMatch_PointsAtTheDomainBox(string domain)
+    {
+        var result = new RuleDraft { ProcessName = "chrome", DownloadKbps = "100", DnsDomainFilter = domain }.Build(null);
+
+        Assert.Equal("RuleEditor_BadDomain", result.ErrorKey);
+        Assert.Equal(DraftField.Domain, result.Field);
+        // One saved before this was checked can still be edited around.
+        var old = new BandwidthRule { ProcessName = "chrome", DownloadBytesPerSecond = 1024, DnsDomainFilter = domain };
+        Assert.Null(RuleDraft.From(old).Build(old).ErrorKey);
+    }
+
     [Fact]
     public void CapWithNoSpeedLimit_IsAllowed()
     {

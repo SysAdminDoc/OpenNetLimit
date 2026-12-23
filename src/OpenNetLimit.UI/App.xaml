@@ -294,14 +294,6 @@
             <Setter Property="Margin" Value="142,-5,0,12"/>
         </Style>
 
-        <!-- One line that says what just happened, in red when it didn't work. -->
-        <Style x:Key="OutcomeText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
-            <Setter Property="TextWrapping" Value="Wrap"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="AutomationProperties.LiveSetting" Value="Polite"/>
-        </Style>
-
         <Style TargetType="ToolTip">
             <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
