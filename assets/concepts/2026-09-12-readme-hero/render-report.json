@@ -9,7 +9,7 @@
   },
   "final": {
     "file": "readme-hero-final.png",
-    "sha256": "d9ac2cd9c7b2d1faaafe24eaed837d282794e9c12932606a9a9c267877fd9687"
+    "sha256": "56e7c0a776442acc966df14e256350adb74a6a373c2b78705dfd5ce3fad459bb"
   },
   "files": [
     {
@@ -64,58 +64,58 @@
     },
     {
       "file": "readme-hero-candidate-01-continuity.png",
-      "sha256": "1f0a280ef6ba68b12765a2c0acb56d5b99d6941d043f1e636e8649d0ac209045",
-      "bytes": 138009
+      "sha256": "9737bfc131a0ac2e31cb80253e3654cb93d1e038a12d3a03c0b5f5e5884f58b4",
+      "bytes": 165778
     },
     {
       "file": "readme-hero-candidate-02-product-led.png",
-      "sha256": "d9ac2cd9c7b2d1faaafe24eaed837d282794e9c12932606a9a9c267877fd9687",
-      "bytes": 135062
+      "sha256": "56e7c0a776442acc966df14e256350adb74a6a373c2b78705dfd5ce3fad459bb",
+      "bytes": 161411
     },
     {
       "file": "readme-hero-final.png",
-      "sha256": "d9ac2cd9c7b2d1faaafe24eaed837d282794e9c12932606a9a9c267877fd9687",
-      "bytes": 135062
+      "sha256": "56e7c0a776442acc966df14e256350adb74a6a373c2b78705dfd5ce3fad459bb",
+      "bytes": 161411
     },
     {
       "file": "review/candidate-01-640.png",
-      "sha256": "439f34727011fbaf1a2c6670963273e1f6847c47b8c878cbef554da446358694",
-      "bytes": 77405
+      "sha256": "4c75f1f067b1e5de4fbe1f261a82aade07b272aa120b73d575277a1f2d5e1d19",
+      "bytes": 90046
     },
     {
       "file": "review/candidate-01-960.png",
-      "sha256": "43cfe5c3f822f9c8df875a92b82ba011fb73339913e4dc15f58eb0861620ba62",
-      "bytes": 141077
+      "sha256": "73c15fbf5f0ed1335f871686cba00f407173b23e721b41d3621cb3321f257aa8",
+      "bytes": 162838
     },
     {
       "file": "review/candidate-02-640.png",
-      "sha256": "8cb40f2dea631303a89585892dc142a4fcfcd5901b14ffebad42d13f8760a79d",
-      "bytes": 80305
+      "sha256": "1133b5570c782b0a5855831c12c97be007b077df1140748f6988d7cd4fe5718e",
+      "bytes": 92033
     },
     {
       "file": "review/candidate-02-960.png",
-      "sha256": "56f999f9ddbbc7f8365e528951120292e397acc9074f6fc82d87ae5bb699de51",
-      "bytes": 148139
+      "sha256": "bc45221bcec8e627bd233219c175e61f4f5549f6bc18a2126c79f93d9a881281",
+      "bytes": 168290
     },
     {
       "file": "review/candidate-comparison.png",
-      "sha256": "b0c78f8a91da825489fda99e1460e8ed7df1425f87c4aec87ac3db45b2e4a24c",
-      "bytes": 300812
+      "sha256": "fdd9b13037f2baba752c5e3364dc0ac09a6a65a945ae45b54599cfcf14ef2317",
+      "bytes": 342732
     },
     {
       "file": "review/reference-and-candidates.png",
-      "sha256": "a0a8e925aef471fe4c1af593636b5f23bcd9158a0ede6ce736da9f2e12351288",
-      "bytes": 443538
+      "sha256": "61f64f41306a492ac726f8a48a2e5e554fa64a86ae38dea52ac24f56b4b16120",
+      "bytes": 485521
     },
     {
       "file": "review/selected-640.png",
-      "sha256": "8cb40f2dea631303a89585892dc142a4fcfcd5901b14ffebad42d13f8760a79d",
-      "bytes": 80305
+      "sha256": "1133b5570c782b0a5855831c12c97be007b077df1140748f6988d7cd4fe5718e",
+      "bytes": 92033
     },
     {
       "file": "review/selected-960.png",
-      "sha256": "56f999f9ddbbc7f8365e528951120292e397acc9074f6fc82d87ae5bb699de51",
-      "bytes": 148139
+      "sha256": "bc45221bcec8e627bd233219c175e61f4f5549f6bc18a2126c79f93d9a881281",
+      "bytes": 168290
     },
     {
       "file": "source/approved-logo-master.png",

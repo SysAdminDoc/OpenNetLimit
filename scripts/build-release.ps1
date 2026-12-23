@@ -12,7 +12,6 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $artifactRoot = [IO.Path]::GetFullPath((Join-Path $repoRoot 'artifacts'))
 $expectedPrefix = $repoRoot.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
-$heroProject = Join-Path $repoRoot 'tools\OpenNetLimit.MarketingHero\OpenNetLimit.MarketingHero.csproj'
 
 if (-not $artifactRoot.StartsWith($expectedPrefix, [StringComparison]::OrdinalIgnoreCase)) {
     throw "Refusing to clean an artifact path outside the repository: $artifactRoot"
@@ -40,9 +39,6 @@ if (-not $SkipSetup) {
         throw 'Inno Setup (ISCC.exe) was not found. Install Inno Setup 6.3 or newer (7.x recommended), or pass -SkipSetup to build only the ZIP.'
     }
 }
-
-dotnet run --project $heroProject -c Release -- --repo $repoRoot --select 2
-if ($LASTEXITCODE -ne 0) { throw 'The README hero render failed.' }
 
 if (Test-Path -LiteralPath $artifactRoot) {
     Remove-Item -LiteralPath $artifactRoot -Recurse -Force
