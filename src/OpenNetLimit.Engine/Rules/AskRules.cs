@@ -52,4 +52,20 @@ public static class AskRules
         }
         return rule;
     }
+
+    /// <summary>
+    /// Whether <paramref name="older"/> is an answer about the same program that ran out, which
+    /// <paramref name="answer"/> takes the place of. Allowing a program for an hour each day would
+    /// otherwise leave another dead rule in the list every time. One the user added to since, with
+    /// hours or a data cap, stays.
+    /// </summary>
+    public static bool Replaces(BandwidthRule answer, BandwidthRule older) =>
+        older.Enabled && older.IsExpired()
+        && older.ProcessName is not null && older.Name == older.ProcessName
+        && string.Equals(older.ProcessName, answer.ProcessName, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(older.ProcessPath, answer.ProcessPath, StringComparison.OrdinalIgnoreCase)
+        && older.ServiceName is null && !older.HasConnectionFilters
+        && older.Schedule is null && older.Quota is null && !older.MeteredOnly
+        && older.NetworkNames is not { Length: > 0 } && string.IsNullOrWhiteSpace(older.GroupName)
+        && string.IsNullOrWhiteSpace(older.ProfileName);
 }

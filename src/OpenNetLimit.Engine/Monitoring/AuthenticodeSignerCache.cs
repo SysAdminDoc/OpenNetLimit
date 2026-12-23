@@ -68,6 +68,13 @@ public sealed class AuthenticodeSignerCache
     }
 
     /// <summary>
+    /// Whether the file's signature is still to be checked: <see cref="GetCachedPublisher"/> has
+    /// no publisher for it because nobody has looked, not because it has none.
+    /// </summary>
+    public bool IsUnchecked(string? processPath) =>
+        TryNormalizeLocalPath(processPath, out var path) && !_cache.ContainsKey(path);
+
+    /// <summary>
     /// Synchronously verifies (with file size &amp; last-write-time cache invalidation) and returns
     /// the verified Authenticode publisher name, or <c>null</c> if unsigned, untrusted, unreadable,
     /// or on a non-local/network path. Intended for background workers and tests, not packet threads.

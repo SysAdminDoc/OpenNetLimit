@@ -54,6 +54,88 @@ public class RuleEngineTests
         Assert.False(handEdited.MatchesCountry("US"));
     }
 
+    public static TheoryData<BandwidthRule, string> RulesThatCouldNeverApply() => new()
+    {
+        { new BandwidthRule { ProcessName = "app", RemoteAddressFilter = " " }, "address" },
+        { new BandwidthRule { ProcessName = "app", ProtocolFilter = "tpc" }, "protocol" },
+        { new BandwidthRule { ProcessName = "app", ProtocolFilter = "" }, "protocol" },
+        { new BandwidthRule { ProcessName = "app", DnsDomainFilter = "" }, "domain" },
+        { new BandwidthRule { ProcessName = "app", DnsDomainFilter = "https://example.com/" }, "domain" },
+        { new BandwidthRule { ProcessName = "app", DnsDomainFilter = "cdn*.example.com" }, "domain" },
+        { new BandwidthRule { ProcessName = "app", DnsDomainFilter = "*" }, "domain" },
+        { new BandwidthRule { ProcessName = "app", CountryFilter = ["US", "Germany"] }, "Germany" },
+        { new BandwidthRule { ServiceName = "BITS", ProtocolFilter = "icmp" }, "protocol" },
+        { new BandwidthRule { ProcessName = "app", Action = (RuleAction)99 }, "Limit, Block" },
+        { new BandwidthRule { ProcessName = "app", Direction = (RuleDirection)9 }, "direction" },
+        { new BandwidthRule { ProcessName = "app", TrafficPriority = (TrafficPriority)5 }, "trafficPriority" },
+        { new BandwidthRule { ProcessName = "app", Quota = new QuotaConfig { LimitBytes = 1000, Period = (QuotaPeriod)7 } }, "period" },
+        { new BandwidthRule { ProcessName = "app", Quota = new QuotaConfig { LimitBytes = 1000, OnExceeded = (QuotaAction)7 } }, "onExceeded" },
+        { new BandwidthRule { ProcessName = "app", Schedule = new RuleSchedule { ActiveDays = [(DayOfWeek)9] } }, "day" },
+        {
+            new BandwidthRule
+            {
+                ProcessName = "app",
+                Quota = new QuotaConfig { LimitBytes = 1000, OnExceeded = QuotaAction.Throttle, ThrottleBytesPerSecond = 0 }
+            },
+            "throttle"
+        }
+    };
+
+    [Theory]
+    [MemberData(nameof(RulesThatCouldNeverApply), DisableDiscoveryEnumeration = true)]
+    public void AFilterOrThrottleThatCouldNeverWork_IsTurnedAway(BandwidthRule rule, string why)
+    {
+        var engine = new RuleEngine();
+
+        var refused = Assert.Throws<ArgumentException>(() => engine.AddRule(rule));
+
+        Assert.Contains(why, refused.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(engine.GetAllRules());
+    }
+
+    [Theory]
+    [InlineData("example.com")]
+    [InlineData("*.example.com")]
+    [InlineData("  _sip.example-1.com ")]
+    [InlineData("localhost")]
+    public void ADomainALookupCanHave_IsTaken(string domain)
+    {
+        var engine = new RuleEngine();
+
+        engine.AddRule(new BandwidthRule { ProcessName = "app", DnsDomainFilter = domain, ProtocolFilter = " udp " });
+
+        var rule = Assert.Single(engine.GetAllRules());
+        Assert.Equal(domain.Trim(), rule.DnsDomainFilter);
+        Assert.True(rule.MatchesConnection(null, null, "Udp"));
+    }
+
+    /// <summary>rules.json is read without these checks, so a rule saved with one can still be turned off.</summary>
+    [Fact]
+    public void ARuleSavedWithAFilterThatNeverWorked_CanStillBeEdited()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"onl-rules-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(path, """
+                {"version":1,"rules":[{"id":"6f1f4a0e-3a50-4c4b-9b7e-0d1f0a3c9a11","processName":"app","protocolFilter":"tpc",
+                "dnsDomainFilter":"https://example.com","countryFilter":["Germany"],
+                "quota":{"limitBytes":1000,"onExceeded":"Throttle","throttleBytesPerSecond":0}}]}
+                """);
+            var engine = new RuleEngine();
+            engine.LoadRules(path);
+            var rule = Assert.Single(engine.GetAllRules());
+            rule.Enabled = false;
+
+            engine.UpdateRule(rule);
+
+            Assert.False(Assert.Single(engine.GetAllRules()).Enabled);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public void AddRule_FindsMatchingRule()
     {

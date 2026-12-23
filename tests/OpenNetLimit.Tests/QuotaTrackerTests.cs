@@ -80,6 +80,59 @@ public class QuotaTrackerTests
         Assert.True(tracker.UpdateIfDue());
     }
 
+    /// <summary>
+    /// An app that installs each version in its own folder deletes the old one, and a file that's
+    /// gone has no signature to check.
+    /// </summary>
+    [Fact]
+    public void ACapOnAPublisher_KeepsWhatTheAppUsedBeforeItUpdated()
+    {
+        const string Old = @"C:\Apps\Chat\app-1.0\chat.exe", New = @"C:\Apps\Chat\app-1.1\chat.exe";
+        var signed = new Dictionary<string, string> { [Old] = "Chat Inc." };
+        var ruleEngine = new RuleEngine { PublisherResolver = path => signed.GetValueOrDefault(path) };
+        var monitor = new TrafficMonitor();
+        var rule = new BandwidthRule
+        {
+            ProcessPath = @"C:\Apps\Chat\app-*\chat.exe",
+            PublisherFilter = "Chat Inc.",
+            Quota = new QuotaConfig { LimitBytes = 1_000, OnExceeded = QuotaAction.Block }
+        };
+        ruleEngine.AddRule(rule);
+        var tracker = new QuotaTracker(ruleEngine, monitor);
+        monitor.RecordBytes(1, "chat", 600, false, Old);
+        tracker.Update();
+        Assert.Equal(600, tracker.GetQuotaState(rule.Id)!.UsedBytes);
+
+        signed.Remove(Old);
+        signed[New] = "Chat Inc.";
+        monitor.RecordBytes(2, "chat", 500, false, New);
+        tracker.Update();
+
+        var state = tracker.GetQuotaState(rule.Id)!;
+        Assert.Equal(1_100, state.UsedBytes);
+        Assert.True(state.IsExceeded);
+    }
+
+    [Fact]
+    public void ACapOnAPublisher_NeverCountsAProgramItDidntSign()
+    {
+        var ruleEngine = new RuleEngine { PublisherResolver = _ => null };
+        var monitor = new TrafficMonitor();
+        var rule = new BandwidthRule
+        {
+            ProcessName = "chat",
+            PublisherFilter = "Chat Inc.",
+            Quota = new QuotaConfig { LimitBytes = 1_000, OnExceeded = QuotaAction.Block }
+        };
+        ruleEngine.AddRule(rule);
+        var tracker = new QuotaTracker(ruleEngine, monitor);
+
+        monitor.RecordBytes(1, "chat", 5_000, false, @"C:\Temp\chat.exe");
+        tracker.Update();
+
+        Assert.Equal(0, tracker.GetQuotaState(rule.Id)!.UsedBytes);
+    }
+
     [Fact]
     public void UpdateIfDue_GoesBackTo30Seconds_OnceTheQuotaHasRunOut()
     {

@@ -304,7 +304,7 @@ public class RestApiRouterTests
         {
             stats.RecordUsage(TrafficStatsDbTests.Usage((recorded, 4096, 0), ("other", 9999, 0)));
             var (_, _, router) = CreateRouter(stats: stats);
-            var path = OpenNetLimit.CLI.Program.StatsPath([period, "--process", typed])!;
+            var path = OpenNetLimit.CLI.Program.StatsPath([period, "--process", typed], TextWriter.Null)!;
             var question = path.IndexOf('?');
 
             var response = await router.HandleAsync(new RestApiRequest(

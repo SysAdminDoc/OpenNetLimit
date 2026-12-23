@@ -53,6 +53,34 @@ public sealed class AutoPauseWatchlistTests
         Assert.Equal(TimeSpan.FromSeconds(30), PipeClient.ReplyTimeoutFor("SET_AUTO_PAUSE {}"));
     }
 
+    [Theory]
+    [InlineData("""{"processes":["vgc"]}""", false, "vgc")]
+    [InlineData("""{"enabled":true}""", true, "cod")]
+    [InlineData("""{"Enabled":true,"Processes":[]}""", true, null)]
+    [InlineData("""{"enabled":true,"processes":null}""", true, "cod")]
+    public void AChange_LeavesWhatItDoesntNameAlone(string change, bool enabled, string? process)
+    {
+        var current = new AutoPauseConfig { Enabled = false, Processes = ["cod"] };
+
+        Assert.True(AutoPauseConfig.TryApplyJson(change, current, out var next, out var error), error);
+
+        Assert.Equal(enabled, next!.Enabled);
+        Assert.Equal(process is null ? [] : [process], next.Processes);
+    }
+
+    [Fact]
+    public void AChange_WithANameThatCantBeAProcess_NamesIt()
+    {
+        var current = new AutoPauseConfig { Processes = ["cod"] };
+
+        Assert.False(AutoPauseConfig.TryApplyJson(
+            """{"processes":["vgc","C:\\Games\\game.exe"," "]}""", current, out var next, out var error));
+
+        Assert.Null(next);
+        Assert.Contains(@"C:\Games\game.exe", error);
+        Assert.Equal([@"C:\Games\game.exe"], AutoPauseConfig.InvalidNames("vgc\r\nC:\\Games\\game.exe\r\n"));
+    }
+
     [Fact]
     public void AutoPauseWatcher_StateMachine_PausesUpdatesTriggerResumesAndRespectsManualAndStayPaused()
     {
@@ -219,6 +247,10 @@ public sealed class AutoPauseWatchlistTests
         Assert.Contains("\"vgc\"", setPipe);
         Assert.Equal(["vgc", "cod"], stored.Processes);
 
+        stored.Enabled = false;
+        await pipe.ProcessCommandAsync("SET_AUTO_PAUSE", """{"processes":["vgc","cod"]}""", CancellationToken.None);
+        Assert.False(stored.Enabled);
+
         // CLI argument helper
         var err = new StringWriter();
         var added = Cli.ApplyAutoPauseArgs(stored, ["add", "VALORANT-Win64-Shipping.exe"], err);
@@ -364,6 +396,32 @@ public sealed class AutoPauseWatchlistTests
             }
         });
     }
+
+    [Fact]
+    public void SettingsDialog_WithANameThatCantBeAProgram_StaysOpenAndSelectsIt() => WpfApp.Run(() =>
+    {
+        // The name was dropped without a word, so the game it was meant for never paused anything.
+        var dialog = new SettingsDialog(new UiPreferencesData(), false, new DiagnosticInfo { Running = true },
+            new AutoPauseConfig { Enabled = true }, canEditAutoPause: true);
+        try
+        {
+            dialog.AutoPauseProcessesBox.Text = "cod\nC:\\Games\\valorant.exe";
+
+            dialog.SaveButton.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+
+            Assert.Null(dialog.ResultAutoPauseConfig);
+            Assert.Equal(System.Windows.Visibility.Visible, dialog.ErrorText.Visibility);
+            Assert.Contains("valorant.exe", dialog.ErrorText.Text);
+            Assert.Contains("valorant.exe", dialog.AutoPauseProcessesBox.SelectedText);
+
+            dialog.AutoPauseProcessesBox.Text = "cod\nvalorant.exe";
+            Assert.Equal(System.Windows.Visibility.Collapsed, dialog.ErrorText.Visibility);
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    });
 
     private sealed class FakeInterceptor : IPacketInterceptor
     {

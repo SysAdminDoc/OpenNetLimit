@@ -26,6 +26,13 @@ public class QuotaTracker
     private readonly Func<string, string?>? _publisherResolver;
 
     /// <summary>
+    /// Who last signed each program a cap on a publisher counts. An app that updates into a new
+    /// folder deletes the old one, whose file can't be checked anymore, and what it had used
+    /// would drop out of the cap. Only read and written under <see cref="_updateLock"/>.
+    /// </summary>
+    private readonly Dictionary<string, string> _lastPublisher = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Serializes <see cref="Update"/> and <see cref="ResetPeriod"/>. A rule edit updates quotas
     /// while the quota timer may be doing the same; without this the timer could finish last with
     /// the rules it read before the edit and put the old app's used-up state back.
@@ -337,6 +344,14 @@ public class QuotaTracker
             }
         }
 
+        // Programs the monitor let go of have no traffic left to count.
+        if (_lastPublisher.Count > 0)
+        {
+            var listed = processes.Select(p => p.ProcessPath).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var path in _lastPublisher.Keys.Where(path => !listed.Contains(path)).ToList())
+                _lastPublisher.Remove(path);
+        }
+
         // A quota whose rule doesn't count at the first update, like one turned off, starts over.
         // One whose rule isn't there at all is kept for the rule coming back at a restart. Added
         // back while the service runs, the rule counts from then, like any rule added later.
@@ -417,10 +432,17 @@ public class QuotaTracker
     /// </summary>
     private long UsageOf(BandwidthRule rule, IReadOnlyList<ProcessTrafficInfo> processes)
     {
-        var publisherResolver = _publisherResolver ?? _ruleEngine.PublisherResolver;
         return processes
-            .Where(p => rule.MatchesProcess(p.ProcessName, p.ProcessPath, p.Services, publisherResolver))
+            .Where(p => rule.MatchesProcess(p.ProcessName, p.ProcessPath, p.Services, PublisherOf))
             .Sum(p => p.TotalBytesReceived + p.TotalBytesSent);
+    }
+
+    /// <summary>Who signed the program, or who last had when its file can't be checked now.</summary>
+    private string? PublisherOf(string path)
+    {
+        if ((_publisherResolver ?? _ruleEngine.PublisherResolver)?.Invoke(path) is { } publisher)
+            return _lastPublisher[path] = publisher;
+        return _lastPublisher.GetValueOrDefault(path);
     }
 
     private static string DisplayName(BandwidthRule rule) =>

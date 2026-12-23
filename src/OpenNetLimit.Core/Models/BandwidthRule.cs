@@ -117,9 +117,24 @@ public class BandwidthRule
         }
     }
     public int? RemotePortFilter { get; set; }
-    public string? ProtocolFilter { get; set; }
+    private string? _protocolFilter;
+    private string? _dnsDomainFilter;
+
+    /// <summary>Tcp or Udp, without the spaces it may have come with, which would never match.</summary>
+    public string? ProtocolFilter
+    {
+        get => _protocolFilter;
+        set => _protocolFilter = value?.Trim();
+    }
+
     public string[]? CountryFilter { get; set; }
-    public string? DnsDomainFilter { get; set; }
+
+    /// <summary>A host name, or *.example.com, without the spaces it may have come with.</summary>
+    public string? DnsDomainFilter
+    {
+        get => _dnsDomainFilter;
+        set => _dnsDomainFilter = value?.Trim();
+    }
 
     /// <summary>
     /// Optional verified Authenticode publisher name (e.g. <c>Discord Inc.</c>) required when matching
@@ -127,8 +142,29 @@ public class BandwidthRule
     /// </summary>
     public string? PublisherFilter { get; set; }
 
-    public DateTime? ActiveFrom { get; set; }
-    public DateTime? ActiveUntil { get; set; }
+    private DateTime? _activeFrom;
+    private DateTime? _activeUntil;
+
+    /// <summary>Kept in UTC, whatever offset it came with. One without an offset counts as UTC.</summary>
+    public DateTime? ActiveFrom
+    {
+        get => _activeFrom;
+        set => _activeFrom = ToUtc(value);
+    }
+
+    /// <summary>Kept in UTC, whatever offset it came with. One without an offset counts as UTC.</summary>
+    public DateTime? ActiveUntil
+    {
+        get => _activeUntil;
+        set => _activeUntil = ToUtc(value);
+    }
+
+    private static DateTime? ToUtc(DateTime? time) => time switch
+    {
+        null => null,
+        { Kind: DateTimeKind.Local } local => local.ToUniversalTime(),
+        { } other => DateTime.SpecifyKind(other, DateTimeKind.Utc)
+    };
 
     public RuleSchedule? Schedule { get; set; }
 
@@ -287,6 +323,26 @@ public class BandwidthRule
         }
 
         return true;
+    }
+
+    /// <summary>Whether <paramref name="filter"/> is a protocol traffic is matched by: Tcp or Udp.</summary>
+    public static bool IsValidProtocolFilter(string filter) =>
+        filter.Trim() is { } protocol
+        && (protocol.Equals("Tcp", StringComparison.OrdinalIgnoreCase) || protocol.Equals("Udp", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Whether <paramref name="filter"/> is a name a lookup can have: a host name, or one after
+    /// "*." for every name under it. An address like https://example.com/ or a * anywhere else
+    /// never matches one.
+    /// </summary>
+    public static bool IsValidDomainFilter(string filter)
+    {
+        var name = filter.Trim();
+        if (name.StartsWith("*.", StringComparison.Ordinal))
+            name = name[2..];
+        return name.Length is > 0 and <= 253
+            && name.Split('.').All(label => label.Length is > 0 and <= 63
+                && label.All(c => char.IsLetterOrDigit(c) || c is '-' or '_'));
     }
 
     /// <summary>Whether <paramref name="filter"/> is a valid IP address or IP/prefix CIDR.</summary>
@@ -579,21 +635,24 @@ public class RuleSchedule
     public TimeOnly? EndTime { get; set; }
     public DayOfWeek[]? ActiveDays { get; set; }
 
+    /// <summary>
+    /// Whether the schedule is on. Hours that run past midnight belong to the day they started on:
+    /// Friday 22:00 to 06:00 ends on Saturday morning.
+    /// </summary>
     public bool IsActiveAt(DateTime utcNow)
     {
         var localNow = utcNow.Kind == DateTimeKind.Utc ? utcNow.ToLocalTime() : utcNow;
 
-        if (ActiveDays is { Length: > 0 } && !ActiveDays.Contains(localNow.DayOfWeek))
-            return false;
+        if (StartTime is not { } start || EndTime is not { } end)
+            return IsActiveDay(localNow.DayOfWeek);
 
-        if (StartTime.HasValue && EndTime.HasValue)
-        {
-            var timeNow = TimeOnly.FromDateTime(localNow);
-            if (StartTime.Value <= EndTime.Value)
-                return timeNow >= StartTime.Value && timeNow <= EndTime.Value;
-            return timeNow >= StartTime.Value || timeNow <= EndTime.Value;
-        }
-
-        return true;
+        var timeNow = TimeOnly.FromDateTime(localNow);
+        if (start <= end)
+            return timeNow >= start && timeNow <= end && IsActiveDay(localNow.DayOfWeek);
+        if (timeNow >= start)
+            return IsActiveDay(localNow.DayOfWeek);
+        return timeNow <= end && IsActiveDay(localNow.AddDays(-1).DayOfWeek);
     }
+
+    private bool IsActiveDay(DayOfWeek day) => ActiveDays is not { Length: > 0 } || ActiveDays.Contains(day);
 }

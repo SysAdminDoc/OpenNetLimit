@@ -52,6 +52,25 @@ public sealed class VersionedPathAndSignerTests
         Assert.True(WildcardMatcher.IsPathMatch(@"C:\Games\app-1\foo\\bar.exe", @"C:\Games\app-*\foo\*"));
     }
 
+    [Theory]
+    [InlineData("*chrome.exe", @"C:\Program Files\Google\Chrome\Application\chrome.exe", true)]
+    [InlineData("*chrome.exe", @"C:\Program Files\Google\Chrome\Application\chrome.exe.bak", false)]
+    [InlineData("*steam*", @"D:\Games\Steam\bin\cef\steamwebhelper.exe", true)]
+    [InlineData("*steam*", @"D:\Games\Epic\launcher.exe", false)]
+    [InlineData("*", @"C:\Tools\a.exe", true)]
+    [InlineData(@"C:\Games*", @"C:\Games\Steam\steam.exe", true)]
+    [InlineData(@"C:\Games*", @"C:\Games 2\Steam\steam.exe", true)]
+    [InlineData(@"C:\Games*", @"D:\Games\Steam\steam.exe", false)]
+    [InlineData(@"*\Discord\app-*\Discord.exe", @"C:\Users\me\AppData\Local\Discord\app-1.0.9165\Discord.exe", true)]
+    [InlineData(@"*\Discord\app-*\Discord.exe", @"C:\Users\me\AppData\Local\Discord\app-1\evil\Discord.exe", false)]
+    [InlineData(@"*Discord\app-*", @"C:\Users\me\AppData\Local\Discord\app-1\modules\helper.exe", true)]
+    public void AWildcardAtEitherEndOfAPath_CoversFolders(string pattern, string path, bool expected)
+    {
+        var rule = new BandwidthRule { ProcessPath = pattern };
+
+        Assert.Equal(expected, rule.MatchesProcess("whatever", path));
+    }
+
     [Fact]
     public async Task AuthenticodeSignerCache_GetCachedPublisher_WarmsAsynchronouslyWithoutBlocking()
     {
@@ -188,6 +207,28 @@ public sealed class VersionedPathAndSignerTests
         finally
         {
             try { File.Delete(file); } catch { }
+        }
+    }
+
+    [Fact]
+    public void AuthenticodeSignerCache_TellsAnUncheckedFileFromAnUnsignedOne()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"onl-sig-{Guid.NewGuid():N}.bin");
+        File.WriteAllText(file, "unsigned");
+        try
+        {
+            var cache = new AuthenticodeSignerCache(_ => null);
+
+            Assert.True(cache.IsUnchecked(file));
+            Assert.Null(cache.GetVerifiedPublisher(file));
+            Assert.False(cache.IsUnchecked(file));
+            // These are never checked, so nothing would ever come of waiting.
+            Assert.False(cache.IsUnchecked(@"\\server\share\app.exe"));
+            Assert.False(cache.IsUnchecked(null));
+        }
+        finally
+        {
+            File.Delete(file);
         }
     }
 

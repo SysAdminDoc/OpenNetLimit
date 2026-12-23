@@ -232,6 +232,28 @@ public sealed class EngineWorkerTests : IDisposable
         Assert.Contains("\"chrome\"", File.ReadAllText(RulesPath));
     }
 
+    /// <summary>The change is live, so without a word the user finds it gone after the next restart.</summary>
+    [Fact]
+    public void AChangeThatCouldntBeSaved_IsReportedUntilOneIs()
+    {
+        Directory.CreateDirectory(_dataDir);
+        var store = new StateFileStore(_dataDir, new ControlPlaneState(), NullLogger.Instance);
+        string LastError() => File.Exists(store.LastErrorPath) ? File.ReadAllText(store.LastErrorPath) : string.Empty;
+
+        store.SaveTracked(store.RulesFile, _ => throw new IOException("The disk is full."), "rules", atStop: false);
+        var whenTheSaveFailed = LastError();
+        store.SaveTracked(store.RulesFile, path => File.WriteAllText(path, "{}"), "rules", atStop: false);
+        var onceSaved = LastError();
+        store.RulesFile.LoadFailed = true;
+        store.CopyFile = (_, _) => throw new IOException("The process cannot access the file.");
+        store.SaveTracked(store.RulesFile, _ => Assert.Fail("saved over a file that wasn't kept"), "rules", atStop: false);
+
+        Assert.Contains("The disk is full.", whenTheSaveFailed);
+        Assert.Contains("restart will lose them", whenTheSaveFailed);
+        Assert.Empty(onceSaved);
+        Assert.Contains("no copy of it could be kept", LastError());
+    }
+
     [Fact]
     public async Task AnEarlierUnreadableCopy_IsNeverWrittenOver()
     {
@@ -1701,6 +1723,35 @@ public sealed class EngineWorkerTests : IDisposable
         Assert.Equal(@"C:\Tools\tool.exe", rule.ProcessPath);
         Assert.Contains("tool.exe", saved);
         Assert.Single(_rules.GetAllRules());
+    }
+
+    [Fact]
+    public async Task AskAnswer_ForAWhile_TakesThePlaceOfTheOneThatRanOut()
+    {
+        // Allowing the same program for an hour each day left another dead rule in the list every time.
+        var gate = new AskGate();
+        using var worker = CreateWorker(new FakeInterceptor(), () => true, askGate: gate);
+        await StartAndWaitForBootAsync(worker);
+        _controlPlane.AskModeHandler!(true);
+        for (int day = 0; day < 2; day++)
+        {
+            foreach (var rule in _rules.GetAllRules())
+            {
+                rule.ActiveUntil = DateTime.UtcNow.AddMinutes(-1);
+                _rules.UpdateRule(rule);
+            }
+            gate.Check(300, "tool", @"C:\Tools\tool.exe", ProcessProtection.None, loopback: false,
+                System.Net.IPAddress.Parse("93.184.216.34"), 443, "Tcp", null, () => _rules.HasRuleFor("tool", @"C:\Tools\tool.exe"));
+            var prompt = Assert.Single(_controlPlane.GetAskStatus().Pending);
+            _controlPlane.AskAnswerHandler!(new AskAnswer
+            {
+                Id = prompt.Id, Choice = AskChoice.Allow, ActiveUntil = DateTime.UtcNow.AddHours(1)
+            });
+        }
+        await worker.StopAsync(CancellationToken.None);
+
+        var left = Assert.Single(_rules.GetAllRules());
+        Assert.False(left.IsExpired());
     }
 
     [Fact]

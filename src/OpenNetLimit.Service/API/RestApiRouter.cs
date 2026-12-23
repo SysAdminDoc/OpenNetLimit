@@ -241,7 +241,7 @@ public sealed class RestApiRouter
     {
         if (_controlPlane.AutoPauseHandler is not { } set)
             return RestApiResponse.Error(503, "engine control unavailable", JsonOptions);
-        if (!AutoPauseConfig.TryParseJson(body, out var config, out var error) || config is null)
+        if (!AutoPauseConfig.TryApplyJson(body, _controlPlane.GetAutoPauseConfig(), out var config, out var error) || config is null)
             return RestApiResponse.Error(400, error ?? "invalid auto-pause configuration", JsonOptions);
         var saved = await set(config);
         return RestApiResponse.Json(200, saved, JsonOptions);

@@ -81,10 +81,13 @@ public sealed class AskGate
     /// Whether a packet waits for an answer. Only packets no rule matched get here, and
     /// <paramref name="hasRule"/> says whether a rule names the program at all (one that covers
     /// only some of its connections still means someone decided about it). It's only called when
-    /// everything else would hold the packet.
+    /// everything else would hold the packet. <paramref name="awaitsPublisher"/> says whether one
+    /// may name it once its signature is checked. Asking before then would put up a prompt for an
+    /// app that has its rule, so its packets wait without one.
     /// </summary>
     public Verdict Check(uint processId, string processName, string? processPath, ProcessProtection protection,
-        bool loopback, IPAddress remoteAddress, int remotePort, string protocol, string? remoteHost, Func<bool> hasRule)
+        bool loopback, IPAddress remoteAddress, int remotePort, string protocol, string? remoteHost, Func<bool> hasRule,
+        Func<bool>? awaitsPublisher = null)
     {
         if (!_enabled || !Askable(processId, processName, processPath, protection, loopback, remoteAddress))
             return Verdict.Pass;
@@ -95,8 +98,12 @@ public sealed class AskGate
                 return Verdict.Pass;
             answered = _rulesAnswered;
         }
+        // Before hasRule: the check that finishes between the two is then seen by hasRule.
+        bool awaiting = awaitsPublisher?.Invoke() == true;
         if (hasRule())
             return Verdict.Pass;
+        if (awaiting)
+            return Verdict.Hold;
 
         // Resolve cached/background publisher outside _lock so packet/IPC threads never stall.
         var suggestedWildcard = VersionedPathWildcards.SuggestWildcardPath(processPath);

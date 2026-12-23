@@ -17,7 +17,7 @@ public class EngineWorker : BackgroundService
     internal const string UnloadingReason = EngineLifecycleController.UnloadingReason;
     internal const string LoadingReason = EngineLifecycleController.LoadingReason;
 
-    private static readonly string DefaultDataDir = Path.Combine(
+    internal static readonly string DefaultDataDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
         "OpenNetLimit");
 
@@ -588,6 +588,8 @@ public class EngineWorker : BackgroundService
                 throw new InvalidOperationException(refused);
             var rule = AskRules.RuleFor(prompt, answer);
             _ruleEngine.AddRule(rule);
+            foreach (var ranOut in _ruleEngine.GetAllRules().Where(older => AskRules.Replaces(rule, older)).ToList())
+                _ruleEngine.RemoveRule(ranOut.Id);
             gate.Resolve(answer.Id, allowOnce: false);
             _logger.LogInformation("Ask mode: {Process} answered {Choice}", prompt.ProcessName, answer.Choice);
             return gate.Status();

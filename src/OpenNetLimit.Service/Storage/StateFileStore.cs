@@ -158,6 +158,8 @@ internal sealed class StateFileStore
                 if (!file.CopyKept && !(file.CopyKept = KeepUnreadable(file.Path)))
                 {
                     _logger.LogError("The {What} weren't saved: {Path} didn't load and no copy of it could be kept", what, file.Path);
+                    RecordLastError(file.ErrorKey,
+                        $"Changes to the {what} are in effect but weren't saved, so a restart will lose them: {file.Path} didn't load and no copy of it could be kept.");
                     return;
                 }
             }
@@ -171,6 +173,8 @@ internal sealed class StateFileStore
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to save {What} to {Path}", what, file.Path);
+                RecordLastError(file.ErrorKey,
+                    $"Changes to the {what} are in effect but weren't saved, so a restart will lose them: {ex.Message}");
             }
         }
     }

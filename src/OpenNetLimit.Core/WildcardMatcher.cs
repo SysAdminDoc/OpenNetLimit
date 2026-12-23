@@ -6,11 +6,10 @@ public static class WildcardMatcher
         IsMatchCore(input.AsSpan(), pattern.AsSpan(), allowSeparatorInWildcard: true);
 
     /// <summary>
-    /// Matches a Windows executable path against a wildcard pattern. Leading <c>*\</c> and trailing
-    /// <c>\*</c> match across directory boundaries for compatibility with folder rules (e.g.
-    /// <c>C:\Games\*</c>, <c>*\chrome.exe</c>), while interior segment wildcards (e.g.
-    /// <c>...\Discord\app-*\Discord.exe</c>) stay within a single path segment and never cross
-    /// directory separators.
+    /// Matches a Windows executable path against a wildcard pattern. A <c>*</c> at the very start or
+    /// end matches across folders (<c>C:\Games\*</c>, <c>C:\Games*</c>, <c>*\chrome.exe</c>,
+    /// <c>*steam*</c>), while one in the middle (<c>...\Discord\app-*\Discord.exe</c>) stays within a
+    /// single folder or file name.
     /// </summary>
     public static bool IsPathMatch(string path, string pattern)
     {
@@ -28,13 +27,15 @@ public static class WildcardMatcher
                 && PathSegmentEquals(pathSpan[..(patSpan.Length - 1)], patSpan[..(patSpan.Length - 1)]);
         }
 
-        // Leading "*\" or "*/" (with no other interior directory wildcards): match suffix across any prefix folders.
-        if (patSpan.Length >= 2 && patSpan[0] == '*' && IsSep(patSpan[1]))
+        // Leading "*": the rest can start anywhere in the path.
+        if (patSpan[0] == '*')
         {
-            var suffix = patSpan[1..]; // starts with separator
+            var rest = patSpan.TrimStart('*');
+            if (rest.IsEmpty)
+                return true;
             for (int i = 0; i < pathSpan.Length; i++)
             {
-                if (IsSep(pathSpan[i]) && MatchPathSegments(pathSpan[i..], suffix))
+                if (MatchPathSegments(pathSpan[i..], rest))
                     return true;
             }
             return false;
@@ -75,6 +76,9 @@ public static class WildcardMatcher
             var qSeg = pattern[qi..qEnd];
             if (!IsMatchCore(pSeg, qSeg, allowSeparatorInWildcard: false))
                 return false;
+            // A trailing "*" goes on past this folder, into the ones below it.
+            if (qEnd == pattern.Length && pattern[^1] == '*')
+                return true;
 
             pi = pEnd;
             qi = qEnd;

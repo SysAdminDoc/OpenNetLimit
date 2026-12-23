@@ -97,6 +97,43 @@ public class RuleScheduleTests
         Assert.False(schedule.IsActiveAt(sunday));
     }
 
+    // June 13 2025 is a Friday.
+    [Theory]
+    [InlineData(13, 2, false)]
+    [InlineData(13, 12, false)]
+    [InlineData(13, 23, true)]
+    [InlineData(14, 2, true)]
+    [InlineData(14, 23, false)]
+    [InlineData(15, 2, false)]
+    public void IsActiveAt_HoursPastMidnight_BelongToTheDayTheyStartedOn(int day, int hour, bool expected)
+    {
+        var friday = new RuleSchedule
+        {
+            StartTime = new TimeOnly(22, 0),
+            EndTime = new TimeOnly(6, 0),
+            ActiveDays = [DayOfWeek.Friday]
+        };
+
+        Assert.Equal(expected, friday.IsActiveAt(new DateTime(2025, 6, day, hour, 0, 0, DateTimeKind.Local)));
+    }
+
+    [Theory]
+    [InlineData("2026-12-22T20:00:00-05:00")]
+    [InlineData("2026-12-23T01:00:00Z")]
+    [InlineData("2026-12-23T01:00:00")]
+    public void RuleDates_AreReadInTheOffsetTheyCameWith(string json)
+    {
+        var rule = System.Text.Json.JsonSerializer.Deserialize<BandwidthRule>(
+            $$"""{"activeFrom":"{{json}}","activeUntil":"{{json}}"}""",
+            new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase })!;
+
+        var utc = new DateTime(2026, 12, 23, 1, 0, 0, DateTimeKind.Utc);
+        Assert.Equal((utc, DateTimeKind.Utc), (rule.ActiveFrom!.Value, rule.ActiveFrom.Value.Kind));
+        Assert.Equal((utc, DateTimeKind.Utc), (rule.ActiveUntil!.Value, rule.ActiveUntil.Value.Kind));
+        Assert.False(rule.IsExpired(utc));
+        Assert.True(rule.IsExpired(utc.AddSeconds(1)));
+    }
+
     [Fact]
     public void IsActiveAt_BoundaryExactStart()
     {

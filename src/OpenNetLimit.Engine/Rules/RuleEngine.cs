@@ -49,6 +49,10 @@ public class RuleEngine : IRuleEngine
 
     /// <summary>Optional cached Authenticode signer lookup used when a rule specifies <see cref="BandwidthRule.PublisherFilter"/>.</summary>
     public Func<string, string?>? PublisherResolver { get; set; }
+
+    /// <summary>Whether a program's signature is still to be checked, so its publisher isn't known either way.</summary>
+    public Func<string, bool>? PublisherUnchecked { get; set; }
+
     private long _nextOrder;
     private long _removals;
 
@@ -313,6 +317,27 @@ public class RuleEngine : IRuleEngine
                 return r.Clone();
         }
         return null;
+    }
+
+    /// <summary>
+    /// Whether a rule names the program but asks for a publisher, and the program's signature
+    /// hasn't been checked yet. The first packet after a start, or after the app updated itself,
+    /// comes before that check is done, and no rule matches it until then.
+    /// </summary>
+    internal bool AwaitsPublisherOf(string processName, string? processPath, IReadOnlyList<string>? services = null)
+    {
+        if (string.IsNullOrWhiteSpace(processPath) || PublisherUnchecked?.Invoke(processPath) != true)
+            return false;
+        var activeProfile = _activeProfile;
+        var now = DateTime.UtcNow;
+        foreach (var rule in _snapshot)
+        {
+            if (rule.Enabled && !string.IsNullOrWhiteSpace(rule.PublisherFilter) && !rule.IsExpired(now)
+                && rule.AppliesInProfile(activeProfile)
+                && rule.MatchesProcessIgnoringPublisher(processName, processPath, services))
+                return true;
+        }
+        return false;
     }
 
     public bool HasRuleFor(string processName, string? processPath, IReadOnlyList<string>? services = null)
@@ -633,14 +658,40 @@ public class RuleEngine : IRuleEngine
             throw new ArgumentException("A rule in the list is empty.");
         if (rule.DownloadBytesPerSecond < 0 || rule.UploadBytesPerSecond < 0)
             throw new ArgumentException("Download and upload rates cannot be negative.");
+        // The API takes these as numbers too, and one that stands for nothing would save a rule that does nothing.
+        Known(rule.Action, existing?.Action, "action");
+        Known(rule.Direction, existing?.Direction, "direction");
+        Known(rule.TrafficPriority, existing?.TrafficPriority, "trafficPriority");
+        if (rule.Quota is { } quota)
+        {
+            Known(quota.Period, existing?.Quota?.Period, "quota period");
+            Known(quota.OnExceeded, existing?.Quota?.OnExceeded, "quota onExceeded");
+        }
+        foreach (var day in rule.Schedule?.ActiveDays ?? [])
+            Known(day, existing?.Schedule?.ActiveDays?.Contains(day) == true ? day : (DayOfWeek?)null, "day");
         if (rule.RemotePortFilter is < 1 or > 65535 && rule.RemotePortFilter != existing?.RemotePortFilter)
             throw new ArgumentException($"Port filter {rule.RemotePortFilter} must be between 1 and 65535.");
-        if (!string.IsNullOrWhiteSpace(rule.RemoteAddressFilter)
-            && !BandwidthRule.IsValidRemoteAddressFilter(rule.RemoteAddressFilter)
-            && !string.Equals(rule.RemoteAddressFilter, existing?.RemoteAddressFilter, StringComparison.Ordinal))
-            throw new ArgumentException($"\"{rule.RemoteAddressFilter}\" is not a valid IP address or CIDR.");
+        // A filter that can't match anything, a blank one included, would leave a rule that never
+        // applies, and nothing would say why.
+        if (rule.RemoteAddressFilter is { } address
+            && !BandwidthRule.IsValidRemoteAddressFilter(address)
+            && !string.Equals(address, existing?.RemoteAddressFilter, StringComparison.Ordinal))
+            throw new ArgumentException($"\"{address}\" is not a valid IP address or CIDR. Leave the filter out for any address.");
+        if (rule.ProtocolFilter is { } protocol
+            && !BandwidthRule.IsValidProtocolFilter(protocol)
+            && !string.Equals(protocol, existing?.ProtocolFilter, StringComparison.Ordinal))
+            throw new ArgumentException($"\"{protocol}\" isn't a protocol a rule can filter by. Use Tcp or Udp, or leave the filter out for both.");
+        if (rule.DnsDomainFilter is { } domain
+            && !BandwidthRule.IsValidDomainFilter(domain)
+            && !string.Equals(domain, existing?.DnsDomainFilter, StringComparison.Ordinal))
+            throw new ArgumentException(
+                $"\"{domain}\" isn't a domain name. Use one like example.com, or *.example.com for everything under it, or leave the filter out.");
         if (rule.Quota is { LimitBytes: < 0 })
             throw new ArgumentException("Quota limit cannot be negative.");
+        if (rule.Quota is { OnExceeded: QuotaAction.Throttle, ThrottleBytesPerSecond: <= 0 } throttled
+            && !(existing?.Quota is { OnExceeded: QuotaAction.Throttle } before
+                && before.ThrottleBytesPerSecond == throttled.ThrottleBytesPerSecond))
+            throw new ArgumentException("A quota that slows the app down once it's used up needs a throttle speed above 0.");
         // A blank name matches no network, so the rule would never apply and nothing would say why.
         if (rule.NetworkNames is { } networks && networks.Any(string.IsNullOrWhiteSpace)
             && existing?.NetworkNames?.SequenceEqual(networks, StringComparer.Ordinal) != true)
@@ -649,6 +700,9 @@ public class RuleEngine : IRuleEngine
         if (rule.CountryFilter is { } countries && countries.Any(string.IsNullOrWhiteSpace)
             && existing?.CountryFilter?.SequenceEqual(countries, StringComparer.Ordinal) != true)
             throw new ArgumentException("A country code in CountryFilter can't be empty.");
+        if (rule.CountryFilter?.FirstOrDefault(code => code is not { Length: 2 } || !code.All(char.IsAsciiLetter)) is { } notACode
+            && existing?.CountryFilter?.SequenceEqual(rule.CountryFilter, StringComparer.Ordinal) != true)
+            throw new ArgumentException($"\"{notACode}\" isn't a country code. Use the two-letter ones, like US or DE.");
         if (rule.ServiceName is { } service)
         {
             // A service rule covers whatever process the service runs in, so a name or path
@@ -664,6 +718,12 @@ public class RuleEngine : IRuleEngine
         }
         if (string.IsNullOrWhiteSpace(rule.ProcessName) && string.IsNullOrWhiteSpace(rule.ProcessPath))
             throw new ArgumentException("Rule must specify at least ProcessName or ProcessPath, or a ServiceName.");
+    }
+
+    private static void Known<T>(T value, T? before, string what) where T : struct, Enum
+    {
+        if (!Enum.IsDefined(value) && !value.Equals(before))
+            throw new ArgumentException($"{value} isn't a {what}. Use one of: {string.Join(", ", Enum.GetNames<T>())}.");
     }
 
     /// <summary>

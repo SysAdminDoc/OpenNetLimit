@@ -70,6 +70,52 @@ public sealed class AutoPauseConfig
         return NormalizeProcessNames(parts);
     }
 
+    /// <summary>What's in <paramref name="text"/> that can't be a process name, so it can be pointed out instead of dropped.</summary>
+    public static List<string> InvalidNames(string? text) =>
+        string.IsNullOrWhiteSpace(text)
+            ? []
+            : InvalidNames(text.Split(['\r', '\n', ',', ';'], StringSplitOptions.RemoveEmptyEntries));
+
+    private static List<string> InvalidNames(IEnumerable<string?> names) =>
+        [.. names.Where(name => !string.IsNullOrWhiteSpace(name) && NormalizeSingleName(name) is null)
+            .Select(name => name!.Trim())];
+
+    /// <summary>
+    /// Reads a change to <paramref name="current"/>. A field that isn't sent keeps its value: a
+    /// list sent on its own doesn't turn auto-pause back on, and turning it off doesn't empty the
+    /// list. A name that can't be a process is an error, since a dropped one would leave its game
+    /// unwatched. Reading what's stored or shown stays with <see cref="TryParseJson"/>, which
+    /// takes what it can.
+    /// </summary>
+    public static bool TryApplyJson(string? json, AutoPauseConfig current, out AutoPauseConfig? config, out string? error)
+    {
+        if (!TryParseJson(json, out config, out error) || config is null)
+            return false;
+        using var doc = JsonDocument.Parse(json!);
+        bool hasEnabled = false;
+        JsonElement? names = null;
+        foreach (var prop in doc.RootElement.EnumerateObject())
+        {
+            if (prop.Name.Equals("enabled", StringComparison.OrdinalIgnoreCase))
+                hasEnabled = prop.Value.ValueKind is JsonValueKind.True or JsonValueKind.False;
+            else if (prop.Name.Equals("processes", StringComparison.OrdinalIgnoreCase))
+                names = prop.Value.ValueKind == JsonValueKind.Array ? prop.Value : null;
+        }
+        if (!hasEnabled)
+            config.Enabled = current.Enabled;
+        if (names is not { } list)
+        {
+            config.Processes = [.. current.Processes];
+        }
+        else if (InvalidNames(list.EnumerateArray().Select(name => name.GetString())) is { Count: > 0 } invalid)
+        {
+            config = null;
+            error = $"not a process name: {string.Join(", ", invalid)}";
+            return false;
+        }
+        return true;
+    }
+
     public static string FormatProcessList(IEnumerable<string>? names) =>
         names is null ? string.Empty : string.Join(Environment.NewLine, NormalizeProcessNames(names));
 
