@@ -15,16 +15,22 @@ public static class Program
         WriteIndented = true
     };
 
-    private static string BaseUrl = "http://127.0.0.1:47719";
+    private const string DefaultBaseUrl = "http://127.0.0.1:47719";
+    private static string BaseUrl = DefaultBaseUrl;
     private static string? ApiKey;
 
     public static async Task<int> Main(string[] args)
     {
-        BaseUrl = Environment.GetEnvironmentVariable("OPENNETLIMIT_API_URL") ?? BaseUrl;
-        ApiKey = Environment.GetEnvironmentVariable("OPENNETLIMIT_API_KEY");
-
         if (args.Length == 0)
-            return PrintUsage();
+        {
+            PrintUsage();
+            return 1;
+        }
+
+        if (ServiceUrl(Environment.GetEnvironmentVariable("OPENNETLIMIT_API_URL"), Console.Error) is not { } baseUrl)
+            return 1;
+        BaseUrl = baseUrl;
+        ApiKey = Environment.GetEnvironmentVariable("OPENNETLIMIT_API_KEY");
 
         try
         {
@@ -50,7 +56,7 @@ public static class Program
                 "pc-limit" => await HandlePcLimit(args[1..]),
                 "api-key" => await ApiKeyCommand.RunAsync(args[1..], ApiKeyCommand.Terminal.FromConsole(), SendPipeAsync),
                 "help" or "--help" or "-h" => PrintUsage(),
-                _ => PrintUsage()
+                _ => NoSuchCommand(args[0])
             };
         }
         catch (HttpRequestException ex)
@@ -72,10 +78,28 @@ public static class Program
         }
     }
 
+    /// <summary>
+    /// The service's address from OPENNETLIMIT_API_URL, or the usual one when it isn't set. Null,
+    /// with why on <paramref name="error"/>, when it isn't an http address.
+    /// </summary>
+    internal static string? ServiceUrl(string? configured, TextWriter error)
+    {
+        if (string.IsNullOrWhiteSpace(configured))
+            return DefaultBaseUrl;
+        var url = configured.Trim().TrimEnd('/');
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+            return url;
+        error.WriteLine($"Error: OPENNETLIMIT_API_URL is '{configured}', which isn't an address like {DefaultBaseUrl}");
+        return null;
+    }
+
     private static async Task<int> RunDiagnose(string[] args)
     {
-        bool includeApps = args.Contains("--include-apps", StringComparer.OrdinalIgnoreCase);
-        var outputPath = GetArg(args, "--output", null) ?? GetArg(args, "-o", DiagnoseBundle.NewFileName())!;
+        if (CommandOptions.Parse(args, Console.Error, valued: ["--output", "-o"], switches: ["--include-apps"]) is not { } options)
+            return 1;
+        bool includeApps = options.Has("--include-apps");
+        var outputPath = options.Value("--output") ?? options.Value("-o") ?? DiagnoseBundle.NewFileName();
         var dataDir = DiagnoseBundle.ServiceDataFolder;
 
         using var client = CreateClient();
@@ -107,10 +131,13 @@ public static class Program
 
     private static async Task<int> RunSelfTest(string[] args)
     {
-        var limit = GetArg(args, "--limit", "256");
-        if (!long.TryParse(limit, out var limitKb) || limitKb <= 0)
+        if (CommandOptions.Parse(args, Console.Error, valued: ["--limit"]) is not { } options)
+            return 1;
+        var limit = options.Value("--limit") ?? "256";
+        if (!long.TryParse(limit, NumberStyles.None, CultureInfo.InvariantCulture, out var limitKb)
+            || limitKb <= 0 || limitKb > long.MaxValue / 1024)
         {
-            Console.Error.WriteLine($"Error: --limit value '{limit}' is not a positive number");
+            Console.Error.WriteLine($"Error: --limit value '{limit}' is not a whole number of KB/s above 0");
             return 1;
         }
 
@@ -150,7 +177,9 @@ public static class Program
 
     private static async Task<int> PauseEngine(string[] args)
     {
-        bool stay = args.Contains("--stay-paused", StringComparer.OrdinalIgnoreCase);
+        if (CommandOptions.Parse(args, Console.Error, switches: ["--stay-paused"]) is not { } options)
+            return 1;
+        bool stay = options.Has("--stay-paused");
         var (succeeded, body) = await PostEmpty($"/api/v1/engine/pause?stay={stay}");
         PrintFormatted(body);
         return succeeded ? PauseOutcome(body, Console.Error, stay) : 1;
@@ -235,8 +264,10 @@ public static class Program
         if (args.Length == 0 || args[0].Equals("log", StringComparison.OrdinalIgnoreCase))
             return await GetJson("/api/v1/connections");
         if (!args[0].Equals("open", StringComparison.OrdinalIgnoreCase))
-            return PrintUsage();
-        var pid = GetArg(args, "--pid", null);
+            return NoSuchCommand($"connections {args[0]}");
+        if (CommandOptions.Parse(args[1..], Console.Error, valued: ["--pid"]) is not { } options)
+            return 1;
+        var pid = options.Value("--pid");
         if (pid is null)
             return await GetJson("/api/v1/connections/open");
         if (!uint.TryParse(pid, NumberStyles.None, CultureInfo.InvariantCulture, out var processId))
@@ -269,7 +300,12 @@ public static class Program
     internal static AutoPauseConfig? ApplyAutoPauseArgs(AutoPauseConfig current, string[] args, TextWriter error)
     {
         var next = current.Normalized();
-        switch (args[0].ToLowerInvariant())
+        var verb = args[0].ToLowerInvariant();
+        // A name with a space in it and no quotes comes in as two arguments, and only the first
+        // half of it would go on the list.
+        if (verb != "set" && CommandOptions.Parse(args[1..], error, maxArguments: verb is "add" or "remove" or "rm" ? 1 : 0) is null)
+            return null;
+        switch (verb)
         {
             case "on":
                 next.Enabled = true;
@@ -323,7 +359,13 @@ public static class Program
                     error.WriteLine("Error: give a comma-separated list of process names.");
                     return null;
                 }
-                next.Processes = AutoPauseConfig.ParseProcessList(string.Join(",", args[1..]));
+                var list = string.Join(",", args[1..]);
+                if (AutoPauseConfig.InvalidNames(list) is { Count: > 0 } invalid)
+                {
+                    error.WriteLine($"Error: '{string.Join("', '", invalid)}' can't be a process name. The list wasn't changed.");
+                    return null;
+                }
+                next.Processes = AutoPauseConfig.ParseProcessList(list);
                 return next;
             default:
                 error.WriteLine($"Error: unknown auto-pause subcommand '{args[0]}'. Use list, on, off, add, remove, set, or clear.");
@@ -346,7 +388,7 @@ public static class Program
                     ? await PostJson("/api/v1/ask/answer", body)
                     : 1;
             default:
-                return PrintUsage();
+                return NoSuchCommand($"ask {args[0]}");
         }
     }
 
@@ -356,12 +398,14 @@ public static class Program
     /// </summary>
     internal static Dictionary<string, object>? AskAnswerBody(string[] args, TextWriter error)
     {
-        if (args.Length < 2 || !Guid.TryParse(args[0], out var id))
+        if (CommandOptions.Parse(args, error, valued: ["--download", "--upload"], maxArguments: 2) is not { } options)
+            return null;
+        if (options.Arguments.Count < 2 || !Guid.TryParse(options.Arguments[0], out var id))
         {
             error.WriteLine("Error: give the prompt's id (from `onl ask`) and allow, once, block or limit.");
             return null;
         }
-        string? choice = args[1].ToLowerInvariant() switch
+        string? choice = options.Arguments[1].ToLowerInvariant() switch
         {
             "allow" => "Allow",
             "once" or "allow-once" => "AllowOnce",
@@ -371,14 +415,19 @@ public static class Program
         };
         if (choice is null)
         {
-            error.WriteLine($"Error: '{args[1]}' isn't an answer. Use allow, once, block or limit.");
+            error.WriteLine($"Error: '{options.Arguments[1]}' isn't an answer. Use allow, once, block or limit.");
             return null;
         }
         var body = new Dictionary<string, object> { ["id"] = id, ["choice"] = choice };
         if (choice != "Limit")
-            return body;
-        if (!TryKilobytes(args, "--download", error, out long download)
-            || !TryKilobytes(args, "--upload", error, out long upload))
+        {
+            if (options.Value("--download") is null && options.Value("--upload") is null)
+                return body;
+            error.WriteLine("Error: --download and --upload only go with the limit answer.");
+            return null;
+        }
+        if (!TryKilobytes(options, "--download", error, out long download)
+            || !TryKilobytes(options, "--upload", error, out long upload))
             return null;
         if (download == 0 && upload == 0)
         {
@@ -395,6 +444,8 @@ public static class Program
         if (args.Length == 0 || args[0].Equals("list", StringComparison.OrdinalIgnoreCase))
             return await GetJson("/api/v1/profiles");
 
+        if (CommandOptions.Parse(args[1..], Console.Error, maxArguments: 1) is null)
+            return 1;
         switch (args[0].ToLowerInvariant())
         {
             case "add":
@@ -422,7 +473,7 @@ public static class Program
                 }
                 return await DeleteJson($"/api/v1/profiles/{Uri.EscapeDataString(args[1])}");
             default:
-                return PrintUsage();
+                return NoSuchCommand($"profile {args[0]}");
         }
     }
 
@@ -440,7 +491,7 @@ public static class Program
             case "off":
                 return await DeleteJson("/api/v1/pc-limit");
             default:
-                return PrintUsage();
+                return NoSuchCommand($"pc-limit {args[0]}");
         }
     }
 
@@ -451,8 +502,9 @@ public static class Program
     /// </summary>
     internal static Dictionary<string, object>? PcLimitBody(string[] args, TextWriter error)
     {
-        if (!TryKilobytes(args, "--download", error, out long download)
-            || !TryKilobytes(args, "--upload", error, out long upload))
+        if (CommandOptions.Parse(args, error, valued: ["--download", "--upload"], switches: ["--include-lan"]) is not { } options
+            || !TryKilobytes(options, "--download", error, out long download)
+            || !TryKilobytes(options, "--upload", error, out long upload))
             return null;
         if (download == 0 && upload == 0)
         {
@@ -463,14 +515,14 @@ public static class Program
         {
             ["downloadBytesPerSecond"] = download * 1024,
             ["uploadBytesPerSecond"] = upload * 1024,
-            ["includeLan"] = args.Contains("--include-lan", StringComparer.OrdinalIgnoreCase)
+            ["includeLan"] = options.Has("--include-lan")
         };
     }
 
-    private static bool TryKilobytes(string[] args, string flag, TextWriter error, out long kilobytes)
+    private static bool TryKilobytes(CommandOptions options, string flag, TextWriter error, out long kilobytes)
     {
         kilobytes = 0;
-        var value = GetArg(args, flag, null);
+        var value = options.Value(flag);
         if (value is null)
             return true;
         if (long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out kilobytes)
@@ -482,24 +534,29 @@ public static class Program
 
     private static async Task<int> HandleRules(string[] args)
     {
-        if (args.Length == 0 || args[0] == "list")
+        if (args.Length == 0)
             return await GetJson("/api/v1/rules");
 
         return args[0].ToLowerInvariant() switch
         {
             "add" => await AddRule(args[1..]),
             "remove" or "delete" => await RemoveRule(args[1..]),
-            "export" => await GetJson("/api/v1/rules"),
+            "list" or "export" => await GetJson("/api/v1/rules"),
             "import" => await ImportRules(args[1..]),
-            _ => PrintUsage()
+            _ => NoSuchCommand($"rules {args[0]}")
         };
     }
 
     private static async Task<int> HandleStats(string[] args)
     {
-        var path = args.Length == 0 ? null : StatsPath(args);
+        if (args.Length == 0)
+        {
+            Console.Error.WriteLine("Error: say which stats: top, hourly or daily.");
+            return 1;
+        }
+        var path = StatsPath(args, Console.Error);
         if (path is null)
-            return PrintUsage();
+            return 1;
         if (!path.Contains("format=csv", StringComparison.OrdinalIgnoreCase))
             return await GetJson(path);
 
@@ -525,17 +582,46 @@ public static class Program
         output.Flush();
     }
 
-    internal static string? StatsPath(string[] args)
+    /// <summary>
+    /// The request a stats command makes. Null, with why on <paramref name="error"/>, when an
+    /// option isn't one of that command's or its number isn't one: the service would answer with
+    /// its usual span, which looks like the one asked for.
+    /// </summary>
+    internal static string? StatsPath(string[] args, TextWriter error)
     {
-        // App names can hold spaces or '&', so they go into the query string escaped.
-        var process = Uri.EscapeDataString(GetArg(args, "--process", "") ?? "");
-        var csv = args.Contains("--csv", StringComparer.OrdinalIgnoreCase) ? "&format=csv" : "";
-        return args[0].ToLowerInvariant() switch
+        var period = args[0].ToLowerInvariant();
+        var rest = args[1..];
+        var options = period switch
         {
-            "top" => $"/api/v1/stats/top?days={GetArg(args, "--days", "7")}&limit={GetArg(args, "--limit", "20")}",
-            "hourly" => $"/api/v1/stats/hourly?processName={process}&hours={GetArg(args, "--hours", "24")}{csv}",
-            "daily" => $"/api/v1/stats/daily?processName={process}&days={GetArg(args, "--days", "30")}{csv}",
+            "top" => CommandOptions.Parse(rest, error, valued: ["--days", "--limit"]),
+            "hourly" => CommandOptions.Parse(rest, error, valued: ["--process", "--hours"], switches: ["--csv"]),
+            "daily" => CommandOptions.Parse(rest, error, valued: ["--process", "--days"], switches: ["--csv"]),
             _ => null
+        };
+        if (options is null)
+        {
+            if (period is not ("top" or "hourly" or "daily"))
+                error.WriteLine($"Error: there are no '{args[0]}' stats. Use top, hourly or daily.");
+            return null;
+        }
+        foreach (var option in new[] { "--days", "--hours", "--limit" })
+        {
+            if (options.Value(option) is { } value
+                && (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number < 1))
+            {
+                error.WriteLine($"Error: {option} value '{value}' is not a whole number above 0");
+                return null;
+            }
+        }
+
+        // App names can hold spaces or '&', so they go into the query string escaped.
+        var process = Uri.EscapeDataString(options.Value("--process") ?? "");
+        var csv = options.Has("--csv") ? "&format=csv" : "";
+        return period switch
+        {
+            "top" => $"/api/v1/stats/top?days={options.Value("--days") ?? "7"}&limit={options.Value("--limit") ?? "20"}",
+            "hourly" => $"/api/v1/stats/hourly?processName={process}&hours={options.Value("--hours") ?? "24"}{csv}",
+            _ => $"/api/v1/stats/daily?processName={process}&days={options.Value("--days") ?? "30"}{csv}"
         };
     }
 
@@ -543,6 +629,8 @@ public static class Program
     {
         if (args.Length == 0 || args[0] == "list")
             return await GetJson("/api/v1/groups");
+        if (CommandOptions.Parse(args, Console.Error, maxArguments: 1) is null)
+            return 1;
 
         return await GetJson($"/api/v1/groups/{Uri.EscapeDataString(args[0])}");
     }
@@ -601,13 +689,23 @@ public static class Program
         return await PostJson("/api/v1/rules", body);
     }
 
+    private static readonly string[] AddRuleOptions =
+    [
+        "--process", "--service", "--download", "--upload", "--action", "--priority", "--group", "--profile", "--name",
+        "--protocol", "--ip", "--port", "--domain", "--country", "--publisher", "--duration"
+    ];
+
     internal static Dictionary<string, object?>? BuildAddRuleBody(string[] args, TextWriter error, DateTime? utcNow = null)
     {
+        // Everything typed has to be used. A filter that was dropped for a typo or a missing value
+        // would leave a rule on all of the app's traffic, and nothing would say so.
+        if (CommandOptions.Parse(args, error, valued: AddRuleOptions, repeated: ["--network"], switches: ["--metered-only"]) is not { } options)
+            return null;
         var body = RuleTarget(args, error);
         if (body is null)
             return null;
 
-        var download = GetArg(args, "--download", null);
+        var download = options.Value("--download");
         if (download is not null)
         {
             if (!long.TryParse(download, NumberStyles.None, CultureInfo.InvariantCulture, out var dlValue)
@@ -619,7 +717,7 @@ public static class Program
             body["downloadBytesPerSecond"] = dlValue * 1024;
         }
 
-        var upload = GetArg(args, "--upload", null);
+        var upload = options.Value("--upload");
         if (upload is not null)
         {
             if (!long.TryParse(upload, NumberStyles.None, CultureInfo.InvariantCulture, out var ulValue)
@@ -631,9 +729,9 @@ public static class Program
             body["uploadBytesPerSecond"] = ulValue * 1024;
         }
 
-        body["action"] = GetArg(args, "--action", "Limit");
+        body["action"] = options.Value("--action") ?? "Limit";
 
-        var priority = GetArg(args, "--priority", null);
+        var priority = options.Value("--priority");
         if (priority is not null)
         {
             var known = new[] { "Low", "Normal", "High" }
@@ -646,10 +744,10 @@ public static class Program
             body["trafficPriority"] = known;
         }
 
-        var group = GetArg(args, "--group", null);
+        var group = options.Value("--group");
         if (group is not null) body["groupName"] = group;
 
-        if (TryOption(args, "--profile", out var profile))
+        if (options.Value("--profile") is { } profile)
         {
             if (!ProfilesState.TryNormalizeName(profile, out var normalizedProfile, out var profileError))
             {
@@ -659,30 +757,38 @@ public static class Program
             body["profileName"] = normalizedProfile;
         }
 
-        var name = GetArg(args, "--name", null);
+        var name = options.Value("--name");
         if (name is not null) body["name"] = name;
 
-        var protocol = GetArg(args, "--protocol", null);
-        if (protocol is not null) body["protocolFilter"] = protocol;
-
-        if (TryOption(args, "--publisher", out var publisher))
+        var protocol = options.Value("--protocol");
+        if (protocol is not null)
         {
-            var trimmed = publisher?.Trim() ?? string.Empty;
-            if (trimmed.Length == 0)
+            if (!BandwidthRule.IsValidProtocolFilter(protocol))
             {
-                error.WriteLine("Error: --publisher needs a verified Authenticode publisher name (for example \"Discord Inc.\")");
+                error.WriteLine($"Error: --protocol value '{protocol}' isn't Tcp or Udp");
                 return null;
             }
-            body["publisherFilter"] = trimmed;
+            body["protocolFilter"] = protocol.Trim();
         }
 
-        var ip = GetArg(args, "--ip", null);
-        if (ip is not null) body["remoteAddressFilter"] = ip;
+        if (options.Value("--publisher") is { } publisher)
+            body["publisherFilter"] = publisher.Trim();
 
-        var port = GetArg(args, "--port", null);
+        var ip = options.Value("--ip");
+        if (ip is not null)
+        {
+            if (!BandwidthRule.IsValidRemoteAddressFilter(ip))
+            {
+                error.WriteLine($"Error: --ip value '{ip}' isn't an IP address or a range like 10.0.0.0/8");
+                return null;
+            }
+            body["remoteAddressFilter"] = ip.Trim();
+        }
+
+        var port = options.Value("--port");
         if (port is not null)
         {
-            if (!int.TryParse(port, out var portValue) || portValue < 1 || portValue > 65535)
+            if (!int.TryParse(port, NumberStyles.None, CultureInfo.InvariantCulture, out var portValue) || portValue < 1 || portValue > 65535)
             {
                 error.WriteLine($"Error: --port value '{port}' must be a port number between 1 and 65535");
                 return null;
@@ -690,20 +796,19 @@ public static class Program
             body["remotePortFilter"] = portValue;
         }
 
-        if (TryOption(args, "--domain", out var domain))
+        if (options.Value("--domain") is { } domain)
         {
-            var trimmed = domain?.Trim() ?? string.Empty;
-            if (trimmed.Length == 0)
+            if (!BandwidthRule.IsValidDomainFilter(domain))
             {
-                error.WriteLine("Error: --domain needs a domain name or wildcard (for example *.example.com)");
+                error.WriteLine($"Error: --domain value '{domain}' isn't a domain name like example.com, or *.example.com for everything under it");
                 return null;
             }
-            body["dnsDomainFilter"] = trimmed;
+            body["dnsDomainFilter"] = domain.Trim();
         }
 
-        if (TryOption(args, "--country", out var country))
+        if (options.Value("--country") is { } country)
         {
-            if (country is null || !RuleDuration.TryParseCountryCodes(country, out var codes) || codes is null)
+            if (!RuleDuration.TryParseCountryCodes(country, out var codes) || codes is null)
             {
                 error.WriteLine($"Error: --country value '{country}' must be comma-separated 2-letter country codes (for example US,DE)");
                 return null;
@@ -711,9 +816,9 @@ public static class Program
             body["countryFilter"] = codes;
         }
 
-        if (TryOption(args, "--duration", out var duration))
+        if (options.Value("--duration") is { } duration)
         {
-            if (duration is null || !RuleDuration.TryParse(duration, out var span))
+            if (!RuleDuration.TryParse(duration, out var span))
             {
                 error.WriteLine($"Error: --duration value '{duration}' isn't valid (use forms like 15m, 1h, 4h, 1h30m, or 2d)");
                 return null;
@@ -727,24 +832,6 @@ public static class Program
         return body;
     }
 
-    /// <summary>
-    /// Detects <paramref name="flag"/> anywhere in <paramref name="args"/>, returning true when present.
-    /// <paramref name="value"/> is null if the flag sits at the end or is followed immediately by another --flag.
-    /// </summary>
-    private static bool TryOption(string[] args, string flag, out string? value)
-    {
-        value = null;
-        for (int i = 0; i < args.Length; i++)
-        {
-            if (!args[i].Equals(flag, StringComparison.OrdinalIgnoreCase))
-                continue;
-            if (i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal))
-                value = args[i + 1];
-            return true;
-        }
-        return false;
-    }
-
     private static async Task<int> RemoveRule(string[] args)
     {
         if (args.Length == 0)
@@ -752,37 +839,58 @@ public static class Program
             Console.Error.WriteLine("Error: rule ID is required");
             return 1;
         }
+        if (CommandOptions.Parse(args, Console.Error, maxArguments: 1) is null)
+            return 1;
         return await DeleteJson($"/api/v1/rules/{Uri.EscapeDataString(args[0])}");
     }
 
     private static async Task<int> ImportRules(string[] args)
     {
+        if (CommandOptions.Parse(args, Console.Error, switches: ["--replace"], maxArguments: 1) is not { } options)
+            return 1;
+        var json = await ReadImportAsync(options.Arguments.FirstOrDefault(), Console.In, Console.IsInputRedirected, Console.Error);
+        return json is null
+            ? 1
+            : await PostJson($"/api/v1/rules/import?replace={options.Has("--replace")}", json);
+    }
+
+    /// <summary>
+    /// The rules to import, from <paramref name="file"/>, or from what's piped in when there's no
+    /// file or it's "-". Null, with why on <paramref name="error"/>, when there are none to read.
+    /// </summary>
+    internal static async Task<string?> ReadImportAsync(string? file, TextReader input, bool inputRedirected, TextWriter error)
+    {
         const int MaxImportBytes = 1024 * 1024; // 1 MB limit matching REST API
-        string json;
-        if (args.Length > 0 && File.Exists(args[0]))
+        if (file is not null and not "-")
         {
-            var fileInfo = new FileInfo(args[0]);
-            if (fileInfo.Length > MaxImportBytes)
+            // Never the piped input for a file that isn't there: with nothing piped in, a mistyped
+            // name would wait on the keyboard for ever.
+            if (!File.Exists(file))
             {
-                Console.Error.WriteLine($"Error: import file exceeds {MaxImportBytes / 1024}KB limit");
-                return 1;
+                error.WriteLine($"Error: there's no file '{file}'");
+                return null;
             }
-            json = await File.ReadAllTextAsync(args[0]);
-        }
-        else
-        {
-            var buffer = new char[MaxImportBytes + 1];
-            int totalRead = await Console.In.ReadBlockAsync(buffer, 0, buffer.Length);
-            if (totalRead > MaxImportBytes)
+            if (new FileInfo(file).Length > MaxImportBytes)
             {
-                Console.Error.WriteLine($"Error: stdin input exceeds {MaxImportBytes / 1024}KB limit");
-                return 1;
+                error.WriteLine($"Error: import file exceeds {MaxImportBytes / 1024}KB limit");
+                return null;
             }
-            json = new string(buffer, 0, totalRead);
+            return await File.ReadAllTextAsync(file);
         }
 
-        var replace = args.Contains("--replace");
-        return await PostJson($"/api/v1/rules/import?replace={replace}", json);
+        if (!inputRedirected)
+        {
+            error.WriteLine("Error: give a file to import, or pipe the rules in.");
+            return null;
+        }
+        var buffer = new char[MaxImportBytes + 1];
+        int totalRead = await input.ReadBlockAsync(buffer, 0, buffer.Length);
+        if (totalRead > MaxImportBytes)
+        {
+            error.WriteLine($"Error: stdin input exceeds {MaxImportBytes / 1024}KB limit");
+            return null;
+        }
+        return new string(buffer, 0, totalRead);
     }
 
     private static async Task<int> GetJson(string path)
@@ -868,6 +976,12 @@ public static class Program
         return defaultValue;
     }
 
+    private static int NoSuchCommand(string typed)
+    {
+        Console.Error.WriteLine($"Error: there's no '{typed}' command. Run `onl help` for the ones there are.");
+        return 1;
+    }
+
     private static int PrintUsage()
     {
         Console.WriteLine("""
@@ -929,11 +1043,11 @@ public static class Program
                                                 Windows shows. Repeat for more networks
               rules remove <id>               Remove a rule by ID
               rules export                    Export rules as JSON
-              rules import <file> [--replace] Import rules from JSON file or stdin
+              rules import <file> [--replace] Import rules from a JSON file, or piped in
 
               stats top [--days N] [--limit N] Top processes by bandwidth
-              stats hourly [--process <name>] [--csv]  Hourly stats
-              stats daily [--process <name>] [--csv]   Daily stats
+              stats hourly [--process <name>] [--hours N] [--csv]  Hourly stats
+              stats daily [--process <name>] [--days N] [--csv]    Daily stats
 
               groups list                     List rule group names
               groups <name>                   Show rules in a group
@@ -962,6 +1076,6 @@ public static class Program
                                               when running elevated locally: falls back to the
                                               local Named Pipe automatically)
             """);
-        return 1;
+        return 0;
     }
 }

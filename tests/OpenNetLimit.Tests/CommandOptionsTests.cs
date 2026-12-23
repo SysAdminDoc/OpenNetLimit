@@ -1,0 +1,170 @@
+using Xunit;
+using Cli = OpenNetLimit.CLI.Program;
+
+namespace OpenNetLimit.Tests;
+
+/// <summary>
+/// What onl does with something it wasn't meant to be given. A dropped option used to leave a rule
+/// on all of an app's traffic with nothing said.
+/// </summary>
+public sealed class CommandOptionsTests
+{
+    [Theory]
+    [InlineData("--process game --action Block --prot Udp", "--prot")]
+    [InlineData("--process game --action Block --ip", "--ip")]
+    [InlineData("--process game --action Block --port --metered-only", "--port")]
+    [InlineData("--process game --action Block --protocol", "--protocol")]
+    [InlineData("--process game --action Block 443", "443")]
+    [InlineData("--process game --action Block --port 80 --port 443", "--port")]
+    [InlineData("--process game --action Block --name", "--name")]
+    [InlineData("--process game --action Block --ip=10.0.0.1", "--ip=10.0.0.1")]
+    public void RulesAdd_WithAnArgumentItCantUse_AddsNothingAndNamesIt(string commandLine, string named)
+    {
+        var error = new StringWriter();
+
+        Assert.Null(Cli.BuildAddRuleBody(commandLine.Split(' '), error));
+        Assert.Contains(named, error.ToString());
+    }
+
+    [Theory]
+    [InlineData("--ip", "")]
+    [InlineData("--ip", "ten")]
+    [InlineData("--ip", "10.0.0.0/99")]
+    [InlineData("--protocol", "tpc")]
+    [InlineData("--domain", "https://example.com/")]
+    [InlineData("--domain", "cdn*.example.com")]
+    [InlineData("--group", " ")]
+    public void RulesAdd_WithAValueThatCouldNeverMatch_AddsNothing(string option, string value)
+    {
+        var error = new StringWriter();
+
+        var body = Cli.BuildAddRuleBody(["--process", "game", "--action", "Block", option, value], error);
+
+        Assert.Null(body);
+        Assert.Contains(option, error.ToString());
+    }
+
+    [Fact]
+    public void RulesAdd_WithEveryOption_SendsThemAll()
+    {
+        var error = new StringWriter();
+
+        var body = Cli.BuildAddRuleBody(
+            ["--process", "game", "--DOWNLOAD", "10", "--upload", "20", "--action", "Limit", "--priority", "high", "--group", "Games",
+             "--profile", "Evening", "--name", "Game cap", "--protocol", "udp", "--ip", "10.0.0.0/8", "--port", "443", "--domain", "*.example.com",
+             "--country", "us", "--publisher", "Contoso Ltd.", "--duration", "1h", "--metered-only", "--network", "Home", "--network", "Work"], error);
+
+        Assert.Empty(error.ToString());
+        Assert.NotNull(body);
+        Assert.Equal(17, body.Count);
+        Assert.Equal(10_240L, body["downloadBytesPerSecond"]);
+        Assert.Equal("10.0.0.0/8", body["remoteAddressFilter"]);
+        Assert.Equal(new[] { "Home", "Work" }, body["networkNames"]);
+    }
+
+    [Theory]
+    [InlineData("top", "--days", "all")]
+    [InlineData("top", "--limit", "0")]
+    [InlineData("daily", "--days", "-3")]
+    [InlineData("daily", "--hours", "5")]
+    [InlineData("hourly", "--proces", "steam")]
+    [InlineData("weekly", "--days", "7")]
+    public void Stats_WithAnOptionItCantUse_AsksForNothing(string period, string option, string value)
+    {
+        var error = new StringWriter();
+
+        Assert.Null(Cli.StatsPath([period, option, value], error));
+        Assert.StartsWith("Error: ", error.ToString());
+    }
+
+    [Fact]
+    public void Stats_PassesItsSpanOn()
+    {
+        Assert.Equal("/api/v1/stats/daily?processName=steam&days=90&format=csv",
+            Cli.StatsPath(["daily", "--process", "steam", "--days", "90", "--csv"], TextWriter.Null));
+        Assert.Equal("/api/v1/stats/top?days=7&limit=5", Cli.StatsPath(["top", "--limit", "5"], TextWriter.Null));
+    }
+
+    [Theory]
+    [InlineData("block", "--download", "5")]
+    [InlineData("allow", "--uplod", "5")]
+    [InlineData("limit", "--download")]
+    public void AnAnswer_WithAnOptionItCantUse_IsntSent(string choice, params string[] options)
+    {
+        var error = new StringWriter();
+
+        Assert.Null(Cli.AskAnswerBody(["1b4e28ba-2fa1-11d2-883f-0016d3cca427", choice, .. options], error));
+        Assert.StartsWith("Error: ", error.ToString());
+    }
+
+    [Fact]
+    public void PcLimit_WithATypo_IsntSet()
+    {
+        var error = new StringWriter();
+
+        Assert.Null(Cli.PcLimitBody(["--download", "500", "--uplod", "100"], error));
+        Assert.Contains("--uplod", error.ToString());
+    }
+
+    [Fact]
+    public async Task Import_FromAFileThatIsntThere_SaysSoInsteadOfWaitingForInput()
+    {
+        var error = new StringWriter();
+
+        var rules = await Cli.ReadImportAsync(@"C:\no\such\rules.json", new ThrowingReader(), inputRedirected: true, error);
+
+        Assert.Null(rules);
+        Assert.Contains(@"C:\no\such\rules.json", error.ToString());
+    }
+
+    [Fact]
+    public async Task Import_WithNoFileAndNothingPipedIn_SaysWhatItNeeds()
+    {
+        var error = new StringWriter();
+
+        Assert.Null(await Cli.ReadImportAsync(null, new ThrowingReader(), inputRedirected: false, error));
+        Assert.Contains("file", error.ToString());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("-")]
+    public async Task Import_ReadsWhatsPipedIn(string? file)
+    {
+        var rules = await Cli.ReadImportAsync(file, new StringReader("[]"), inputRedirected: true, TextWriter.Null);
+
+        Assert.Equal("[]", rules);
+    }
+
+    [Theory]
+    [InlineData(null, "http://127.0.0.1:47719")]
+    [InlineData("  ", "http://127.0.0.1:47719")]
+    [InlineData("http://10.0.0.5:47719/", "http://10.0.0.5:47719")]
+    [InlineData("10.0.0.5:47719", null)]
+    [InlineData("ftp://10.0.0.5", null)]
+    public void TheServiceAddress_IsAnHttpOneOrAnError(string? configured, string? expected)
+    {
+        var error = new StringWriter();
+
+        Assert.Equal(expected, Cli.ServiceUrl(configured, error));
+        Assert.Equal(expected is null, error.ToString().Length > 0);
+    }
+
+    [Theory]
+    [InlineData("add", "My", "Game")]
+    [InlineData("set", "game,bad*name")]
+    [InlineData("on", "game")]
+    public void AutoPause_WithANameItCantUse_LeavesTheListAlone(params string[] args)
+    {
+        var error = new StringWriter();
+
+        Assert.Null(Cli.ApplyAutoPauseArgs(new() { Processes = ["cod"] }, args, error));
+        Assert.StartsWith("Error: ", error.ToString());
+    }
+
+    private sealed class ThrowingReader : TextReader
+    {
+        public override int Read(char[] buffer, int index, int count) => throw new InvalidOperationException("read the input");
+        public override Task<int> ReadBlockAsync(char[] buffer, int index, int count) => throw new InvalidOperationException("read the input");
+    }
+}
