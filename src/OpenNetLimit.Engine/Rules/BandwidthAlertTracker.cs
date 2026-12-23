@@ -47,10 +47,12 @@ public class BandwidthAlertTracker
             return _rules.FirstOrDefault(r => r.Id == id) is { } rule ? CopyRule(rule) : null;
     }
 
+    /// <exception cref="ArgumentException">The alert could never go off. Nothing is changed.</exception>
     public void AddRule(BandwidthAlertRule rule)
     {
         lock (_lock)
         {
+            Validate(rule, _rules.FirstOrDefault(r => r.Id == rule.Id));
             if (rule.Id == Guid.Empty)
                 rule.Id = Guid.NewGuid();
             _rules.RemoveAll(r => r.Id == rule.Id);
@@ -59,7 +61,36 @@ public class BandwidthAlertTracker
         OnRulesChanged?.Invoke();
     }
 
-    public void UpdateRule(BandwidthAlertRule rule) => AddRule(rule);
+    /// <summary>
+    /// Changes an alert that's still there. False when it was deleted since the caller read it: it
+    /// stays deleted, as a limit does.
+    /// </summary>
+    /// <exception cref="ArgumentException">The alert could never go off. Nothing is changed.</exception>
+    public bool TryUpdateRule(BandwidthAlertRule rule)
+    {
+        lock (_lock)
+        {
+            var index = _rules.FindIndex(r => r.Id == rule.Id);
+            if (index < 0)
+                return false;
+            Validate(rule, _rules[index]);
+            _rules[index] = CopyRule(rule);
+        }
+        OnRulesChanged?.Invoke();
+        return true;
+    }
+
+    /// <param name="existing">The saved alert this one replaces. A value it already had isn't refused.</param>
+    private static void Validate(BandwidthAlertRule rule, BandwidthAlertRule? existing)
+    {
+        if (!Enum.IsDefined(rule.Direction) && rule.Direction != existing?.Direction)
+            throw new ArgumentException(
+                $"{rule.Direction} isn't a direction. Use one of: {string.Join(", ", Enum.GetNames<RuleDirection>())}.");
+        if (rule.ThresholdBytesPerSecond <= 0 && rule.ThresholdBytesPerSecond != existing?.ThresholdBytesPerSecond)
+            throw new ArgumentException("An alert needs a thresholdBytesPerSecond above 0.");
+        if (rule.CooldownSeconds < 0 && rule.CooldownSeconds != existing?.CooldownSeconds)
+            throw new ArgumentException("cooldownSeconds can't be negative.");
+    }
 
     public void RemoveRule(Guid id)
     {

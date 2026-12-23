@@ -175,6 +175,36 @@ public class PipeServerTests
     }
 
     [Fact]
+    public async Task UpdateOfAnAlertDeletedElsewhere_SaysItsGone_AndDoesntBringItBack()
+    {
+        var alerts = new BandwidthAlertTracker(new TrafficMonitor());
+        var server = CreateServer(new RuleEngine(), new RecordingLogger(), "unused", alerts: alerts);
+
+        var reply = await server.ProcessCommandAsync("UPDATE_ALERT_RULE",
+            $$"""{"id":"{{Guid.NewGuid()}}","processName":"steam","thresholdBytesPerSecond":1024}""", CancellationToken.None);
+
+        Assert.Contains(IpcProtocol.AlertRuleNotFound, reply);
+        Assert.Empty(alerts.GetRules());
+    }
+
+    [Theory]
+    [InlineData("ADD_ALERT_RULE")]
+    [InlineData("UPDATE_ALERT_RULE")]
+    public async Task AnAlertThatCouldNeverGoOff_SaysWhy(string command)
+    {
+        var alerts = new BandwidthAlertTracker(new TrafficMonitor());
+        var saved = new BandwidthAlertRule { Name = "Big download", ThresholdBytesPerSecond = 2048 };
+        alerts.AddRule(saved);
+        var server = CreateServer(new RuleEngine(), new RecordingLogger(), "unused", alerts: alerts);
+
+        var reply = await server.ProcessCommandAsync(command,
+            $$"""{"id":"{{saved.Id}}","processName":"steam","thresholdBytesPerSecond":0}""", CancellationToken.None);
+
+        Assert.Contains("thresholdBytesPerSecond above 0", reply);
+        Assert.Equal(2048, Assert.Single(alerts.GetRules()).ThresholdBytesPerSecond);
+    }
+
+    [Fact]
     public async Task ImportOfARuleDeletedElsewhere_StillPutsItBack()
     {
         var rules = new RuleEngine();

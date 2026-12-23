@@ -10,6 +10,36 @@ public class BandwidthAlertTrackerTests : IDisposable
     private readonly string _path = Path.Combine(Path.GetTempPath(), $"onl_alerts_{Guid.NewGuid()}.json");
 
     [Fact]
+    public void AnAlertThatCouldNeverGoOff_IsRefused_AndNothingChanges()
+    {
+        var tracker = new BandwidthAlertTracker(new TrafficMonitor());
+        var saved = new BandwidthAlertRule { Name = "Big download", ThresholdBytesPerSecond = 2048 };
+        tracker.AddRule(saved);
+
+        Assert.Throws<ArgumentException>(() => tracker.AddRule(new BandwidthAlertRule { ThresholdBytesPerSecond = 0 }));
+        Assert.Throws<ArgumentException>(() => tracker.AddRule(new BandwidthAlertRule { ThresholdBytesPerSecond = -1 }));
+        Assert.Throws<ArgumentException>(() => tracker.AddRule(new BandwidthAlertRule { ThresholdBytesPerSecond = 1024, Direction = (RuleDirection)9 }));
+        Assert.Throws<ArgumentException>(() => tracker.AddRule(new BandwidthAlertRule { ThresholdBytesPerSecond = 1024, CooldownSeconds = -5 }));
+        Assert.Throws<ArgumentException>(() => tracker.TryUpdateRule(new BandwidthAlertRule { Id = saved.Id, ThresholdBytesPerSecond = 0 }));
+
+        Assert.Equal(2048, Assert.Single(tracker.GetRules()).ThresholdBytesPerSecond);
+    }
+
+    [Fact]
+    public void AnAlertSavedBeforeTheCheck_CanStillBeTurnedOff()
+    {
+        File.WriteAllText(_path, """[{"id":"8c0f8b0e-4a39-4f4e-9d55-4f7f6c7a0c11","name":"Old","thresholdBytesPerSecond":0}]""");
+        var tracker = new BandwidthAlertTracker(new TrafficMonitor());
+        tracker.LoadRules(_path);
+        var old = Assert.Single(tracker.GetRules());
+        old.Enabled = false;
+
+        Assert.True(tracker.TryUpdateRule(old));
+
+        Assert.False(Assert.Single(tracker.GetRules()).Enabled);
+    }
+
+    [Fact]
     public void Update_FiresAlertWhenThresholdExceeded()
     {
         var monitor = new TrafficMonitor(TimeSpan.FromSeconds(1), null, sampleOnTimer: false);

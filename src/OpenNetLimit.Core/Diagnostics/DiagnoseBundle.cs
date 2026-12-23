@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Reflection;
@@ -282,6 +283,7 @@ public static partial class DiagnoseBundle
         if (!includeApps)
         {
             text = AppInMessageRegex().Replace(text, "$1$2$3[REDACTED-APP]");
+            text = AppInDriverMessageRegex().Replace(text, "[REDACTED-APP]");
             text = ProgramFileRegex().Replace(text, match =>
                 OwnProgramRegex().IsMatch(match.Value) ? match.Value : "[REDACTED-APP]");
         }
@@ -303,7 +305,7 @@ public static partial class DiagnoseBundle
         }
         catch (JsonException)
         {
-            return RedactText(json);
+            return RedactLog(json, includeApps);
         }
     }
 
@@ -428,7 +430,7 @@ public static partial class DiagnoseBundle
 
                 if (child is JsonValue strVal && strVal.TryGetValue<string>(out var text))
                 {
-                    obj[key] = RedactText(text);
+                    obj[key] = RedactLog(text, includeApps);
                 }
                 else
                 {
@@ -442,7 +444,7 @@ public static partial class DiagnoseBundle
             {
                 var item = arr[i];
                 if (item is JsonValue strVal && strVal.TryGetValue<string>(out var text))
-                    arr[i] = RedactText(text);
+                    arr[i] = RedactLog(text, includeApps);
                 else if (item is not null)
                     RedactNode(item, includeApps);
             }
@@ -578,7 +580,14 @@ public static partial class DiagnoseBundle
     [GeneratedRegex(@"(?i)(\bQuota (?:warning|exceeded) for |\bA quota alert handler for )[^\r\n]+?(?=: [\d.,]+[%/]| failed\b)|(\bBandwidth alert: )[^\r\n]+|(\bfor auto-pause \()[^)\r\n]+")]
     private static partial Regex AppInMessageRegex();
 
-    /// <summary>A program, with its folders when they're there. Only a full path can hold spaces.</summary>
+    /// <summary>
+    /// The programs named as holding the driver. Their file names can have spaces in them, and
+    /// nothing marks where one starts but the words around it.
+    /// </summary>
+    [GeneratedRegex(@"(?i)(?<=\bhave WinDivert loaded: )[^\r\n]+?(?=\. (?:It unloads|Close|Restart)\b|\.?\r?$)|(?<=\. |^)(?:(?!\. )[^\r\n])+?\.exe(?= has WinDivert loaded\b)|(?<=\bclose )(?:(?!\. )[^\r\n])+?\.exe(?=, or restart\b| and pause\b)", RegexOptions.Multiline)]
+    private static partial Regex AppInDriverMessageRegex();
+
+    /// <summary>A program, with its folders when they're there. Only a full path is taken with spaces in it.</summary>
     [GeneratedRegex(@"(?i)(?:[A-Z]:\\|\\\\)[^""'<>|*?:\r\n]*?\.exe\b|[^\s\\/:""'<>|*?()\[\]]+\.exe\b")]
     private static partial Regex ProgramFileRegex();
 
@@ -813,7 +822,8 @@ public static partial class DiagnoseBundle
     }
 
     /// <summary>A new bundle's file name, with the time it was made.</summary>
-    public static string NewFileName() => $"opennetlimit-diagnose-{DateTime.UtcNow:yyyyMMdd-HHmmss}.zip";
+    public static string NewFileName() =>
+        string.Create(CultureInfo.InvariantCulture, $"opennetlimit-diagnose-{DateTime.UtcNow:yyyyMMdd-HHmmss}.zip");
 
     /// <summary>
     /// Writes a bundle for the desktop app into <paramref name="folder"/> (<see cref="DefaultFolder"/>

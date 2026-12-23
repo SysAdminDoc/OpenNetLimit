@@ -6,6 +6,7 @@ public static class IpcProtocol
     public const int ProtocolVersion = 1;
 
     public const string RuleNotFound = "rule not found";
+    public const string AlertRuleNotFound = "alert rule not found";
 
     public static readonly HashSet<string> ReadCommands = new(StringComparer.OrdinalIgnoreCase)
     {

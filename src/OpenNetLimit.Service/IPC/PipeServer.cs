@@ -851,6 +851,10 @@ public class PipeServer
         {
             return ErrorResponse($"invalid JSON: {ex.Message}");
         }
+        catch (ArgumentException ex)
+        {
+            return ErrorResponse(ex.Message);
+        }
     }
 
     private string UpdateAlertRule(string payload)
@@ -860,12 +864,18 @@ public class PipeServer
             var rule = JsonSerializer.Deserialize<BandwidthAlertRule>(payload, JsonOptions);
             if (rule is null) return ErrorResponse("invalid alert rule");
 
-            _alertTracker.UpdateRule(rule);
+            // Deleted since the client read it, so it stays deleted, as a limit does.
+            if (!_alertTracker.TryUpdateRule(rule))
+                return ErrorResponse(IpcProtocol.AlertRuleNotFound);
             return JsonSerializer.Serialize(new { ok = true, id = rule.Id }, JsonOptions);
         }
         catch (JsonException ex)
         {
             return ErrorResponse($"invalid JSON: {ex.Message}");
+        }
+        catch (ArgumentException ex)
+        {
+            return ErrorResponse(ex.Message);
         }
     }
 

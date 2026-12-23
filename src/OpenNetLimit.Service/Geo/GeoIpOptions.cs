@@ -28,11 +28,6 @@ public sealed class GeoIpOptions
 
     public static GeoIpOptions FromEnvironment(string? dataDirectory = null)
     {
-        var hoursRaw = Environment.GetEnvironmentVariable("OPENNETLIMIT_GEOIP_CACHE_HOURS");
-        var cacheHours = double.TryParse(hoursRaw, out var parsedHours)
-            ? Math.Clamp(parsedHours, 0.25, 168)
-            : 24;
-
         var endpointRaw = Environment.GetEnvironmentVariable("OPENNETLIMIT_GEOIP_ENDPOINT");
         var endpoint = Uri.TryCreate(endpointRaw, UriKind.Absolute, out var parsedEndpoint)
             ? parsedEndpoint
@@ -47,7 +42,7 @@ public sealed class GeoIpOptions
             Enabled = EnvHelper.IsEnabled(Environment.GetEnvironmentVariable("OPENNETLIMIT_GEOIP_ENABLED")),
             DatabasePath = databasePath,
             Endpoint = endpoint,
-            CacheDuration = TimeSpan.FromHours(cacheHours)
+            CacheDuration = EnvHelper.CacheHours(Environment.GetEnvironmentVariable("OPENNETLIMIT_GEOIP_CACHE_HOURS"), 24)
         };
     }
 

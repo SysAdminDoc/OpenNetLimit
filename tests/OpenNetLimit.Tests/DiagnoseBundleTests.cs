@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 using OpenNetLimit.Core.Diagnostics;
+using OpenNetLimit.Engine.Interception;
 using Xunit;
 
 namespace OpenNetLimit.Tests;
@@ -46,6 +47,31 @@ public sealed class DiagnoseBundleTests : IDisposable
         Assert.Contains(@"C:\Users\<user>\AppData", redacted);
         Assert.Contains("[REDACTED]", redacted);
         Assert.Contains("[REDACTED-IP]", redacted);
+    }
+
+    [Theory]
+    [InlineData("Riot Client.exe")]
+    [InlineData("game.exe")]
+    [InlineData("game.exe", "Riot Client.exe")]
+    public void TheProgramsHoldingTheDriver_AreLeftOutOfTheStatus(params string[] programs)
+    {
+        foreach (var reason in new[]
+        {
+            DriverUnloader.StillLoaded(DriverServiceState.StopPending, null, programs),
+            DriverUnloader.StillLoaded(DriverServiceState.Running, null, programs),
+            DriverUnloader.StillLoaded(null, "Windows didn't stop it: Access is denied (Windows error 5)", programs)
+        })
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(new { engineError = reason, driverLoadedReason = reason, notes = new[] { reason } });
+
+            var without = DiagnoseBundle.RedactJson(json, includeApps: false);
+            Assert.DoesNotContain("Riot", without);
+            Assert.DoesNotContain("Client", without);
+            Assert.DoesNotContain("game", without);
+            Assert.Contains("restart Windows", without, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(reason.Contains("Access is denied"), without.Contains("Access is denied"));
+            Assert.Contains(programs[0], DiagnoseBundle.RedactJson(json, includeApps: true));
+        }
     }
 
     [Fact]

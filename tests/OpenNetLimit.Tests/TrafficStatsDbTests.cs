@@ -1,3 +1,5 @@
+using System.Globalization;
+using Microsoft.Data.Sqlite;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.Service.Storage;
 using Xunit;
@@ -26,6 +28,94 @@ public class TrafficStatsDbTests : IDisposable
         Assert.Empty(_db.GetTopProcesses(days: 1));
         _db.RecordUsage(Usage(("chrome", 100, 100)));
         _db.PurgeOlderThan(1);
+    }
+
+    [Theory]
+    [InlineData("th-TH")]
+    [InlineData("ar-SA")]
+    [InlineData("fa-IR")]
+    public void Dates_AreGregorian_WhateverCalendarThePcUses(string culture)
+    {
+        // The service runs in the PC's own format, and the app reads these dates in a fixed one.
+        var before = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo(culture);
+        try
+        {
+            _db.RecordUsage(Usage(("chrome", 1000, 500)));
+            _db.PurgeOlderThan(30);
+
+            var hour = Assert.Single(_db.GetHourlyStats("chrome", 1)).Period;
+            var day = Assert.Single(_db.GetDailyStats("chrome", 1)).Period;
+            Assert.InRange(DateTime.UtcNow - DateTime.ParseExact(hour, "yyyy-MM-dd'T'HH", CultureInfo.InvariantCulture),
+                TimeSpan.Zero, TimeSpan.FromHours(2));
+            Assert.InRange(DateTime.UtcNow - DateTime.ParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture),
+                TimeSpan.Zero, TimeSpan.FromDays(2));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    [Theory]
+    [InlineData("th-TH")]
+    [InlineData("ar-SA")]
+    [InlineData("fa-IR")]
+    public void HistorySavedInThePcsOwnCalendar_MovesToItsRealDate(string culture)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"onl_test_{Guid.NewGuid()}.db");
+        var then = DateTime.UtcNow.AddHours(-3);
+        var local = new CultureInfo(culture);
+        try
+        {
+            using (new TrafficStatsDb(path)) { }
+            using (var raw = new SqliteConnection($"Data Source={path};Pooling=False"))
+            {
+                raw.Open();
+                using var insert = raw.CreateCommand();
+                insert.CommandText = """
+                    INSERT INTO traffic_hourly VALUES ('chrome', @oldHour, 700, 70), ('chrome', @hour, 300, 30);
+                    INSERT INTO traffic_daily VALUES ('chrome', @oldDay, 700, 70);
+                    """;
+                insert.Parameters.AddWithValue("@oldHour", then.ToString("yyyy-MM-dd'T'HH", local));
+                insert.Parameters.AddWithValue("@hour", then.ToString("yyyy-MM-dd'T'HH", CultureInfo.InvariantCulture));
+                insert.Parameters.AddWithValue("@oldDay", then.ToString("yyyy-MM-dd", local));
+                insert.ExecuteNonQuery();
+            }
+
+            using var db = new TrafficStatsDb(path);
+
+            var hour = Assert.Single(db.GetHourlyStats("chrome", 5));
+            Assert.Equal(then.ToString("yyyy-MM-dd'T'HH", CultureInfo.InvariantCulture), hour.Period);
+            Assert.Equal((1000, 100), (hour.BytesReceived, hour.BytesSent));
+            Assert.Equal(then.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Assert.Single(db.GetDailyStats("chrome", 2)).Period);
+        }
+        finally
+        {
+            foreach (var file in new[] { path, path + "-wal", path + "-shm" })
+                File.Delete(file);
+        }
+    }
+
+    [Theory]
+    [InlineData("0.5", 0.5)]
+    [InlineData("0,5", 0.5)]
+    [InlineData("1.5", 1.5)]
+    [InlineData("500", 168)]
+    [InlineData("soon", 12)]
+    [InlineData(null, 12)]
+    public void CacheHours_ReadTheSameOnAGermanPc(string? value, double hours)
+    {
+        var before = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+        try
+        {
+            Assert.Equal(TimeSpan.FromHours(hours), OpenNetLimit.Core.EnvHelper.CacheHours(value, 12));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
     }
 
     [Fact]

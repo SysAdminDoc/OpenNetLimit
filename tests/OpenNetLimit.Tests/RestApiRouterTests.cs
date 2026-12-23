@@ -196,6 +196,41 @@ public class RestApiRouterTests
     }
 
     [Fact]
+    public async Task PutAlertRule_OfOneDeletedElsewhere_IsNotFound_AndDoesntBringItBack()
+    {
+        var alerts = new BandwidthAlertTracker(new TrafficMonitor());
+        var (_, _, router) = CreateRouter("secret", alerts: alerts);
+
+        var response = await router.HandleAsync(new RestApiRequest("PUT", $"/api/v1/alerts/rules/{Guid.NewGuid()}", string.Empty,
+            """{"processName":"steam","thresholdBytesPerSecond":1024}""", IsLoopback: true, ApiKey: "secret"));
+
+        Assert.Equal(404, response.StatusCode);
+        Assert.Contains(IpcProtocol.AlertRuleNotFound, response.Body);
+        Assert.Empty(alerts.GetRules());
+    }
+
+    [Theory]
+    [InlineData("""{"processName":"steam"}""", "thresholdBytesPerSecond")]
+    [InlineData("""{"processName":"steam","thresholdBytesPerSecond":1024,"direction":9}""", "direction")]
+    public async Task AnAlertRuleThatCouldNeverGoOff_IsABadRequest(string body, string names)
+    {
+        var alerts = new BandwidthAlertTracker(new TrafficMonitor());
+        var saved = new BandwidthAlertRule { Name = "Big download", ThresholdBytesPerSecond = 2048 };
+        alerts.AddRule(saved);
+        var (_, _, router) = CreateRouter("secret", alerts: alerts);
+
+        var added = await router.HandleAsync(new RestApiRequest("POST", "/api/v1/alerts/rules", string.Empty, body, IsLoopback: true, ApiKey: "secret"));
+        var changed = await router.HandleAsync(new RestApiRequest("PUT", $"/api/v1/alerts/rules/{saved.Id}", string.Empty, body, IsLoopback: true, ApiKey: "secret"));
+
+        Assert.All(new[] { added, changed }, response =>
+        {
+            Assert.Equal(400, response.StatusCode);
+            Assert.Contains(names, response.Body);
+        });
+        Assert.Equal("Big download", Assert.Single(alerts.GetRules()).Name);
+    }
+
+    [Fact]
     public async Task RuleList_WhileChangesAreRefused_StillAnswers()
     {
         var (_, _, router) = CreateRouter("secret", changesRefused: "not running as administrator");

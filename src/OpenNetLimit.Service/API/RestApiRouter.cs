@@ -420,6 +420,10 @@ public sealed class RestApiRouter
         {
             return RestApiResponse.Error(400, $"invalid JSON: {ex.Message}", JsonOptions);
         }
+        catch (ArgumentException ex)
+        {
+            return RestApiResponse.Error(400, ex.Message, JsonOptions);
+        }
     }
 
     private RestApiResponse UpdateRule(Guid id, string body)
@@ -527,12 +531,17 @@ public sealed class RestApiRouter
                 return RestApiResponse.Error(400, "invalid alert rule", JsonOptions);
 
             rule.Id = id;
-            _alertTracker.UpdateRule(rule);
+            if (!_alertTracker.TryUpdateRule(rule))
+                return RestApiResponse.Error(404, IpcProtocol.AlertRuleNotFound, JsonOptions);
             return RestApiResponse.Json(200, new { ok = true, id }, JsonOptions);
         }
         catch (JsonException ex)
         {
             return RestApiResponse.Error(400, $"invalid JSON: {ex.Message}", JsonOptions);
+        }
+        catch (ArgumentException ex)
+        {
+            return RestApiResponse.Error(400, ex.Message, JsonOptions);
         }
     }
 

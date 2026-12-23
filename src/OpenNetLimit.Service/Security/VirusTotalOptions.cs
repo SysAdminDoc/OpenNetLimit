@@ -12,16 +12,11 @@ public sealed class VirusTotalOptions
 
     public static VirusTotalOptions FromEnvironment()
     {
-        var hoursRaw = Environment.GetEnvironmentVariable("OPENNETLIMIT_VIRUSTOTAL_CACHE_HOURS");
-        var cacheHours = double.TryParse(hoursRaw, out var parsedHours)
-            ? Math.Clamp(parsedHours, 0.25, 168)
-            : 12;
-
         return new VirusTotalOptions
         {
             Enabled = !EnvHelper.IsEnabled(Environment.GetEnvironmentVariable("OPENNETLIMIT_VIRUSTOTAL_DISABLED")),
             ApiKey = Environment.GetEnvironmentVariable("OPENNETLIMIT_VIRUSTOTAL_API_KEY"),
-            CacheDuration = TimeSpan.FromHours(cacheHours)
+            CacheDuration = EnvHelper.CacheHours(Environment.GetEnvironmentVariable("OPENNETLIMIT_VIRUSTOTAL_CACHE_HOURS"), 12)
         };
     }
 }

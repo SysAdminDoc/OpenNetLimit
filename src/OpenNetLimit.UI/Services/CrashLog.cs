@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 
@@ -28,9 +29,7 @@ internal static class CrashLog
         try
         {
             var path = FilePath;
-            var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "unknown";
-            var entry = $"[{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}] {source} (OpenNetLimit {version}){Environment.NewLine}"
-                + $"{exception}{Environment.NewLine}{Environment.NewLine}";
+            var entry = Entry(source, exception, DateTimeOffset.Now);
             lock (Gate)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -46,5 +45,13 @@ internal static class CrashLog
             Trace.TraceError($"Couldn't write the crash log: {ex.Message}");
             return null;
         }
+    }
+
+    /// <summary>The date is written the same on every PC, since the log gets read on another one.</summary>
+    internal static string Entry(string source, Exception exception, DateTimeOffset now)
+    {
+        var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "unknown";
+        return string.Create(CultureInfo.InvariantCulture,
+            $"[{now:yyyy-MM-dd HH:mm:ss zzz}] {source} (OpenNetLimit {version}){Environment.NewLine}{exception}{Environment.NewLine}{Environment.NewLine}");
     }
 }

@@ -179,6 +179,15 @@ public sealed class SettingsAndUnitsTests
             Assert.Equal(LocalizationManager.Text("Settings_StatusConfigured"), apiKey);
             Assert.Contains("90", retention);
 
+            // A database that wouldn't load isn't the same as GeoIP turned off.
+            diag.GeoIpEnabled = false;
+            diag.GeoIpSource = "Offline (MMDB error)";
+            Assert.Equal(LocalizationManager.Text("Settings_GeoIpFailed"), SettingsDialog.FormatIntegrationStatus(diag).GeoIp);
+            diag.GeoIpSource = null;
+            Assert.Equal(LocalizationManager.Text("Settings_StatusDisabled"), SettingsDialog.FormatIntegrationStatus(diag).GeoIp);
+            diag.GeoIpEnabled = true;
+            diag.GeoIpSource = "FreeIPAPI";
+
             var (vtOff, geoOff, apiKeyOff, retOff) = SettingsDialog.FormatIntegrationStatus(null);
             var unavailable = LocalizationManager.Text("Settings_StatusUnavailable");
             Assert.Equal(unavailable, vtOff);

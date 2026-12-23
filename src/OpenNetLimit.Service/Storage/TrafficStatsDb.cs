@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 using OpenNetLimit.Core.Models;
 
@@ -9,6 +10,9 @@ public sealed class TrafficStatsDb : IDisposable
     private readonly object _dbLock = new();
     private bool _disposed;
     private const string NameCollation = "APP_NAME";
+
+    private static string HourKey(DateTime utc) => utc.ToString("yyyy-MM-dd'T'HH", CultureInfo.InvariantCulture);
+    private static string DayKey(DateTime utc) => utc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     public TrafficStatsDb(string dbPath)
     {
@@ -22,6 +26,75 @@ public sealed class TrafficStatsDb : IDisposable
         // collation lives on the connection only; the file stays readable by any sqlite tool.
         _connection.CreateCollation(NameCollation, (a, b) => string.Compare(a, b, StringComparison.OrdinalIgnoreCase));
         InitializeSchema();
+        RewriteLocalCalendarDates();
+    }
+
+    /// <summary>
+    /// Versions up to 1.2.0 wrote dates in the PC's own calendar, so on a Thai Windows 2026 was
+    /// saved as 2569, which no chart could place and no purge would ever reach. Puts those rows
+    /// under their real date. Does nothing where every row has one.
+    /// </summary>
+    private void RewriteLocalCalendarDates()
+    {
+        using var transaction = _connection.BeginTransaction();
+        foreach (var (table, column) in new[] { ("traffic_hourly", "hour_utc"), ("traffic_daily", "date_utc") })
+        {
+            var keys = new List<string>();
+            using (var find = _connection.CreateCommand())
+            {
+                find.Transaction = transaction;
+                find.CommandText = $"SELECT DISTINCT {column} FROM {table} WHERE {column} < '2000' OR {column} >= '2200';";
+                using var reader = find.ExecuteReader();
+                while (reader.Read())
+                    keys.Add(reader.GetString(0));
+            }
+
+            foreach (var key in keys)
+            {
+                if (FromLocalCalendar(key) is not { } time)
+                    continue;
+                using var move = _connection.CreateCommand();
+                move.Transaction = transaction;
+                move.CommandText = $"""
+                    INSERT INTO {table} (process_name, {column}, bytes_received, bytes_sent)
+                    SELECT process_name, @new, bytes_received, bytes_sent FROM {table} WHERE {column} = @old
+                    ON CONFLICT(process_name, {column}) DO UPDATE SET
+                        bytes_received = bytes_received + excluded.bytes_received,
+                        bytes_sent = bytes_sent + excluded.bytes_sent;
+                    DELETE FROM {table} WHERE {column} = @old;
+                    """;
+                move.Parameters.AddWithValue("@new", key.Contains('T') ? HourKey(time) : DayKey(time));
+                move.Parameters.AddWithValue("@old", key);
+                move.ExecuteNonQuery();
+            }
+        }
+        transaction.Commit();
+    }
+
+    /// <summary>
+    /// The calendars Windows formats dates in by default somewhere, besides the Gregorian one. A
+    /// date read in the wrong one lands decades off, so only one reading falls in this app's lifetime.
+    /// </summary>
+    private static DateTime? FromLocalCalendar(string key)
+    {
+        var parts = key.Split('-', 'T');
+        if (parts.Length < 3 || !parts.All(part => int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out _)))
+            return null;
+        var numbers = parts.Select(part => int.Parse(part, NumberStyles.None, CultureInfo.InvariantCulture)).ToArray();
+        foreach (var calendar in new Calendar[] { new ThaiBuddhistCalendar(), new PersianCalendar(), new UmAlQuraCalendar(), new HijriCalendar() })
+        {
+            try
+            {
+                var time = calendar.ToDateTime(numbers[0], numbers[1], numbers[2], numbers.Length > 3 ? numbers[3] : 0, 0, 0, 0);
+                if (time.Year >= 2025 && time <= DateTime.UtcNow.AddDays(2))
+                    return time;
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                // Not a date in this calendar.
+            }
+        }
+        return null;
     }
 
     private void InitializeSchema()
@@ -55,8 +128,8 @@ public sealed class TrafficStatsDb : IDisposable
     public void RecordUsage(TrafficUsageDelta usage)
     {
         var utcNow = DateTime.UtcNow;
-        var hourKey = utcNow.ToString("yyyy-MM-ddTHH");
-        var dateKey = utcNow.ToString("yyyy-MM-dd");
+        var hourKey = HourKey(utcNow);
+        var dateKey = DayKey(utcNow);
 
         lock (_dbLock)
         {
@@ -126,7 +199,7 @@ public sealed class TrafficStatsDb : IDisposable
         {
             if (_disposed)
                 return [];
-            var since = DateTime.UtcNow.AddHours(-hours).ToString("yyyy-MM-ddTHH");
+            var since = HourKey(DateTime.UtcNow.AddHours(-hours));
             using var cmd = _connection.CreateCommand();
 
             if (processName is not null)
@@ -166,7 +239,7 @@ public sealed class TrafficStatsDb : IDisposable
         {
             if (_disposed)
                 return [];
-            var since = DateTime.UtcNow.AddDays(-days).ToString("yyyy-MM-dd");
+            var since = DayKey(DateTime.UtcNow.AddDays(-days));
             using var cmd = _connection.CreateCommand();
 
             if (processName is not null)
@@ -210,7 +283,7 @@ public sealed class TrafficStatsDb : IDisposable
             if (days == 1)
             {
                 // Keep 24h top-apps aligned with GetHourlyStats (last 24 UTC hours, not 2 calendar days).
-                var sinceHour = DateTime.UtcNow.AddHours(-24).ToString("yyyy-MM-dd'T'HH");
+                var sinceHour = HourKey(DateTime.UtcNow.AddHours(-24));
                 cmd.CommandText = """
                     SELECT MIN(process_name) as process_name,
                         SUM(bytes_received) as total_received,
@@ -225,7 +298,7 @@ public sealed class TrafficStatsDb : IDisposable
             }
             else
             {
-                var since = DateTime.UtcNow.AddDays(-days).ToString("yyyy-MM-dd");
+                var since = DayKey(DateTime.UtcNow.AddDays(-days));
                 cmd.CommandText = """
                     SELECT MIN(process_name) as process_name,
                         SUM(bytes_received) as total_received,
@@ -262,8 +335,8 @@ public sealed class TrafficStatsDb : IDisposable
             if (_disposed)
                 return;
             var cutoff = DateTime.UtcNow.AddDays(-days);
-            var hourCutoff = cutoff.ToString("yyyy-MM-ddTHH");
-            var dateCutoff = cutoff.ToString("yyyy-MM-dd");
+            var hourCutoff = HourKey(cutoff);
+            var dateCutoff = DayKey(cutoff);
 
             using var transaction = _connection.BeginTransaction();
             try
