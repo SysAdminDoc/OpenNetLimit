@@ -23,25 +23,68 @@ if (-not (Test-Path -LiteralPath (Join-Path $source 'OpenNetLimit.Service.exe') 
     exit 1
 }
 
+# Every WinDivert program shares one driver, and Windows runs it from the files of whichever started
+# it. It's only stopped when its file is in a folder that's about to go. Another program's would
+# refuse every new start, OpenNetLimit's too, until that program closes.
+function Stop-DriverFrom([string[]] $Folders) {
+    $driver = Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\WinDivert' -ErrorAction SilentlyContinue
+    if ($null -eq $driver -or [string]::IsNullOrEmpty($driver.ImagePath)) { return }
+    foreach ($folder in $Folders) {
+        if ($driver.ImagePath.IndexOf($folder.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+            & sc.exe stop WinDivert | Out-Null
+            return
+        }
+    }
+}
+
+# Something can hold a file for a moment longer, the driver or a virus scanner for one.
+function Move-Folder([string] $From, [string] $To) {
+    for ($try = 1; ; $try++) {
+        try {
+            Move-Item -LiteralPath $From -Destination $To
+            return
+        }
+        catch {
+            if ($try -ge 10) { throw }
+            Start-Sleep -Seconds 1
+        }
+    }
+}
+
+# The new files are all in place before the old ones go, so a copy that fails leaves the service
+# that's there running.
+$newFolder = "$serviceFolder.new"
+$oldFolder = "$serviceFolder.old"
+foreach ($leftover in $newFolder, $oldFolder) {
+    if (Test-Path -LiteralPath $leftover) { Remove-Item -LiteralPath $leftover -Recurse -Force }
+}
+Copy-Item -LiteralPath $source -Destination $newFolder -Recurse
+
 $existing = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
-if ($null -ne $existing -and $existing.Status -ne 'Stopped') {
+$wasRunning = $null -ne $existing -and $existing.Status -ne 'Stopped'
+if ($wasRunning) {
     Stop-Service -Name $serviceName -Force
     $existing.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(15))
 }
-# The driver keeps its own file open until it unloads. It says so when it isn't there, which is fine.
-& sc.exe stop WinDivert | Out-Null
+# An earlier version ran from wherever its ZIP was unpacked, and so does its driver.
+$folders = @($serviceFolder)
+$program = (Get-CimInstance -ClassName Win32_Service -Filter "Name='$serviceName'").PathName
+if ($program -match '^\s*"([^"]+)"' -or $program -match '^\s*(.+?\.exe)') { $folders += Split-Path -Parent $Matches[1] }
+Stop-DriverFrom $folders
 
 # The folder is replaced, so nothing from an older version stays behind.
-for ($try = 1; Test-Path -LiteralPath $serviceFolder; $try++) {
-    try {
-        Remove-Item -LiteralPath $serviceFolder -Recurse -Force
-    }
-    catch {
-        if ($try -ge 10) { throw }
-        Start-Sleep -Seconds 1
-    }
+try {
+    if (Test-Path -LiteralPath $serviceFolder) { Move-Folder $serviceFolder $oldFolder }
+    Move-Folder $newFolder $serviceFolder
 }
-Copy-Item -LiteralPath $source -Destination $serviceFolder -Recurse
+catch {
+    # Back to how it was.
+    if (-not (Test-Path -LiteralPath $serviceFolder) -and (Test-Path -LiteralPath $oldFolder)) {
+        Move-Item -LiteralPath $oldFolder -Destination $serviceFolder -ErrorAction SilentlyContinue
+    }
+    if ($wasRunning) { Start-Service -Name $serviceName -ErrorAction SilentlyContinue }
+    throw
+}
 
 if ($null -eq $existing) {
     New-Service `
@@ -68,4 +111,8 @@ else {
 
 Start-Service -Name $serviceName
 (Get-Service -Name $serviceName).WaitForStatus('Running', [TimeSpan]::FromSeconds(20))
+if (Test-Path -LiteralPath $oldFolder) {
+    try { Remove-Item -LiteralPath $oldFolder -Recurse -Force }
+    catch { Write-Warning "Couldn't delete the earlier version in $oldFolder. Restart Windows, then delete it." }
+}
 Write-Host 'OpenNetLimit is installed and running.'

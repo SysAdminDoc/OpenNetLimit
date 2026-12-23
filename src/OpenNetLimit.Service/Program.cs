@@ -14,7 +14,7 @@ using OpenNetLimit.Service.Storage;
 
 // Before anything reads the folder: the saved API key and the country database are looked up
 // while the services are put together.
-var dataFolderWarnings = DataFolderAccess.Secure(EngineWorker.DefaultDataDir);
+var dataFolder = DataFolderAccess.Secure(EngineWorker.DefaultDataDir);
 
 var builder = Host.CreateApplicationBuilder(args);
 
@@ -77,6 +77,7 @@ builder.Services.AddSingleton(services =>
     return new ControlPlaneState
     {
         ApiKeys = new ApiKeySettings(rest),
+        MayLoadStateFile = dataFolder.MayLoad,
         IntegrationStatusStamper = diag =>
         {
             diag.VirusTotalConfigured = vt.Enabled && !string.IsNullOrWhiteSpace(vt.ApiKey);
@@ -117,10 +118,10 @@ builder.Services.AddWindowsService(options =>
 var host = builder.Build();
 System.Diagnostics.Trace.Listeners.Add(new LoggerTraceListener(
     host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("OpenNetLimit.Engine")));
-if (dataFolderWarnings.Count > 0)
+if (dataFolder.Warnings.Count > 0)
 {
     var dataFolderLog = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("OpenNetLimit.DataFolder");
-    foreach (var warning in dataFolderWarnings)
+    foreach (var warning in dataFolder.Warnings)
         dataFolderLog.LogWarning("{Warning}", warning);
 }
 host.Run();

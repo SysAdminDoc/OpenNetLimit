@@ -114,12 +114,127 @@ public sealed class DataFolderAccessTests : IDisposable
         var access = new DataFolderAccess(Folder, Me, Me, path =>
             _strangersFiles.Contains(path) && File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint) ? Stranger : Me);
 
-        Assert.Single(access.Run());
+        Assert.Single(access.Run().Warnings);
 
         Assert.False(File.GetAttributes(Folder).HasFlag(FileAttributes.ReparsePoint));
         AssertLocked(Folder);
         Assert.True(UsersCanWrite(target));
         Directory.Delete(Folder + ".untrusted");
+    }
+
+    [Fact]
+    public void AFolderThatTurnsIntoALinkBeforeItsLocked_LeavesWhatItPointsAtAlone()
+    {
+        CreateOpenFolder();
+        var target = Path.Combine(_root, "elsewhere");
+        Directory.CreateDirectory(target);
+        File.WriteAllText(Path.Combine(target, "keep.txt"), "keep");
+        AllowWriting(target, Users);
+        // The third look at the owner is the last step before the folder's rights are changed.
+        int looks = 0;
+        var access = new DataFolderAccess(Folder, Me, Me, path =>
+        {
+            if (path == Folder && ++looks == 3)
+            {
+                Directory.Delete(Folder);
+                CreateJunction(Folder, target);
+            }
+            return Me;
+        });
+
+        access.Run();
+
+        Assert.True(looks >= 3);
+        Assert.False(File.GetAttributes(Folder).HasFlag(FileAttributes.ReparsePoint));
+        AssertLocked(Folder);
+        Assert.True(UsersCanWrite(target));
+        Assert.Equal(["keep.txt"], Directory.GetFileSystemEntries(target).Select(Path.GetFileName));
+        Directory.Delete(Folder + ".untrusted");
+    }
+
+    [Fact]
+    public void AFolderAnotherAccountMade_IsReplaced()
+    {
+        // Whoever made it can still have it open with the right to unlock it.
+        CreateOpenFolder();
+        Write("theirs.txt", "theirs");
+        var access = new DataFolderAccess(Folder, Me, Me, path =>
+            path == Folder && File.Exists(Path.Combine(Folder, "theirs.txt")) ? Stranger : Me);
+
+        var state = access.Run();
+
+        Assert.Single(state.Warnings);
+        AssertLocked(Folder);
+        Assert.Empty(Directory.GetFileSystemEntries(Folder));
+        Assert.Equal("theirs", File.ReadAllText(Path.Combine(Folder + ".untrusted", "theirs.txt")));
+    }
+
+    [Fact]
+    public void AFolderAnotherAccountMade_ThatCantBeMovedYet_IsntTrustedAsAWhole()
+    {
+        // Whoever owns a folder can always unlock it again, so what turns up in it later isn't the service's.
+        CreateOpenFolder();
+        _strangersFiles.Add(Folder);
+        var mine = Write("alerts.json", "mine");
+
+        using (new FileStream(mine, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            var state = Access().Run();
+            AssertLocked(Folder);
+
+            var planted = WriteAsStranger("profiles.json", "planted");
+            Assert.False(state.MayLoad(planted));
+            Assert.True(state.MayLoad(mine));
+        }
+    }
+
+    [Fact]
+    public void AFileOtherAccountsCanChange_IsSetAsideWhoeverOwnsIt()
+    {
+        // Moving a file keeps its owner, so one of Windows' own that anyone can change passed for the service's.
+        CreateOpenFolder();
+        var rules = Write("rules.json", "changed by someone");
+        AllowWriting(rules, Users);
+        var alerts = Write("alerts.json", "mine");
+
+        Assert.Single(Secure());
+
+        Assert.False(File.Exists(rules));
+        Assert.True(File.Exists(rules + ".untrusted"));
+        Assert.Equal("mine", File.ReadAllText(alerts));
+    }
+
+    [Fact]
+    public void AFileHeldOpen_IsntUsed_AndIsSetAsideAtTheNextStart()
+    {
+        CreateOpenFolder();
+        var planted = WriteAsStranger("profiles.json", "planted");
+        var moved = Write("rules.json", "changed by someone");
+        AllowWriting(moved, Users);
+        var mine = Write("alerts.json", "mine");
+
+        using (new FileStream(planted, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        using (new FileStream(moved, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            var held = Access().Run();
+            Assert.Equal(2, held.Warnings.Count);
+            Assert.False(UsersCanWrite(Folder));
+            Assert.False(held.MayLoad(planted));
+            Assert.False(held.MayLoad(moved));
+            Assert.True(held.MayLoad(mine));
+        }
+
+        var next = Access().Run();
+
+        Assert.Equal(2, next.Warnings.Count);
+        Assert.False(File.Exists(planted));
+        Assert.False(File.Exists(moved));
+        Assert.True(next.MayLoad(mine));
+        AssertLocked(Folder);
+        // All dealt with, so a start after that leaves the folder as it is.
+        var restored = WriteAsStranger("profiles.json", "restored");
+        Assert.Empty(Secure());
+        Assert.True(File.Exists(restored));
     }
 
     [Fact]
@@ -148,18 +263,27 @@ public sealed class DataFolderAccessTests : IDisposable
 
         Assert.Null(ProtectedKeyStore.LoadFromDpapiLegacy(file, _ => false));
         Assert.Equal("a-key-someone-picked", ProtectedKeyStore.LoadFromDpapiLegacy(file, _ => true));
-        Assert.True(DataFolderAccess.HasTrustedOwner(file));
-        Assert.False(DataFolderAccess.HasTrustedOwner(file + ".missing"));
+        Assert.False(DataFolderAccess.IsTrustedFile(file + ".missing"));
+        Assert.True(DataFolderAccess.IsTrustedFile(file));
+        AllowWriting(file, Users);
+        Assert.False(DataFolderAccess.IsTrustedFile(file));
     }
 
     /// <summary>The account running the tests stands in for the service, so it keeps its access.</summary>
-    private IReadOnlyList<string> Secure() =>
-        new DataFolderAccess(Folder, Me, Me, path => _strangersFiles.Contains(path) ? Stranger : Me).Run();
+    private IReadOnlyList<string> Secure() => Access().Run().Warnings;
 
+    private DataFolderAccess Access() => new(Folder, Me, Me, path => _strangersFiles.Contains(path) ? Stranger : Me);
+
+    /// <summary>With the rights a folder gets from ProgramData: every user can add to it, and read what others added.</summary>
     private void CreateOpenFolder()
     {
-        Directory.CreateDirectory(Folder);
-        AllowWriting(Folder, Users);
+        var folder = Directory.CreateDirectory(Folder);
+        var security = folder.GetAccessControl();
+        security.AddAccessRule(new FileSystemAccessRule(Users, FileSystemRights.ReadAndExecute,
+            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        security.AddAccessRule(new FileSystemAccessRule(Users, FileSystemRights.Write,
+            InheritanceFlags.ContainerInherit, PropagationFlags.None, AccessControlType.Allow));
+        folder.SetAccessControl(security);
     }
 
     private string Write(string name, string text)

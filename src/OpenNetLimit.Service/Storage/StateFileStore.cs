@@ -117,6 +117,7 @@ internal sealed class StateFileStore
     {
         try
         {
+            _controlPlane.RefuseUntrusted(RulesPath);
             RunWithSharingRetry(() => ruleEngine.LoadRules(RulesPath));
             _logger.LogInformation("Loaded {Count} rules from {Path}",
                 ruleEngine.GetAllRules().Count, RulesPath);
@@ -133,6 +134,7 @@ internal sealed class StateFileStore
     {
         try
         {
+            _controlPlane.RefuseUntrusted(AlertsPath);
             RunWithSharingRetry(() => alertTracker.LoadRules(AlertsPath));
             _logger.LogInformation("Loaded {Count} alert rules from {Path}",
                 alertTracker.GetRules().Count, AlertsPath);
@@ -434,7 +436,7 @@ internal sealed class StateFileStore
         }
     }
 
-    public bool StayPausedMarkerExists() => File.Exists(StayPausedPath);
+    public bool StayPausedMarkerExists() => File.Exists(StayPausedPath) && _controlPlane.MayLoadStateFile(StayPausedPath);
 
     /// <summary>
     /// Writes or removes the stay-paused marker. Returns whether the marker is there afterwards,
@@ -459,7 +461,7 @@ internal sealed class StateFileStore
         {
             _logger.LogWarning(ex, "Could not change whether the engine stays paused at {Path}", StayPausedPath);
         }
-        return File.Exists(StayPausedPath);
+        return StayPausedMarkerExists();
     }
 
     public void RecordLastError(string source, string message)
@@ -506,6 +508,7 @@ internal sealed class StateFileStore
 
     private string ReadAllTextWithSharingRetry(string path)
     {
+        _controlPlane.RefuseUntrusted(path);
         string text = string.Empty;
         RunWithSharingRetry(() => text = File.ReadAllText(path));
         return text;

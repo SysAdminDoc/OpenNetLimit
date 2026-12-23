@@ -6,6 +6,15 @@ using Microsoft.Win32.SafeHandles;
 
 namespace OpenNetLimit.Service.Storage;
 
+/// <summary>How locking the data folder went.</summary>
+/// <param name="Warnings">What had to be set aside or couldn't be done, for the log.</param>
+/// <param name="MayLoad">
+/// Whether a file in the folder is one the service or an administrator wrote. Always true once the
+/// folder is locked and the service's own. Until then each file is judged by itself, since another
+/// account can hold one open, which keeps it from being set aside, or unlock a folder it still owns.
+/// </param>
+internal sealed record DataFolderState(IReadOnlyList<string> Warnings, Func<string, bool> MayLoad);
+
 /// <summary>
 /// Locks the data folder so that only SYSTEM and administrators can add or change files in it.
 /// A folder made under ProgramData otherwise inherits the right for every user to create files,
@@ -28,11 +37,19 @@ internal sealed class DataFolderAccess
     private static readonly SecurityIdentifier TrustedInstaller =
         new("S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464");
 
+    /// <summary>
+    /// Nobody. An entry for it on the locked folder says what's inside hasn't all been dealt with
+    /// yet, so the next start goes on with it. It goes on in the same step as the lock, so
+    /// stopping halfway can't leave a file another account made looking like one of the service's.
+    /// </summary>
+    private static readonly SecurityIdentifier Unfinished = new(WellKnownSidType.NullSid, null);
+
     private readonly string _folder;
     private readonly SecurityIdentifier _account;
     private readonly SecurityIdentifier _newOwner;
     private readonly Func<string, SecurityIdentifier?> _ownerOf;
     private readonly List<string> _warnings = [];
+    private bool _unfinished;
 
     /// <param name="folder">The data folder.</param>
     /// <param name="account">The account the service runs as.</param>
@@ -48,40 +65,36 @@ internal sealed class DataFolderAccess
     }
 
     /// <summary>
-    /// Creates or locks <paramref name="folder"/>. Returns what it had to set aside or couldn't
-    /// do, for the log. Does nothing without administrator rights: a service started from an
+    /// Creates or locks <paramref name="folder"/>. Does nothing without administrator rights: a service started from an
     /// ordinary prompt can't change the folder, and doesn't filter traffic either.
     /// </summary>
-    public static IReadOnlyList<string> Secure(string folder)
+    public static DataFolderState Secure(string folder)
     {
         try
         {
             using var identity = WindowsIdentity.GetCurrent();
             if (identity.User is not { } account || !new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
-                return [];
+                return new DataFolderState([], _ => true);
             return new DataFolderAccess(folder, account, Administrators).Run();
         }
         catch (Exception ex)
         {
-            return [$"Couldn't lock {folder}: {ex.Message}"];
+            return new DataFolderState([$"Couldn't lock {folder}: {ex.Message}"], IsTrustedFile);
         }
     }
 
-    /// <summary>Whether <paramref name="path"/> was written by the service or an administrator.</summary>
-    public static bool HasTrustedOwner(string path)
+    /// <summary>
+    /// Whether <paramref name="path"/> was written by the service or an administrator. The owner
+    /// alone doesn't say so: a file other accounts may change keeps its owner when they do, and
+    /// when they move it here.
+    /// </summary>
+    public static bool IsTrustedFile(string path)
     {
-        try
-        {
-            using var identity = WindowsIdentity.GetCurrent();
-            return IsTrusted(ReadOwner(path), identity.User);
-        }
-        catch (Exception ex) when (ex is Win32Exception or UnauthorizedAccessException or IOException)
-        {
-            return false;
-        }
+        using var identity = WindowsIdentity.GetCurrent();
+        return identity.User is { } account && new DataFolderAccess(path, account, account).IsTrustedPath(path) && !OthersCanChange(path, account);
     }
 
-    internal IReadOnlyList<string> Run()
+    internal DataFolderState Run()
     {
         // More than one try, because someone can put the folder back between two steps until it's locked.
         for (var attempt = 0; attempt < 5; attempt++)
@@ -92,22 +105,25 @@ internal sealed class DataFolderAccess
                 new DirectoryInfo(_folder).Create(LockedSecurity());
             }
 
-            var attributes = File.GetAttributes(_folder);
-            var isPlainFolder = (attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == FileAttributes.Directory;
-            if (!isPlainFolder && !IsTrustedPath(_folder))
-            {
-                SetAside(_folder);
+            // Whoever made the folder may still have it open with the right to unlock it again, so
+            // it's replaced. One that can't be moved, because something in it is open, is locked
+            // as it is and replaced at the next start.
+            if (!IsTrustedPath(_folder) && (TrySetAside(_folder) || !IsPlainFolder(_folder)))
                 continue;
-            }
             if (IsLocked(_folder))
-                return _warnings;
+                return new DataFolderState(_warnings, _ => true);
             if (LockTree(_folder, isTop: true))
-                return _warnings;
-            SetAside(_folder);
+                return new DataFolderState(_warnings, _unfinished || !IsTrustedPath(_folder) ? MayLoadNow : _ => true);
+            TrySetAside(_folder);
         }
         _warnings.Add($"Couldn't lock {_folder}, so any user of this PC can still add files to it.");
-        return _warnings;
+        return new DataFolderState(_warnings, MayLoadNow);
     }
+
+    private static bool IsPlainFolder(string path) =>
+        (File.GetAttributes(path) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == FileAttributes.Directory;
+
+    private bool MayLoadNow(string file) => IsTrustedPath(file) && !OthersCanChange(file, _account);
 
     /// <summary>
     /// Locks one folder, deals with what other accounts left in it, then hands the locked rights
@@ -115,18 +131,21 @@ internal sealed class DataFolderAccess
     /// </summary>
     private bool LockTree(string folder, bool isTop)
     {
+        FileStream pin;
         try
         {
             // The folder alone first, without passing anything down: passing rights down could
             // follow a link another user left inside.
             LockFolderOnly(folder);
+            pin = Pin(folder);
         }
         catch (Exception ex) when (ex is Win32Exception or UnauthorizedAccessException or IOException)
         {
             return false;
         }
 
-        foreach (var entry in Directory.EnumerateFileSystemEntries(folder).ToList())
+        using var pinned = pin;
+        foreach (var entry in Directory.EnumerateFileSystemEntries(folder).Where(entry => Path.GetFileName(entry) != Path.GetFileName(pin.Name)).ToList())
         {
             try
             {
@@ -134,21 +153,49 @@ internal sealed class DataFolderAccess
             }
             catch (Exception ex) when (ex is Win32Exception or UnauthorizedAccessException or IOException)
             {
-                _warnings.Add($"Couldn't lock {entry}: {ex.Message}");
+                _unfinished = true;
+                _warnings.Add($"Couldn't lock {entry}, so it isn't used: {ex.Message}");
             }
         }
 
-        new DirectoryInfo(folder).SetAccessControl(LockedSecurity());
+        // With something left to do, the mark stays on the folder. The rights aren't handed down
+        // then: they'd take away what shows that others could change the file left behind.
+        if (!_unfinished)
+            new DirectoryInfo(folder).SetAccessControl(LockedSecurity());
         return true;
+    }
+
+    /// <summary>
+    /// Puts a file in the folder until it's disposed. Someone who opened an empty folder before it
+    /// was locked could still turn it into a link, and everything here would then happen to what
+    /// it points at. A folder with a file in it can't become one. Throws when it already has.
+    /// </summary>
+    private static FileStream Pin(string folder)
+    {
+        var pin = new FileStream(Path.Combine(folder, Path.GetRandomFileName()), FileMode.CreateNew, FileAccess.Write,
+            FileShare.None, 1, FileOptions.DeleteOnClose);
+        try
+        {
+            using var itself = OpenItself(folder, FileSystemRights.ReadAttributes);
+            if (!string.Equals(Path.GetDirectoryName(FinalPath(pin.SafeFileHandle)), FinalPath(itself), StringComparison.OrdinalIgnoreCase))
+                throw new IOException($"{folder} is a link.");
+            return pin;
+        }
+        catch
+        {
+            pin.Dispose();
+            throw;
+        }
     }
 
     private void LockEntry(string entry, bool isTop)
     {
         var attributes = File.GetAttributes(entry);
         var isFolder = (attributes & FileAttributes.Directory) != 0;
-        var isTrusted = IsTrustedPath(entry);
+        var isLink = (attributes & FileAttributes.ReparsePoint) != 0;
+        var isTrusted = IsTrustedPath(entry) && (isFolder || isLink || !OthersCanChange(entry, _account));
 
-        if ((attributes & FileAttributes.ReparsePoint) != 0)
+        if (isLink)
         {
             if (isTrusted)
                 return;
@@ -197,8 +244,21 @@ internal sealed class DataFolderAccess
             target = path + SetAsideSuffix + number;
         // Moves a link itself, not what it points at.
         Directory.Move(path, target);
-        _warnings.Add($"Renamed {path} to {Path.GetFileName(target)}: another account made it, and only the service writes it.");
+        _warnings.Add($"Renamed {path} to {Path.GetFileName(target)}: another account made it or could change it, and only the service writes it.");
         return target;
+    }
+
+    private bool TrySetAside(string path)
+    {
+        try
+        {
+            SetAside(path);
+            return true;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            return false;
+        }
     }
 
     private void TakeOver(string file)
@@ -212,9 +272,10 @@ internal sealed class DataFolderAccess
     private void LockFolderOnly(string folder)
     {
         const uint OwnerInformation = 1, DaclInformation = 4;
-        var security = LockedSecurity();
+        var security = LockedSecurity(unfinished: true);
         var information = DaclInformation;
-        if (!IsTrustedPath(folder))
+        // The data folder itself keeps its owner, which is how the next start knows to replace it.
+        if (!IsTrustedPath(folder) && folder != _folder)
         {
             security.SetOwner(_newOwner);
             information |= OwnerInformation;
@@ -225,7 +286,8 @@ internal sealed class DataFolderAccess
             throw new Win32Exception(Marshal.GetLastPInvokeError());
     }
 
-    private DirectorySecurity LockedSecurity()
+    /// <param name="unfinished">Marks the folder as not all dealt with yet, see <see cref="Unfinished"/>.</param>
+    private DirectorySecurity LockedSecurity(bool unfinished = false)
     {
         const InheritanceFlags Everything = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
         var security = new DirectorySecurity();
@@ -235,6 +297,8 @@ internal sealed class DataFolderAccess
                 PropagationFlags.None, AccessControlType.Allow));
         security.AddAccessRule(new FileSystemAccessRule(Users, FileSystemRights.ReadAndExecute, Everything,
             PropagationFlags.None, AccessControlType.Allow));
+        if (unfinished)
+            security.AddAccessRule(new FileSystemAccessRule(Unfinished, FileSystemRights.ReadAttributes, AccessControlType.Allow));
         return security;
     }
 
@@ -246,13 +310,29 @@ internal sealed class DataFolderAccess
     {
         if (!IsTrustedPath(folder))
             return false;
-        return !new DirectoryInfo(folder).GetAccessControl(AccessControlSections.Access)
-            .GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
-            .Cast<FileSystemAccessRule>()
-            .Any(rule => rule.AccessControlType == AccessControlType.Allow
-                && (rule.FileSystemRights & AnyWrite) != 0
-                && !IsTrusted((SecurityIdentifier)rule.IdentityReference, _account));
+        var security = new DirectoryInfo(folder).GetAccessControl(AccessControlSections.Access);
+        return !OthersCanChange(security, _account) && RulesOf(security).All(rule => rule.IdentityReference != Unfinished);
     }
+
+    private static bool OthersCanChange(string file, SecurityIdentifier account)
+    {
+        try
+        {
+            return OthersCanChange(new FileInfo(file).GetAccessControl(AccessControlSections.Access), account);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            return true;
+        }
+    }
+
+    private static bool OthersCanChange(FileSystemSecurity security, SecurityIdentifier account) =>
+        RulesOf(security).Any(rule => rule.AccessControlType == AccessControlType.Allow
+            && (rule.FileSystemRights & AnyWrite) != 0
+            && !IsTrusted((SecurityIdentifier)rule.IdentityReference, account));
+
+    private static IEnumerable<FileSystemAccessRule> RulesOf(FileSystemSecurity security) =>
+        security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>();
 
     private bool IsTrustedPath(string path)
     {
@@ -303,12 +383,24 @@ internal sealed class DataFolderAccess
         throw new Win32Exception(error);
     }
 
+    private static string FinalPath(SafeFileHandle handle)
+    {
+        var path = new char[1024];
+        var length = GetFinalPathNameByHandle(handle, path, (uint)path.Length, 0);
+        if (length == 0 || length >= path.Length)
+            throw new Win32Exception(length == 0 ? Marshal.GetLastPInvokeError() : 206);
+        return new string(path, 0, (int)length);
+    }
+
     private sealed class OwnerReader(SafeFileHandle handle)
         : ObjectSecurity<FileSystemRights>(isContainer: false, ResourceType.FileObject, handle, AccessControlSections.Owner);
 
     [DllImport("kernel32.dll", EntryPoint = "CreateFileW", SetLastError = true, CharSet = CharSet.Unicode)]
     private static extern SafeFileHandle CreateFile(string path, uint access, FileShare share, IntPtr security,
         uint disposition, uint flags, IntPtr template);
+
+    [DllImport("kernel32.dll", EntryPoint = "GetFinalPathNameByHandleW", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern uint GetFinalPathNameByHandle(SafeFileHandle file, [Out] char[] path, uint length, uint flags);
 
     [DllImport("advapi32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

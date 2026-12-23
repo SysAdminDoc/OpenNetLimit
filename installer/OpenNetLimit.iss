@@ -85,10 +85,6 @@ Name: "startminimized"; Description: "{cm:TaskStartMinimized}"; GroupDescription
 ; The installer registers the service itself, so the ZIP's service scripts stay out.
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "Install-Service.ps1,Uninstall-Service.ps1"; Flags: ignoreversion recursesubdirs createallsubdirs
 
-[InstallDelete]
-; The service files Install-Service.ps1 copied, once setup has taken the service over.
-Type: filesandordirs; Name: "{commonpf}\OpenNetLimit Service"
-
 [UninstallDelete]
 ; Someone may have run the ZIP's script after setup. The uninstaller removes that service as well.
 Type: filesandordirs; Name: "{commonpf}\OpenNetLimit Service"
@@ -125,13 +121,36 @@ begin
   Result := RunHidden('sc.exe', 'query ' + ServiceName) <> ServiceMissing;
 end;
 
-{ net stop waits until the service has stopped, so its files and the driver can be replaced.
-  The driver unloads once nothing holds it; another WinDivert program keeping it loaded is fine. }
+{ Whether the loaded WinDivert driver came from this folder. Every WinDivert program shares the one
+  driver, and Windows runs it from the files of whichever started it. }
+function DriverIsFrom(const Folder: String): Boolean;
+var
+  Image: String;
+begin
+  Result := (Folder <> '') and RegQueryStringValue(HKLM, 'SYSTEM\CurrentControlSet\Services\WinDivert', 'ImagePath', Image)
+    and (Pos(LowerCase(AddBackslash(Folder)), LowerCase(Image)) > 0);
+end;
+
+{ Where the service runs from. One set up from a ZIP can be anywhere, and so can its driver. }
+function ServiceFolder: String;
+var
+  Image: String;
+begin
+  Result := '';
+  if RegQueryStringValue(HKLM, 'SYSTEM\CurrentControlSet\Services\' + ServiceName, 'ImagePath', Image) then
+    Result := ExtractFileDir(RemoveQuotes(Trim(Image)));
+end;
+
+{ net stop waits until the service has stopped, so its files and the driver can be replaced. The
+  driver is only stopped when its file is one of those. Another program's would refuse every new
+  start, this service's too, until that program closes. }
 procedure StopEngine;
 begin
   if ServiceExists then
     RunHidden('net.exe', 'stop ' + ServiceName);
-  RunHidden('sc.exe', 'stop WinDivert');
+  if DriverIsFrom(ExpandConstant('{app}')) or DriverIsFrom(ExpandConstant('{commonpf}\OpenNetLimit Service'))
+    or DriverIsFrom(ServiceFolder) then
+    RunHidden('sc.exe', 'stop WinDivert');
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -249,16 +268,21 @@ begin
 end;
 
 { Registers the service, or points an existing one (an earlier install, or one set up with
-  Install-Service.ps1 from the ZIP) at this copy, then starts it. Starts with Windows. }
+  Install-Service.ps1 from the ZIP) at this copy, then starts it. Starts with Windows. The files
+  that script copied go once the service runs from here, not before. }
 procedure InstallService;
 var
   BinPath: String;
+  Registered: Boolean;
 begin
   BinPath := '"\"' + ExpandConstant('{app}\service\OpenNetLimit.Service.exe') + '\""';
   if ServiceExists then
-    RunHidden('sc.exe', 'config ' + ServiceName + ' binPath= ' + BinPath + ' start= auto')
+    Registered := RunHidden('sc.exe', 'config ' + ServiceName + ' binPath= ' + BinPath + ' start= auto') = 0
   else
-    RunHidden('sc.exe', 'create ' + ServiceName + ' binPath= ' + BinPath + ' start= auto DisplayName= ' + ServiceName);
+    Registered := RunHidden('sc.exe', 'create ' + ServiceName + ' binPath= ' + BinPath + ' start= auto DisplayName= ' + ServiceName) = 0;
+  if Registered and DirExists(ExpandConstant('{commonpf}\OpenNetLimit Service')) then
+    if not DelTree(ExpandConstant('{commonpf}\OpenNetLimit Service'), True, True, True) then
+      Log('The earlier copy of the service could not be deleted.');
   RunHidden('sc.exe', 'description ' + ServiceName + ' "Per-application bandwidth control and traffic monitoring."');
   RunHidden('sc.exe', 'failure ' + ServiceName + ' reset= 86400 actions= restart/5000/restart/15000/restart/60000');
   if RunHidden('sc.exe', 'start ' + ServiceName) <> 0 then

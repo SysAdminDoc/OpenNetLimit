@@ -20,6 +20,20 @@ public sealed class ControlPlaneState
     /// </summary>
     public string? ChangesRefused { get; set; }
 
+    /// <summary>
+    /// Whether a file in the data folder was written by the service or an administrator. Another
+    /// account's file can stay there when it's held open while the folder gets locked.
+    /// </summary>
+    public Func<string, bool> MayLoadStateFile { get; set; } = _ => true;
+
+    /// <summary>Throws for a file that's there and <see cref="MayLoadStateFile"/> doesn't trust.</summary>
+    internal void RefuseUntrusted(string path)
+    {
+        if (File.Exists(path) && !MayLoadStateFile(path))
+            throw new UnauthorizedAccessException(
+                $"Another account of this PC made or could change {path}, so it isn't used. Delete it, then restart the OpenNetLimit service.");
+    }
+
     /// <summary>Pauses the engine (the flag keeps it paused across restarts) and returns the new status.</summary>
     public Func<bool, CancellationToken, Task<DiagnosticInfo>>? PauseHandler { get; set; }
 

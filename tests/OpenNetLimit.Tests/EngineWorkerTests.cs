@@ -82,6 +82,25 @@ public sealed class EngineWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task StatusCountsOpenConnections_OnlyWhileTheEngineRuns()
+    {
+        // A pause keeps the flows' names, and status went on counting connections nobody was watching.
+        var interceptor = new FakeInterceptor();
+        using var worker = CreateWorker(interceptor, isAdmin: true);
+        await StartAndWaitForBootAsync(worker);
+        _flows.RegisterFlow(new FlowKey(TransportProtocol.Tcp, System.Net.IPAddress.Parse("192.168.1.100"), 50_000,
+            System.Net.IPAddress.Parse("93.184.216.34"), 443), 4242, "game", null);
+
+        var running = worker.GetDiagnosticInfo().ActiveFlows;
+        interceptor.IsRunning = false;
+        var stopped = worker.GetDiagnosticInfo().ActiveFlows;
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.Equal(1, running);
+        Assert.Equal(0, stopped);
+    }
+
+    [Fact]
     public async Task InterceptorFailure_StillServesTheControlPipeWithTheReason()
     {
         var interceptor = new FakeInterceptor(new WinDivertOpenException(
@@ -230,6 +249,31 @@ public sealed class EngineWorkerTests : IDisposable
         Assert.Equal(broken, afterRefusedCopy);
         Assert.Equal(broken, File.ReadAllText(RulesPath + ".unreadable"));
         Assert.Contains("\"chrome\"", File.ReadAllText(RulesPath));
+    }
+
+    [Fact]
+    public async Task FilesAnotherAccountLeftInTheDataFolder_AreNeverUsed()
+    {
+        // One held open can't be set aside while the folder gets locked, so it's still there.
+        Directory.CreateDirectory(_dataDir);
+        File.WriteAllText(RulesPath, """{"version":1,"rules":[{"processName":"defender","action":"Block"}]}""");
+        File.WriteAllText(StayPausedPath, "");
+        var statistics = Path.Combine(_dataDir, "traffic.db");
+        File.WriteAllText(statistics, "");
+        _controlPlane.MayLoadStateFile = _ => false;
+        var interceptor = new FakeInterceptor();
+        using var worker = CreateWorker(interceptor, isAdmin: true);
+
+        await StartAndWaitForBootAsync(worker);
+        var status = worker.GetDiagnosticInfo();
+        var lastError = File.ReadAllText(Path.Combine(_dataDir, "last-error.txt"));
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.Empty(_rules.GetAllRules());
+        Assert.False(status.Paused);
+        Assert.Contains("Another account", lastError);
+        Assert.Null(_controlPlane.StatsProvider);
+        Assert.Equal(0, new FileInfo(statistics).Length);
     }
 
     /// <summary>The change is live, so without a word the user finds it gone after the next restart.</summary>

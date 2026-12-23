@@ -69,6 +69,9 @@ internal sealed class PeriodicMaintenanceRunner
 
         try
         {
+            // SQLite reads the files beside the database as part of it.
+            foreach (var suffix in new[] { "", "-wal", "-journal" })
+                _controlPlane.RefuseUntrusted(_statsDbPath + suffix);
             lock (_statsDbLock)
             {
                 _statsDb = new TrafficStatsDb(_statsDbPath);

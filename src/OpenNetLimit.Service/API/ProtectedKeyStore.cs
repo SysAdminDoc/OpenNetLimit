@@ -22,7 +22,7 @@ public static class ProtectedKeyStore
         if (key is not null)
             return key;
 
-        key = LoadFromDpapiLegacy(LegacyKeyFilePath, DataFolderAccess.HasTrustedOwner);
+        key = LoadFromDpapiLegacy(LegacyKeyFilePath, DataFolderAccess.IsTrustedFile);
         if (key is not null)
         {
             try
