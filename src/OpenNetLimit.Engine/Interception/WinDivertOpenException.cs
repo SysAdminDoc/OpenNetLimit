@@ -52,10 +52,10 @@ public sealed class WinDivertOpenException : Exception
         // Measured: a driver asked to stop while another program has it open stays loaded in
         // StopPending, and every new open fails with ERROR_NO_SUCH_DEVICE until that program closes it.
         433 => "The WinDivert driver is unloading but another program still has it open. Close that program (or restart Windows), then resume.",
-        577 => "Windows rejected the WinDivert driver signature. Secure Boot policy, Memory Integrity (HVCI), or the Windows 11 Build 26300+ driver-signing policy can cause this. See docs/enterprise-driver-deployment.md.",
+        577 => "Windows rejected the WinDivert driver signature. Secure Boot policy, Memory Integrity (HVCI), or the Windows Driver Policy (reported on Windows 11 build 26300) can cause this. See docs/enterprise-driver-deployment.md.",
         654 => "A different WinDivert version is already loaded. Restart Windows and try again.",
         1060 => "The WinDivert driver service couldn't be registered.",
-        1275 => "Windows blocked the WinDivert driver from loading (Error 1275). Antivirus/EDR, Memory Integrity (HVCI), or the Windows 11 Build 26300+ driver-signing policy rejecting legacy cross-signed drivers can cause this. See docs/enterprise-driver-deployment.md.",
+        1275 => "Windows blocked the WinDivert driver from loading (Error 1275). Antivirus/EDR, Memory Integrity (HVCI), or the Windows Driver Policy (reported on Windows 11 build 26300) can cause this. See docs/enterprise-driver-deployment.md.",
         1753 => "The Base Filtering Engine service is stopped or disabled.",
         _ => "WinDivert couldn't start."
     };

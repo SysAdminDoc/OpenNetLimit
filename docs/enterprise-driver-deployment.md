@@ -25,8 +25,8 @@ The files come from the `Native.WinDivert` NuGet package.
 Verify a local copy with Windows PowerShell:
 
 ```powershell
-Get-FileHash ./service/runtimes/win-x64/native/WinDivert.dll -Algorithm SHA256
-Get-FileHash ./service/runtimes/win-x64/native/WinDivert64.sys -Algorithm SHA256
+Get-FileHash ./service/WinDivert.dll -Algorithm SHA256
+Get-FileHash ./service/WinDivert64.sys -Algorithm SHA256
 ```
 
 If the release contains different hashes, stop and compare the package version and release notes before creating an allow rule.
@@ -38,10 +38,16 @@ Use the organization's normal policy tooling to merge a supplemental rule. Do no
 ```xml
 <FileRules>
   <Allow ID="ID_ALLOW_WINDIVERT_DLL" FriendlyName="OpenNetLimit WinDivert.dll"
-         Hash="C1E060EE19444A259B2162F8AF0F3FE8C4428A1C6F694DCE20DE194AC8D7D9A2" />
+         Hash="64990197A2DB0373532FA44768C3DE4419116B7921033269C1C0536E433080C0" />
   <Allow ID="ID_ALLOW_WINDIVERT_SYS" FriendlyName="OpenNetLimit WinDivert64.sys"
-         Hash="8DA085332782708D8767BCACE5327A6EC7283C17CFB85E40B03CD2323A90DDC2" />
+         Hash="5ADED75D6BEB315849F698A78F8033DE26EB151955A1CBC01E3037320E2A0EB6" />
 </FileRules>
+```
+
+These aren't the SHA-256 values from the table above. App Control matches the Authenticode image hash, which leaves the signature out of the calculation. To check them yourself:
+
+```powershell
+(Get-AppLockerFileInformation ./service/WinDivert64.sys).Hash
 ```
 
 Hash rules are intentionally narrow. Recheck them whenever OpenNetLimit updates its WinDivert dependency.
@@ -61,9 +67,13 @@ Useful external references:
 
 Check `%ProgramData%\OpenNetLimit\last-error.txt` first, or run `onl diagnose` to collect a redacted diagnostics zip containing the Windows build, Memory Integrity state, antivirus products, and `WinDivert64.sys` presence/signature status. Common causes include a service process without administrator rights, an EDR block, or a Windows code-integrity policy that rejects the driver.
 
-### Windows 11 Build 26300+ driver-signing policy (Error 1275 / Error 577)
+### Windows Driver Policy (error 1275 or 577)
 
-Windows 11 Build 26300+ enforces an updated Windows Driver Policy (introduced April 2026) that rejects legacy cross-signed kernel drivers without Microsoft WHCP attestation signing, causing `WinDivert64.sys` (2.2.2) to fail with Windows error `1275` ("This driver has been blocked from loading") or `577` even when Memory Integrity (HVCI) is disabled. Track upstream WHCP-signed driver progress in [WinDivert #414](https://github.com/basil00/WinDivert/issues/414).
+Since the April 2026 security update, Windows 11 can block kernel drivers that Microsoft didn't sign itself. It watches a PC for at least 30 days before it starts, so a driver that loaded last month can stop loading. Microsoft explains the steps in [The Windows Driver Policy](https://support.microsoft.com/en-us/windows/hardware/drivers/the-windows-driver-policy).
+
+`WinDivert64.sys` 2.2.2 carries two signatures: one from its publisher through Sectigo, and one from Microsoft Windows Hardware Compatibility Publisher. Both are timestamped, so they stay valid even though the certificates ran out in 2023. The driver has still been reported blocked with error 1275 on build 26300 ([WinDivert #414](https://github.com/basil00/WinDivert/issues/414)).
+
+To find out what blocked it on your PC, open Event Viewer and go to Applications and Services Logs > Microsoft > Windows > CodeIntegrity > Operational. Event 3077 that names `WinDivert64.sys` and policy `{8F9CB695-5D48-48D6-A329-7202B44607E3}` means it was the Windows Driver Policy. If there's no such event, look at Memory Integrity and your antivirus first.
 
 ### Microsoft Defender quarantine (`Misleading:Win32/Malgent!AMTB`)
 

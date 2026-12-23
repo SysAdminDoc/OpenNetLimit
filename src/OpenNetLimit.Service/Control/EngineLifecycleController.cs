@@ -534,9 +534,9 @@ internal sealed class EngineLifecycleController
                        "  - WinDivert driver not found or inaccessible\n" +
                        "  - HVCI (Memory Integrity) is enabled and blocking the driver\n" +
                        "  - Antivirus/EDR is blocking WinDivert64.sys\n" +
-                       "  - Windows kernel driver signing policy may reject cross-signed drivers (Windows 11 24H2+)\n" +
+                       "  - The Windows Driver Policy is blocking the driver (Windows 11 24H2+)\n" +
                        "  - Service is not running with administrator privileges\n" +
-                       "See: https://github.com/basil00/WinDivert/issues/397\n" +
+                       "See: https://github.com/SysAdminDoc/OpenNetLimit/blob/main/docs/enterprise-driver-deployment.md\n" +
                        $"Error: {ex.Message}";
             _stateStore.RecordLastError("engine", hint);
             _logger.LogCritical(ex, "Failed to start packet interceptor; check {ErrorFile} for troubleshooting steps", _stateStore.LastErrorPath);
@@ -682,26 +682,14 @@ internal sealed class EngineLifecycleController
                 using var baseCert = X509Certificate.CreateFromSignedFile(driverPath);
 #pragma warning restore SYSLIB0057
                 using var cert = new X509Certificate2(baseCert);
-                if (cert.NotAfter < DateTime.Now)
-                {
-                    _logger.LogWarning(
-                        "WinDivert driver signature EXPIRED on {ExpiryDate}. " +
-                        "Windows 11 24H2+ may reject this driver under the cross-signed driver deprecation policy. " +
-                        "See: https://github.com/basil00/WinDivert/issues/397",
-                        cert.NotAfter);
-                }
-                else
-                {
-                    _logger.LogInformation("WinDivert driver signature valid until {ExpiryDate}", cert.NotAfter);
-                }
+                // Its end date says nothing here: the signature is timestamped, so it stays valid.
+                _logger.LogInformation("WinDivert driver signed by {Signer}",
+                    cert.GetNameInfo(X509NameType.SimpleName, forIssuer: true));
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex,
-                    "Could not verify WinDivert driver signature. " +
-                    "If the driver is unsigned or has an expired certificate, " +
-                    "it may be blocked on Windows 11 24H2+. " +
-                    "See: https://github.com/basil00/WinDivert/issues/397");
+                _logger.LogWarning(ex, "Couldn't read a signature on the WinDivert driver. Windows won't load it without one, " +
+                    "so the file may be damaged or replaced");
             }
         }
         catch (Exception ex)
