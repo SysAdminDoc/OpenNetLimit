@@ -16,7 +16,11 @@ The release ZIP includes `onl.exe`.
 ./onl.exe rules add --process zoom --action Allow --priority High
 ./onl.exe rules add --process steam --download 512 --metered-only
 ./onl.exe rules add --process onedrive --upload 256 --network "Home WiFi" --network "Network 2"
+./onl.exe rules add --process game --action Block --protocol Udp --port 3478 --duration 2h
+./onl.exe rules add --process chat --upload 128 --domain "*.example.com" --publisher "Chat Inc."
 ./onl.exe rules remove <rule-id>
+./onl.exe rules export > rules.json
+./onl.exe rules import rules.json --replace
 ./onl.exe stats hourly --process steam.exe --hours 24
 ./onl.exe stats daily --process steam --days 30 --csv
 ./onl.exe stats top --days 7 --limit 20
@@ -27,6 +31,10 @@ The release ZIP includes `onl.exe`.
 ./onl.exe ask on
 ./onl.exe ask
 ./onl.exe ask answer <prompt-id> limit --download 512
+./onl.exe profile add Gaming
+./onl.exe profile use Gaming
+./onl.exe auto-pause add VALORANT-Win64-Shipping
+./onl.exe auto-pause off
 ./onl.exe selftest
 ./onl.exe diagnose
 ./onl.exe api-key set --generate
@@ -35,7 +43,23 @@ The release ZIP includes `onl.exe`.
 
 Limits passed to `--download` and `--upload` use KB/s. Rule actions accept `Limit`, `Block`, or `Allow`. A process name works with or without `.exe`, so `steam` and `steam.exe` are the same rule.
 
+`onl` uses everything you type or does nothing. An option a command doesn't have, one with no value after it, one given twice (only `--network` repeats) or a stray word ends in an error and exit code 1, so a mistyped `--port` can't leave you with a rule on all of an app's traffic. Put quotes around a value with spaces in it.
+
 `--service` takes a Windows service's short name (the one `sc query` and Task Manager's Services tab show, like `BITS`, `DoSvc` or `wuauserv`) in place of `--process`. Give one of them, never both. The rule follows the service into whichever `svchost.exe` Windows runs it in. When the svchost holding it also runs a service Windows needs to stay online (DNS, DHCP, RPC, the firewall and the like), the rule is kept but nothing in that svchost is limited. A rule on `svchost` by name, or on one of those networking services, is refused with the reason.
+
+A rule covers all of an app's traffic unless you narrow it:
+
+- `--protocol Tcp` or `--protocol Udp`
+- `--ip` with an address or a range like `10.0.0.0/8`, and `--port` with a single remote port
+- `--domain` with a name like `example.com`, or `*.example.com` for everything under it. A connection keeps the name it was opened with, however long it lasts
+- `--country` with two-letter codes, like `US,DE`. It needs GeoIP turned on (see [Service settings](#service-settings))
+- `--publisher` with the name on the program's signature. The rule then skips a program with the same file name that somebody else signed, or nobody did
+
+`--duration` ends the rule that long from now: `15m`, `2h`, `1d12h`, up to 365 days. The Rules tab lists it as Expired until you turn it back on or delete it. `--profile` keeps the rule to one profile, `--group` files it under a group and `--name` gives it a label.
+
+Profiles are named sets of rules you switch between. A rule with a profile applies only while that profile is active, and a rule without one always does. `profile list` shows them, `profile add` makes one, `profile use` switches right away and `profile delete` removes one. `Default` can't be deleted.
+
+`auto-pause` watches for games whose anti-cheat won't run beside a packet driver. While a program on its list is open, filtering stops and the driver unloads, and it comes back once the last of them closes. Plain `auto-pause` shows the list, `add` and `remove` take one program, `set` replaces the list with the names you give it, separated by commas, and `clear` empties it. `off` keeps the list for later. A name that can't be a program is refused and the list stays as it was.
 
 `./onl.exe pc-limit set` caps every app's traffic added together. A direction you leave out isn't capped, and it counts only internet traffic unless you add `--include-lan`. Traffic that never leaves the PC isn't counted either way. `pc-limit off` turns it off, and plain `pc-limit` shows what's set. Like `rules add`, it needs `OPENNETLIMIT_API_KEY` or a prompt run as administrator (see below).
 
@@ -95,7 +119,13 @@ A service that couldn't load its rules (it isn't running as administrator) answe
 
 `PATCH /api/v1/pc-limit` changes only the fields you send and keeps the rest as they are at that moment, so `{"uploadBytesPerSecond": 262144}` caps uploads without touching a download cap someone else just set. Any one field is enough. An empty body (`{}`), a field set to `null` or a negative rate gets `400`. `DELETE` is the same as a `PATCH` of both rates to 0: the limit goes off and `includeLan` stays for the next time it's set.
 
-A rule sent to `POST /api/v1/rules` or `PUT /api/v1/rules/{id}` names its target with `processName`, `processPath` or `serviceName`. A `serviceName` rule leaves the other two out. The same mistakes `rules add` turns away (a service beside a program, a networking service, a new rule on `svchost` by name) get `400` with the reason in `error`. An older rule on `svchost` by name, or on one of those networking services, can still be updated, so it can be turned off or renamed. A rule can't be changed to point at one, though. `PUT` only changes a rule that's there. One deleted since you read it gets `404` with `rule not found` and stays deleted, so send it to `POST /api/v1/rules` to add it back. `meteredOnly` (`true` or `false`) and `networkNames` (a list of names) make a rule follow the network like `--metered-only` and `--network` do, and they come back in `GET /api/v1/rules` and in an export. A blank name in `networkNames` gets `400`, in an import too. `GET /api/v1/status` has the network the service last read as `network`, with `metered` and `networkNames`, or `null` before it could read one, and `activeRules` counts only the rules in force on it. `PUT /api/v1/ask` takes `{"enabled": true}` and answers with the Ask mode status: `enabled` and `pending`, the programs waiting with their `id`, `processName`, `processPath`, `processIds`, where they tried to go (`protocol`, `remoteAddress`, `remotePort`, `remoteHost`), `firstAttemptAt`, `lastAttemptAt` and `heldPackets`. `POST /api/v1/ask/answer` takes `{"id": "<prompt id>", "choice": "Block"}`, where `choice` is `Allow`, `AllowOnce`, `Block` or `Limit` (with `downloadBytesPerSecond` and/or `uploadBytesPerSecond`), and answers with the new status. A prompt that's no longer waiting gets `404`, and a Limit with no rate gets `400`.
+A rule sent to `POST /api/v1/rules` or `PUT /api/v1/rules/{id}` names its target with `processName`, `processPath` or `serviceName`. A `serviceName` rule leaves the other two out. The same mistakes `rules add` turns away (a service beside a program, a networking service, a new rule on `svchost` by name) get `400` with the reason in `error`. An older rule on `svchost` by name, or on one of those networking services, can still be updated, so it can be turned off or renamed. A rule can't be changed to point at one, though. `PUT` only changes a rule that's there. One deleted since you read it gets `404` with `rule not found` and stays deleted, so send it to `POST /api/v1/rules` to add it back. `meteredOnly` (`true` or `false`) and `networkNames` (a list of names) make a rule follow the network like `--metered-only` and `--network` do, and they come back in `GET /api/v1/rules` and in an export. A blank name in `networkNames` gets `400`, in an import too. So does a filter that could never match: a `protocolFilter` other than `Tcp` or `Udp`, a `dnsDomainFilter` that isn't a domain name, a `countryFilter` entry that isn't two letters, or an empty string where a filter goes. Leave a filter out, or send `null`, for any traffic. A quota with `onExceeded` set to `Throttle` needs a `throttleBytesPerSecond` above 0. A rule saved before these checks can still be edited.
+
+`activeFrom` and `activeUntil` are when a rule starts and ends. Send them with an offset (`2026-12-24T20:00:00-05:00`) or in UTC. A time without an offset counts as UTC, and they always come back in UTC. `schedule` is the hours it applies in, in the PC's own time: `{"startTime": "22:00:00", "endTime": "06:00:00", "activeDays": [5]}`, where days are numbers from 0 for Sunday, or names like `"Friday"`. Hours that run past midnight belong to the day they start on, so that one covers Friday night until 6 on Saturday morning.
+
+`PUT /api/v1/auto-pause` takes `{"enabled": true, "processes": ["VALORANT-Win64-Shipping"]}`. A field you leave out keeps its value, so sending only `processes` doesn't turn auto-pause back on. A name that can't be a program gets `400` and nothing changes. `POST /api/v1/profiles` and `PUT /api/v1/profiles/active` both take `{"name": "Gaming"}`. Every profile request answers with `activeProfile` and the list of `profiles`.
+
+`GET /api/v1/status` has the network the service last read as `network`, with `metered` and `networkNames`, or `null` before it could read one, and `activeRules` counts only the rules in force on it. `PUT /api/v1/ask` takes `{"enabled": true}` and answers with the Ask mode status: `enabled` and `pending`, the programs waiting with their `id`, `processName`, `processPath`, `processIds`, where they tried to go (`protocol`, `remoteAddress`, `remotePort`, `remoteHost`), `firstAttemptAt`, `lastAttemptAt` and `heldPackets`. `POST /api/v1/ask/answer` takes `{"id": "<prompt id>", "choice": "Block"}`, where `choice` is `Allow`, `AllowOnce`, `Block` or `Limit` (with `downloadBytesPerSecond` and/or `uploadBytesPerSecond`), and answers with the new status. A prompt that's no longer waiting gets `404`, and a Limit with no rate gets `400`.
 
 In `GET /api/v1/snapshot`, each process carries `isBlocked` (a rule cuts it off) and `trafficPriority`. Each svchost carries `services` (the short names Windows runs in it, or `null` before they're known), `isProtected`, and `networkingServices` (the ones that keep it from being limited).
 
@@ -194,13 +224,22 @@ While that runs, `onl` on the other PC reaches the service at its default `http:
 | `GET /api/v1/ask` | Local read or keyed remote | Ask mode, and the programs waiting for an answer |
 | `PUT /api/v1/ask` | Key required | Turn Ask mode on or off |
 | `POST /api/v1/ask/answer` | Key required | Answer a waiting program |
+| `GET /api/v1/auto-pause` | Local read or keyed remote | The games filtering pauses for |
+| `PUT /api/v1/auto-pause` | Key required | Turn auto-pause on or off, or change its list |
+| `GET /api/v1/profiles` | Local read or keyed remote | List profiles and the active one |
+| `POST /api/v1/profiles` | Key required | Add a profile |
+| `PUT /api/v1/profiles/active` | Key required | Switch profiles |
+| `DELETE /api/v1/profiles/{name}` | Key required | Delete a profile |
 | `GET /api/v1/alerts/events` | Local read or keyed remote | Recent alert events |
 | `GET /api/v1/alerts/rules` | Local read or keyed remote | List alert rules |
+| `GET /api/v1/alerts/rules/{id}` | Local read or keyed remote | Read one alert rule |
 | `POST /api/v1/alerts/rules` | Key required | Add an alert rule |
 | `PUT /api/v1/alerts/rules/{id}` | Key required | Update an alert rule |
 | `DELETE /api/v1/alerts/rules/{id}` | Key required | Remove an alert rule |
 | `GET /api/v1/verification` | Key required | Hash a local executable and query VirusTotal |
+| `GET /api/v1/verification/cache` | Key required | VirusTotal answers still in the cache |
 | `GET /api/v1/geoip` | Key required | Look up a public IP address |
+| `GET /api/v1/geoip/cache` | Key required | GeoIP answers still in the cache |
 | `GET /api/v1/plugins` | Local read or keyed remote | List loaded plugins |
 | `POST /api/v1/plugins/reload` | Key required | Reload plugin manifests |
 

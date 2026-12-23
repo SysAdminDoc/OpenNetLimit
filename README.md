@@ -80,7 +80,7 @@ Changing limits and rules takes administrator rights. If the status bar says Rea
 
 The service starts with Windows. Uninstall it from Settings > Apps like any other program. Your rules and traffic history in `%ProgramData%\OpenNetLimit` stay where they are.
 
-From the ZIP instead: extract it to a permanent folder, run `./Install-Service.ps1` from an Administrator PowerShell window in that folder, then launch `OpenNetLimit.UI.exe`. `./Uninstall-Service.ps1` removes the service.
+From the ZIP instead: extract it to a permanent folder, run `./Install-Service.ps1` from an Administrator PowerShell window in that folder, then launch `OpenNetLimit.UI.exe`. The script copies the service to `C:\Program Files\OpenNetLimit Service`, where only administrators can change it. `./Uninstall-Service.ps1` removes the service and that copy.
 
 ### Driver trust note
 
@@ -113,7 +113,7 @@ Windows' own programs, svchost, OpenNetLimit itself and traffic that stays on th
 
 ### Manage rules and alerts
 
-The **Rules** tab lists every rule the service applies. **Add rule** opens a form where you pick the app by name or full path, or a Windows service by its short name (`BITS`, `DoSvc`, `wuauserv`), then limit or block it. You can keep a rule to certain hours and days, or give it a daily, weekly or monthly data cap that blocks or slows the app once it's used up. The cap keeps counting through restarts and reboots. Turning a rule off keeps it for later, and turning it back on starts its data cap over. **Undo** brings back one you deleted, with the data it had already used. The form's **Networks** section keeps a rule to a metered connection, to networks you name, or both, and **Add current network** fills in the one you're on. The rule turns on a few seconds after the PC joins one of them and off a few seconds after it leaves.
+The **Rules** tab lists every rule the service applies. **Add rule** opens a form where you pick the app by name or full path, or a Windows service by its short name (`BITS`, `DoSvc`, `wuauserv`), then limit or block it. You can keep a rule to certain hours and days (Friday from 22:00 to 06:00 runs until Saturday morning), or give it a daily, weekly or monthly data cap that blocks or slows the app once it's used up. The cap keeps counting through restarts and reboots. Turning a rule off keeps it for later, and turning it back on starts its data cap over. **Undo** brings back one you deleted, with the data it had already used. The form's **Networks** section keeps a rule to a metered connection, to networks you name, or both, and **Add current network** fills in the one you're on. The rule turns on a few seconds after the PC joins one of them and off a few seconds after it leaves.
 
 **Export** saves your rules to a JSON file and **Import** loads one, on this PC or another. Import also reads the `rules.json` the service keeps in `%ProgramData%\OpenNetLimit`, which it saves every time a rule changes. The alerts list under the rules tells you when an app, or every app, goes over a speed you pick. Changing rules or alerts needs the app running as administrator.
 
@@ -126,6 +126,8 @@ Open **History**, pick an app or keep **All apps**, then switch between the last
 Some kernel anti-cheat systems, Riot Vanguard and Call of Duty's Ricochet among them, won't run while any packet driver is loaded. Right-click the tray icon and choose **Pause for games**. Filtering stops and the WinDivert driver unloads. A notification tells you when nothing from OpenNetLimit is left loaded. If another program has WinDivert open too, the notification names it, and the driver unloads on its own once that program closes. Choose **Resume** when you're done playing. If that other program is still holding the driver, it stays paused and tells you why. Both need the app running as administrator, the same as changing a rule.
 
 A pause ends when the service restarts. Check **Stay paused after restart** to keep it paused through reboots until you resume. Vanguard can still ask for a restart if it saw the driver before you paused. Turn on **Stay paused after restart** first, then restart Windows, and the driver won't load at all.
+
+To skip the clicking, open **Settings** and list your games under **Pause while any of these programs runs**. Filtering then stops when one of them starts and comes back once the last one closes.
 
 ### Use the command line
 
@@ -144,6 +146,8 @@ A pause ends when the service restarts. Check **Stay paused after restart** to k
 ./onl.exe selftest
 ./onl.exe pause --stay-paused
 ./onl.exe resume
+./onl.exe auto-pause add VALORANT-Win64-Shipping
+./onl.exe profile use Gaming
 ./onl.exe diagnose
 ./onl.exe api-key set --generate
 ```
@@ -198,7 +202,7 @@ Pull requests for new languages are welcome.
 | `OpenNetLimit.Engine` | WinDivert interception, flow tracking, and packet scheduling |
 | `OpenNetLimit.CLI` | Scriptable access to status, rules, history, groups, and quotas |
 
-Persistent state lives in `%ProgramData%\OpenNetLimit`. The UI talks to the service over a local named pipe. Any local user can read from it, and changing rules takes administrator rights.
+Persistent state lives in `%ProgramData%\OpenNetLimit`. The service locks that folder when it starts, so any user of the PC can read what's in it but only administrators can change it. A file another account put there gets renamed to end in `.untrusted` and isn't used, apart from a GeoIP database or a webhook manifest, which stay. The UI talks to the service over a local named pipe. Any local user can read from it, and changing rules takes administrator rights. Connections to it from other PCs are closed.
 
 ## Documentation
 

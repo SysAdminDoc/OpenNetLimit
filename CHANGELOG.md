@@ -13,8 +13,39 @@
 - The whole app got a redesign pass, dark and light. Every dialog has the same header, rows and buttons, labels say what they do in fewer words, and speeds and sizes line up so you can compare them
 - Text and controls have more contrast in both themes. The app follows Windows contrast themes, down to the highlighted menu item, and turning off animations in Windows turns them off here too
 - The live chart stays put when a warning shows above the tabs. It used to disappear to make room (#8)
+- `onl` uses everything you type or stops with an error. A mistyped `--port`, or an `--ip` with nothing after it, used to be dropped, which left a rule on all of the app's traffic. An unknown command ends in exit code 1, and `onl help` in 0
+- A rule for certain hours that run past midnight belongs to the day it starts on. Friday from 22:00 to 06:00 now covers early Saturday, where before it covered early Friday
+- The Rules tab says **Expired** for a rule whose time has run out. Turning it on again clears its end time
+- Changing a limit or answering Ask mode again after a temporary one ran out uses that rule again, so the list doesn't fill up with dead ones
+
+### Security
+- Only administrators can change the files in `%ProgramData%\OpenNetLimit`. Any user of the PC could leave rules or an API key there before the service made its own, and the service trusted them. It now renames what another account left there to end in `.untrusted`
+- `Install-Service.ps1` copies the service to `C:\Program Files\OpenNetLimit Service` and runs it from there. It ran from wherever you unpacked the ZIP, where another program could replace a file that Windows starts with full rights. If you installed from the ZIP, run the new script once to move it. The setup exe already used a protected folder
+- The service closes connections to its local pipe that come from another PC
+- The diagnostics file leaves app names and paths out of the event log and error text too, unless you add `--include-apps`
 
 ### Fixed
+- **Set limit** opens with the limit the app has. It opened at 0 and 0, so changing the download took the upload limit off
+- Typing in one limit box in the app list leaves the other one alone. The other box can show a speed from a used-up data cap, and that speed got saved as the app's limit
+- The **Undo** for a deleted rule comes back after another message covered it
+- **Restart as administrator** keeps a running "When transfer finishes" watch, and the watch doesn't take a paused engine or a PC that slept for a finished download
+- A double-click on **Allow** in the Ask window could answer for the next app in line as well
+- Ask mode doesn't ask about an app that has a rule for its publisher while the app's signature is still being checked
+- Changing the priority of an app under a rule for one network or profile keeps the new rule on that network or profile
+- Limiting several apps at once includes the ones that closed while the dialog was open
+- The window comes back from the tray maximized if that's how you left it
+- A limited app whose upload is backed up doesn't lose downloads anymore
+- Packets a limit drops aren't counted. The app sends them again, so totals and data caps ran ahead of what really went through
+- A rule on a domain holds for as long as the connection lasts. It could stop applying to a long download once the name lookup got old
+- The list of open connections drops ones that have ended, and is empty when the engine stops
+- If the engine hits an error it can't get past, traffic goes through unlimited. It could cut the PC off instead
+- A path like `C:\Games*` or `*steam*` covers the folders below it too
+- A data cap on a publisher keeps its count when the app updates itself into a new folder
+- A rule can't be saved with a protocol, domain, country, action or other value that could never apply. It used to be accepted and do nothing
+- `activeFrom` and `activeUntil` with a time zone offset mean that moment. The offset was ignored
+- A change that couldn't be saved to disk says so, since a restart would lose it
+- A name that can't be a program is pointed out in the auto-pause list instead of vanishing from it, and changing the list through the API doesn't turn auto-pause back on
+- When Windows blocks the driver, the error names the Windows Driver Policy and links to what you can check. The driver guide lists the right hashes for App Control
 - Opening a row in the app list shows that app's connections. The row opened, but nothing appeared in it (#5)
 - Screen readers read out messages, errors in dialogs, the paused state and empty lists as they appear
 - Some Spanish labels were cut off, and numbers didn't use your language's separators everywhere
