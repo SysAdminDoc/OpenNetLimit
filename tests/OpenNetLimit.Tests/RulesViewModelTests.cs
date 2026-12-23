@@ -594,6 +594,20 @@ public sealed class RulesViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task SaveOfAnAlertDeletedElsewhere_ReloadsAndSaysItsGone()
+    {
+        _replies["UPDATE_ALERT_RULE"] = $$"""{"error":"{{IpcProtocol.AlertRuleNotFound}}"}""";
+        var vm = Create();
+
+        var error = await vm.SaveAlertAsync(new BandwidthAlertRule { Name = "Big download", ThresholdBytesPerSecond = 2048 }, isNew: false);
+
+        Assert.Equal(LocalizationManager.Format("Alerts_Gone", "Big download"), error);
+        Assert.Equal(new[] { "UPDATE_ALERT_RULE", "RULES", "QUOTAS", "ALERT_RULES" }, SentVerbs);
+        Assert.Equal(error, vm.Message);
+        Assert.True(vm.MessageIsError);
+    }
+
+    [Fact]
     public async Task EditingARuleThroughTheService_NeverBringsBackOneDeletedElsewhere()
     {
         var engine = new RuleEngine();

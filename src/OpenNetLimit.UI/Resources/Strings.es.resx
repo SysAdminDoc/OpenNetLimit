@@ -139,6 +139,7 @@
   <data name="History_ExportTitle" xml:space="preserve"><value>Exportar historial</value></data>
   <data name="History_CsvFilter" xml:space="preserve"><value>Archivos CSV (*.csv)|*.csv|Todos los archivos (*.*)|*.*</value></data>
   <data name="History_Exported" xml:space="preserve"><value>Se guardaron {0} filas en {1}.</value></data>
+  <data name="History_ExportedOne" xml:space="preserve"><value>Se guardó 1 fila en {0}.</value></data>
   <data name="History_ExportFailed" xml:space="preserve"><value>No se pudo guardar el archivo: {0}</value></data>
   <data name="Tray_Exit" xml:space="preserve"><value>Salir</value></data>
   <data name="Tray_Pause" xml:space="preserve"><value>Pausar para juegos</value></data>
@@ -260,6 +261,7 @@
   <data name="Alerts_Saved" xml:space="preserve"><value>Se guardó la alerta {0}.</value></data>
   <data name="Alerts_Deleted" xml:space="preserve"><value>Se eliminó la alerta {0}.</value></data>
   <data name="Alerts_Restored" xml:space="preserve"><value>Se restauró la alerta {0}.</value></data>
+  <data name="Alerts_Gone" xml:space="preserve"><value>La alerta {0} se eliminó en otro lugar, así que no se cambió nada.</value></data>
   <data name="Action_Save" xml:space="preserve"><value>Guardar</value></data>
   <data name="RateUnit_MB" xml:space="preserve"><value>MB</value></data>
   <data name="RuleEditor_AddTitle" xml:space="preserve"><value>Agregar una regla</value></data>
@@ -287,7 +289,7 @@
   <data name="RuleEditor_MeteredOnly" xml:space="preserve"><value>Solo con una conexión de uso medido</value></data>
   <data name="RuleEditor_MeteredHint" xml:space="preserve"><value>De uso medido quiere decir que la red tiene activada "Conexión de uso medido" en la Configuración de Windows, o que es un plan de datos con costo, o itinerancia.</value></data>
   <data name="RuleEditor_NetworksLabel" xml:space="preserve"><value>Solo en estas redes</value></data>
-  <data name="RuleEditor_AddNetwork" xml:space="preserve"><value>Añadir la red actual</value></data>
+  <data name="RuleEditor_AddNetwork" xml:space="preserve"><value>Agregar la red actual</value></data>
   <data name="RuleEditor_NetworkHint" xml:space="preserve"><value>Un nombre por línea, tal como lo muestra Windows. Déjalo vacío para cualquier red. Fuera de estas redes la regla espera.</value></data>
   <data name="Column_Network" xml:space="preserve"><value>Red</value></data>
   <data name="Rules_MeteredOnly" xml:space="preserve"><value>Solo de uso medido</value></data>
@@ -307,7 +309,7 @@
   <data name="RuleEditor_SlowTo" xml:space="preserve"><value>Reducir a</value></data>
   <data name="RuleEditor_NeedTarget" xml:space="preserve"><value>Escribe un nombre de programa, una ruta completa o un servicio.</value></data>
   <data name="RuleEditor_BadNumber" xml:space="preserve"><value>Usa números enteros, como 512.</value></data>
-  <data name="RuleEditor_NeedLimit" xml:space="preserve"><value>Pon un límite de descarga o de subida mayor que 0, añade un límite de datos o elige otra acción.</value></data>
+  <data name="RuleEditor_NeedLimit" xml:space="preserve"><value>Pon un límite de descarga o de subida mayor que 0, agrega un límite de datos o elige otra acción.</value></data>
   <data name="RuleEditor_BadTime" xml:space="preserve"><value>Escribe las dos horas con horas y minutos, como 09:00 y 17:30.</value></data>
   <data name="RuleEditor_NeedQuota" xml:space="preserve"><value>Escribe un límite de datos mayor que 0 MB.</value></data>
   <data name="RuleEditor_NeedThrottle" xml:space="preserve"><value>Escribe la velocidad a la que reducirla, mayor que 0 KB/s.</value></data>
@@ -417,6 +419,7 @@
   <data name="RuleEditor_DomainHint" xml:space="preserve"><value>Un nombre de host o un patrón como *.example.com.</value></data>
   <data name="RuleEditor_CountryLabel" xml:space="preserve"><value>Países</value></data>
   <data name="RuleEditor_CountryHint" xml:space="preserve"><value>Códigos de dos letras separados por comas, como US, DE.</value></data>
+  <data name="RuleEditor_CountryOff" xml:space="preserve"><value>GeoIP no funciona en el servicio, así que una regla con países todavía no se aplicará a nada. Configuración muestra su estado.</value></data>
   <data name="RuleEditor_ConnectionFiltersHint" xml:space="preserve"><value>Déjalos vacíos para abarcar todo lo que hace el programa.</value></data>
   <data name="RuleEditor_BadAddress" xml:space="preserve"><value>Escribe una dirección IP o un rango, como 192.168.0.0/16.</value></data>
   <data name="RuleEditor_BadDomain" xml:space="preserve"><value>Escribe un nombre de host como example.com, o *.example.com para incluir todos sus subdominios.</value></data>
@@ -464,6 +467,7 @@
   <data name="Settings_SectionIntegrations" xml:space="preserve"><value>Servicio e integraciones</value></data>
   <data name="Settings_VirusTotalLabel" xml:space="preserve"><value>VirusTotal</value></data>
   <data name="Settings_GeoIpLabel" xml:space="preserve"><value>GeoIP</value></data>
+  <data name="Settings_GeoIpFailed" xml:space="preserve"><value>No se pudo cargar la base de datos de países, así que las reglas por país no se aplican</value></data>
   <data name="Settings_ApiKeyLabel" xml:space="preserve"><value>Clave de API REST</value></data>
   <data name="Settings_RetentionLabel" xml:space="preserve"><value>Retención del historial</value></data>
   <data name="Settings_StatusConfigured" xml:space="preserve"><value>Configurado</value></data>
@@ -519,8 +523,8 @@
   <data name="PowerWatch_MinutesUnit" xml:space="preserve"><value>minutos</value></data>
   <data name="PowerWatch_Hint" xml:space="preserve"><value>Primero espera a que la aplicación supere esa velocidad, y vuelve a empezar si la transferencia se reanuda. En los últimos 60 segundos la ventana reaparece para que puedas cancelar.</value></data>
   <data name="PowerWatch_StartButton" xml:space="preserve"><value>Empezar a esperar</value></data>
-  <data name="PowerWatch_BadThreshold" xml:space="preserve"><value>Introduce un número entero entre 1 y 1.048.576 KB/s.</value></data>
-  <data name="PowerWatch_BadMinutes" xml:space="preserve"><value>Introduce un número entero de minutos entre 1 y 240.</value></data>
+  <data name="PowerWatch_BadThreshold" xml:space="preserve"><value>Escribe un número entero entre 1 y 1.048.576 KB/s.</value></data>
+  <data name="PowerWatch_BadMinutes" xml:space="preserve"><value>Escribe un número entero de minutos entre 1 y 240.</value></data>
   <data name="PowerWatch_BannerWaiting" xml:space="preserve"><value>{2} cuando termine {0}. Primero tiene que superar {1}.</value></data>
   <data name="PowerWatch_BannerArmed" xml:space="preserve"><value>{1} cuando termine {0}, tras {2} min por debajo de {3}.</value></data>
   <data name="PowerWatch_BannerCountdown" xml:space="preserve"><value>Parece que {0} terminó. {1} en {2}.</value></data>
@@ -560,7 +564,7 @@
   <data name="SetLimit_UploadAutomationBits" xml:space="preserve"><value>Límite de subida en Kbps</value></data>
   <data name="RuleEditor_NeedThrottleBits" xml:space="preserve"><value>Escribe la velocidad a la que reducirla, mayor que 0 Kbps.</value></data>
   <data name="AlertEditor_NeedThresholdBits" xml:space="preserve"><value>Escribe una velocidad mayor que 0 Kbps.</value></data>
-  <data name="PowerWatch_BadThresholdBits" xml:space="preserve"><value>Introduce un número entero entre 1 y 8.589.934 Kbps.</value></data>
+  <data name="PowerWatch_BadThresholdBits" xml:space="preserve"><value>Escribe un número entero entre 1 y 8.589.934 Kbps.</value></data>
   <data name="Empty_NotConnected" xml:space="preserve"><value>No hay conexión con el servicio de OpenNetLimit, así que todavía no hay nada que mostrar. Se llenará en cuanto vuelva.</value></data>
   <data name="Edit_NotConnected" xml:space="preserve"><value>No se puede cambiar nada hasta que el servicio de OpenNetLimit esté conectado.</value></data>
   <data name="Metric_Waiting" xml:space="preserve"><value>Esperando al servicio</value></data>

@@ -267,9 +267,6 @@ public class ProcessViewModel : INotifyPropertyChanged
         UploadLimitText = InputRateText(UploadLimitBytes, DisplayUnits.RateUnit);
     }
 
-    /// <summary>Whole KB/s, rounded up so a limit set in bytes never shows as none. Empty for none.</summary>
-    public static string KilobytesText(long bytes) => InputRateText(bytes, RateDisplayUnit.BytesPerSecond);
-
     /// <summary>Whole input units (KB/s or Kbps), rounded up so a limit set in bytes never shows as none. Empty for none.</summary>
     public static string InputRateText(long bytes, RateDisplayUnit unit) =>
         bytes > 0 ? RuleDraft.Units(bytes, DisplayUnits.InputUnitBytes(unit)) : string.Empty;

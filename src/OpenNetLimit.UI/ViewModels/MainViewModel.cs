@@ -1323,9 +1323,17 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    /// <summary>The limits in force on the row's program and its services, for the Set limit dialog to start from.</summary>
-    internal Task<Func<string?, BandwidthRule?>> ReadLimitsAsync(ProcessViewModel row) =>
-        _appLimits.ReadLimitsAsync(row.ProcessName, row.ProcessPath);
+    /// <summary>
+    /// The limits in force on the row's program and its services, for the Set limit dialog to start
+    /// from. Null when they can't be read, which the line beside the tabs then says.
+    /// </summary>
+    internal async Task<Func<string?, BandwidthRule?>?> ReadLimitsAsync(ProcessViewModel row)
+    {
+        var (limits, error) = await _appLimits.ReadLimitsAsync(row.ProcessName, row.ProcessPath);
+        if (error is not null)
+            ShowLimitOutcome(error);
+        return limits;
+    }
 
     public async Task SetLimitAsync(string processName, long downloadBytesPerSec, long uploadBytesPerSec,
         string? serviceName = null, string? processPath = null, bool setActiveUntil = false, DateTime? activeUntil = null) =>

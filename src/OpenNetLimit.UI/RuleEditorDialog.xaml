@@ -217,7 +217,7 @@
                                     <TextBox x:Name="CountryBox"
                                              AutomationProperties.Name="{loc:Loc RuleEditor_CountryLabel}"/>
                                 </DockPanel>
-                                <TextBlock Text="{loc:Loc RuleEditor_CountryHint}" Style="{StaticResource RowHint}"/>
+                                <TextBlock x:Name="CountryHintText" Text="{loc:Loc RuleEditor_CountryHint}" Style="{StaticResource RowHint}"/>
                                 <DockPanel Style="{StaticResource FormRow}">
                                     <TextBlock Text="{loc:Loc RuleEditor_PublisherLabel}" Style="{StaticResource RowLabel}"/>
                                     <TextBox x:Name="PublisherBox"

@@ -40,8 +40,6 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
     public RateDisplayUnit RateUnit => _rateUnit;
     public long DownloadUnits { get; private set; }
     public long UploadUnits { get; private set; }
-    public long DownloadKBps => DownloadUnits;
-    public long UploadKBps => UploadUnits;
     public long DownloadBytesPerSecond => BytesOf(DownloadUnits, _shownDownload);
     public long UploadBytesPerSecond => BytesOf(UploadUnits, _shownUpload);
     public RuleDurationPreset DurationPreset => EditorChoices.Selected(DurationCombo, RuleDurationPreset.Forever);
@@ -52,6 +50,7 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
     private long _shownDownload;
     private long _shownUpload;
     private DateTime? _shownUntil;
+    private RuleDurationPreset _shownDuration;
 
     /// <summary>A number left as it was shown means the exact rate it stood for, which can be a part of a KB.</summary>
     private long BytesOf(long units, long shown)
@@ -108,17 +107,25 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
 
     /// <summary>
     /// Fills in the limit that's there. At 0 for both, changing only the download would take the
-    /// upload limit off, and picking OK would clear an end time nobody touched.
+    /// upload limit off, and picking OK would clear an end time nobody touched. What was typed or
+    /// picked already is meant for the service picked after it, so that stays.
     /// </summary>
     private void StartFrom(BandwidthRule? current)
     {
+        var duration = DurationPreset;
+        bool durationPicked = _trackEdits && duration != _shownDuration;
         _trackEdits = false;
-        _shownDownload = AppLimitActions.RateOf(current, RuleDirection.Download);
-        _shownUpload = AppLimitActions.RateOf(current, RuleDirection.Upload);
+        _shownDownload = DownloadEdited ? 0 : AppLimitActions.RateOf(current, RuleDirection.Download);
+        _shownUpload = UploadEdited ? 0 : AppLimitActions.RateOf(current, RuleDirection.Upload);
         _shownUntil = current?.ActiveUntil;
-        DownloadBox.Text = UnitsShown(_shownDownload).ToString(CultureInfo.InvariantCulture);
-        UploadBox.Text = UnitsShown(_shownUpload).ToString(CultureInfo.InvariantCulture);
+        if (!DownloadEdited)
+            DownloadBox.Text = UnitsShown(_shownDownload).ToString(CultureInfo.InvariantCulture);
+        if (!UploadEdited)
+            UploadBox.Text = UnitsShown(_shownUpload).ToString(CultureInfo.InvariantCulture);
         EditorChoices.FillDurations(DurationCombo, _shownUntil);
+        _shownDuration = DurationPreset;
+        if (durationPicked)
+            EditorChoices.Select(DurationCombo, duration);
         _trackEdits = true;
     }
 
@@ -155,8 +162,7 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
 
     private void OnServiceChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
-        // Numbers already typed in are meant for the service picked after them.
-        if (_trackEdits && !DownloadEdited && !UploadEdited)
+        if (_trackEdits)
             StartFrom(_current?.Invoke(ServiceName));
         ShowSharedNote();
     }

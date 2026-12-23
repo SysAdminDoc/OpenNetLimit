@@ -139,6 +139,7 @@
   <data name="History_ExportTitle" xml:space="preserve"><value>Export history</value></data>
   <data name="History_CsvFilter" xml:space="preserve"><value>CSV files (*.csv)|*.csv|All files (*.*)|*.*</value></data>
   <data name="History_Exported" xml:space="preserve"><value>Saved {0} rows to {1}.</value></data>
+  <data name="History_ExportedOne" xml:space="preserve"><value>Saved 1 row to {0}.</value></data>
   <data name="History_ExportFailed" xml:space="preserve"><value>Couldn't save the file: {0}</value></data>
   <data name="Tray_Exit" xml:space="preserve"><value>Exit</value></data>
   <data name="Tray_Pause" xml:space="preserve"><value>Pause for games</value></data>
@@ -260,6 +261,7 @@
   <data name="Alerts_Saved" xml:space="preserve"><value>Saved the alert {0}.</value></data>
   <data name="Alerts_Deleted" xml:space="preserve"><value>Deleted the alert {0}.</value></data>
   <data name="Alerts_Restored" xml:space="preserve"><value>Restored the alert {0}.</value></data>
+  <data name="Alerts_Gone" xml:space="preserve"><value>The alert {0} was deleted somewhere else, so nothing was changed.</value></data>
   <data name="Action_Save" xml:space="preserve"><value>Save</value></data>
   <data name="RateUnit_MB" xml:space="preserve"><value>MB</value></data>
   <data name="RuleEditor_AddTitle" xml:space="preserve"><value>Add a rule</value></data>
@@ -417,6 +419,7 @@
   <data name="RuleEditor_DomainHint" xml:space="preserve"><value>A host name, or a pattern like *.example.com.</value></data>
   <data name="RuleEditor_CountryLabel" xml:space="preserve"><value>Countries</value></data>
   <data name="RuleEditor_CountryHint" xml:space="preserve"><value>Two-letter codes separated by commas, like US, DE.</value></data>
+  <data name="RuleEditor_CountryOff" xml:space="preserve"><value>GeoIP isn't working on the service, so a rule with countries here won't apply to anything yet. Settings shows its state.</value></data>
   <data name="RuleEditor_ConnectionFiltersHint" xml:space="preserve"><value>Leave these empty to cover everything the program does.</value></data>
   <data name="RuleEditor_BadAddress" xml:space="preserve"><value>Enter an IP address or a range, like 192.168.0.0/16.</value></data>
   <data name="RuleEditor_BadDomain" xml:space="preserve"><value>Enter a host name like example.com, or *.example.com for everything under it.</value></data>
@@ -464,6 +467,7 @@
   <data name="Settings_SectionIntegrations" xml:space="preserve"><value>Service and integrations</value></data>
   <data name="Settings_VirusTotalLabel" xml:space="preserve"><value>VirusTotal</value></data>
   <data name="Settings_GeoIpLabel" xml:space="preserve"><value>GeoIP</value></data>
+  <data name="Settings_GeoIpFailed" xml:space="preserve"><value>The country database couldn't be loaded, so rules on countries don't apply</value></data>
   <data name="Settings_ApiKeyLabel" xml:space="preserve"><value>REST API key</value></data>
   <data name="Settings_RetentionLabel" xml:space="preserve"><value>History retention</value></data>
   <data name="Settings_StatusConfigured" xml:space="preserve"><value>Set up</value></data>

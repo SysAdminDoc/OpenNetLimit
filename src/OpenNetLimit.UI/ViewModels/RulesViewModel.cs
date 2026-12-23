@@ -320,7 +320,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         var json = JsonSerializer.Serialize(rule, JsonOptions);
         var reply = await _send($"{(isNew ? "ADD_RULE" : "UPDATE_RULE")} {json}");
         if (!isNew && IsRuleGone(reply))
-            return await ShowRuleGoneAsync(RuleRow.TargetOf(rule));
+            return await ShowGoneAsync("Rules_Gone", RuleRow.TargetOf(rule));
         var error = WriteErrorOf(reply);
         if (error is not null)
             return error;
@@ -339,7 +339,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         var reply = await _send($"UPDATE_RULE {JsonSerializer.Serialize(rule, JsonOptions)}");
         if (IsRuleGone(reply))
         {
-            await ShowRuleGoneAsync(row.Target);
+            await ShowGoneAsync("Rules_Gone", row.Target);
             return;
         }
         var error = WriteErrorOf(reply);
@@ -353,7 +353,9 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     }
 
     /// <summary>Whether the service answered an update with <see cref="IpcProtocol.RuleNotFound"/>.</summary>
-    internal static bool IsRuleGone(string? reply)
+    internal static bool IsRuleGone(string? reply) => IsError(reply, IpcProtocol.RuleNotFound);
+
+    private static bool IsError(string? reply, string expected)
     {
         if (reply is null)
             return false;
@@ -363,7 +365,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
             return doc.RootElement.ValueKind == JsonValueKind.Object
                 && doc.RootElement.TryGetProperty("error", out var error)
                 && error.ValueKind == JsonValueKind.String
-                && error.GetString() == IpcProtocol.RuleNotFound;
+                && error.GetString() == expected;
         }
         catch (JsonException)
         {
@@ -372,13 +374,13 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// The rule was deleted somewhere else (the command line, another window) after the tab loaded
+    /// The rule or alert was deleted somewhere else (the command line, another window) after the tab loaded
     /// it, and the service won't bring it back on an update. The tab reloads so it's gone here
     /// too, and says so. Returns what it said.
     /// </summary>
-    private async Task<string> ShowRuleGoneAsync(string target)
+    private async Task<string> ShowGoneAsync(string message, string target)
     {
-        var gone = LocalizationManager.Format("Rules_Gone", target);
+        var gone = LocalizationManager.Format(message, target);
         ShowError(await ReloadAsync() is { } reloadError ? $"{gone} {reloadError}" : gone);
         return gone;
     }
@@ -409,7 +411,10 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     public async Task<string?> SaveAlertAsync(BandwidthAlertRule alert, bool isNew)
     {
         var json = JsonSerializer.Serialize(alert, JsonOptions);
-        var error = await SendWriteAsync($"{(isNew ? "ADD_ALERT_RULE" : "UPDATE_ALERT_RULE")} {json}");
+        var reply = await _send($"{(isNew ? "ADD_ALERT_RULE" : "UPDATE_ALERT_RULE")} {json}");
+        if (!isNew && IsError(reply, IpcProtocol.AlertRuleNotFound))
+            return await ShowGoneAsync("Alerts_Gone", AlertRow.NameOf(alert));
+        var error = WriteErrorOf(reply);
         if (error is not null)
             return error;
         _undo = null;

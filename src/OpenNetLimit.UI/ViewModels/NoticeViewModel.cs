@@ -51,7 +51,8 @@ public sealed class NoticeViewModel : INotifyPropertyChanged
 
     public void Show(Notice notice)
     {
-        if (notice.Action is not null)
+        // Only the latest delete can be undone, so its notice takes the place of an earlier one for good.
+        if (notice.StillStands is not null)
             _covered = null;
         else if (_current?.StillStands is not null)
             _covered = _current;
@@ -104,7 +105,7 @@ public sealed class NoticeViewModel : INotifyPropertyChanged
     {
         if (_current?.Action is not { } action)
             return;
-        Clear();
+        Dismiss();
         await action();
     }
 

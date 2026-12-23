@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text.Json;
+using OpenNetLimit.UI.Services;
 using OpenNetLimit.UI.ViewModels;
 using Xunit;
 
@@ -37,6 +40,32 @@ public sealed class HistoryExportTests
                 Assert.Contains($"{DateTime.Today:yyyy-MM-dd} 08:00,{DateTime.Today:yyyy-MM-dd} 09:00,{420L * 1024 * 1024},{110L * 1024 * 1024}", rows[1]);
                 Assert.Equal(HistoryViewModel.FormatLabel(DateTime.Today.AddHours(8).ToUniversalTime().ToString("yyyy-MM-ddTHH"), isHourly: true, TimeZoneInfo.Local),
                     history.HistoryXAxes[0].Labels![0]);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        });
+    }
+
+    [Fact]
+    public void AnExportOfOneRow_SaysOneRow()
+    {
+        WpfApp.RunAndWait(async () =>
+        {
+            var thisHour = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH", CultureInfo.InvariantCulture);
+            using var history = new HistoryViewModel(command => Task.FromResult<string?>(
+                command.StartsWith("STATS_HOURLY", StringComparison.Ordinal)
+                    ? JsonSerializer.Serialize(new[] { new { processName = "ALL", period = thisHour, bytesReceived = 2048L, bytesSent = 1024L } })
+                    : "[]"), () => true);
+            await history.LoadDataAsync();
+            var path = Path.Combine(Path.GetTempPath(), "onl-history-" + Guid.NewGuid().ToString("N") + ".csv");
+            try
+            {
+                await history.ExportToAsync(path);
+
+                Assert.Equal(2, File.ReadAllLines(path).Length);
+                Assert.Equal(LocalizationManager.Format("History_ExportedOne", Path.GetFileName(path)), history.ExportMessage);
             }
             finally
             {

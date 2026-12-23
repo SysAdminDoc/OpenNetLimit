@@ -140,6 +140,7 @@
   <data name="History_ExportTitle" xml:space="preserve"><value>导出历史</value></data>
   <data name="History_CsvFilter" xml:space="preserve"><value>CSV 文件 (*.csv)|*.csv|所有文件 (*.*)|*.*</value></data>
   <data name="History_Exported" xml:space="preserve"><value>已将 {0} 行保存到 {1}。</value></data>
+  <data name="History_ExportedOne" xml:space="preserve"><value>已将 1 行保存到 {0}。</value></data>
   <data name="History_ExportFailed" xml:space="preserve"><value>无法保存文件：{0}</value></data>
   <data name="Tray_Exit" xml:space="preserve"><value>退出</value></data>
   <data name="Tray_Pause" xml:space="preserve"><value>为游戏暂停</value></data>
@@ -250,6 +251,7 @@
   <data name="Alerts_Saved" xml:space="preserve"><value>已保存告警 {0}。</value></data>
   <data name="Alerts_Deleted" xml:space="preserve"><value>已删除告警 {0}。</value></data>
   <data name="Alerts_Restored" xml:space="preserve"><value>已恢复告警 {0}。</value></data>
+  <data name="Alerts_Gone" xml:space="preserve"><value>告警 {0} 已在别处被删除，因此未做任何更改。</value></data>
   <data name="Action_Save" xml:space="preserve"><value>保存</value></data>
   <data name="RateUnit_MB" xml:space="preserve"><value>MB</value></data>
   <data name="RuleEditor_AddTitle" xml:space="preserve"><value>添加规则</value></data>
@@ -418,6 +420,7 @@
   <data name="RuleEditor_DomainHint" xml:space="preserve"><value>主机名，或 *.example.com 这样的模式。</value></data>
   <data name="RuleEditor_CountryLabel" xml:space="preserve"><value>国家/地区</value></data>
   <data name="RuleEditor_CountryHint" xml:space="preserve"><value>两位国家代码，用逗号分隔，例如 US, DE。</value></data>
+  <data name="RuleEditor_CountryOff" xml:space="preserve"><value>服务端的 GeoIP 未在工作，因此填写国家/地区的规则暂时不会生效。可在「设置」中查看状态。</value></data>
   <data name="RuleEditor_ConnectionFiltersHint" xml:space="preserve"><value>留空则适用于该程序的所有连接。</value></data>
   <data name="RuleEditor_BadAddress" xml:space="preserve"><value>请输入 IP 地址或网段，例如 192.168.0.0/16。</value></data>
   <data name="RuleEditor_BadDomain" xml:space="preserve"><value>请输入主机名，例如 example.com；要包含其所有子域名，请输入 *.example.com。</value></data>
@@ -465,6 +468,7 @@
   <data name="Settings_SectionIntegrations" xml:space="preserve"><value>服务与集成</value></data>
   <data name="Settings_VirusTotalLabel" xml:space="preserve"><value>VirusTotal</value></data>
   <data name="Settings_GeoIpLabel" xml:space="preserve"><value>GeoIP</value></data>
+  <data name="Settings_GeoIpFailed" xml:space="preserve"><value>国家/地区数据库加载失败，按国家/地区的规则不会生效</value></data>
   <data name="Settings_ApiKeyLabel" xml:space="preserve"><value>REST API 密钥</value></data>
   <data name="Settings_RetentionLabel" xml:space="preserve"><value>历史数据保留</value></data>
   <data name="Settings_StatusConfigured" xml:space="preserve"><value>已配置</value></data>
@@ -485,7 +489,7 @@
   <data name="Settings_AutoPauseListLabel" xml:space="preserve"><value>程序，每行一个</value></data>
   <data name="Settings_AutoPauseHint" xml:space="preserve"><value>例如 VALORANT-Win64-Shipping 或 cod。任一程序启动时卸载 WinDivert 驱动，全部关闭后恢复，除非你选择了保持暂停。</value></data>
   <data name="Settings_AutoPauseReadOnly" xml:space="preserve"><value>若要更改，请以管理员身份运行 OpenNetLimit 并连接服务。</value></data>
-  <data name="Settings_AutoPauseBadName" xml:space="preserve"><value>“{0}”不能作为程序名。请只输入名称，例如 cod，不要带文件夹。</value></data>
+  <data name="Settings_AutoPauseBadName" xml:space="preserve"><value>「{0}」不能作为程序名。请只输入名称，例如 cod，不要带文件夹。</value></data>
   <data name="Ask_WildcardPathAutomation" xml:space="preserve"><value>应用更新后仍保留此规则</value></data>
   <data name="Ask_WildcardPath" xml:space="preserve"><value>更新后仍有效（{0}）</value></data>
   <data name="Ask_PublisherVerified" xml:space="preserve"><value>由 {0} 签名。该规则仅适用于使用此签名的程序。</value></data>

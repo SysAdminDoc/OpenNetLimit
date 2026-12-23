@@ -46,12 +46,22 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
 
     /// <summary>
     /// The limits in force on the program and on the services in it, for the Set limit dialog to
-    /// start from: give it a service's name, or null for the program. None when the rules can't be read.
+    /// start from: give it a service's name, or null for the program. A wider rule's limit (one on
+    /// the program's folder, say) counts when that's the one holding it, as on its row. The error
+    /// instead when the rules can't be read: a dialog that opened at 0 would take a limit off.
     /// </summary>
-    public async Task<Func<string?, BandwidthRule?>> ReadLimitsAsync(string processName, string? processPath)
+    public async Task<(Func<string?, BandwidthRule?>? Limits, LimitOutcome? Error)> ReadLimitsAsync(string processName, string? processPath)
     {
-        var (rules, _) = await ReadRulesAsync();
-        return service => rules is null ? null : LimitMenu.ExistingLimit(rules, processName, service, processPath, Status);
+        var (rules, readError) = await ReadRulesAsync();
+        if (rules is null)
+            return (null, Failed(readError));
+        return (service =>
+        {
+            var services = service is null ? null : new[] { service };
+            return LimitMenu.Deciding(rules, processName, processPath, services, Status) is { Action: RuleAction.Limit } deciding
+                ? deciding
+                : LimitMenu.ExistingLimit(rules, processName, service, processPath, Status);
+        }, null);
     }
 
     /// <summary>The rate a Limit rule holds the direction to, 0 for none.</summary>

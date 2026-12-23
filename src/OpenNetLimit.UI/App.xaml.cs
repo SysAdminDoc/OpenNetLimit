@@ -117,7 +117,9 @@ public partial class App : System.Windows.Application
 
         bool startMinimized = !MarketingCapture.IsEnabled && UiPreferences.HasMinimizedArg(e.Args);
 
-        if (!MarketingCapture.IsEnabled && !startMinimized && SetupWizard.IsFirstRun)
+        var powerWatch = PowerWatchHandOver.FromArguments(e.Args);
+
+        if (!MarketingCapture.IsEnabled && OpensWizard(SetupWizard.IsFirstRun, startMinimized, powerWatch))
         {
             // The wizard is the only window while it's open. Under the default
             // OnLastWindowClose mode, closing it (Finish, Skip or X) shut the app down
@@ -132,13 +134,21 @@ public partial class App : System.Windows.Application
 
         var mainWindow = new MainWindow();
         MainWindow = mainWindow;
-        if (PowerWatchHandOver.FromArguments(e.Args) is { } powerWatch)
+        if (powerWatch is not null)
             mainWindow.TakeOverPowerWatch(powerWatch);
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         if (!startMinimized)
             mainWindow.Show();
         _started = true;
     }
+
+    /// <summary>
+    /// Whether the setup wizard comes first. Not with a power watch to take over: restarting as
+    /// another administrator is a first run for that account, and the watch would stand still, with
+    /// the old window already gone, until someone closed the wizard. It opens next time instead.
+    /// </summary>
+    internal static bool OpensWizard(bool isFirstRun, bool startMinimized, PowerWatchHandOver? powerWatch) =>
+        isFirstRun && !startMinimized && powerWatch is null;
 
     private void HookExceptionHandlers()
     {

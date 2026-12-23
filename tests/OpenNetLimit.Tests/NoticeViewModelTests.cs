@@ -123,6 +123,28 @@ public sealed class NoticeViewModelTests
     });
 
     [Fact]
+    public void ADeletedRulesUndo_ComesBackAfterANoticeWithItsOwnButton() => WpfApp.RunAndWait(async () =>
+    {
+        // Deleting a profile, which offers Undo too, lost the deleted rule for good.
+        var notice = new NoticeViewModel();
+        var rule = new Notice("Rule deleted", ActionText: "Undo", Action: Nothing, StillStands: () => true);
+        var profile = new Notice("Profile deleted", ActionText: "Undo", Action: Nothing);
+        notice.Show(rule);
+        notice.Show(profile);
+        notice.Dismiss();
+        Assert.Equal("Rule deleted", notice.Text);
+
+        notice.Show(profile);
+        await notice.ActAsync();
+        Assert.Equal("Rule deleted", notice.Text);
+
+        // Only the last deleted rule can be put back.
+        notice.Show(rule with { Text = "Another rule deleted" });
+        notice.Dismiss();
+        Assert.False(notice.IsVisible);
+    });
+
+    [Fact]
     public void TheTooltip_HasTheLongerVersionWhenThereIsOne() => WpfApp.Run(() =>
     {
         var notice = new NoticeViewModel();

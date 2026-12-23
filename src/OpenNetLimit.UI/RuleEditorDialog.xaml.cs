@@ -30,8 +30,9 @@ public partial class RuleEditorDialog : Window
 
     /// <param name="currentNetwork">The network the service last said the PC is on, for "Add current network".</param>
     /// <param name="availableProfiles">Named rule profiles configured on the service.</param>
+    /// <param name="countriesWork">False when the service said it can't look countries up, so a rule on one matches nothing.</param>
     public RuleEditorDialog(BandwidthRule? original, Func<BandwidthRule, Task<string?>> save,
-        NetworkState? currentNetwork = null, IReadOnlyList<string>? availableProfiles = null)
+        NetworkState? currentNetwork = null, IReadOnlyList<string>? availableProfiles = null, bool countriesWork = true)
     {
         LocalizationManager.ApplyFlowDirection(this);
         InitializeComponent();
@@ -48,6 +49,8 @@ public partial class RuleEditorDialog : Window
         AddNetworkButton.ToolTip = currentNetwork is { NetworkNames.Length: > 0 }
             ? string.Join(", ", currentNetwork.NetworkNames)
             : LocalizationManager.Text("RuleEditor_AddNetworkDisabledHint");
+        if (!countriesWork)
+            CountryHintText.Text = $"{LocalizationManager.Text("RuleEditor_CountryHint")} {LocalizationManager.Text("RuleEditor_CountryOff")}";
         Title = HeaderTitle.Text = LocalizationManager.Text(original is null ? "RuleEditor_AddTitle" : "RuleEditor_EditTitle");
 
         EditorChoices.Fill(ActionCombo,

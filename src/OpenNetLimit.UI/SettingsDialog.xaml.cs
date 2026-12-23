@@ -69,7 +69,8 @@ public partial class SettingsDialog : Window
         var vt = diagnostics.VirusTotalConfigured ? configured : notConfigured;
         var geo = diagnostics.GeoIpEnabled
             ? (string.IsNullOrWhiteSpace(diagnostics.GeoIpSource) ? enabled : $"{enabled} ({diagnostics.GeoIpSource})")
-            : disabled;
+            // Only a database that was set up and wouldn't load still names a source.
+            : string.IsNullOrWhiteSpace(diagnostics.GeoIpSource) ? disabled : LocalizationManager.Text("Settings_GeoIpFailed");
         var apiKey = diagnostics.ApiKeyConfigured ? configured : notConfigured;
         var retention = diagnostics.StatsRetentionDays > 0
             ? LocalizationManager.Format("Settings_RetentionDays", diagnostics.StatsRetentionDays)

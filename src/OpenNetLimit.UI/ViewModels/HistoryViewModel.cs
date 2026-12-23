@@ -324,7 +324,10 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
             await File.WriteAllTextAsync(path, FormatCsv(entries, _shownHourly, TimeZoneInfo.Local),
                 new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
             ExportMessageIsError = false;
-            ExportMessage = LocalizationManager.Format("History_Exported", entries.Count, Path.GetFileName(path));
+            var file = Path.GetFileName(path);
+            ExportMessage = entries.Count == 1
+                ? LocalizationManager.Format("History_ExportedOne", file)
+                : LocalizationManager.Format("History_Exported", entries.Count, file);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {

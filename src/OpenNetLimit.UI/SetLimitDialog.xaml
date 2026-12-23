@@ -5,7 +5,7 @@
         Title="{loc:Loc SetLimit_Title}"
         Icon="Assets/OpenNetLimit.ico"
         Style="{StaticResource AppWindowStyle}"
-        Width="500" SizeToContent="Height"
+        Width="560" SizeToContent="Height"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
         WindowStyle="SingleBorderWindow">
     <Grid Background="{DynamicResource WindowBackgroundBrush}">

@@ -533,7 +533,7 @@ public partial class MainWindow : Window
         if (ProcessGrid.SelectedItem is not ProcessViewModel process || _openingLimit) return;
 
         // What the limit is now, so changing one number doesn't clear the other or its end time.
-        Func<string?, Core.Models.BandwidthRule?> current;
+        Func<string?, Core.Models.BandwidthRule?>? current;
         _openingLimit = true;
         try
         {
@@ -543,6 +543,8 @@ public partial class MainWindow : Window
         {
             _openingLimit = false;
         }
+        if (current is null)
+            return;
         // Rules reach a svchost only through a service in it, so its limit goes on one of those.
         var dialog = ProcessRowText.IsServiceHost(process.ProcessName) && process.Services is { Count: > 0 } services
             ? SetLimitDialog.ForServices(process.ProcessName, services, current)
@@ -934,7 +936,8 @@ public partial class MainWindow : Window
         if (!Rules.CanEdit)
             return;
         new RuleEditorDialog(rule, edited => Rules.SaveRuleAsync(edited, isNew: rule is null),
-            _viewModel.CurrentNetwork, _viewModel.Profiles.ToList())
+            _viewModel.CurrentNetwork, _viewModel.Profiles.ToList(),
+            countriesWork: _viewModel.EngineDiagnostics is not { GeoIpEnabled: false })
         {
             Owner = this
         }.ShowDialog();

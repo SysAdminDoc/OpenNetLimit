@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation;
@@ -133,6 +134,38 @@ public sealed class DialogLayoutTests
         Assert.Equal(until, dialog.ComputeActiveUntil());
     });
 
+    /// <summary>The box was too narrow for the date, so "Keep current (until 12/23/2026 1:35 AM)" lost its end.</summary>
+    [Theory]
+    [InlineData("en")]
+    [InlineData("es")]
+    [InlineData("zh-Hans")]
+    public void SetLimit_ShowsTheWholeDateALimitEnds(string language) => InLanguage(language, () =>
+    {
+        var format = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US"); // the longest of the common short dates
+            var dialog = SetLimitDialog.ForApp("steam", new BandwidthRule
+            {
+                ProcessName = "steam", DownloadBytesPerSecond = 1500,
+                ActiveUntil = new DateTime(2026, 12, 28, 22, 58, 0, DateTimeKind.Local).ToUniversalTime()
+            });
+            LayOut(dialog);
+            var box = dialog.DurationCombo;
+            var shown = box.ActualWidth;
+
+            box.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+
+            Assert.Contains("10:58", ((ComboBoxItem)box.SelectedItem).Content.ToString());
+            Assert.True(shown > 200, $"The box wasn't laid out: {shown}.");
+            Assert.True(box.DesiredSize.Width <= shown + 0.5, $"The box is {shown} wide and needs {box.DesiredSize.Width}.");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = format;
+        }
+    });
+
     [Fact]
     public void SetLimit_OnAnAppWithNone_StartsAtZero() => InEnglish(() =>
     {
@@ -160,6 +193,45 @@ public sealed class DialogLayoutTests
         dialog.ServiceCombo.SelectedIndex = 0;
         Assert.Equal("50", dialog.DownloadBox.Text);
     });
+
+    [Fact]
+    public void SetLimit_PickingAnotherServiceAfterTypingOneSpeed_TakesTheRestFromThatService() => InEnglish(() =>
+    {
+        // The upload box kept the first service's limit, which OK then put on the second.
+        var until = DateTime.UtcNow.AddHours(3);
+        var dialog = SetLimitDialog.ForServices("svchost", ["BITS", "DoSvc"], service => service == "BITS"
+            ? new BandwidthRule { ServiceName = service, DownloadBytesPerSecond = 1500, UploadBytesPerSecond = 100 * 1024, ActiveUntil = until }
+            : new BandwidthRule { ServiceName = service, DownloadBytesPerSecond = 1500, UploadBytesPerSecond = 700 });
+
+        dialog.DownloadBox.Text = "50";
+        dialog.ServiceCombo.SelectedIndex = 1;
+
+        Assert.True(dialog.ReadRates());
+        Assert.Equal(50 * 1024, dialog.DownloadBytesPerSecond);
+        Assert.Equal(700, dialog.UploadBytesPerSecond);
+        Assert.Null(dialog.ComputeActiveUntil());
+
+        // How long is kept once it's been picked.
+        EditorChoices.Select(dialog.DurationCombo, RuleDurationPreset.Hours4);
+        dialog.ServiceCombo.SelectedIndex = 0;
+        Assert.Equal(RuleDurationPreset.Hours4, dialog.DurationPreset);
+        Assert.Equal("100", dialog.UploadBox.Text);
+        Assert.Equal("50", dialog.DownloadBox.Text);
+    });
+
+    [Theory]
+    [InlineData(true, false, false, true)]
+    [InlineData(false, false, false, false)]
+    [InlineData(true, true, false, false)]
+    [InlineData(true, false, true, false)]
+    public void TheSetupWizard_NeverHoldsUpAPowerWatchBeingHandedOver(bool firstRun, bool minimized, bool powerWatch, bool opens)
+    {
+        var watch = powerWatch
+            ? new PowerWatchHandOver(new TransferPowerWatchConfig("steam", PowerWatchAction.Sleep, 1024, TimeSpan.FromMinutes(5)), Armed: true)
+            : null;
+
+        Assert.Equal(opens, App.OpensWizard(firstRun, minimized, watch));
+    }
 
     [Fact]
     public void TheAskPrompt_WhenTheNextAppTakesTheAnsweredOnesPlace_WaitsBeforeItCanBeAnswered() => InEnglish(() =>
@@ -219,6 +291,25 @@ public sealed class DialogLayoutTests
         Assert.Equal(pager, new AskPromptWindow(vm).Pager.Visibility);
     });
 
+    /// <summary>In Spanish the three buttons were wider than the window, which cut the first one's edge off.</summary>
+    [Theory]
+    [InlineData("en")]
+    [InlineData("es")]
+    [InlineData("zh-Hans")]
+    public void TheExitQuestion_HasRoomForAllItsButtons(string language) => InLanguage(language, () =>
+    {
+        foreach (var dialog in new[] { ChoiceDialog.ForAskMode(), ChoiceDialog.ForPowerWatch() })
+        {
+            LayOut(dialog);
+            var buttons = (FrameworkElement)dialog.CancelButton.Parent;
+            var footer = (Border)buttons.Parent;
+
+            Assert.True(dialog.TrayButton.ActualWidth > 50, "The buttons weren't laid out.");
+            var left = dialog.CancelButton.TranslatePoint(default, footer).X;
+            Assert.True(left >= footer.Padding.Left - 0.5, $"The first button starts at {left}, outside the {footer.Padding.Left} padding.");
+        }
+    });
+
     [Fact]
     public void TheWizardsLastPage_HasNothingToSkip_AndEscapeStillFinishes() => InEnglish(() =>
     {
@@ -236,12 +327,23 @@ public sealed class DialogLayoutTests
         Assert.False(wizard.BtnNext.IsCancel);
     });
 
-    private static void InEnglish(Action body)
+    /// <summary>Lays the window out at the width it opens with, without showing it.</summary>
+    private static void LayOut(Window dialog)
+    {
+        const double frame = 16;
+        var content = (FrameworkElement)dialog.Content;
+        content.Measure(new Size(dialog.Width - frame, double.PositiveInfinity));
+        content.Arrange(new Rect(0, 0, dialog.Width - frame, content.DesiredSize.Height));
+    }
+
+    private static void InEnglish(Action body) => InLanguage("en", body);
+
+    private static void InLanguage(string language, Action body)
     {
         var original = LocalizationManager.CurrentCultureCode;
         try
         {
-            LocalizationManager.SetCulture("en", save: false);
+            LocalizationManager.SetCulture(language, save: false);
             WpfApp.Run(body);
         }
         finally

@@ -350,15 +350,44 @@ public sealed class InlineAppControlsTests
     }
 
     [Fact]
-    public async Task ReadLimits_GivesTheOneInForce_AndNoneWhenTheServiceDoesntAnswer()
+    public async Task ReadLimits_GivesTheOneInForce_AndTheErrorWhenTheServiceDoesntAnswer()
     {
         _rules = [Own(RuleAction.Limit)];
 
-        var limits = await Create().ReadLimitsAsync("steam", SteamPath);
+        var (limits, error) = await Create().ReadLimitsAsync("steam", SteamPath);
 
-        Assert.Equal(100 * 1024, limits(null)!.DownloadBytesPerSecond);
-        Assert.Null(limits("BITS"));
-        Assert.Null((await new AppLimitActions(_ => Task.FromResult<string?>(null)).ReadLimitsAsync("steam", SteamPath))(null));
+        Assert.Null(error);
+        Assert.Equal(100 * 1024, limits!(null)!.DownloadBytesPerSecond);
+        // The app's limit holds its services too, until one has a rule of its own.
+        Assert.Equal(100 * 1024, limits("BITS")!.DownloadBytesPerSecond);
+
+        _rules = [LimitMenu.NewLimit("steam", "BITS", 100 * 1024, 0)];
+        (limits, _) = await Create().ReadLimitsAsync("steam", SteamPath);
+        Assert.NotNull(limits!("BITS"));
+        Assert.Null(limits(null));
+
+        // A dialog opened at 0 would take the limit it couldn't read off.
+        (limits, error) = await new AppLimitActions(_ => Task.FromResult<string?>(null)).ReadLimitsAsync("steam", SteamPath);
+        Assert.Null(limits);
+        Assert.True(error!.IsError);
+    }
+
+    [Fact]
+    public async Task ReadLimits_GivesAWiderRulesLimit_WhenThatsTheOneInForce()
+    {
+        _rules = [Folder(RuleAction.Limit)];
+        var (limits, _) = await Create().ReadLimitsAsync("steam", SteamPath);
+        Assert.Equal(50_000, limits!(null)!.DownloadBytesPerSecond);
+
+        // The one tried first, as on the app's row.
+        _rules = [Folder(RuleAction.Limit, 5), Own(RuleAction.Limit)];
+        (limits, _) = await Create().ReadLimitsAsync("steam", SteamPath);
+        Assert.Equal(50_000, limits!(null)!.DownloadBytesPerSecond);
+
+        // Behind a block, its own limit is still what the dialog changes.
+        _rules = [Folder(RuleAction.Block, 5), Own(RuleAction.Limit)];
+        (limits, _) = await Create().ReadLimitsAsync("steam", SteamPath);
+        Assert.Equal(100 * 1024, limits!(null)!.DownloadBytesPerSecond);
     }
 
     [Fact]

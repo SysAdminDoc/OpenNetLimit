@@ -117,6 +117,17 @@ public sealed class NetworkRuleUiTests
         Assert.Equal(string.Empty, editor.NetworksBox.Text);
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheEditorWindow_SaysWhenARuleOnCountriesWouldMatchNothing(bool countriesWork) => WpfApp.Run(() =>
+    {
+        var editor = new RuleEditorDialog(null, _ => Task.FromResult<string?>(null), countriesWork: countriesWork);
+
+        Assert.Contains(LocalizationManager.Text("RuleEditor_CountryHint"), editor.CountryHintText.Text);
+        Assert.Equal(!countriesWork, editor.CountryHintText.Text.Contains(LocalizationManager.Text("RuleEditor_CountryOff")));
+    });
+
     [Fact]
     public void TheApp_ReadsTheNetworkFromTheServicesStatus()
     {

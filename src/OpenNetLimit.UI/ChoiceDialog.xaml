@@ -5,7 +5,7 @@
         Title="OpenNetLimit"
         Icon="Assets/OpenNetLimit.ico"
         Style="{StaticResource AppWindowStyle}"
-        Width="460" SizeToContent="Height"
+        Width="500" SizeToContent="Height"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize">
     <StackPanel Background="{DynamicResource WindowBackgroundBrush}">
         <DockPanel Margin="20,20,20,22">
