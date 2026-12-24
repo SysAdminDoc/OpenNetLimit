@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using OpenNetLimit.Core.Diagnostics;
 
 namespace OpenNetLimit.Engine.Interception;
 
@@ -8,6 +9,7 @@ namespace OpenNetLimit.Engine.Interception;
 /// WinDivert program can be loading the driver at the same moment (a handle opened while the
 /// driver is still starting crashes Windows, basil00/WinDivert#408), or can have left a
 /// registration that points at a folder it deleted, which fails every open with error 2 or 3.
+/// When Windows itself refuses the driver, it looks up which policy did.
 /// </summary>
 public sealed class DriverPreflight
 {
@@ -32,19 +34,29 @@ public sealed class DriverPreflight
     /// <summary>ERROR_SERVICE_MARKED_FOR_DELETE: deleted, but a handle to it is still open.</summary>
     private const int ErrorServiceMarkedForDelete = 1072;
 
+    /// <summary>ERROR_INVALID_IMAGE_HASH and ERROR_DRIVER_BLOCKED: Windows refused to load the driver.</summary>
+    private const int ErrorInvalidImageHash = 577;
+    private const int ErrorDriverBlocked = 1275;
+
+    /// <summary>Windows writes the event that says why a moment after the open fails.</summary>
+    internal static readonly TimeSpan BlockEventDelay = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan BlockEventReadLimit = TimeSpan.FromSeconds(5);
+
     private readonly IDriverService _service;
     private readonly Action<TimeSpan, CancellationToken> _sleep;
     private readonly Func<string, bool> _fileExists;
     private readonly Func<IDisposable?> _lockInstall;
+    private readonly Func<CancellationToken, IReadOnlyList<DriverBlockEvent>> _recentBlocks;
 
     public DriverPreflight(IDriverService service,
         Action<TimeSpan, CancellationToken>? sleep = null, Func<string, bool>? fileExists = null,
-        Func<IDisposable?>? lockInstall = null)
+        Func<IDisposable?>? lockInstall = null, Func<CancellationToken, IReadOnlyList<DriverBlockEvent>>? recentBlocks = null)
     {
         _service = service;
         _sleep = sleep ?? Sleep;
         _fileExists = fileExists ?? File.Exists;
         _lockInstall = lockInstall ?? LockInstall;
+        _recentBlocks = recentBlocks ?? ReadRecentBlocks;
     }
 
     /// <summary>
@@ -77,9 +89,10 @@ public sealed class DriverPreflight
     /// <summary>
     /// Opens the handle that loads the driver. When that fails with error 2 or 3 it finds out
     /// why: a dead registration another program left is removed and the open tried once more,
-    /// and otherwise the error says what was found.
+    /// and otherwise the error says what was found. When Windows refused the driver, the error
+    /// says which policy did.
     /// </summary>
-    public T OpenLoadingDriver<T>(Func<T> open, Func<string> driverFolder)
+    public T OpenLoadingDriver<T>(Func<T> open, Func<string> driverFolder, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -98,10 +111,47 @@ public sealed class DriverPreflight
             }
             catch (WinDivertOpenException retryFailure)
             {
-                throw retryFailure.WithDetail(AfterFailedRetry(diagnosis, retryFailure.NativeErrorCode));
+                throw retryFailure.WithDetail(WhatRefusedIt(retryFailure, cancellationToken) is { } refusal
+                    ? $"{diagnosis.Reason} {refusal}"
+                    : AfterFailedRetry(diagnosis, retryFailure.NativeErrorCode));
             }
         }
+        catch (WinDivertOpenException ex)
+        {
+            if (WhatRefusedIt(ex, cancellationToken) is { } refusal)
+                throw ex.WithDetail(refusal);
+            throw;
+        }
     }
+
+    /// <summary>
+    /// What Windows' own log says refused the driver. Null when Windows didn't refuse it, or when
+    /// the log can't be read.
+    /// </summary>
+    private string? WhatRefusedIt(WinDivertOpenException failure, CancellationToken cancellationToken)
+    {
+        if (failure.NativeErrorCode is not (ErrorInvalidImageHash or ErrorDriverBlocked))
+            return null;
+
+        try
+        {
+            var events = _recentBlocks(cancellationToken);
+            if (!events.Any(e => e.EventId == DriverBlockEvents.Blocked))
+            {
+                _sleep(BlockEventDelay, cancellationToken);
+                events = _recentBlocks(cancellationToken);
+            }
+            return DriverBlockEvents.Explain(events);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            Trace.TraceWarning($"Reading the Code Integrity event log failed, so what blocked the driver isn't known: {ex.Message}");
+            return null;
+        }
+    }
+
+    private static IReadOnlyList<DriverBlockEvent> ReadRecentBlocks(CancellationToken cancellationToken) =>
+        DriverBlockEvents.ReadAsync(DriverBlockEvents.Recent, BlockEventReadLimit, cancellationToken).GetAwaiter().GetResult();
 
     /// <summary>
     /// Explains an open that failed with error 2 or 3, and removes a registration whose driver

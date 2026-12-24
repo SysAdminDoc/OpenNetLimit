@@ -216,7 +216,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         {
             if (_preflight.WaitWhileDriverIsChanging(_cts.Token) is { } waited)
                 Trace.TraceInformation(waited);
-            _flowHandle = _preflight.OpenLoadingDriver(() => OpenHandle(WinDivert.Layer.Flow, FlowLayerFlags), DriverFolder);
+            _flowHandle = _preflight.OpenLoadingDriver(() => OpenHandle(WinDivert.Layer.Flow, FlowLayerFlags), DriverFolder, _cts.Token);
             _networkHandle = OpenHandle(WinDivert.Layer.Network, NetworkLayerFlags);
             _networkHandle.QueueLength = NetworkQueueLength;
             _networkHandle.QueueSize = NetworkQueueBytes;

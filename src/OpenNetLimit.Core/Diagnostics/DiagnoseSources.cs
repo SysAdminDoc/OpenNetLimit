@@ -7,7 +7,7 @@ using Microsoft.Win32;
 namespace OpenNetLimit.Core.Diagnostics;
 
 /// <summary>
-/// Where <see cref="DiagnoseBundle"/> reads what Windows knows: the services, the event log, the
+/// Where <see cref="DiagnoseBundle"/> reads what Windows knows: the services, the event logs, the
 /// Windows build, Memory Integrity and the antivirus products. A reader throws when it can't read
 /// its part, and the bundle notes that as a warning. Tests swap in their own.
 /// </summary>
@@ -29,6 +29,10 @@ public sealed record DiagnoseSources
 
     /// <summary>The service's latest entries in the Application event log, newest first.</summary>
     public Func<CancellationToken, Task<string>> ServiceEvents { get; init; } = ReadServiceEventsAsync;
+
+    /// <summary>What Windows' Code Integrity log says about WinDivert64.sys, one line an event, newest first.</summary>
+    public Func<CancellationToken, Task<string>> DriverBlocks { get; init; } =
+        async ct => DriverBlockEvents.Describe(await DriverBlockEvents.ReadAsync(within: null, SlowProgram, ct));
 
     /// <summary>The Windows build with its update number, version and edition, like 26100.2605 (24H2, Professional).</summary>
     public Func<CancellationToken, Task<string>> WindowsBuild { get; init; } = ReadWindowsBuildAsync;
@@ -142,7 +146,7 @@ public sealed record DiagnoseSources
     /// can't start, runs past <paramref name="timeout"/>, or (with <paramref name="exitCodeFails"/>)
     /// exits with an error.
     /// </summary>
-    private static async Task<string> RunAsync(string program, string[] arguments, TimeSpan timeout,
+    internal static async Task<string> RunAsync(string program, string[] arguments, TimeSpan timeout,
         bool exitCodeFails, CancellationToken ct)
     {
         var start = new ProcessStartInfo(program)

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using OpenNetLimit.Core.Diagnostics;
 using OpenNetLimit.Engine.Interception;
 using Xunit;
 
@@ -90,6 +91,20 @@ public class DriverPreflightTests
             sleeps?.Add(delay);
         }, files.Contains, lockInstall);
     }
+
+    /// <summary>A preflight whose looks at the event log answer with each of <paramref name="looks"/> in turn.</summary>
+    private static DriverPreflight PreflightWithLog(List<TimeSpan> sleeps, params IReadOnlyList<DriverBlockEvent>[] looks)
+    {
+        var left = new Queue<IReadOnlyList<DriverBlockEvent>>(looks);
+        return new DriverPreflight(new FakeDriverService(DriverServiceState.NotInstalled), (delay, ct) =>
+        {
+            ct.ThrowIfCancellationRequested();
+            sleeps.Add(delay);
+        }, _ => true, () => new FakeLock(), _ => left.Dequeue());
+    }
+
+    private static DriverBlockEvent BlockedBy(string policy) =>
+        new(DateTime.UtcNow, DriverBlockEvents.Blocked, "Contoso Baseline", new Guid(policy));
 
     private static WinDivertOpenException OpenError(int code) =>
         new(WinDivert.Layer.Flow, WinDivert.Flag.Sniff | WinDivert.Flag.RecvOnly, code, "native text");
@@ -508,5 +523,88 @@ public class DriverPreflightTests
         Assert.Equal(2, thrown.NativeErrorCode);
         Assert.Contains("quarantine", thrown.Reason);
         Assert.Contains("quarantine", thrown.Message);
+    }
+
+    [Theory]
+    [InlineData(577)]
+    [InlineData(1275)]
+    public void OpenWindowsRefused_NamesThePolicyFromTheEventLog(int code)
+    {
+        var sleeps = new List<TimeSpan>();
+        int opens = 0;
+
+        var thrown = Assert.Throws<WinDivertOpenException>(() =>
+            PreflightWithLog(sleeps, [BlockedBy("8F9CB695-5D48-48D6-A329-7202B44607E3")]).OpenLoadingDriver<string>(
+                () => { opens++; throw OpenError(code); }, () => OurFolder));
+
+        Assert.Equal(1, opens);
+        Assert.Equal(code, thrown.NativeErrorCode);
+        Assert.StartsWith("The Windows Driver Policy blocked", thrown.Reason);
+        Assert.Contains("The Windows Driver Policy blocked", thrown.Message);
+        Assert.Empty(sleeps);
+    }
+
+    [Fact]
+    public void OpenWindowsRefused_LooksAgainForAnEventThatIsntWrittenYet()
+    {
+        var sleeps = new List<TimeSpan>();
+        var signature = new DriverBlockEvent(DateTime.UtcNow, DriverBlockEvents.SignatureRefused);
+
+        var thrown = Assert.Throws<WinDivertOpenException>(() =>
+            PreflightWithLog(sleeps, [signature], [BlockedBy("11111111-2222-3333-4444-555555555555"), signature])
+                .OpenLoadingDriver<string>(() => throw OpenError(1275), () => OurFolder));
+
+        Assert.Equal([DriverPreflight.BlockEventDelay], sleeps);
+        Assert.Contains("Contoso Baseline", thrown.Reason);
+    }
+
+    [Fact]
+    public void OpenWindowsRefused_WithNothingLogged_SaysNoEventWasFound()
+    {
+        var thrown = Assert.Throws<WinDivertOpenException>(() =>
+            PreflightWithLog([], [], []).OpenLoadingDriver<string>(() => throw OpenError(1275), () => OurFolder));
+
+        Assert.Contains("has no event about it", thrown.Reason);
+    }
+
+    [Fact]
+    public void OpenWindowsRefused_WithALogThatCantBeRead_KeepsTheUsualExplanation()
+    {
+        var original = OpenError(1275);
+        var preflight = new DriverPreflight(new FakeDriverService(DriverServiceState.NotInstalled), (_, _) => { }, _ => true,
+            () => new FakeLock(), _ => throw new InvalidOperationException("Access is denied."));
+
+        var thrown = Assert.Throws<WinDivertOpenException>(() =>
+            preflight.OpenLoadingDriver<string>(() => throw original, () => OurFolder));
+
+        Assert.Same(original, thrown);
+        Assert.Equal(WinDivertOpenException.DescribeError(1275), thrown.Reason);
+    }
+
+    [Fact]
+    public void OpenWindowsRefused_StopDuringTheLookup_EndsIt()
+    {
+        using var stopping = new CancellationTokenSource();
+        stopping.Cancel();
+
+        // One look that finds nothing: a lone [] would be taken as no looks at all.
+        Assert.Throws<OperationCanceledException>(() => PreflightWithLog([], [[]]).OpenLoadingDriver<string>(
+            () => throw OpenError(1275), () => OurFolder, stopping.Token));
+    }
+
+    [Fact]
+    public void OpenRefusedAfterADeadRegistrationWasRemoved_SaysBoth()
+    {
+        var service = new FakeDriverService(DriverServiceState.Stopped) { ImagePath = GoneDriver };
+        var preflight = new DriverPreflight(service, (_, _) => { }, path => path == OurDriver, () => new FakeLock(),
+            _ => [BlockedBy("D2BDA982-CCF6-4344-AC5B-0B44427B6816")]);
+        int opens = 0;
+
+        var thrown = Assert.Throws<WinDivertOpenException>(() => preflight.OpenLoadingDriver<string>(
+            () => throw OpenError(++opens == 1 ? 2 : 1275), () => OurFolder));
+
+        Assert.Equal(2, opens);
+        Assert.Contains(GoneDriver, thrown.Reason);
+        Assert.Contains("vulnerable driver blocklist blocked", thrown.Reason);
     }
 }

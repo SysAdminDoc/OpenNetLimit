@@ -119,6 +119,7 @@ public static partial class DiagnoseBundle
         var memoryIntegrity = ReadPartAsync(() => sources.MemoryIntegrity(ct), ct);
         var antivirus = ReadPartAsync(() => sources.Antivirus(ct), ct);
         var events = ReadPartAsync(() => sources.ServiceEvents(ct), ct);
+        var driverBlocks = ReadPartAsync(() => sources.DriverBlocks(ct), ct);
         var serviceState = ReadPartAsync(() => sources.QueryService(ServiceName, ct), ct);
         var serviceConfig = ReadPartAsync(() => sources.QueryServiceConfig(ServiceName, ct), ct);
         var driverState = ReadPartAsync(() => sources.QueryService(DriverName, ct), ct);
@@ -163,6 +164,13 @@ public static partial class DiagnoseBundle
             WriteEntry(archive, "service-events.txt", string.IsNullOrWhiteSpace(eventsPart.Text)
                 ? "The Application event log has no entries from OpenNetLimit."
                 : RedactLog(Capped(eventsPart.Text, MaxEventsText), includeApps), entries);
+
+        // Whether Windows refused to load the driver, and which policy did it
+        var blocksPart = await driverBlocks;
+        if (blocksPart.Error is not null)
+            warnings.Add($"Could not read the Code Integrity event log: {RedactText(blocksPart.Error)}");
+        else
+            WriteEntry(archive, "driver-block-events.txt", RedactText(Capped(blocksPart.Text ?? string.Empty, MaxEventsText)), entries);
         if (selfTest is not null)
             WriteEntry(archive, "last-selftest.txt", RedactText(Capped(selfTest, MaxSelfTestText)), entries);
 

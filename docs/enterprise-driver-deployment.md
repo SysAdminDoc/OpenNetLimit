@@ -65,7 +65,7 @@ Useful external references:
 
 ## Troubleshooting driver startup
 
-Check `%ProgramData%\OpenNetLimit\last-error.txt` first, or run `onl diagnose` to collect a redacted diagnostics zip containing the Windows build, Memory Integrity state, antivirus products, and `WinDivert64.sys` presence/signature status. Common causes include a service process without administrator rights, an EDR block, or a Windows code-integrity policy that rejects the driver.
+Check `%ProgramData%\OpenNetLimit\last-error.txt` first, or run `onl diagnose` to collect a redacted diagnostics zip containing the Windows build, Memory Integrity state, antivirus products, `WinDivert64.sys` presence/signature status, and the Code Integrity events about it. Common causes include a service process without administrator rights, an EDR block, or a Windows code-integrity policy that rejects the driver.
 
 ### Windows Driver Policy (error 1275 or 577)
 
@@ -73,7 +73,9 @@ Since the April 2026 security update, Windows 11 can block kernel drivers that M
 
 `WinDivert64.sys` 2.2.2 carries two signatures: one from its publisher through Sectigo, and one from Microsoft Windows Hardware Compatibility Publisher. Both are timestamped, so they stay valid even though the certificates ran out in 2023. The driver has still been reported blocked with error 1275 on build 26300 ([WinDivert #414](https://github.com/basil00/WinDivert/issues/414)).
 
-To find out what blocked it on your PC, open Event Viewer and go to Applications and Services Logs > Microsoft > Windows > CodeIntegrity > Operational. Event 3077 that names `WinDivert64.sys` and policy `{8F9CB695-5D48-48D6-A329-7202B44607E3}` means it was the Windows Driver Policy. If there's no such event, look at Memory Integrity and your antivirus first.
+OpenNetLimit looks this up for you. When the driver is refused, the error in the app and in `onl status` names the policy that Windows blamed in the last two minutes: the Windows Driver Policy, Microsoft's vulnerable driver blocklist, Smart App Control, or your company's App Control policy by its name. If Windows logged nothing about the driver, the error says that too, and antivirus or Memory Integrity is the likelier cause. `onl diagnose` puts every such event still in the log in `driver-block-events.txt`.
+
+To see for yourself, open Event Viewer and go to Applications and Services Logs > Microsoft > Windows > CodeIntegrity > Operational. Event 3077 that names `WinDivert64.sys` and policy `{8F9CB695-5D48-48D6-A329-7202B44607E3}` means it was the Windows Driver Policy. Policy `{D2BDA982-CCF6-4344-AC5B-0B44427B6816}` is the vulnerable driver blocklist. If there's no such event, look at Memory Integrity and your antivirus first.
 
 ### Microsoft Defender quarantine (`Misleading:Win32/Malgent!AMTB`)
 

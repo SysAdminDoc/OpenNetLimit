@@ -53,7 +53,7 @@
 - A change that couldn't be saved to disk says so, since a restart would lose it
 - A name that can't be a program is pointed out in the auto-pause list instead of vanishing from it, and changing the list through the API doesn't turn auto-pause back on
 - Installing, updating or removing OpenNetLimit doesn't stop a WinDivert driver that another program loaded. After that, OpenNetLimit couldn't start until the other program closed
-- When Windows blocks the driver, the error names the Windows Driver Policy and links to what you can check. The driver guide lists the right hashes for App Control
+- When Windows blocks the driver, the error says which policy did it: the Windows Driver Policy, the vulnerable driver blocklist, Smart App Control or your company's own. If Windows didn't log a reason, it says so and points at antivirus. `onl diagnose` includes those events, and the driver guide lists the right hashes for App Control
 - Opening a row in the app list shows that app's connections. The row opened, but nothing appeared in it (#5)
 - Screen readers read out messages, errors in dialogs, the paused state and empty lists as they appear
 - Some Spanish labels and buttons were cut off, and numbers didn't use your language's separators everywhere
