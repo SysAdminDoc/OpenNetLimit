@@ -11,7 +11,7 @@ namespace OpenNetLimit.Service.Storage;
 
 /// <summary>
 /// Manages persistent state files under the service data directory (rules, alerts, whole-PC
-/// limit, Ask mode, quota usage, stay-paused marker, and multi-source last-error.txt) with
+/// limit, how long history is kept, Ask mode, quota usage, stay-paused marker, and multi-source last-error.txt) with
 /// sharing-violation retries, unreadable-file preservation, and atomic saves.
 /// </summary>
 internal sealed class StateFileStore
@@ -69,6 +69,7 @@ internal sealed class StateFileStore
     public string LastErrorPath { get; }
     public string StayPausedPath { get; }
     public string PcLimitPath { get; }
+    public string HistoryPath { get; }
     public string AskModePath { get; }
     public string QuotasPath { get; }
     public string AutoPausePath { get; }
@@ -96,6 +97,7 @@ internal sealed class StateFileStore
         LastErrorPath = Path.Combine(dataDir, "last-error.txt");
         StayPausedPath = Path.Combine(dataDir, "paused");
         PcLimitPath = Path.Combine(dataDir, "pc-limit.json");
+        HistoryPath = Path.Combine(dataDir, "history.json");
         AskModePath = Path.Combine(dataDir, "ask-mode.json");
         QuotasPath = Path.Combine(dataDir, "quotas.json");
         AutoPausePath = Path.Combine(dataDir, "auto-pause.json");
@@ -241,6 +243,63 @@ internal sealed class StateFileStore
                 SaveFailed("pc-limit", PcLimitPath, "The whole-PC limit is in effect but wasn't saved, so a restart will lose it", ex.Message);
             }
             return limit;
+        }
+    }
+
+    /// <summary>
+    /// How long history is kept. With no file it's what every version before this did. One that
+    /// can't be read keeps everything instead: what the owner chose isn't known, and a shorter
+    /// guess would remove history for good.
+    /// </summary>
+    public HistoryRetention LoadHistoryRetention()
+    {
+        if (!File.Exists(HistoryPath))
+            return HistoryRetention.Default;
+        try
+        {
+            var saved = HistoryRetentionChange.Parse(ReadAllTextWithSharingRetry(HistoryPath), out var problem)
+                ?? throw new InvalidDataException(problem);
+            if (saved is not { HourlyDays: not null, DailyDays: not null })
+                throw new InvalidDataException("the file doesn't hold both hourlyDays and dailyDays");
+            var kept = saved.ApplyTo(HistoryRetention.Default);
+            _logger.LogInformation("Keeping hourly history for {Hourly} days and daily totals for {Daily} (0 is for good)",
+                kept.HourlyDays, kept.DailyDays);
+            return kept;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            _logger.LogError(ex, "Failed to load how long to keep history from {Path}; keeping it as long as possible", HistoryPath);
+            RecordLastError("history", $"Failed to load how long to keep history, so it's kept as long as possible until it's set again: {ex.Message}");
+            return HistoryRetention.Longest;
+        }
+    }
+
+    /// <summary>Applies a change to what's set at that moment, keeps it for the next start and returns what was set before.</summary>
+    public HistoryRetention UpdateHistoryRetention(
+        Func<HistoryRetention> getCurrent, HistoryRetentionChange change, Action<HistoryRetention> apply)
+    {
+        lock (_saveLock)
+        {
+            var before = getCurrent();
+            var kept = change.ApplyTo(before);
+            if (kept.Problem() is { } problem)
+                throw new ArgumentException(problem, nameof(change));
+            apply(kept);
+            var temp = HistoryPath + ".tmp";
+            try
+            {
+                File.WriteAllText(temp, JsonSerializer.Serialize(kept, PcLimitJson));
+                File.Move(temp, HistoryPath, overwrite: true);
+                ClearLastError("history");
+                _logger.LogInformation("Now keeping hourly history for {Hourly} days and daily totals for {Daily} (0 is for good)",
+                    kept.HourlyDays, kept.DailyDays);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogError(ex, "Failed to save how long to keep history to {Path}", HistoryPath);
+                RecordLastError("history", $"How long history is kept is in effect but wasn't saved, so a restart will lose it: {ex.Message}");
+            }
+            return before;
         }
     }
 

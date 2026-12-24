@@ -978,12 +978,22 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <StackPanel x:Name="HistoryHeading" VerticalAlignment="Center" Margin="0,0,12,0">
                                 <TextBlock Text="{loc:Loc History_Title}" Style="{StaticResource SectionTitle}" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock Text="{loc:Loc History_Subtitle}" Style="{StaticResource SectionSubtitle}"
                                            TextTrimming="CharacterEllipsis" loc:TrimmedText.ShowInFullOnHover="True"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="{loc:Loc History_Refresh}" Click="OnHistoryRefresh" MinWidth="86"/>
+                                <Button Content="{loc:Loc History_Export}" Click="OnHistoryExport" MinWidth="86" Margin="8,0,0,0"
+                                        IsEnabled="{Binding CanExport}" ToolTip="{loc:Loc History_ExportHint}"
+                                        ToolTipService.ShowOnDisabled="True"/>
+                            </StackPanel>
+                            <StackPanel x:Name="HistoryChoices" Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,10,0,0">
                                 <ComboBox x:Name="HistoryProcessCombo" ItemsSource="{Binding ProcessNames}" SelectedItem="{Binding SelectedProcess}"
                                           MinWidth="190" Margin="0,0,14,0"
                                           AutomationProperties.Name="{loc:Loc History_ProcessFilterAutomation}"/>
@@ -992,20 +1002,22 @@
                                 <RadioButton Content="{loc:Loc History_Span7d}" IsChecked="{Binding Is7Days}"
                                              Margin="0,0,12,0" GroupName="HistorySpan"/>
                                 <RadioButton Content="{loc:Loc History_Span30d}" IsChecked="{Binding Is30Days}"
-                                             Margin="0,0,14,0" GroupName="HistorySpan"/>
-                                <Button Content="{loc:Loc History_Refresh}" Click="OnHistoryRefresh" MinWidth="86"/>
-                                <Button Content="{loc:Loc History_Export}" Click="OnHistoryExport" MinWidth="86" Margin="8,0,0,0"
-                                        IsEnabled="{Binding CanExport}" ToolTip="{loc:Loc History_ExportHint}"
-                                        ToolTipService.ShowOnDisabled="True"/>
+                                             Margin="0,0,12,0" GroupName="HistorySpan"/>
+                                <RadioButton Content="{loc:Loc History_Span90d}" IsChecked="{Binding Is90Days}"
+                                             Margin="0,0,12,0" GroupName="HistorySpan"/>
+                                <RadioButton x:Name="History12MonthsRadio" Content="{loc:Loc History_Span12m}" IsChecked="{Binding Is12Months}"
+                                             GroupName="HistorySpan"
+                                             IsEnabled="{Binding CanShow12Months}" ToolTip="{Binding TwelveMonthsHint}"
+                                             ToolTipService.ShowOnDisabled="True"/>
                             </StackPanel>
                         </Grid>
                     </Border>
 
                     <Grid Grid.Row="1">
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="*" MinHeight="180"/>
-                            <RowDefinition Height="12"/>
                             <RowDefinition Height="*" MinHeight="160"/>
+                            <RowDefinition Height="12"/>
+                            <RowDefinition Height="*" MinHeight="150"/>
                         </Grid.RowDefinitions>
 
                         <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="16,12">

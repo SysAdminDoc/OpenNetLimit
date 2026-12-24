@@ -24,9 +24,10 @@ internal static class MarketingFixtures
         VirusTotalKeySaved = true,
         GeoIpEnabled = true,
         GeoIpSource = "Local MMDB",
-        ApiKeyConfigured = true,
-        StatsRetentionDays = 90
+        ApiKeyConfigured = true
     };
+
+    public static HistoryRetentionStatus HistoryRetentionFixture { get; } = new() { DailyDays = 365 };
 
     public static AutoPauseConfig AutoPauseFixture { get; } = new()
     {

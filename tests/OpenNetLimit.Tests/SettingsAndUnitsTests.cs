@@ -169,15 +169,13 @@ public sealed class SettingsAndUnitsTests
                 VirusTotalConfigured = true,
                 GeoIpEnabled = true,
                 GeoIpSource = "FreeIPAPI",
-                ApiKeyConfigured = true,
-                StatsRetentionDays = 90
+                ApiKeyConfigured = true
             };
 
-            var (vt, geo, apiKey, retention) = SettingsDialog.FormatIntegrationStatus(diag);
+            var (vt, geo, apiKey) = SettingsDialog.FormatIntegrationStatus(diag);
             Assert.Equal(LocalizationManager.Text("Settings_StatusConfigured"), vt);
             Assert.Contains("FreeIPAPI", geo);
             Assert.Equal(LocalizationManager.Text("Settings_StatusConfigured"), apiKey);
-            Assert.Contains("90", retention);
 
             // A database that wouldn't load isn't the same as GeoIP turned off.
             diag.GeoIpEnabled = false;
@@ -188,12 +186,11 @@ public sealed class SettingsAndUnitsTests
             diag.GeoIpEnabled = true;
             diag.GeoIpSource = "FreeIPAPI";
 
-            var (vtOff, geoOff, apiKeyOff, retOff) = SettingsDialog.FormatIntegrationStatus(null);
+            var (vtOff, geoOff, apiKeyOff) = SettingsDialog.FormatIntegrationStatus(null);
             var unavailable = LocalizationManager.Text("Settings_StatusUnavailable");
             Assert.Equal(unavailable, vtOff);
             Assert.Equal(unavailable, geoOff);
             Assert.Equal(unavailable, apiKeyOff);
-            Assert.Equal(unavailable, retOff);
 
             var dialog = new SettingsDialog(
                 new UiPreferencesData { CloseToTray = true, UseBitsPerSecond = true },
@@ -208,7 +205,6 @@ public sealed class SettingsAndUnitsTests
                 Assert.Equal(vt, dialog.VirusTotalStatusText.Text);
                 Assert.Equal(geo, dialog.GeoIpStatusText.Text);
                 Assert.Equal(apiKey, dialog.ApiKeyStatusText.Text);
-                Assert.Equal(retention, dialog.RetentionStatusText.Text);
                 Assert.Equal(LocalizationManager.Text("Action_Cancel"), dialog.CancelButton.Content);
                 Assert.Equal(LocalizationManager.Text("Action_Save"), dialog.SaveButton.Content);
                 Assert.NotEqual("Dialog_Cancel", dialog.CancelButton.Content);
@@ -234,7 +230,7 @@ public sealed class SettingsAndUnitsTests
     [InlineData(true, false, false, "Settings_StatusConfigured")]
     public void SettingsDialog_SaysWhetherAVirusTotalKeyIsSaved(bool configured, bool saved, bool inEnvironment, string expected)
     {
-        var (vt, _, _, _) = SettingsDialog.FormatIntegrationStatus(new DiagnosticInfo
+        var (vt, _, _) = SettingsDialog.FormatIntegrationStatus(new DiagnosticInfo
         {
             VirusTotalConfigured = configured,
             VirusTotalKeySaved = saved,
@@ -243,6 +239,72 @@ public sealed class SettingsAndUnitsTests
 
         Assert.Equal(LocalizationManager.Text(expected), vt);
         Assert.NotEqual(expected, vt);
+    }
+
+    [Fact]
+    public void Settings_ListsHowLongHistoryCanBeKept_AndPicksWhatsSet()
+    {
+        WpfApp.Run(() =>
+        {
+            // 45 and 400 were set with onl and aren't among the usual choices.
+            var dialog = new SettingsDialog(new UiPreferencesData(), false, new DiagnosticInfo { Running = true },
+                history: new HistoryRetentionStatus { HourlyDays = 45, DailyDays = 400 }, canEditHistory: true);
+            try
+            {
+                string Days(int days) => LocalizationManager.Format("Settings_RetentionDays", days);
+                Assert.Equal([Days(30), Days(45), Days(60), Days(90), Days(180), Days(365)], Shown(dialog.HourlyKeptCombo));
+                Assert.Equal([Days(90), Days(180), Days(365), Days(400), Days(730), LocalizationManager.Text("Settings_HistoryAlways")],
+                    Shown(dialog.DailyKeptCombo));
+                Assert.Equal(Days(45), dialog.HourlyKeptCombo.SelectedItem.ToString());
+                Assert.Equal(Days(400), dialog.DailyKeptCombo.SelectedItem.ToString());
+                Assert.True(dialog.HourlyKeptCombo.IsEnabled && dialog.DailyKeptCombo.IsEnabled);
+                Assert.Equal(LocalizationManager.Text("Settings_HistoryHint"), dialog.HistoryHintText.Text);
+            }
+            finally
+            {
+                dialog.Close();
+            }
+
+            // Without the rights to change it, it still shows what's set. Without a service there's nothing to show.
+            var readOnly = new SettingsDialog(new UiPreferencesData(), false, new DiagnosticInfo { Running = true }, history: new HistoryRetentionStatus());
+            var offline = new SettingsDialog(new UiPreferencesData(), false, null, canEditHistory: true);
+            try
+            {
+                Assert.Equal(new SettingsDialog.HistoryChoice(90), readOnly.DailyKeptCombo.SelectedItem);
+                Assert.False(readOnly.HourlyKeptCombo.IsEnabled || readOnly.DailyKeptCombo.IsEnabled);
+                Assert.Equal(LocalizationManager.Text("Settings_AutoPauseReadOnly"), readOnly.HistoryHintText.Text);
+                Assert.Empty(offline.DailyKeptCombo.Items);
+                Assert.False(offline.DailyKeptCombo.IsEnabled);
+            }
+            finally
+            {
+                readOnly.Close();
+                offline.Close();
+            }
+        });
+
+        static IEnumerable<string?> Shown(System.Windows.Controls.ComboBox combo) => combo.Items.Cast<object>().Select(item => item.ToString());
+    }
+
+    [Theory]
+    [InlineData(90, 90, null, null)]
+    [InlineData(30, 90, 30, null)]
+    [InlineData(90, 0, null, 0)]
+    public void Settings_SendsOnlyTheHistoryTimeThatWasChanged(int hourly, int daily, int? sentHourly, int? sentDaily)
+    {
+        WpfApp.Run(() =>
+        {
+            var dialog = new SettingsDialog(new UiPreferencesData(), false, new DiagnosticInfo { Running = true },
+                history: new HistoryRetentionStatus(), canEditHistory: true);
+            dialog.HourlyKeptCombo.SelectedItem = new SettingsDialog.HistoryChoice(hourly);
+            dialog.DailyKeptCombo.SelectedItem = new SettingsDialog.HistoryChoice(daily);
+
+            var change = dialog.PickedHistoryChange();
+            dialog.Close();
+
+            Assert.Equal((sentHourly, sentDaily), (change?.HourlyDays, change?.DailyDays));
+            Assert.Equal(sentHourly is null && sentDaily is null, change is null);
+        });
     }
 
     [Fact]

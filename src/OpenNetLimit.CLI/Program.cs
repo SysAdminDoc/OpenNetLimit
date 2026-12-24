@@ -58,6 +58,7 @@ public static class Program
                 "auto-pause" => await HandleAutoPause(args[1..]),
                 "profile" or "profiles" => await HandleProfiles(args[1..]),
                 "pc-limit" => await HandlePcLimit(args[1..]),
+                "history" => await HandleHistory(args[1..]),
                 "api-key" => await ApiKeyCommand.RunAsync(args[1..], ApiKeyCommand.Terminal.FromConsole(), SendPipeAsync),
                 "virustotal-key" => await ApiKeyCommand.RunAsync(ApiKeyCommand.VirusTotal, args[1..], ApiKeyCommand.Terminal.FromConsole(), SendPipeAsync),
                 "data" => await DataCommand.RunAsync(args[1..], DataCommand.Target.ThisPc(), Console.Out, Console.Error, SendPipeAsync),
@@ -103,6 +104,7 @@ public static class Program
             ("profile" or "profiles", "list") => 2,
             ("pc-limit", "show" or "off") => 2,
             ("data", "remove") => 2,
+            ("history", "show") => 2,
             _ => null
         };
     }
@@ -563,6 +565,98 @@ public static class Program
             ["uploadBytesPerSecond"] = upload ?? 0,
             ["includeLan"] = options.Has("--include-lan")
         };
+    }
+
+    private static async Task<int> HandleHistory(string[] args)
+    {
+        if (args.Length == 0 || args[0].Equals("show", StringComparison.OrdinalIgnoreCase))
+            return await GetJson("/api/v1/history");
+        if (!args[0].Equals("set", StringComparison.OrdinalIgnoreCase))
+            return NoSuchCommand($"history {args[0]}");
+        if (HistoryChange(args[1..], Console.Error) is not { } change)
+            return 1;
+
+        var (succeeded, reply) = await SendWithPipeFallbackAsync(
+            HttpMethod.Put, "/api/v1/history", JsonSerializer.Serialize(change, JsonOptions));
+        PrintFormatted(reply);
+        if (succeeded && HistoryRemovalNote(reply, TimeZoneInfo.Local) is { } note)
+            Console.Error.WriteLine(note);
+        return succeeded ? 0 : 1;
+    }
+
+    /// <summary>
+    /// What <c>history set</c> asks for. A time left out stays as it is. Null, with why on
+    /// <paramref name="error"/>, when the arguments don't make a change.
+    /// </summary>
+    internal static HistoryRetentionChange? HistoryChange(string[] args, TextWriter error)
+    {
+        if (CommandOptions.Parse(args, error, valued: ["--hourly", "--daily"]) is not { } options
+            || !TryDays(options, "--hourly", error, out var hourly))
+            return null;
+        int? daily = HistoryRetention.Keep;
+        if (!"keep".Equals(options.Value("--daily"), StringComparison.OrdinalIgnoreCase)
+            && !TryDays(options, "--daily", error, out daily))
+            return null;
+        var change = new HistoryRetentionChange { HourlyDays = hourly, DailyDays = daily };
+        var problem = change.IsEmpty
+            ? "give --hourly, --daily or both, in days. --daily keep keeps daily totals for good."
+            : change.ApplyTo(HistoryRetention.Default).Problem(forGood: "`keep`");
+        if (problem is null)
+            return change;
+        error.WriteLine($"Error: {problem}");
+        return null;
+    }
+
+    private static bool TryDays(CommandOptions options, string flag, TextWriter error, out int? days)
+    {
+        days = null;
+        if (options.Value(flag) is not { } value)
+            return true;
+        if (int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed > 0)
+        {
+            days = parsed;
+            return true;
+        }
+        error.WriteLine($"Error: {flag} value '{value}' is not a number of days, like 90"
+            + (flag == "--daily" ? ". To keep daily totals for good, use keep" : ""));
+        return false;
+    }
+
+    /// <summary>
+    /// What a change that keeps less removes, when, and the command that stops it. Null when the
+    /// reply says nothing goes that would have stayed.
+    /// </summary>
+    internal static string? HistoryRemovalNote(string reply, TimeZoneInfo zone)
+    {
+        HistoryRetentionStatus? saved;
+        try
+        {
+            saved = JsonSerializer.Deserialize<HistoryRetentionStatus>(reply, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+        if (saved is not { Previous: { } before, NextCleanupAt: { } next })
+            return null;
+
+        var goes = new List<string>();
+        var back = "onl history set";
+        if (saved.Retention.ShortensHourly(before))
+        {
+            goes.Add($"hourly history older than {saved.HourlyDays} days");
+            back += $" --hourly {before.HourlyDays}";
+        }
+        if (saved.Retention.ShortensDaily(before))
+        {
+            goes.Add($"daily totals older than {saved.DailyDays} days");
+            back += before.DailyDays == HistoryRetention.Keep ? " --daily keep" : $" --daily {before.DailyDays}";
+        }
+        if (goes.Count == 0)
+            return null;
+        var at = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(next, DateTimeKind.Utc), zone)
+            .ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+        return $"The next cleanup, after {at}, removes {string.Join(" and ", goes)}. To keep it, run `{back}` before then.";
     }
 
     /// <summary>
@@ -1109,6 +1203,11 @@ public static class Program
                 [--upload <speed>]              cap. Apps with their own limit stay under it
                 [--include-lan]                 Count the local network too
               pc-limit off                    Turn the whole-PC limit off
+
+              history                         Show how long traffic history is kept
+              history set                     Change it. A time left out stays as it is
+                [--hourly <days>]               Hour by hour, 30 to 365 days
+                [--daily <days>|keep]           Daily totals, 90 days or more, or for good
 
               rules list                      List all bandwidth rules
               rules add --process <name>      Add a bandwidth rule

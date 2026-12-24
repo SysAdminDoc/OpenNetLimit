@@ -84,7 +84,7 @@ public static partial class DiagnoseBundle
     /// The state files the service keeps in its data folder, collected redacted. rules.json is
     /// collected only with <c>--include-apps</c>.
     /// </summary>
-    internal static readonly string[] DataFiles = ["alerts.json", "quotas.json", "pc-limit.json", "ask-mode.json"];
+    internal static readonly string[] DataFiles = ["alerts.json", "quotas.json", "pc-limit.json", "ask-mode.json", "history.json"];
 
     /// <summary>
     /// Writes a bundle to <paramref name="outputPath"/>. <paramref name="fetchEndpoint"/> reads one

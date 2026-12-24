@@ -76,6 +76,168 @@ public sealed class HistoryAndEmptyStateTests
         Assert.Equal(4, thirty.Count);
     }
 
+    [Theory]
+    // Always whole months: this one so far and the 11 before it.
+    [InlineData("2026-12-24", "2026-01-01")]
+    [InlineData("2026-12-31", "2026-01-01")]
+    [InlineData("2027-01-01", "2026-02-01")]
+    [InlineData("2028-02-29", "2027-03-01")]
+    public void TwelveMonths_StartOnTheFirstOfAMonth(string today, string from)
+    {
+        var now = DateTime.Parse(today, System.Globalization.CultureInfo.InvariantCulture).AddHours(13);
+
+        var days = HistoryViewModel.DaysBack(HistorySpan.Last12Months, now);
+
+        Assert.Equal(from, now.AddDays(-days).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        Assert.InRange(days, 1, 365);
+        Assert.Equal(90, HistoryViewModel.DaysBack(HistorySpan.Last90Days, now));
+    }
+
+    [Fact]
+    public void The90DayAnd12MonthCharts_AreDrawnFromDailyTotals()
+    {
+        WpfApp.RunAndWait(async () =>
+        {
+            var sent = new List<string>();
+            using var vm = new HistoryViewModel(command =>
+            {
+                sent.Add(command);
+                return Task.FromResult<string?>(command.StartsWith("STATS_DAILY", StringComparison.Ordinal)
+                    ? """
+                      [{"processName":"steam","period":"2026-10-31","bytesReceived":1048576,"bytesSent":1048576},
+                       {"processName":"steam","period":"2026-11-01","bytesReceived":2097152,"bytesSent":0},
+                       {"processName":"steam","period":"2026-11-30","bytesReceived":3145728,"bytesSent":1048576}]
+                      """
+                    : "[]");
+            }, () => true) { DaysKept = 365 };
+            vm.SelectedProcess = "steam";
+
+            vm.Is90Days = true;
+            sent.Clear();
+            await vm.LoadDataAsync();
+            Assert.Equal(["""STATS_DAILY {"process":"steam","days":90}""", "STATS_TOP 90"], sent);
+            Assert.Equal(3, vm.HistoryXAxes[0].Labels!.Count);
+            Assert.Equal("opennetlimit-history-daily.csv", vm.ExportFileName);
+
+            vm.Is12Months = true;
+            sent.Clear();
+            await vm.LoadDataAsync();
+            var days = HistoryViewModel.DaysBack(HistorySpan.Last12Months, DateTime.UtcNow);
+            Assert.Equal([$$"""STATS_DAILY {"process":"steam","days":{{days}}}""", $"STATS_TOP {days}"], sent);
+            Assert.Equal(["2026-10", "2026-11"], await ExportedPeriods(vm));
+            Assert.Equal([1.0, 5.0], Points(vm, 0));
+            Assert.Equal([1.0, 1.0], Points(vm, 1));
+            Assert.Equal("opennetlimit-history-monthly.csv", vm.ExportFileName);
+
+            vm.SelectedProcess = "ALL";
+            sent.Clear();
+            await vm.LoadDataAsync();
+            Assert.Equal($$"""STATS_DAILY {"process":null,"days":{{days}}}""", sent[0]);
+        });
+
+        static IEnumerable<double?> Points(HistoryViewModel vm, int series) =>
+            ((IEnumerable<LiveChartsCore.Defaults.ObservableValue>)vm.HistorySeries[series].Values!).Select(point => point.Value);
+
+        static async Task<string[]> ExportedPeriods(HistoryViewModel vm)
+        {
+            var path = Path.Combine(Path.GetTempPath(), $"onl-history-{Guid.NewGuid():N}.csv");
+            try
+            {
+                await vm.ExportToAsync(path);
+                return [.. File.ReadAllLines(path).Skip(1).Select(row => row.Split(',')[1])];
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
+    [Fact]
+    public void TwelveMonths_IsThereOnlyWhenMoreThan90DaysAreKept()
+    {
+        WpfApp.Run(() =>
+        {
+            using var vm = new HistoryViewModel(_ => Task.FromResult<string?>("[]"), () => true);
+            Assert.False(vm.CanShow12Months);
+            Assert.Equal(LocalizationManager.Format("History_Span12mHint", 90), vm.TwelveMonthsHint);
+
+            vm.DaysKept = HistoryRetention.Keep;
+            Assert.True(vm.CanShow12Months);
+            Assert.Null(vm.TwelveMonthsHint);
+            vm.Is12Months = true;
+            vm.DaysKept = 180;
+            Assert.True(vm.Is12Months);
+
+            // Set back to 90 days while it's open.
+            var changed = new List<string?>();
+            vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+            vm.DaysKept = 90;
+            Assert.True(vm.Is90Days);
+            Assert.False(vm.CanShow12Months);
+            Assert.Contains(nameof(HistoryViewModel.CanShow12Months), changed);
+            Assert.Contains(nameof(HistoryViewModel.TwelveMonthsHint), changed);
+        });
+    }
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("es")]
+    [InlineData("zh-Hans")]
+    public void TheHistoryHeader_FitsTheSmallestWindow(string language)
+    {
+        var original = LocalizationManager.CurrentCultureCode;
+        try
+        {
+            LocalizationManager.SetCulture(language, save: false);
+            WpfApp.Run(() =>
+            {
+                var window = new OpenNetLimit.UI.MainWindow();
+                try
+                {
+                    var tab = (TabItem)window.FindName("HistoryTab");
+                    var content = (FrameworkElement)tab.Content;
+                    // The window's smallest width without its frame and the margins around the tabs.
+                    content.Measure(new Size(window.MinWidth - 16 - 48, 500));
+                    content.Arrange(new Rect(0, 0, window.MinWidth - 16 - 48, 500));
+                    content.UpdateLayout();
+
+                    var heading = (StackPanel)window.FindName("HistoryHeading");
+                    var choices = (StackPanel)window.FindName("HistoryChoices");
+                    Assert.Same(choices, ((RadioButton)window.FindName("History12MonthsRadio")).Parent);
+                    var room = ((FrameworkElement)choices.Parent).ActualWidth;
+                    var headingRoom = heading.ActualWidth;
+                    foreach (UIElement part in heading.Children.Cast<UIElement>().Append(choices))
+                    {
+                        var has = part == choices ? room : headingRoom;
+                        part.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                        Assert.True(part.DesiredSize.Width <= has, $"{part} needs {part.DesiredSize.Width:0} and has {has:0}");
+                    }
+
+                    // And its smallest height still has room for the chart and the table under it.
+                    ((TabControl)tab.Parent).SelectedItem = tab;
+                    var root = (FrameworkElement)window.Content;
+                    root.Measure(new Size(window.MinWidth - 16, window.MinHeight - 39));
+                    root.Arrange(new Rect(0, 0, window.MinWidth - 16, window.MinHeight - 39));
+                    root.UpdateLayout();
+                    var below = (Grid)((Grid)content).Children[1];
+                    var needs = below.RowDefinitions.Sum(row => row.Height.IsStar ? row.MinHeight : row.Height.Value);
+                    Assert.True(below.ActualHeight > 0 && ((Grid)content).RowDefinitions[1].ActualHeight >= needs,
+                        $"The chart and the table need {needs:0} and have {((Grid)content).RowDefinitions[1].ActualHeight:0}");
+                }
+                finally
+                {
+                    window.RequestForceClose();
+                    window.Close();
+                }
+            });
+        }
+        finally
+        {
+            LocalizationManager.SetCulture(original, save: false);
+        }
+    }
+
     [Fact]
     public void HistoryViewModel_SyncsTopApplicationsAcross24h7dAnd30dSpans()
     {

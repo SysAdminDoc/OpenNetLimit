@@ -734,8 +734,13 @@ public partial class MainWindow : Window
                 && _viewModel.IsAdmin
                 && _viewModel.EngineDiagnostics is { ChangesRefused: null }
                 && autoPause is not null;
+            var history = !MarketingCapture.IsEnabled && _viewModel.EngineDiagnostics is not null
+                ? await _viewModel.HistorySettings.ReadAsync()
+                : null;
+            bool canEditHistory = _viewModel.IsAdmin && _viewModel.EngineDiagnostics is { ChangesRefused: null };
 
-            var dialog = new SettingsDialog(currentPrefs, currentStartup, _viewModel.EngineDiagnostics, autoPause, canEditAutoPause)
+            var dialog = new SettingsDialog(currentPrefs, currentStartup, _viewModel.EngineDiagnostics, autoPause, canEditAutoPause,
+                history, canEditHistory)
             {
                 Owner = this
             };
@@ -749,6 +754,9 @@ public partial class MainWindow : Window
                 _viewModel.ShowError(LocalizationManager.Text("Settings_StartupWriteFailed"));
             }
             UpdateTrayPreferenceItems();
+
+            if (dialog.ResultHistoryChange is { } historyChange)
+                await _viewModel.HistorySettings.SaveAsync(historyChange);
 
             if (dialog.ResultAutoPauseConfig is { } updatedAutoPause && autoPause is not null
                 && (updatedAutoPause.Enabled != autoPause.Enabled

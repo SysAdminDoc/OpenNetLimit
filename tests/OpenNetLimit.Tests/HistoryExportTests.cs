@@ -99,6 +99,14 @@ public sealed class HistoryExportTests
     }
 
     [Fact]
+    public void MonthlyPeriods_StartAndEndWhereTheUtcMonthDoes()
+    {
+        var csv = HistoryViewModel.FormatCsv([Entry("steam", "2026-12")], hourly: false, FiveBehind);
+
+        Assert.Equal(Header + "steam,2026-12,2026-11-30 19:00,2026-12-31 19:00,1000,200\r\n", csv);
+    }
+
+    [Fact]
     public void ProcessNames_ThatLookLikeFormulas_ExportAsText()
     {
         var csv = HistoryViewModel.FormatCsv(
@@ -129,6 +137,8 @@ public sealed class HistoryExportTests
         var american = System.Globalization.CultureInfo.GetCultureInfo("en-US");
         Assert.Equal("9 AM", HistoryViewModel.FormatLabel("2026-12-18T14", isHourly: true, FiveBehind, american));
         Assert.Equal("Dec 18", HistoryViewModel.FormatLabel("2026-12-18", isHourly: false, FiveBehind, american));
+        Assert.Equal("Dec 2026", HistoryViewModel.FormatLabel("2026-12", isHourly: false, FiveBehind, american));
+        Assert.Equal("2026年12月", HistoryViewModel.FormatLabel("2026-12", isHourly: false, FiveBehind, System.Globalization.CultureInfo.GetCultureInfo("zh-CN")));
     }
 
     [Theory]

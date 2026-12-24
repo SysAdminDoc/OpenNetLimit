@@ -27,7 +27,7 @@ public class TrafficStatsDbTests : IDisposable
         Assert.Empty(_db.GetDailyStats("chrome", 1));
         Assert.Empty(_db.GetTopProcesses(days: 1));
         _db.RecordUsage(Usage(("chrome", 100, 100)));
-        _db.PurgeOlderThan(1);
+        _db.PurgeOlderThan(HistoryRetention.Default);
     }
 
     [Theory]
@@ -42,7 +42,7 @@ public class TrafficStatsDbTests : IDisposable
         try
         {
             _db.RecordUsage(Usage(("chrome", 1000, 500)));
-            _db.PurgeOlderThan(30);
+            _db.PurgeOlderThan(new HistoryRetention { HourlyDays = 30 });
 
             var hour = Assert.Single(_db.GetHourlyStats("chrome", 1)).Period;
             var day = Assert.Single(_db.GetDailyStats("chrome", 1)).Period;
@@ -55,6 +55,111 @@ public class TrafficStatsDbTests : IDisposable
         {
             CultureInfo.CurrentCulture = before;
         }
+    }
+
+    [Theory]
+    [InlineData("en-US")]
+    // A year of 2569 would put every cutoff after every date, and take the whole history.
+    [InlineData("th-TH")]
+    public void Purge_TakesHoursAndDaysAtTheirOwnAge(string culture)
+    {
+        var before = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo(culture);
+        try
+        {
+            WithDbAt(new DateTime(2026, 12, 24, 10, 30, 0, DateTimeKind.Utc), (db, path) =>
+            {
+                db.RecordUsage([
+                    At("2026-11-24T10:00", "steam"), // 30 days and half an hour ago: the hour the limit falls in
+                    At("2026-11-24T09:59", "steam"), // the hour before it
+                    At("2026-09-25T00:00", "steam"), // 90 days ago: the day the limit falls in
+                    At("2026-09-24T23:59", "steam"), // the day before it
+                    At("2026-12-24T10:29", "steam")]);
+
+                db.PurgeOlderThan(new HistoryRetention { HourlyDays = 30, DailyDays = 90 });
+
+                Assert.Equal(["2026-11-24T10", "2026-12-24T10"], Periods(path, "traffic_hourly", "hour_utc"));
+                Assert.Equal(["2026-09-25", "2026-11-24", "2026-12-24"], Periods(path, "traffic_daily", "date_utc"));
+            });
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    [Fact]
+    public void Purge_LeavesDailyTotalsThatAreKeptForGood()
+    {
+        WithDbAt(new DateTime(2036, 12, 24, 10, 30, 0, DateTimeKind.Utc), (db, path) =>
+        {
+            db.RecordUsage([At("2026-12-24T10:00", "steam"), At("2035-12-24T10:00", "steam"), At("2035-12-25T10:00", "steam")]);
+
+            db.PurgeOlderThan(HistoryRetention.Longest);
+
+            Assert.Equal(["2035-12-25T10"], Periods(path, "traffic_hourly", "hour_utc"));
+            Assert.Equal(["2026-12-24", "2035-12-24", "2035-12-25"], Periods(path, "traffic_daily", "date_utc"));
+        });
+    }
+
+    [Fact]
+    public void AYearOfDailyTotals_For200Apps_StaysUnder50MB()
+    {
+        var now = new DateTime(2026, 12, 24, 10, 30, 0, DateTimeKind.Utc);
+        long size = 0;
+        WithDbAt(now, (db, path) =>
+        {
+            db.RecordUsage([.. Enumerable.Range(0, 366).Select(daysAgo => new TrafficUsageDelta
+            {
+                Timestamp = now.AddDays(-daysAgo),
+                Processes = [.. Enumerable.Range(0, 200).Select(app =>
+                    new ProcessUsageDelta((uint)app, $"SomeCompany.Product.Helper{app}", 5_000_000_000 + app, 400_000_000 + app))]
+            })]);
+            db.PurgeOlderThan(new HistoryRetention { HourlyDays = 30, DailyDays = 365 });
+
+            Assert.Equal(366, db.GetDailyStats(null, 365).Count);
+            Assert.Equal(200, db.GetTopProcesses(365, 1000).Count);
+            db.Dispose();
+            size = new FileInfo(path).Length;
+        });
+
+        Assert.InRange(size, 1024 * 1024, 50 * 1024 * 1024);
+    }
+
+    private static TrafficUsageDelta At(string utc, string app) => new()
+    {
+        Timestamp = DateTime.ParseExact(utc, "yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal),
+        Processes = [new ProcessUsageDelta(1, app, 1000, 100)]
+    };
+
+    /// <summary>Runs <paramref name="test"/> on a new database that takes <paramref name="utcNow"/> for the time.</summary>
+    private static void WithDbAt(DateTime utcNow, Action<TrafficStatsDb, string> test)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"onl_test_{Guid.NewGuid()}.db");
+        try
+        {
+            using var db = new TrafficStatsDb(path, () => utcNow);
+            test(db, path);
+        }
+        finally
+        {
+            foreach (var suffix in new[] { "", "-wal", "-shm" })
+                try { File.Delete(path + suffix); } catch (IOException) { }
+        }
+    }
+
+    private static List<string> Periods(string path, string table, string column)
+    {
+        using var raw = new SqliteConnection($"Data Source={path};Pooling=False");
+        raw.Open();
+        using var read = raw.CreateCommand();
+        read.CommandText = $"SELECT DISTINCT {column} FROM {table} ORDER BY {column};";
+        using var rows = read.ExecuteReader();
+        var periods = new List<string>();
+        while (rows.Read())
+            periods.Add(rows.GetString(0));
+        return periods;
     }
 
     [Theory]

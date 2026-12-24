@@ -473,7 +473,7 @@
   <data name="Settings_GeoIpLabel" xml:space="preserve"><value>GeoIP</value></data>
   <data name="Settings_GeoIpFailed" xml:space="preserve"><value>No se pudo cargar la base de datos de países, así que las reglas por país no se aplican</value></data>
   <data name="Settings_ApiKeyLabel" xml:space="preserve"><value>Clave de API REST</value></data>
-  <data name="Settings_RetentionLabel" xml:space="preserve"><value>Retención del historial</value></data>
+  <data name="Settings_RetentionLabel" xml:space="preserve"><value>Historial de tráfico</value></data>
   <data name="Settings_StatusConfigured" xml:space="preserve"><value>Configurado</value></data>
   <data name="Settings_StatusNotConfigured" xml:space="preserve"><value>Sin configurar</value></data>
   <data name="Settings_StatusEnabled" xml:space="preserve"><value>Activado</value></data>
@@ -646,4 +646,16 @@
   <data name="RuleEditor_PortMissing" xml:space="preserve"><value>Hay una coma sin un puerto al lado.</value></data>
   <data name="RuleEditor_PortOutOfRange" xml:space="preserve"><value>El puerto {0} no existe. Los puertos van del 1 al 65535.</value></data>
   <data name="RuleEditor_PortBackwards" xml:space="preserve"><value>El intervalo {0} está al revés. El puerto más bajo va primero.</value></data>
+  <data name="Settings_HistoryHourly" xml:space="preserve"><value>Guardar el detalle por hora</value></data>
+  <data name="Settings_HistoryDaily" xml:space="preserve"><value>Guardar los totales diarios</value></data>
+  <data name="Settings_HistoryAlways" xml:space="preserve"><value>Siempre</value></data>
+  <data name="Settings_HistoryHint" xml:space="preserve"><value>El gráfico de 24 horas usa el detalle por hora. Los más largos usan los totales diarios, que ocupan mucho menos. Lo que sea más antiguo se elimina una vez al día.</value></data>
+  <data name="History_Span90d" xml:space="preserve"><value>90 días</value></data>
+  <data name="History_Span12m" xml:space="preserve"><value>12 meses</value></data>
+  <data name="History_Span12mHint" xml:space="preserve"><value>Los totales diarios se guardan {0} días. Para ver 12 meses, guárdalos más tiempo en Configuración.</value></data>
+  <data name="History_RemovesHourly" xml:space="preserve"><value>La próxima limpieza, después del {1}, eliminará el detalle por hora de más de {0} días.</value></data>
+  <data name="History_RemovesDaily" xml:space="preserve"><value>La próxima limpieza, después del {1}, eliminará los totales diarios de más de {0} días.</value></data>
+  <data name="History_RemovesBoth" xml:space="preserve"><value>La próxima limpieza, después del {2}, eliminará el detalle por hora de más de {0} días y los totales diarios de más de {1} días.</value></data>
+  <data name="History_Restored" xml:space="preserve"><value>El historial de tráfico se guarda tanto tiempo como antes. No se eliminó nada.</value></data>
+  <data name="History_RestoredLate" xml:space="preserve"><value>El historial de tráfico se guarda tanto tiempo como antes, pero la limpieza del {0} ya había eliminado la parte más antigua.</value></data>
 </root>

@@ -63,6 +63,23 @@
                     </StackPanel>
                 </Border>
 
+                <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Loc Settings_RetentionLabel}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
+                        <DockPanel Margin="0,0,0,8">
+                            <ComboBox x:Name="HourlyKeptCombo" DockPanel.Dock="Right" Width="160" ToolTipService.ShowOnDisabled="True"
+                                      AutomationProperties.Name="{loc:Loc Settings_HistoryHourly}"/>
+                            <TextBlock Text="{loc:Loc Settings_HistoryHourly}" Style="{StaticResource RowLabel}" Width="Auto"/>
+                        </DockPanel>
+                        <DockPanel>
+                            <ComboBox x:Name="DailyKeptCombo" DockPanel.Dock="Right" Width="160" ToolTipService.ShowOnDisabled="True"
+                                      AutomationProperties.Name="{loc:Loc Settings_HistoryDaily}"/>
+                            <TextBlock Text="{loc:Loc Settings_HistoryDaily}" Style="{StaticResource RowLabel}" Width="Auto"/>
+                        </DockPanel>
+                        <TextBlock x:Name="HistoryHintText" Text="{loc:Loc Settings_HistoryHint}" Style="{StaticResource FieldHint}"/>
+                    </StackPanel>
+                </Border>
+
                 <!-- What the service is set up with. Nothing here can be changed, and no key is shown. -->
                 <Border Style="{StaticResource CardBorder}">
                     <StackPanel>
@@ -75,13 +92,9 @@
                             <TextBlock Text="{loc:Loc Settings_GeoIpLabel}" Style="{StaticResource RowLabel}" Width="160" VerticalAlignment="Top"/>
                             <TextBlock x:Name="GeoIpStatusText" FontWeight="SemiBold" TextWrapping="Wrap"/>
                         </DockPanel>
-                        <DockPanel Margin="0,0,0,6">
+                        <DockPanel>
                             <TextBlock Text="{loc:Loc Settings_ApiKeyLabel}" Style="{StaticResource RowLabel}" Width="160" VerticalAlignment="Top"/>
                             <TextBlock x:Name="ApiKeyStatusText" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                        </DockPanel>
-                        <DockPanel Margin="0,0,0,0">
-                            <TextBlock Text="{loc:Loc Settings_RetentionLabel}" Style="{StaticResource RowLabel}" Width="160" VerticalAlignment="Top"/>
-                            <TextBlock x:Name="RetentionStatusText" FontWeight="SemiBold" TextWrapping="Wrap"/>
                         </DockPanel>
                         <TextBlock Text="{loc:Loc Settings_IntegrationsNote}" Style="{StaticResource FieldHint}" Margin="0,10,0,0"/>
                     </StackPanel>

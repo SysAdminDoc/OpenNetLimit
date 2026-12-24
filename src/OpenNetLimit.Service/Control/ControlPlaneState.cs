@@ -60,6 +60,12 @@ public sealed class ControlPlaneState
     /// </summary>
     public Func<WholePcLimitChange, WholePcLimit>? PcLimitChangeHandler { get; set; }
 
+    /// <summary>How long history is kept, and when what's older is removed.</summary>
+    public Func<HistoryRetentionStatus>? HistoryRetentionProvider { get; set; }
+
+    /// <summary>Changes how long history is kept, keeps that for the next start and returns it with what was set before.</summary>
+    public Func<HistoryRetentionChange, HistoryRetentionStatus>? HistoryRetentionHandler { get; set; }
+
     /// <summary>The open connections of one process, or every process's when it's null.</summary>
     public Func<uint?, IReadOnlyList<OpenConnection>>? OpenConnectionsProvider { get; set; }
 
@@ -96,6 +102,8 @@ public sealed class ControlPlaneState
 
     public WholePcLimit GetPcLimit() => PcLimitProvider?.Invoke() ?? WholePcLimit.Off;
 
+    public HistoryRetentionStatus GetHistoryRetention() => HistoryRetentionProvider?.Invoke() ?? new HistoryRetentionStatus();
+
     public IReadOnlyList<OpenConnection> GetOpenConnections(uint? processId) =>
         OpenConnectionsProvider?.Invoke(processId) ?? [];
 
@@ -121,6 +129,9 @@ public sealed class ControlPlaneState
     public DiagnosticInfo Stamp(DiagnosticInfo diag)
     {
         diag.HistoryProblem = HistoryProblem;
+        var kept = GetHistoryRetention();
+        diag.StatsRetentionDays = kept.DailyDays;
+        diag.StatsHourlyRetentionDays = kept.HourlyDays;
         IntegrationStatusStamper?.Invoke(diag);
         return diag;
     }

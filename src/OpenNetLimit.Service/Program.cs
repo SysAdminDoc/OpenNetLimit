@@ -94,7 +94,6 @@ builder.Services.AddSingleton(services =>
                 diag.GeoIpSource = geo.Enabled ? "FreeIPAPI" : null;
             }
             diag.ApiKeyConfigured = !string.IsNullOrWhiteSpace(rest.ApiKey);
-            diag.StatsRetentionDays = 90;
         }
     };
 });

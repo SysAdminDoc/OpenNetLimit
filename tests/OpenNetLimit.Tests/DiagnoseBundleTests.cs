@@ -225,6 +225,7 @@ public sealed class DiagnoseBundleTests : IDisposable
         File.WriteAllText(Path.Combine(dataDir, "quotas.json"),
             """{"version":1,"quotas":[{"ruleId":"7d3c1c55-1f0e-4a43-9a32-2f3f1b0f5a10","processName":"secretapp","usedBytes":5}]}""");
         File.WriteAllText(Path.Combine(dataDir, "ask-mode.json"), """{"enabled":true}""");
+        File.WriteAllText(Path.Combine(dataDir, "history.json"), """{"hourlyDays":30,"dailyDays":0}""");
         File.WriteAllText(Path.Combine(dataDir, "pc-limit.json"), """{"downloadBytesPerSecond":1048576,"uploadBytesPerSecond":0}""");
         File.WriteAllText(Path.Combine(dataDir, "rules.json"),
             """[{"processName":"secretapp","action":"Limit"}]""");
@@ -257,6 +258,7 @@ public sealed class DiagnoseBundleTests : IDisposable
         Assert.Contains("data/alerts.json", names);
         Assert.Contains("data/quotas.json", names);
         Assert.Contains("data/ask-mode.json", names);
+        Assert.Contains("data/history.json", names);
         Assert.Contains("data/pc-limit.json", names);
         // App-identifying files must NOT be included without --include-apps.
         Assert.DoesNotContain("rules.json", names);

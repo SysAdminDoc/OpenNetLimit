@@ -8,14 +8,16 @@ public sealed class TrafficStatsDb : IDisposable
 {
     private readonly SqliteConnection _connection;
     private readonly object _dbLock = new();
+    private readonly Func<DateTime> _utcNow;
     private bool _disposed;
     private const string NameCollation = "APP_NAME";
 
     private static string HourKey(DateTime utc) => utc.ToString("yyyy-MM-dd'T'HH", CultureInfo.InvariantCulture);
     private static string DayKey(DateTime utc) => utc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-    public TrafficStatsDb(string dbPath)
+    public TrafficStatsDb(string dbPath, Func<DateTime>? utcNow = null)
     {
+        _utcNow = utcNow ?? (() => DateTime.UtcNow);
         var dir = Path.GetDirectoryName(dbPath);
         if (dir is not null)
             Directory.CreateDirectory(dir);
@@ -205,7 +207,7 @@ public sealed class TrafficStatsDb : IDisposable
         {
             if (_disposed)
                 return [];
-            var since = HourKey(DateTime.UtcNow.AddHours(-hours));
+            var since = HourKey(_utcNow().AddHours(-hours));
             using var cmd = _connection.CreateCommand();
 
             if (processName is not null)
@@ -279,7 +281,7 @@ public sealed class TrafficStatsDb : IDisposable
         {
             if (_disposed)
                 return [];
-            var since = DayKey(DateTime.UtcNow.AddDays(-days));
+            var since = DayKey(_utcNow().AddDays(-days));
             using var cmd = _connection.CreateCommand();
 
             if (processName is not null)
@@ -323,7 +325,7 @@ public sealed class TrafficStatsDb : IDisposable
             if (days == 1)
             {
                 // Keep 24h top-apps aligned with GetHourlyStats (last 24 UTC hours, not 2 calendar days).
-                var sinceHour = HourKey(DateTime.UtcNow.AddHours(-24));
+                var sinceHour = HourKey(_utcNow().AddHours(-24));
                 cmd.CommandText = """
                     SELECT MIN(process_name) as process_name,
                         SUM(bytes_received) as total_received,
@@ -338,7 +340,7 @@ public sealed class TrafficStatsDb : IDisposable
             }
             else
             {
-                var since = DayKey(DateTime.UtcNow.AddDays(-days));
+                var since = DayKey(_utcNow().AddDays(-days));
                 cmd.CommandText = """
                     SELECT MIN(process_name) as process_name,
                         SUM(bytes_received) as total_received,
@@ -368,15 +370,18 @@ public sealed class TrafficStatsDb : IDisposable
         }
     }
 
-    public void PurgeOlderThan(int days = 90)
+    /// <summary>
+    /// Removes the hours and the days that started longer ago than <paramref name="keep"/> says.
+    /// The hour and the day the limit falls in stay whole.
+    /// </summary>
+    public void PurgeOlderThan(HistoryRetention keep)
     {
         lock (_dbLock)
         {
             if (_disposed)
                 return;
-            var cutoff = DateTime.UtcNow.AddDays(-days);
-            var hourCutoff = HourKey(cutoff);
-            var dateCutoff = DayKey(cutoff);
+            var now = _utcNow();
+            var hourCutoff = HourKey(now.AddDays(-keep.HourlyDays));
 
             using var transaction = _connection.BeginTransaction();
             try
@@ -387,11 +392,14 @@ public sealed class TrafficStatsDb : IDisposable
                 cmd.Parameters.AddWithValue("@hourCutoff", hourCutoff);
                 cmd.ExecuteNonQuery();
 
-                using var cmd2 = _connection.CreateCommand();
-                cmd2.Transaction = transaction;
-                cmd2.CommandText = "DELETE FROM traffic_daily WHERE date_utc < @dateCutoff";
-                cmd2.Parameters.AddWithValue("@dateCutoff", dateCutoff);
-                cmd2.ExecuteNonQuery();
+                if (keep.DailyDays != HistoryRetention.Keep)
+                {
+                    using var cmd2 = _connection.CreateCommand();
+                    cmd2.Transaction = transaction;
+                    cmd2.CommandText = "DELETE FROM traffic_daily WHERE date_utc < @dateCutoff";
+                    cmd2.Parameters.AddWithValue("@dateCutoff", DayKey(now.AddDays(-keep.DailyDays)));
+                    cmd2.ExecuteNonQuery();
+                }
 
                 transaction.Commit();
             }

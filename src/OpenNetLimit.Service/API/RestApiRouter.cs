@@ -72,6 +72,7 @@ public sealed class RestApiRouter
             (path.StartsWith("/api/v1/rules", StringComparison.OrdinalIgnoreCase) ||
              path.StartsWith("/api/v1/alerts/rules", StringComparison.OrdinalIgnoreCase) ||
              path.Equals("/api/v1/pc-limit", StringComparison.OrdinalIgnoreCase) ||
+             path.Equals("/api/v1/history", StringComparison.OrdinalIgnoreCase) ||
              path.Equals("/api/v1/auto-pause", StringComparison.OrdinalIgnoreCase) ||
              path.StartsWith("/api/v1/profiles", StringComparison.OrdinalIgnoreCase)))
             return RestApiResponse.Error(503, refused, JsonOptions);
@@ -167,6 +168,10 @@ public sealed class RestApiRouter
             // change, so one to includeLan that lands at the same moment isn't undone.
             "/api/v1/pc-limit" when method == "DELETE" =>
                 ChangePcLimit(new WholePcLimitChange { DownloadBytesPerSecond = 0, UploadBytesPerSecond = 0 }),
+            "/api/v1/history" when method == "GET" =>
+                RestApiResponse.Json(200, _controlPlane.GetHistoryRetention(), JsonOptions),
+            "/api/v1/history" when method == "PUT" =>
+                SetHistoryRetention(request.Body),
             "/api/v1/engine/resume" when method == "POST" =>
                 _controlPlane.ResumeHandler is { } resume
                     ? RestApiResponse.Json(200, await resume(ct), JsonOptions)
@@ -417,6 +422,15 @@ public sealed class RestApiRouter
         _controlPlane.PcLimitChangeHandler is { } apply
             ? RestApiResponse.Json(200, apply(change), JsonOptions)
             : RestApiResponse.Error(503, "engine control unavailable", JsonOptions);
+
+    private RestApiResponse SetHistoryRetention(string body)
+    {
+        if (HistoryRetentionChange.Parse(body, out var problem) is not { } change)
+            return RestApiResponse.Error(400, problem!, JsonOptions);
+        return _controlPlane.HistoryRetentionHandler is { } apply
+            ? RestApiResponse.Json(200, apply(change), JsonOptions)
+            : RestApiResponse.Error(503, "history settings unavailable", JsonOptions);
+    }
 
     private RestApiResponse AddAlertRule(string body)
     {

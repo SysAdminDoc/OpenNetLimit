@@ -82,7 +82,9 @@ public partial class App : System.Windows.Application
                         startMinimized: true,
                         diagnostics: MarketingFixtures.DiagnosticsFixture,
                         autoPauseConfig: MarketingFixtures.AutoPauseFixture,
-                        canEditAutoPause: true).Show();
+                        canEditAutoPause: true,
+                        history: MarketingFixtures.HistoryRetentionFixture,
+                        canEditHistory: true).Show();
                     return;
                 case "rule-editor":
                     new RuleEditorDialog(

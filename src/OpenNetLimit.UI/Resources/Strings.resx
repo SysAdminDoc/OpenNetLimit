@@ -473,7 +473,7 @@
   <data name="Settings_GeoIpLabel" xml:space="preserve"><value>GeoIP</value></data>
   <data name="Settings_GeoIpFailed" xml:space="preserve"><value>The country database couldn't be loaded, so rules on countries don't apply</value></data>
   <data name="Settings_ApiKeyLabel" xml:space="preserve"><value>REST API key</value></data>
-  <data name="Settings_RetentionLabel" xml:space="preserve"><value>History retention</value></data>
+  <data name="Settings_RetentionLabel" xml:space="preserve"><value>Traffic history</value></data>
   <data name="Settings_StatusConfigured" xml:space="preserve"><value>Set up</value></data>
   <data name="Settings_StatusNotConfigured" xml:space="preserve"><value>Not set up</value></data>
   <data name="Settings_StatusEnabled" xml:space="preserve"><value>On</value></data>
@@ -646,4 +646,16 @@
   <data name="RuleEditor_PortMissing" xml:space="preserve"><value>There's a comma with no port beside it.</value></data>
   <data name="RuleEditor_PortOutOfRange" xml:space="preserve"><value>Port {0} doesn't exist. Ports go from 1 to 65535.</value></data>
   <data name="RuleEditor_PortBackwards" xml:space="preserve"><value>The range {0} is backwards. The lower port goes first.</value></data>
+  <data name="Settings_HistoryHourly" xml:space="preserve"><value>Keep hourly detail</value></data>
+  <data name="Settings_HistoryDaily" xml:space="preserve"><value>Keep daily totals</value></data>
+  <data name="Settings_HistoryAlways" xml:space="preserve"><value>Always</value></data>
+  <data name="Settings_HistoryHint" xml:space="preserve"><value>The 24-hour chart uses hourly detail. Longer ones use daily totals, which take far less room. What's older than this is removed once a day.</value></data>
+  <data name="History_Span90d" xml:space="preserve"><value>90 days</value></data>
+  <data name="History_Span12m" xml:space="preserve"><value>12 months</value></data>
+  <data name="History_Span12mHint" xml:space="preserve"><value>Daily totals are kept for {0} days. To see 12 months, keep them longer in Settings.</value></data>
+  <data name="History_RemovesHourly" xml:space="preserve"><value>The next cleanup, after {1}, removes hourly detail older than {0} days.</value></data>
+  <data name="History_RemovesDaily" xml:space="preserve"><value>The next cleanup, after {1}, removes daily totals older than {0} days.</value></data>
+  <data name="History_RemovesBoth" xml:space="preserve"><value>The next cleanup, after {2}, removes hourly detail older than {0} days and daily totals older than {1} days.</value></data>
+  <data name="History_Restored" xml:space="preserve"><value>Traffic history is kept as long as before. Nothing was removed.</value></data>
+  <data name="History_RestoredLate" xml:space="preserve"><value>Traffic history is kept as long as before, but the cleanup at {0} had already removed the older part.</value></data>
 </root>

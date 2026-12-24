@@ -672,7 +672,7 @@ public class PipeServer
     private static readonly HashSet<string> RuleChanges = new(StringComparer.OrdinalIgnoreCase)
     {
         "ADD_RULE", "REMOVE_RULE", "UPDATE_RULE", "IMPORT_RULES", "ADD_ALERT_RULE", "UPDATE_ALERT_RULE", "REMOVE_ALERT_RULE",
-        "SET_PC_LIMIT", "CHANGE_PC_LIMIT", "SET_AUTO_PAUSE", "ADD_PROFILE", "USE_PROFILE", "DELETE_PROFILE"
+        "SET_PC_LIMIT", "CHANGE_PC_LIMIT", "SET_AUTO_PAUSE", "ADD_PROFILE", "USE_PROFILE", "DELETE_PROFILE", "SET_HISTORY"
     };
 
     internal async Task<string> ProcessCommandAsync(string action, string payload, CancellationToken ct)
@@ -722,6 +722,8 @@ public class PipeServer
             "PC_LIMIT" => Task.FromResult(JsonSerializer.Serialize(_controlPlane.GetPcLimit(), JsonOptions)),
             "SET_PC_LIMIT" => Task.FromResult(SetPcLimit(payload)),
             "CHANGE_PC_LIMIT" => Task.FromResult(ChangePcLimit(payload)),
+            "HISTORY" => Task.FromResult(JsonSerializer.Serialize(_controlPlane.GetHistoryRetention(), JsonOptions)),
+            "SET_HISTORY" => Task.FromResult(SetHistoryRetention(payload)),
             "CONNECTIONS" => Task.FromResult(GetOpenConnections(payload)),
             "ASK" => Task.FromResult(JsonSerializer.Serialize(_controlPlane.GetAskStatus(), JsonOptions)),
             "SET_ASK_MODE" => Task.FromResult(SetAskMode(payload)),
@@ -954,6 +956,15 @@ public class PipeServer
             : ErrorResponse(problem!);
     }
 
+    private string SetHistoryRetention(string payload)
+    {
+        if (_controlPlane.HistoryRetentionHandler is not { } change)
+            return ErrorResponse("history settings unavailable");
+        return HistoryRetentionChange.Parse(payload, out var problem) is { } parsed
+            ? JsonSerializer.Serialize(change(parsed), JsonOptions)
+            : ErrorResponse(problem!);
+    }
+
     private string AddAlertRule(string payload)
     {
         try
@@ -1117,13 +1128,33 @@ public class PipeServer
         return JsonSerializer.Serialize(entries, JsonOptions);
     }
 
+    /// <summary>
+    /// The last 30 days, of one program when the payload names it, or as far back as
+    /// <c>{"process": "steam", "days": 365}</c> says. No program's name can have a quote in it.
+    /// </summary>
     private string GetStatsDaily(string payload)
     {
         if (_controlPlane.StatsProvider is not { } stats) return ErrorResponse("stats unavailable");
-        var processName = string.IsNullOrWhiteSpace(payload) ? null : ProcessNames.Normalize(payload);
-        var entries = stats.GetDailyStats(processName);
+        var query = new DailyStatsQuery(payload);
+        if (payload.StartsWith('{') && payload.Contains('"'))
+        {
+            try
+            {
+                query = JsonSerializer.Deserialize<DailyStatsQuery>(payload, JsonOptions)!;
+            }
+            catch (JsonException ex)
+            {
+                return ErrorResponse($"invalid JSON: {ex.Message}");
+            }
+            if (query.Days <= 0)
+                return ErrorResponse("invalid days");
+        }
+        var processName = string.IsNullOrWhiteSpace(query.Process) ? null : ProcessNames.Normalize(query.Process);
+        var entries = stats.GetDailyStats(processName, Math.Min(query.Days, HistoryRetention.MaxDailyDays));
         return JsonSerializer.Serialize(entries, JsonOptions);
     }
+
+    private sealed record DailyStatsQuery(string? Process, int Days = 30);
 
     private string GetStatsTop(string payload)
     {

@@ -327,6 +327,45 @@ public class PipeServerTests
         }
     }
 
+    [Fact]
+    public async Task DailyStats_GoAsFarBackAsAsked()
+    {
+        var dbPath = Path.Combine(Path.GetTempPath(), $"onl_test_{Guid.NewGuid()}.db");
+        try
+        {
+            using var stats = new TrafficStatsDb(dbPath);
+            foreach (var (daysAgo, bytes) in new[] { (0, 1111), (60, 2222), (300, 3333) })
+            {
+                stats.RecordUsage(new TrafficUsageDelta
+                {
+                    Timestamp = DateTime.UtcNow.AddDays(-daysAgo),
+                    Processes = [new ProcessUsageDelta(1, "steam", bytes, 0), new ProcessUsageDelta(2, "{odd}", 7, 0)]
+                });
+            }
+            var server = CreateServer(new RuleEngine(), new RecordingLogger(), "unused", new ControlPlaneState { StatsProvider = stats });
+            Task<string> Daily(string payload) => server.ProcessCommandAsync("STATS_DAILY", payload, CancellationToken.None);
+
+            var plain = await Daily("steam");
+            Assert.Contains("1111", plain);
+            Assert.DoesNotContain("2222", plain);
+            var ninety = await Daily("""{"process":"Steam.exe","days":90}""");
+            Assert.Contains("2222", ninety);
+            Assert.DoesNotContain("3333", ninety);
+            Assert.Contains("3333", await Daily("""{"process":"steam","days":365}"""));
+            // Every app, and a program that happens to be called {odd}.
+            Assert.Contains("3340", await Daily("""{"process":null,"days":365}"""));
+            Assert.Contains("\"bytesReceived\":7", await Daily("{odd}"));
+            Assert.Contains("invalid days", await Daily("""{"days":0}"""));
+            Assert.Contains("invalid JSON", await Daily("""{"days":"""));
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            foreach (var suffix in new[] { "", "-wal", "-shm" })
+                try { File.Delete(dbPath + suffix); } catch (IOException) { }
+        }
+    }
+
     [Theory]
     [InlineData("""{"downloadBytesPerSecond":-1}""", "negative")]
     [InlineData("""{"downloadBytesPerSecond":""", "invalid JSON")]

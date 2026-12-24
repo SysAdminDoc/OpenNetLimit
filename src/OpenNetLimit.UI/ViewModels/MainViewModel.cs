@@ -442,6 +442,9 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         return null;
     }
 
+    /// <summary>How long the service keeps history, which Settings shows and changes.</summary>
+    internal HistoryRetentionEditor HistorySettings { get; }
+
     public ObservableCollection<string> Profiles { get; } = [ProfilesState.DefaultProfileName];
     private string _activeProfile = ProfilesState.DefaultProfileName;
     private bool _profileCommandRunning;
@@ -900,6 +903,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         ConnectionLogViewModel = new ConnectionLogViewModel(_client);
         RulesViewModel = new RulesViewModel(command => _client.SendCommandAsync(command));
         HistoryViewModel.NoticeRaised += Notice.Show;
+        HistorySettings = new HistoryRetentionEditor(command => _client.SendCommandAsync(command), Notice);
         ConnectionLogViewModel.NoticeRaised += Notice.Show;
         RulesViewModel.NoticeRaised += Notice.Show;
         _appLimits = new AppLimitActions(command => _client.SendCommandAsync(command), () => _engineStatus);
@@ -1121,6 +1125,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             if (diagnostics is not null)
             {
                 ApplyEngineStatus(diagnostics, announceUnload: true);
+                HistoryViewModel.DaysKept = diagnostics.StatsRetentionDays;
+                HistorySettings.WithdrawUndoIfLate(DateTime.UtcNow);
                 ActiveRuleCount = diagnostics.ActiveRules;
             }
 

@@ -99,6 +99,13 @@ public sealed class NoticeViewModel : INotifyPropertyChanged
         Dismiss();
     }
 
+    /// <summary>Takes <paramref name="notice"/> away if it's still up, once its button can't do anything anymore.</summary>
+    public void Withdraw(Notice notice)
+    {
+        if (ReferenceEquals(_current, notice))
+            Dismiss();
+    }
+
     /// <summary>An error about a service that has come back since says nothing useful anymore.</summary>
     public void DismissError()
     {

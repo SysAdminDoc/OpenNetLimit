@@ -10,14 +10,24 @@ public partial class SettingsDialog : Window
     public UiPreferencesData ResultPreferences { get; private set; }
     public bool ResultStartMinimized { get; private set; }
     public AutoPauseConfig? ResultAutoPauseConfig { get; private set; }
+
+    /// <summary>What was picked for how long history is kept, or null when it's as it was.</summary>
+    public HistoryRetentionChange? ResultHistoryChange { get; private set; }
+
+    private static readonly int[] HourlyChoices = [30, 60, 90, 180, 365];
+    private static readonly int[] DailyChoices = [90, 180, 365, 730, HistoryRetention.Keep];
+
     private readonly bool _canEditAutoPause;
+    private readonly HistoryRetention? _editedHistory;
 
     public SettingsDialog(
         UiPreferencesData preferences,
         bool startMinimized,
         DiagnosticInfo? diagnostics,
         AutoPauseConfig? autoPauseConfig = null,
-        bool canEditAutoPause = false)
+        bool canEditAutoPause = false,
+        HistoryRetentionStatus? history = null,
+        bool canEditHistory = false)
     {
         LocalizationManager.ApplyFlowDirection(this);
         InitializeComponent();
@@ -49,16 +59,54 @@ public partial class SettingsDialog : Window
             AutoPauseProcessesBox.ToolTip = readOnly;
         }
 
+        FillHistoryChoices(HourlyKeptCombo, HourlyChoices, history?.HourlyDays);
+        FillHistoryChoices(DailyKeptCombo, DailyChoices, history?.DailyDays);
+        if (canEditHistory)
+            _editedHistory = history?.Retention;
+        HourlyKeptCombo.IsEnabled = DailyKeptCombo.IsEnabled = _editedHistory is not null;
+        if (_editedHistory is null)
+            HistoryHintText.Text = LocalizationManager.Text("Settings_AutoPauseReadOnly");
+
         PopulateIntegrationStatus(diagnostics);
     }
 
-    internal static (string VirusTotal, string GeoIp, string ApiKey, string Retention) FormatIntegrationStatus(
+    /// <summary>How long one kind of history can be kept, worded for a list.</summary>
+    internal sealed record HistoryChoice(int Days)
+    {
+        public override string ToString() => Days == HistoryRetention.Keep
+            ? LocalizationManager.Text("Settings_HistoryAlways")
+            : LocalizationManager.Format("Settings_RetentionDays", Days);
+    }
+
+    /// <summary>
+    /// Lists the choices and picks what's set, which `onl` can have made a number that isn't one
+    /// of them. Empty when what's set isn't known.
+    /// </summary>
+    private static void FillHistoryChoices(System.Windows.Controls.ComboBox combo, int[] choices, int? kept)
+    {
+        if (kept is not { } days)
+            return;
+        combo.ItemsSource = choices.Append(days).Distinct()
+            .OrderBy(choice => choice == HistoryRetention.Keep ? int.MaxValue : choice)
+            .Select(choice => new HistoryChoice(choice)).ToList();
+        combo.SelectedItem = new HistoryChoice(days);
+    }
+
+    internal HistoryRetentionChange? PickedHistoryChange()
+    {
+        if (_editedHistory is not { } shown || HourlyKeptCombo.SelectedItem is not HistoryChoice hourly || DailyKeptCombo.SelectedItem is not HistoryChoice daily)
+            return null;
+        var change = HistoryRetentionChange.Between(shown, new HistoryRetention { HourlyDays = hourly.Days, DailyDays = daily.Days });
+        return change.IsEmpty ? null : change;
+    }
+
+    internal static (string VirusTotal, string GeoIp, string ApiKey) FormatIntegrationStatus(
         DiagnosticInfo? diagnostics)
     {
         if (diagnostics is null)
         {
             var unavailable = LocalizationManager.Text("Settings_StatusUnavailable");
-            return (unavailable, unavailable, unavailable, unavailable);
+            return (unavailable, unavailable, unavailable);
         }
 
         var configured = LocalizationManager.Text("Settings_StatusConfigured");
@@ -80,20 +128,16 @@ public partial class SettingsDialog : Window
             // Only a database that was set up and wouldn't load still names a source.
             : string.IsNullOrWhiteSpace(diagnostics.GeoIpSource) ? disabled : LocalizationManager.Text("Settings_GeoIpFailed");
         var apiKey = diagnostics.ApiKeyConfigured ? configured : notConfigured;
-        var retention = diagnostics.StatsRetentionDays > 0
-            ? LocalizationManager.Format("Settings_RetentionDays", diagnostics.StatsRetentionDays)
-            : LocalizationManager.Text("Settings_StatusUnavailable");
 
-        return (vt, geo, apiKey, retention);
+        return (vt, geo, apiKey);
     }
 
     private void PopulateIntegrationStatus(DiagnosticInfo? diagnostics)
     {
-        var (vt, geo, apiKey, retention) = FormatIntegrationStatus(diagnostics);
+        var (vt, geo, apiKey) = FormatIntegrationStatus(diagnostics);
         VirusTotalStatusText.Text = vt;
         GeoIpStatusText.Text = geo;
         ApiKeyStatusText.Text = apiKey;
-        RetentionStatusText.Text = retention;
     }
 
     private void OnAutoPauseProcessesChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
@@ -134,6 +178,7 @@ public partial class SettingsDialog : Window
                 Processes = AutoPauseConfig.ParseProcessList(AutoPauseProcessesBox.Text)
             };
         }
+        ResultHistoryChange = PickedHistoryChange();
         DialogResult = true;
     }
 }

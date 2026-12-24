@@ -11,6 +11,7 @@ using LiveChartsCore.Painting;
 using LiveChartsCore.SkiaSharpView;
 using LiveChartsCore.SkiaSharpView.Painting;
 using OpenNetLimit.Core;
+using OpenNetLimit.Core.Models;
 using OpenNetLimit.UI.Services;
 using SkiaSharp;
 
@@ -20,7 +21,9 @@ public enum HistorySpan
 {
     Last24Hours = 1,
     Last7Days = 7,
-    Last30Days = 30
+    Last30Days = 30,
+    Last90Days = 90,
+    Last12Months = 365
 }
 
 public sealed class TopApplicationRow
@@ -191,6 +194,54 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    public bool Is90Days
+    {
+        get => _selectedSpan == HistorySpan.Last90Days;
+        set
+        {
+            if (value) SelectedSpan = HistorySpan.Last90Days;
+        }
+    }
+
+    public bool Is12Months
+    {
+        get => _selectedSpan == HistorySpan.Last12Months;
+        set
+        {
+            if (value) SelectedSpan = HistorySpan.Last12Months;
+        }
+    }
+
+    private int _daysKept = HistoryRetention.Default.DailyDays;
+
+    /// <summary>
+    /// The days of daily totals the service keeps, 0 for all of them. 12 months is there to pick
+    /// only when it can show more than 90 days does.
+    /// </summary>
+    public int DaysKept
+    {
+        get => _daysKept;
+        set
+        {
+            if (!SetField(ref _daysKept, value))
+                return;
+            OnTwelveMonthsChanged();
+            if (Is12Months && !CanShow12Months)
+                SelectedSpan = HistorySpan.Last90Days;
+        }
+    }
+
+    public bool CanShow12Months => _daysKept == HistoryRetention.Keep || _daysKept > (int)HistorySpan.Last90Days;
+
+    /// <summary>Why 12 months can't be picked, or null when it can.</summary>
+    public string? TwelveMonthsHint => CanShow12Months ? null : LocalizationManager.Format("History_Span12mHint", _daysKept);
+
+    private void OnTwelveMonthsChanged()
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanShow12Months)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(TwelveMonthsHint)));
+    }
+
     public bool IsHourly
     {
         get => _selectedSpan == HistorySpan.Last24Hours;
@@ -221,19 +272,27 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Is24Hours)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Is7Days)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Is30Days)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Is90Days)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Is12Months)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsHourly)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsDaily)));
     }
 
-    /// <summary>What the chart shows, kept for Export, and whether it's hours or days.</summary>
+    /// <summary>What the chart shows, kept for Export, and the range it covers: hours for a day, months for a year, days for the rest.</summary>
     private IReadOnlyList<HistoryEntry> _shown = [];
-    private bool _shownHourly = true;
+    private HistorySpan _shownSpan = HistorySpan.Last24Hours;
+    private bool ShownHourly => _shownSpan == HistorySpan.Last24Hours;
 
     /// <summary>The chart shows a range, so there's something to save.</summary>
     public bool CanExport => _shown.Count > 0;
 
-    /// <summary>The file name Export suggests, which says whether the rows are hours or days.</summary>
-    public string ExportFileName => _shownHourly ? "opennetlimit-history-hourly.csv" : "opennetlimit-history-daily.csv";
+    /// <summary>The file name Export suggests, which says whether the rows are hours, days or months.</summary>
+    public string ExportFileName => _shownSpan switch
+    {
+        HistorySpan.Last24Hours => "opennetlimit-history-hourly.csv",
+        HistorySpan.Last12Months => "opennetlimit-history-monthly.csv",
+        _ => "opennetlimit-history-daily.csv"
+    };
 
     private string? _exportMessage;
 
@@ -254,10 +313,10 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         private set => SetField(ref _exportMessageIsError, value);
     }
 
-    private void Show(IReadOnlyList<HistoryEntry> entries, bool hourly)
+    private void Show(IReadOnlyList<HistoryEntry> entries, HistorySpan span)
     {
         _shown = entries;
-        _shownHourly = hourly;
+        _shownSpan = span;
         DrawChart();
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanExport)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasChartData)));
@@ -277,7 +336,7 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         var (unit, name) = ChartUnit(largest);
         foreach (var entry in _shown)
         {
-            _labels.Add(FormatLabel(entry.Period, _shownHourly, TimeZoneInfo.Local));
+            _labels.Add(FormatLabel(entry.Period, ShownHourly, TimeZoneInfo.Local));
             _receivedPoints.Add(new ObservableValue(entry.BytesReceived / unit));
             _sentPoints.Add(new ObservableValue(entry.BytesSent / unit));
         }
@@ -321,7 +380,7 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         var entries = _shown;
         try
         {
-            await File.WriteAllTextAsync(path, FormatCsv(entries, _shownHourly, TimeZoneInfo.Local),
+            await File.WriteAllTextAsync(path, FormatCsv(entries, ShownHourly, TimeZoneInfo.Local),
                 new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
             ExportMessageIsError = false;
             var file = Path.GetFileName(path);
@@ -404,6 +463,7 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
 
         ExportMessage = null;
         ExportMessageIsError = false;
+        OnTwelveMonthsChanged();
         DrawChart();
         OnStateChanged();
     }
@@ -426,7 +486,7 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
                 BytesSent = (long)(sent[i] * 1024 * 1024)
             });
         }
-        Show(entries, hourly: true);
+        Show(entries, HistorySpan.Last24Hours);
 
         ApplyTopEntries(
         [
@@ -456,20 +516,36 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
 
         SetLoading(true);
         var span = _selectedSpan;
-        var hourly = span == HistorySpan.Last24Hours;
-        var command = hourly ? "STATS_HOURLY" : "STATS_DAILY";
-        var processFilter = _isAllSelected ? "" : $" {_selectedProcess}";
-        var response = await _sendCommand($"{command}{processFilter}");
+        var now = DateTime.UtcNow;
+        var days = DaysBack(span, now);
+        var response = await _sendCommand(ChartCommand(span, days, _isAllSelected ? null : _selectedProcess));
         if (ct.IsCancellationRequested) return;
 
         var rawEntries = ReadList<HistoryEntry>(response);
         _chartFailed = rawEntries is null;
-        Show(rawEntries is null ? [] : FilterEntriesForSpan(rawEntries, span, DateTime.UtcNow), hourly);
+        Show(rawEntries is null ? [] : FilterEntriesForSpan(rawEntries, span, now), span);
 
-        await LoadTopApplicationsAsync(span, ct);
+        await LoadTopApplicationsAsync(days, ct);
         if (!ct.IsCancellationRequested)
             SetLoading(false);
     }
+
+    /// <summary>
+    /// The days to ask the service for. 12 months starts on the first of a month, 11 months before
+    /// this one, so every bar is a whole month up to today.
+    /// </summary>
+    internal static int DaysBack(HistorySpan span, DateTime utcNow) => span == HistorySpan.Last12Months
+        ? (utcNow.Date - new DateTime(utcNow.Year, utcNow.Month, 1).AddMonths(-11)).Days
+        : (int)span;
+
+    /// <summary>The service answers a plain STATS_DAILY with 30 days, and further back only when it's told how far.</summary>
+    private static string ChartCommand(HistorySpan span, int days, string? process) => span switch
+    {
+        HistorySpan.Last90Days or HistorySpan.Last12Months =>
+            $"STATS_DAILY {JsonSerializer.Serialize(new { process, days }, JsonOptions)}",
+        HistorySpan.Last24Hours => process is null ? "STATS_HOURLY" : $"STATS_HOURLY {process}",
+        _ => process is null ? "STATS_DAILY" : $"STATS_DAILY {process}"
+    };
 
     /// <summary>The list a reply holds, or null for no reply, an error, or anything else that isn't one.</summary>
     private static List<T>? ReadList<T>(string? reply)
@@ -486,9 +562,9 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private async Task LoadTopApplicationsAsync(HistorySpan span, CancellationToken ct)
+    private async Task LoadTopApplicationsAsync(int days, CancellationToken ct)
     {
-        var response = await _sendCommand($"STATS_TOP {(int)span}");
+        var response = await _sendCommand(string.Create(CultureInfo.InvariantCulture, $"STATS_TOP {days}"));
         if (ct.IsCancellationRequested) return;
 
         var entries = ReadList<TopEntry>(response);
@@ -504,7 +580,7 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         _loadCts?.Cancel();
         _loading = _chartFailed = _topFailed = false;
         ClearTopApplications();
-        Show([], _selectedSpan == HistorySpan.Last24Hours);
+        Show([], _selectedSpan);
     }
 
     private void ClearTopApplications()
@@ -607,6 +683,8 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
 
     internal static List<HistoryEntry> FilterEntriesForSpan(List<HistoryEntry> entries, HistorySpan span, DateTime utcNow)
     {
+        if (span == HistorySpan.Last12Months)
+            return ByMonth(entries);
         if (span != HistorySpan.Last7Days || entries.Count == 0)
             return entries;
 
@@ -627,6 +705,21 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         }
         return filtered;
     }
+
+    /// <summary>Daily totals added up per month, as "2026-12". A year of days is too many bars to read.</summary>
+    private static List<HistoryEntry> ByMonth(List<HistoryEntry> days) => days
+        .GroupBy(day => day.Period[..Math.Min(MonthFormat.Length, day.Period.Length)], StringComparer.Ordinal)
+        .OrderBy(month => month.Key, StringComparer.Ordinal)
+        .Select(month => new HistoryEntry
+        {
+            ProcessName = month.First().ProcessName,
+            Period = month.Key,
+            BytesReceived = month.Sum(day => day.BytesReceived),
+            BytesSent = month.Sum(day => day.BytesSent)
+        })
+        .ToList();
+
+    private const string MonthFormat = "yyyy-MM";
 
     private const string CsvHeader = "process_name,period_utc,start_local,end_local,bytes_received,bytes_sent";
 
@@ -654,14 +747,16 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
 
     /// <summary>
     /// When a period the service names ("2026-12-18T14" for an hour, "2026-12-18" for a day,
-    /// both UTC) starts and ends in <paramref name="zone"/>. Null when it isn't one of those.
+    /// both UTC) or a month of its days ("2026-12") starts and ends in <paramref name="zone"/>.
+    /// Null when it isn't one of those.
     /// </summary>
     internal static (DateTime Start, DateTime End)? LocalSpan(string period, bool hourly, TimeZoneInfo zone)
     {
-        if (!DateTime.TryParseExact(period, hourly ? "yyyy-MM-dd'T'HH" : "yyyy-MM-dd", CultureInfo.InvariantCulture,
+        bool monthly = !hourly && period.Length == MonthFormat.Length;
+        if (!DateTime.TryParseExact(period, hourly ? "yyyy-MM-dd'T'HH" : monthly ? MonthFormat : "yyyy-MM-dd", CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var start))
             return null;
-        var end = hourly ? start.AddHours(1) : start.AddDays(1);
+        var end = hourly ? start.AddHours(1) : monthly ? start.AddMonths(1) : start.AddDays(1);
         return (TimeZoneInfo.ConvertTimeFromUtc(start, zone), TimeZoneInfo.ConvertTimeFromUtc(end, zone));
     }
 
@@ -681,8 +776,8 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
     }
 
     /// <summary>
-    /// The chart's label for a period: the hour in <paramref name="zone"/>, or the day, the way
-    /// the language writes them ("9 AM" and "Dec 18", or "9:00" and "18 dic").
+    /// The chart's label for a period: the hour in <paramref name="zone"/>, the day or the month,
+    /// the way the language writes them ("9 AM", "Dec 18" and "Dec 2026", or "9:00" and "18 dic").
     /// </summary>
     internal static string FormatLabel(string period, bool isHourly, TimeZoneInfo zone, CultureInfo? culture = null)
     {
@@ -694,6 +789,8 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
                 : dates.ShortTimePattern, culture);
         if (!isHourly && DateTime.TryParseExact(period, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
             return day.ToString(dates.MonthDayPattern.Replace("MMMM", "MMM", StringComparison.Ordinal), culture);
+        if (!isHourly && DateTime.TryParseExact(period, MonthFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var month))
+            return month.ToString(dates.YearMonthPattern.Replace("MMMM", "MMM", StringComparison.Ordinal), culture);
         return period;
     }
 

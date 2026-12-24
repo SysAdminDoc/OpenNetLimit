@@ -2069,6 +2069,56 @@ public sealed class EngineWorkerTests : IDisposable
         Assert.Equal(RuleAction.Block, Assert.Single(rules).Action);
     }
 
+    [Fact]
+    public async Task HowLongHistoryIsKept_IsWhatItWas_UntilItsChanged_AndSurvivesARestart()
+    {
+        HistoryRetentionStatus untouched, changed;
+        using (var first = CreateWorker(new FakeInterceptor(), isAdmin: true))
+        {
+            await StartAndWaitForBootAsync(first);
+            untouched = _controlPlane.GetHistoryRetention();
+            changed = _controlPlane.HistoryRetentionHandler!(new HistoryRetentionChange { DailyDays = HistoryRetention.Keep });
+            _controlPlane.HistoryRetentionHandler!(new HistoryRetentionChange { HourlyDays = 30 });
+            await first.StopAsync(CancellationToken.None);
+        }
+
+        using var second = CreateWorker(new FakeInterceptor(), isAdmin: true);
+        await StartAndWaitForBootAsync(second);
+        var after = _controlPlane.GetHistoryRetention();
+        var status = _controlPlane.GetDiagnostics();
+        await second.StopAsync(CancellationToken.None);
+
+        Assert.Equal(new HistoryRetention { HourlyDays = 90, DailyDays = 90 }, untouched.Retention);
+        Assert.NotNull(untouched.NextCleanupAt);
+        Assert.Equal(untouched.Retention, changed.Previous);
+        Assert.Equal(new HistoryRetention { HourlyDays = 90, DailyDays = 0 }, changed.Retention);
+        Assert.Equal(new HistoryRetention { HourlyDays = 30, DailyDays = 0 }, after.Retention);
+        Assert.Equal((30, 0), (status.StatsHourlyRetentionDays, status.StatsRetentionDays));
+    }
+
+    [Theory]
+    [InlineData("""{"hourlyDays":""")]
+    [InlineData("""{"hourlyDays":30}""")]
+    [InlineData("""{"hourlyDays":1,"dailyDays":1}""")]
+    [InlineData("{}")]
+    public async Task AHistorySettingThatCantBeRead_KeepsEverythingAndSaysWhy(string contents)
+    {
+        Directory.CreateDirectory(_dataDir);
+        var path = Path.Combine(_dataDir, "history.json");
+        File.WriteAllText(path, contents);
+        using var worker = CreateWorker(new FakeInterceptor(), isAdmin: true);
+        await StartAndWaitForBootAsync(worker);
+        var kept = _controlPlane.GetHistoryRetention().Retention;
+        var lastError = File.ReadAllText(Path.Combine(_dataDir, "last-error.txt"));
+        _controlPlane.HistoryRetentionHandler!(new HistoryRetentionChange { HourlyDays = 30, DailyDays = 365 });
+        var saved = File.ReadAllText(path);
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.Equal(HistoryRetention.Longest, kept);
+        Assert.Contains("how long to keep history", lastError);
+        Assert.Equal(new HistoryRetentionChange { HourlyDays = 30, DailyDays = 365 }, HistoryRetentionChange.Parse(saved, out _));
+    }
+
     // A whole-PC limit set before a reboot still holds after it.
     [Fact]
     public async Task PcLimit_IsSavedAndAppliedAgainAfterARestart()

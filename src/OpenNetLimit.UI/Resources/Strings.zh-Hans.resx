@@ -474,7 +474,7 @@
   <data name="Settings_GeoIpLabel" xml:space="preserve"><value>GeoIP</value></data>
   <data name="Settings_GeoIpFailed" xml:space="preserve"><value>国家/地区数据库加载失败，按国家/地区的规则不会生效</value></data>
   <data name="Settings_ApiKeyLabel" xml:space="preserve"><value>REST API 密钥</value></data>
-  <data name="Settings_RetentionLabel" xml:space="preserve"><value>历史数据保留</value></data>
+  <data name="Settings_RetentionLabel" xml:space="preserve"><value>流量历史</value></data>
   <data name="Settings_StatusConfigured" xml:space="preserve"><value>已配置</value></data>
   <data name="Settings_StatusNotConfigured" xml:space="preserve"><value>未配置</value></data>
   <data name="Settings_StatusEnabled" xml:space="preserve"><value>已启用</value></data>
@@ -647,4 +647,16 @@
   <data name="RuleEditor_PortMissing" xml:space="preserve"><value>有一个逗号旁边缺少端口。</value></data>
   <data name="RuleEditor_PortOutOfRange" xml:space="preserve"><value>端口 {0} 不存在。端口范围是 1 到 65535。</value></data>
   <data name="RuleEditor_PortBackwards" xml:space="preserve"><value>范围 {0} 写反了，应先写较小的端口。</value></data>
+  <data name="Settings_HistoryHourly" xml:space="preserve"><value>保留每小时明细</value></data>
+  <data name="Settings_HistoryDaily" xml:space="preserve"><value>保留每日总量</value></data>
+  <data name="Settings_HistoryAlways" xml:space="preserve"><value>始终保留</value></data>
+  <data name="Settings_HistoryHint" xml:space="preserve"><value>24 小时图表使用每小时明细。更长的时间段使用每日总量，占用空间小得多。超过期限的数据每天清理一次。</value></data>
+  <data name="History_Span90d" xml:space="preserve"><value>90 天</value></data>
+  <data name="History_Span12m" xml:space="preserve"><value>12 个月</value></data>
+  <data name="History_Span12mHint" xml:space="preserve"><value>每日总量只保留 {0} 天。要查看 12 个月，请在「设置」中延长保留时间。</value></data>
+  <data name="History_RemovesHourly" xml:space="preserve"><value>下次清理（{1} 之后）会删除超过 {0} 天的每小时明细。</value></data>
+  <data name="History_RemovesDaily" xml:space="preserve"><value>下次清理（{1} 之后）会删除超过 {0} 天的每日总量。</value></data>
+  <data name="History_RemovesBoth" xml:space="preserve"><value>下次清理（{2} 之后）会删除超过 {0} 天的每小时明细和超过 {1} 天的每日总量。</value></data>
+  <data name="History_Restored" xml:space="preserve"><value>流量历史的保留时间已恢复原样，没有删除任何数据。</value></data>
+  <data name="History_RestoredLate" xml:space="preserve"><value>流量历史的保留时间已恢复原样，但 {0} 的清理已删除较早的部分。</value></data>
 </root>

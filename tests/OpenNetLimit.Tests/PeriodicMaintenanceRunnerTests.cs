@@ -249,6 +249,102 @@ public sealed class PeriodicMaintenanceRunnerTests : IDisposable
         Assert.Contains("traffic.db wouldn't open", _controlPlane.GetDiagnostics().HistoryProblem);
     }
 
+    [Fact]
+    public void OldHistory_GoesAnHourAfterTheStart_ThenOnceADay()
+    {
+        var runner = Start();
+        var start = _now;
+        Record(start.AddDays(-91));
+
+        Assert.Equal(start.AddHours(1), runner.RetentionStatus.NextCleanupAt);
+        Pass(runner, TimeSpan.FromMinutes(59));
+        Assert.Equal(1, HoursKept());
+        Assert.Null(runner.RetentionStatus.LastCleanupAt);
+        Pass(runner, TimeSpan.FromMinutes(1));
+        Assert.Equal(0, HoursKept());
+        Assert.Equal(start.AddHours(1), runner.RetentionStatus.LastCleanupAt);
+        Assert.Equal(start.AddHours(25), runner.RetentionStatus.NextCleanupAt);
+
+        Record(start.AddDays(-91));
+        Pass(runner, new TimeSpan(23, 59, 0));
+        Assert.Equal(1, HoursKept());
+        Pass(runner, TimeSpan.FromMinutes(1));
+        Assert.Equal(0, HoursKept());
+    }
+
+    [Fact]
+    public void KeepingLess_JustBeforeACleanup_LeavesTimeToUndoIt()
+    {
+        var runner = Start();
+        Record(_now.AddDays(-60));
+        Pass(runner, TimeSpan.FromMinutes(58));
+
+        runner.SetRetention(new HistoryRetention { HourlyDays = 30 });
+        Assert.Equal(_now + PeriodicMaintenanceRunner.CleanupGrace, runner.RetentionStatus.NextCleanupAt);
+        Pass(runner, TimeSpan.FromMinutes(9));
+        Assert.Equal(1, HoursKept());
+        // Undone in time, so the cleanup that's now due goes by the 90 days again.
+        runner.SetRetention(HistoryRetention.Default);
+        Pass(runner, TimeSpan.FromMinutes(1));
+        Assert.Equal(_now, runner.RetentionStatus.LastCleanupAt);
+        Assert.Equal(1, HoursKept());
+
+        // Not undone, it goes at the next one, which is a day away and isn't put off.
+        runner.SetRetention(new HistoryRetention { HourlyDays = 30 });
+        Assert.Equal(_now.AddDays(1), runner.RetentionStatus.NextCleanupAt);
+        Pass(runner, TimeSpan.FromDays(1));
+        Assert.Equal(0, HoursKept());
+        Assert.Single(_controlPlane.StatsProvider!.GetDailyStats(null, 90));
+    }
+
+    [Fact]
+    public void KeepingMore_DoesntPutTheCleanupOff()
+    {
+        var runner = Start();
+        Record(_now.AddDays(-100));
+        Record(_now.AddDays(-366));
+        Pass(runner, TimeSpan.FromMinutes(58));
+
+        runner.SetRetention(new HistoryRetention { HourlyDays = 365, DailyDays = 365 });
+        runner.SetRetention(HistoryRetention.Longest);
+
+        Assert.Equal(_now.AddMinutes(2), runner.RetentionStatus.NextCleanupAt);
+        Pass(runner, TimeSpan.FromMinutes(2));
+        Assert.Equal(1, HoursKept());
+        Assert.Equal(2, _controlPlane.StatsProvider!.GetDailyStats(null, 400).Count);
+    }
+
+    [Fact]
+    public void ACleanupThatFails_IsntSaidToHaveRun()
+    {
+        var runner = Start();
+        Record(_now.AddDays(-91));
+        Sql("CREATE TRIGGER stuck BEFORE DELETE ON traffic_daily BEGIN SELECT RAISE(ABORT, 'stuck'); END;");
+
+        Pass(runner, TimeSpan.FromHours(1));
+
+        Assert.Equal(1, HoursKept());
+        Assert.Null(runner.RetentionStatus.LastCleanupAt);
+        Assert.Contains(_log.Lines, line => line.Text.Contains("remove old traffic history", StringComparison.Ordinal));
+        Sql("DROP TRIGGER stuck;");
+        Pass(runner, TimeSpan.FromDays(1));
+        Assert.Equal(0, HoursKept());
+    }
+
+    private DateTime _now = Now;
+    private long _tickMs = 5_000;
+
+    private void Record(DateTime at) => _controlPlane.StatsProvider!.RecordUsage(Usage(at, ("steam", 1000, 100)));
+
+    private int HoursKept() => _controlPlane.StatsProvider!.GetHourlyStats(null, 24 * 400).Count;
+
+    private void Pass(PeriodicMaintenanceRunner runner, TimeSpan time)
+    {
+        _now += time;
+        _tickMs += (long)time.TotalMilliseconds;
+        runner.RemoveOldHistoryIfDue();
+    }
+
     /// <summary>The start of this hour, so a test that runs over an hour's end still counts in one.</summary>
     private static readonly DateTime Now = new(DateTime.UtcNow.Ticks / TimeSpan.TicksPerHour * TimeSpan.TicksPerHour, DateTimeKind.Utc);
 
@@ -265,7 +361,7 @@ public sealed class PeriodicMaintenanceRunnerTests : IDisposable
     {
         var runner = new PeriodicMaintenanceRunner(_monitor, new FlowTracker(), new BandwidthAlertTracker(_monitor), _controlPlane,
             DbPath, () => null, () => null, _ => { },
-            new DriverBlockWatch(_log, _ => Task.FromResult<IReadOnlyList<DriverBlockEvent>>([]), () => DbPath), _log, unsaved: unsaved);
+            new DriverBlockWatch(_log, _ => Task.FromResult<IReadOnlyList<DriverBlockEvent>>([]), () => DbPath), _log, unsaved: unsaved, utcNow: () => _now, tickMs: () => _tickMs);
         _started.Add(runner);
         runner.Start();
         return runner;

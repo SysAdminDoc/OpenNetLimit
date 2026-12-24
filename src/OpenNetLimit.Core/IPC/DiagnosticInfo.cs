@@ -74,7 +74,12 @@ public class DiagnosticInfo
     public bool GeoIpEnabled { get; set; }
     public string? GeoIpSource { get; set; }
     public bool ApiKeyConfigured { get; set; }
-    public int StatsRetentionDays { get; set; } = 90;
+
+    /// <summary>Days the history keeps an app's daily totals, or 0 when they're kept for good.</summary>
+    public int StatsRetentionDays { get; set; } = HistoryRetention.Default.DailyDays;
+
+    /// <summary>Days the history keeps an app's traffic hour by hour.</summary>
+    public int StatsHourlyRetentionDays { get; set; } = HistoryRetention.Default.HourlyDays;
 
     /// <summary>
     /// Why the traffic history isn't being saved, or which hours it's missing because it couldn't

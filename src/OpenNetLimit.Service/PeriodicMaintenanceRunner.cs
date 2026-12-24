@@ -18,8 +18,13 @@ internal sealed class PeriodicMaintenanceRunner
 {
     private static readonly TimeSpan QuotaTimerTick = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan StatsInterval = TimeSpan.FromSeconds(10);
-    private static readonly TimeSpan StatsPurgeInitialDelay = TimeSpan.FromHours(1);
-    private static readonly TimeSpan StatsPurgeInterval = TimeSpan.FromHours(24);
+    private static readonly TimeSpan CleanupInitialDelay = TimeSpan.FromHours(1);
+    private static readonly TimeSpan CleanupInterval = TimeSpan.FromHours(24);
+    private static readonly TimeSpan CleanupCheckInterval = TimeSpan.FromMinutes(1);
+
+    /// <summary>The least time between a change that keeps less history and the cleanup that acts on it, so it can be undone.</summary>
+    internal static readonly TimeSpan CleanupGrace = TimeSpan.FromMinutes(10);
+
     private static readonly TimeSpan FlowPurgeInterval = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan QuotaResetInterval = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan AlertInterval = TimeSpan.FromSeconds(5);
@@ -43,6 +48,14 @@ internal sealed class PeriodicMaintenanceRunner
     private readonly UnsavedHistory _unsaved;
     private DateTime? _historyFailingSince;
     private bool _historyDropLogged;
+    private readonly Func<DateTime> _utcNow;
+    private readonly Func<long> _tickMs;
+    // Its own lock for the three below: _statsDbLock is held through a write, which can wait for
+    // seconds, and a status read asks for these.
+    private readonly object _cleanupLock = new();
+    private HistoryRetention _retention = HistoryRetention.Default;
+    private long? _nextCleanupMs;
+    private DateTime? _lastCleanupAt;
     private CancellationTokenSource? _cts;
     private readonly List<Task> _loops = [];
 
@@ -58,7 +71,9 @@ internal sealed class PeriodicMaintenanceRunner
         DriverBlockWatch driverBlockWatch,
         ILogger logger,
         Func<CancellationToken, Task>? evaluateAutoPause = null,
-        UnsavedHistory? unsaved = null)
+        UnsavedHistory? unsaved = null,
+        Func<DateTime>? utcNow = null,
+        Func<long>? tickMs = null)
     {
         _trafficMonitor = trafficMonitor;
         _flowTracker = flowTracker;
@@ -72,6 +87,8 @@ internal sealed class PeriodicMaintenanceRunner
         _evaluateAutoPause = evaluateAutoPause;
         _logger = logger;
         _unsaved = unsaved ?? new UnsavedHistory();
+        _utcNow = utcNow ?? (() => DateTime.UtcNow);
+        _tickMs = tickMs ?? (() => Environment.TickCount64);
     }
 
     /// <summary>Writes intervals to the history. Tests make it fail.</summary>
@@ -90,13 +107,15 @@ internal sealed class PeriodicMaintenanceRunner
                 _controlPlane.RefuseUntrusted(_statsDbPath + suffix);
             lock (_statsDbLock)
             {
-                _statsDb = new TrafficStatsDb(_statsDbPath);
+                _statsDb = new TrafficStatsDb(_statsDbPath, _utcNow);
                 _controlPlane.StatsProvider = _statsDb;
             }
+            lock (_cleanupLock)
+                _nextCleanupMs = _tickMs() + (long)CleanupInitialDelay.TotalMilliseconds;
             _logger.LogInformation("Traffic statistics database initialized at {Path}", _statsDbPath);
 
             _loops.Add(RunPeriodicAsync(StatsInterval, RecordStats, _logger, ct));
-            _loops.Add(RunDelayedPeriodicAsync(StatsPurgeInitialDelay, StatsPurgeInterval, PurgeOldStats, ct));
+            _loops.Add(RunPeriodicAsync(CleanupCheckInterval, RemoveOldHistoryIfDue, _logger, ct));
         }
         catch (Exception ex)
         {
@@ -151,6 +170,8 @@ internal sealed class PeriodicMaintenanceRunner
             _statsDb?.Dispose();
             _statsDb = null;
         }
+        lock (_cleanupLock)
+            _nextCleanupMs = null;
     }
 
     internal static TimeSpan UntilNextMinute(DateTime now)
@@ -201,21 +222,6 @@ internal sealed class PeriodicMaintenanceRunner
             catch
             {
             }
-        }
-    }
-
-    private async Task RunDelayedPeriodicAsync(TimeSpan initialDelay, TimeSpan period, Action action, CancellationToken ct)
-    {
-        try
-        {
-            await Task.Delay(initialDelay, ct).ConfigureAwait(false);
-            RunOnce(action, _logger, ct);
-            using var timer = new PeriodicTimer(period);
-            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
-                RunOnce(action, _logger, ct);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
         }
     }
 
@@ -433,19 +439,65 @@ internal sealed class PeriodicMaintenanceRunner
 
     private static string Utc(DateTime time) => time.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
 
-    private void PurgeOldStats()
+    /// <summary>How long history is kept now, and when what's older goes.</summary>
+    public HistoryRetentionStatus RetentionStatus
     {
+        get
+        {
+            lock (_cleanupLock)
+            {
+                return new HistoryRetentionStatus
+                {
+                    HourlyDays = _retention.HourlyDays,
+                    DailyDays = _retention.DailyDays,
+                    NextCleanupAt = _nextCleanupMs is { } next ? _utcNow().AddMilliseconds(Math.Max(0, next - _tickMs())) : null,
+                    LastCleanupAt = _lastCleanupAt
+                };
+            }
+        }
+    }
+
+    /// <summary>
+    /// Sets how long history is kept from now on. Nothing goes until the next cleanup, which is at
+    /// least <see cref="CleanupGrace"/> away after a change that keeps less.
+    /// </summary>
+    public void SetRetention(HistoryRetention keep)
+    {
+        lock (_cleanupLock)
+        {
+            if (_nextCleanupMs is { } next && (keep.ShortensHourly(_retention) || keep.ShortensDaily(_retention)))
+                _nextCleanupMs = Math.Max(next, _tickMs() + (long)CleanupGrace.TotalMilliseconds);
+            _retention = keep;
+        }
+    }
+
+    /// <summary>Removes the history that's older than it's kept: an hour after the start, then once a day.</summary>
+    internal void RemoveOldHistoryIfDue()
+    {
+        HistoryRetention keep;
+        DateTime? lastCleanup;
+        lock (_cleanupLock)
+        {
+            var now = _tickMs();
+            if (_nextCleanupMs is not { } next || now < next)
+                return;
+            _nextCleanupMs = now + (long)CleanupInterval.TotalMilliseconds;
+            keep = _retention;
+            // Said before the first row goes, so an Undo that comes in now isn't told it was in time.
+            lastCleanup = _lastCleanupAt;
+            _lastCleanupAt = _utcNow();
+        }
         lock (_statsDbLock)
         {
-            if (_statsDb is null)
-                return;
             try
             {
-                _statsDb.PurgeOlderThan(90);
+                _statsDb?.PurgeOlderThan(keep);
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Failed to purge old traffic statistics");
+                _logger.LogWarning(ex, "Failed to remove old traffic history");
+                lock (_cleanupLock)
+                    _lastCleanupAt = lastCleanup;
             }
         }
     }

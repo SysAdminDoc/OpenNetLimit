@@ -197,6 +197,8 @@ public class EngineWorker : BackgroundService
         _controlPlane.PcLimitProvider = () => _pcLimit;
         _controlPlane.PcLimitHandler = SetPcLimit;
         _controlPlane.PcLimitChangeHandler = ChangePcLimit;
+        _controlPlane.HistoryRetentionProvider = () => _maintenance.RetentionStatus;
+        _controlPlane.HistoryRetentionHandler = ChangeHistoryRetention;
         _controlPlane.OpenConnectionsProvider = _interceptor.GetOpenConnections;
         _controlPlane.AskStatusProvider = AskStatus;
         _controlPlane.AskModeHandler = SetAskMode;
@@ -360,6 +362,7 @@ public class EngineWorker : BackgroundService
         }
         _pcLimit = _stateStore.LoadPcLimit();
         _rateLimiter.SetPcLimit(_pcLimit);
+        _maintenance.SetRetention(_stateStore.LoadHistoryRetention());
         _stateStore.LoadAskMode(_askGate);
         _autoPauseWatcher.SetConfig(_stateStore.LoadAutoPauseConfig());
         LoadPlugins();
@@ -623,6 +626,13 @@ public class EngineWorker : BackgroundService
                 _rateLimiter.SetPcLimit(limit);
                 _pcLimit = limit;
             });
+
+    private HistoryRetentionStatus ChangeHistoryRetention(HistoryRetentionChange change)
+    {
+        var before = _stateStore.UpdateHistoryRetention(
+            () => _maintenance.RetentionStatus.Retention, change, _maintenance.SetRetention);
+        return _maintenance.RetentionStatus with { Previous = before };
+    }
 
     private void LoadPlugins()
     {
