@@ -31,6 +31,25 @@ Get-FileHash ./service/WinDivert64.sys -Algorithm SHA256
 
 If the release contains different hashes, stop and compare the package version and release notes before creating an allow rule.
 
+## Security tools that flag the driver
+
+These tools flag what the driver can do: it reads, holds back and drops network traffic for whichever program loads it. That's the same in every app that uses WinDivert, so the name you see isn't a finding about OpenNetLimit. WinDivert is also on [LOLDrivers](https://www.loldrivers.io/drivers/45a31a17-f78d-48ec-beba-74f6bfc5f96e/), a public list of drivers that have been misused in attacks.
+
+| Tool | Name it shows | File to allow | Where it keeps its allow list |
+|---|---|---|---|
+| Microsoft Defender | `Misleading:Win32/Malgent!AMTB` ([WinDivert #411](https://github.com/basil00/WinDivert/issues/411)) | `WinDivert64.sys`, SHA-256 `8DA085332782708D8767BCACE5327A6EC7283C17CFB85E40B03CD2323A90DDC2` | Not confirmed. What it quarantined is in its Protection History. |
+| Malwarebytes | `RiskWare.WinDivert.VulnDriver` ([Malwarebytes](https://www.malwarebytes.com/blog/detections/riskware-windivert-vulndriver)) | `WinDivert64.sys`, SHA-256 `8DA085332782708D8767BCACE5327A6EC7283C17CFB85E40B03CD2323A90DDC2` | Not confirmed |
+| Bitdefender | Not confirmed. It stopped the driver for a user of another WinDivert app ([Throttle #18](https://github.com/FrancescoCoding/Throttle/issues/18)). | `WinDivert64.sys`, SHA-256 `8DA085332782708D8767BCACE5327A6EC7283C17CFB85E40B03CD2323A90DDC2` | Not confirmed |
+
+"Not confirmed" means nobody has checked it for this page yet, so look in the tool's own help.
+
+If one of them stops the driver:
+
+1. Restore `WinDivert64.sys` if the tool moved it to quarantine. It belongs in the `service` folder where you installed OpenNetLimit, or in `C:\Program Files\OpenNetLimit Service` if you installed from the ZIP.
+2. Compare its SHA-256 with the [published hash](#bundled-windivert-222-hashes). If it's different, don't allow it.
+3. Allow that one file by its hash. If the tool only takes paths, allow the file's own path and no more than that.
+4. Run `Restart-Service OpenNetLimit` in an Administrator PowerShell window.
+
 ## WDAC supplemental rule example
 
 Use the organization's normal policy tooling to merge a supplemental rule. Do not replace an existing WDAC policy with this fragment.
