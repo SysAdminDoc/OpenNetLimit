@@ -146,7 +146,9 @@ public class SelfTestTests
     [Fact]
     public async Task LoopbackProbe_MeasuresTheDataItMoves()
     {
-        var probe = new LoopbackProbe(warmup: TimeSpan.FromMilliseconds(200), window: TimeSpan.FromMilliseconds(500));
+        // Two seconds, not half of one: on a busy build machine the read's continuation has waited
+        // half a second for a thread-pool thread, and one 64 KB chunk in the whole window reads as 128 KB/s.
+        var probe = new LoopbackProbe(warmup: TimeSpan.FromMilliseconds(200), window: TimeSpan.FromSeconds(2));
 
         var rate = await probe.MeasureBytesPerSecondAsync(CancellationToken.None);
 
