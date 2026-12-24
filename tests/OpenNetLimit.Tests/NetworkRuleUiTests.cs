@@ -109,6 +109,8 @@ public sealed class NetworkRuleUiTests
         Assert.Equal(RuleRow.LimitOf(each) + " · " + note, RuleRow.LimitAndPriorityOf(each));
         Assert.Equal(RuleRow.LimitOf(shared), RuleRow.LimitAndPriorityOf(shared));
         Assert.Equal(RuleRow.LimitOf(filtered), RuleRow.LimitAndPriorityOf(filtered));
+        // Set through the API or onl. The processes share nothing, so the list has to say so.
+        Assert.Equal(note, RuleRow.LimitAndPriorityOf(new BandwidthRule { ProcessName = "steam", Action = RuleAction.Allow, LimitEachProcess = true }));
         Assert.DoesNotContain("Rules_", note);
     }
 

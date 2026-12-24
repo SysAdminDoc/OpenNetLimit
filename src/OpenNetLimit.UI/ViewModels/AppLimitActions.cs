@@ -182,6 +182,7 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
             var allow = LimitMenu.NewOwn(processName, processPath, RuleAction.Allow);
             allow.Priority = LimitMenu.OrderAbove(rules, processName, processPath);
             allow.TrafficPriority = deciding.TrafficPriority;
+            allow.LimitEachProcess = deciding.LimitEachProcess;
             command = "ADD_RULE " + JsonSerializer.Serialize(allow, JsonOptions);
         }
         else

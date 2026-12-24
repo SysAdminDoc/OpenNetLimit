@@ -121,7 +121,10 @@ public class RuleReconciler
             {
                 if (connected.Contains(processId))
                     continue;
-                if (PolicyFor(processId, process.Name, process.Path) is { } policy)
+                var found = PolicyFor(processId, process.Name, process.Path);
+                // Now, since EnsureLimit leaves a process that has a limit alone when it connects again.
+                SetApp(processId, process.Name, process.Path, found);
+                if (found is { } policy)
                 {
                     Enforce(processId, policy);
                 }
@@ -334,20 +337,24 @@ public class RuleReconciler
         long bytesPerSecond = quotaRule.Quota!.ThrottleBytesPerSecond;
         if (bytesPerSecond <= 0)
             return policy;
-        var sharedBy = quotaRule.LimitEachProcess ? null : BudgetKey(quotaRule, program);
+        // A rule with a connection filter has one limit for everything it matches.
+        bool eachProcess = quotaRule.LimitEachProcess && !quotaRule.HasConnectionFilters;
+        var sharedBy = eachProcess ? null : BudgetKey(quotaRule, program);
         if (policy is not { } current)
             return new Policy(bytesPerSecond, bytesPerSecond, Drop: false, QuotaThrottle: bytesPerSecond,
-                EachProcess: quotaRule.LimitEachProcess, SharedBy: sharedBy, QuotaSharedBy: sharedBy);
+                EachProcess: eachProcess, SharedBy: sharedBy, QuotaSharedBy: sharedBy);
         bool tightest = current.QuotaThrottle <= 0 || bytesPerSecond < current.QuotaThrottle;
         // A slowdown each process gets to itself can't go into rates they share.
-        bool apart = quotaRule.LimitEachProcess && current.SharedBy is not null;
+        bool apart = eachProcess && current.SharedBy is not null;
         return current with
         {
             Download = apart ? current.Download : Tighter(current.Download, bytesPerSecond),
             Upload = apart ? current.Upload : Tighter(current.Upload, bytesPerSecond),
             QuotaThrottle = Tighter(current.QuotaThrottle, bytesPerSecond),
             SharedBy = current.SharedBy is { } key && !apart ? $"{key}|{quotaRule.Id:N}" : current.SharedBy,
-            QuotaSharedBy = tightest ? sharedBy : current.QuotaSharedBy
+            // Of two used-up caps, one shared and one for each process, the tighter slowdown is
+            // shared. Given to each process it could add up to more than the shared one allows.
+            QuotaSharedBy = tightest ? sharedBy ?? current.QuotaSharedBy : current.QuotaSharedBy ?? sharedBy
         };
     }
 

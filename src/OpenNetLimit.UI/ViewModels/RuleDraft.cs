@@ -177,7 +177,9 @@ public sealed class RuleDraft
             return Fail("RuleEditor_UseService", DraftField.Service);
         rule.Action = Action;
         rule.TrafficPriority = Action == RuleAction.Block ? TrafficPriority.Normal : TrafficPriority;
-        rule.LimitEachProcess = LimitEachProcess;
+        // Its box shows only for Limit. A rule added outside the app can have it with another action,
+        // and keeps it as long as the action stays the same.
+        rule.LimitEachProcess = LimitEachProcess && (Action == RuleAction.Limit || Action == original?.Action);
         rule.Enabled = Enabled;
         rule.GroupName = GroupName.Trim() is { Length: > 0 } group ? group : null;
         rule.ProfileName = ProfileName.Trim() is { Length: > 0 } profile ? profile : null;

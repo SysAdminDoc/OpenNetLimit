@@ -352,6 +352,20 @@ public sealed class InlineAppControlsTests
     }
 
     [Fact]
+    public async Task SetLimit_AfterATemporaryOneForEachProcessRanOut_SetsOneForAllOfThem()
+    {
+        var ranOut = Own(RuleAction.Limit);
+        ranOut.ActiveUntil = DateTime.UtcNow.AddHours(-1);
+        ranOut.LimitEachProcess = true;
+        _rules = [ranOut];
+
+        await Create().SetAsync("steam", 200 * 1024, 0, processPath: SteamPath);
+
+        Assert.Equal(["RULES", "ADD_RULE"], Verbs);
+        Assert.False(Sent(1, "ADD_RULE").LimitEachProcess);
+    }
+
+    [Fact]
     public async Task SetLimit_AfterATemporaryOneRanOut_NeverMovesAheadOfABlock()
     {
         var ranOut = Own(RuleAction.Limit, 5);
@@ -605,6 +619,18 @@ public sealed class InlineAppControlsTests
         var allow = Sent(1, "ADD_RULE");
         Assert.Equal(RuleAction.Allow, allow.Action);
         Assert.Equal(2, allow.Priority);
+    }
+
+    [Fact]
+    public async Task ClearLimit_FromAWiderRuleForEachProcess_KeepsAShareForEach()
+    {
+        var folder = Folder(RuleAction.Limit, 1);
+        folder.LimitEachProcess = true;
+        _rules = [folder];
+
+        await Create().ClearLimitAsync("steam", SteamPath);
+
+        Assert.True(Sent(1, "ADD_RULE").LimitEachProcess);
     }
 
     [Fact]

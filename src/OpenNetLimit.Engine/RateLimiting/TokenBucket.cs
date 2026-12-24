@@ -78,6 +78,22 @@ public class TokenBucket
         }
     }
 
+    /// <summary>
+    /// Leaves this bucket as short as the other one is, in time, when that's the shorter. A process
+    /// that joins a shared limit brings along what it still had to wait for.
+    /// </summary>
+    internal void WaitLike(TokenBucket? other)
+    {
+        if (other is null)
+            return;
+        double seconds = other.AvailableTokens / other.RefillBytesPerSecond;
+        lock (_lock)
+        {
+            Refill();
+            _tokens = Math.Min(_tokens, seconds * RefillBytesPerSecond);
+        }
+    }
+
     /// <summary>Gives back a reservation for a packet another limit dropped after all.</summary>
     public void Refund(int byteCount)
     {

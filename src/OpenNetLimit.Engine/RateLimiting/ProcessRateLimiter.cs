@@ -67,8 +67,8 @@ public class ProcessRateLimiter : IRateLimiter
 
     /// <summary>
     /// The budget a process gets: the one it has when that's under the same key, else the one
-    /// another process has under it, else a new one. A new one starts with the debt of the one the
-    /// process had, so leaving a shared limit lets no burst out.
+    /// another process has under it, else a new one. The debt of the one the process had goes along
+    /// either way, so joining or leaving a shared limit lets no burst out.
     /// </summary>
     private Budget BudgetFor(Budget? held, string? key, long download, long upload, Func<ProcessBuckets, Budget?> budgetOf)
     {
@@ -88,6 +88,11 @@ public class ProcessRateLimiter : IRateLimiter
             return new Budget(key, new RuleBuckets(StartFrom(held?.Rates.Download, download), StartFrom(held?.Rates.Upload, upload)));
         if (!budget.Rates.Has(download, upload))
             budget.Rates = new RuleBuckets(Keep(budget.Rates.Download, download), Keep(budget.Rates.Upload, upload));
+        if (held is not null && held != budget)
+        {
+            budget.Rates.Download?.WaitLike(held.Rates.Download);
+            budget.Rates.Upload?.WaitLike(held.Rates.Upload);
+        }
         return budget;
     }
 

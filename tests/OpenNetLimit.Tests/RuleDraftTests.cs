@@ -50,6 +50,25 @@ public sealed class RuleDraftTests
         Assert.Equal(errorKey, result.ErrorKey);
     }
 
+    [Theory]
+    [InlineData(RuleAction.Limit, null, true)]
+    // The box is hidden for these, so ticking it before picking the action leaves nothing behind.
+    [InlineData(RuleAction.Allow, null, false)]
+    [InlineData(RuleAction.Allow, RuleAction.Limit, false)]
+    [InlineData(RuleAction.Block, RuleAction.Limit, false)]
+    // Set through the API, and the rule was only renamed here, say.
+    [InlineData(RuleAction.Allow, RuleAction.Allow, true)]
+    public void EachProcess_StaysOnlyWhereTheFormShowsItOrTheRuleHadIt(RuleAction action, RuleAction? before, bool kept)
+    {
+        var original = before is { } was
+            ? new BandwidthRule { ProcessName = "game", Action = was, DownloadBytesPerSecond = 1000, LimitEachProcess = true }
+            : null;
+
+        var result = new RuleDraft { ProcessName = "game", Action = action, DownloadKbps = "512", LimitEachProcess = true }.Build(original);
+
+        Assert.Equal(kept, result.Rule!.LimitEachProcess);
+    }
+
     [Fact]
     public void BlockRule_IgnoresTheSpeedBoxes()
     {
