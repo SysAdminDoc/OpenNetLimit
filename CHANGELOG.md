@@ -9,23 +9,39 @@
 - The Rules tab says why a rule that's turned on isn't doing anything right now. It's waiting for its hours, it's for another network, or another rule decides first. `onl rules explain --process <name>` answers the same for one program
 - Every box for a speed takes `20 Mbps` or `2.5 MB/s` as well as a plain number, and so do `--download` and `--upload` in `onl`. While you type, the dialogs show the speed in the other unit, so megabits don't get mistaken for megabytes
 - Boxes for a speed take Kbps when Settings shows speeds in bits per second, and a limit you leave alone keeps its exact value
+- The app and `onl status` warn you when Windows plans to block the WinDivert driver, while your limits still work. The warning links to what you can do, and the status has the time as `driverBlockWarnedAt`
+- `onl virustotal-key set` saves your VirusTotal key where only the service can read it, and `onl virustotal-key clear` removes it. The service uses the change right away, and Settings shows whether a key is saved
+- The uninstaller has a box, **Also remove my rules, history and saved keys**. Leave it unchecked and they stay, and the last window says where. `onl data remove` does the same from an Administrator terminal
+- A monthly data cap can start over on your plan's billing day instead of the 1st. Pick it under **Resets on day** in the rule form. Days 29 to 31 mean the last day of a shorter month
+- The Rules tab says **Program not found** for a rule whose program was uninstalled or moved, and **Remove missing** deletes all of those at once, with one Undo. `onl rules missing` and `onl rules remove --missing` do the same
+- A rule can take port ranges and lists, like `27015-27050` or `80, 443, 8000-8100`, in the rule form, `onl`, the API and rules.json
+- Settings and `onl history` choose how long traffic history is kept: hour by hour for 30 to 365 days, and daily totals from 90 days to always. The History tab can look back 90 days and 12 months. Nothing changes until you pick something, and keeping less can be undone until the next cleanup
+- The README has a guide for translating the app and its setup
 
 ### Changed
 - The whole app got a redesign pass, dark and light. Every dialog has the same header, rows and buttons, labels say what they do in fewer words, and speeds and sizes line up so you can compare them
 - Text and controls have more contrast in both themes. The app follows Windows contrast themes, down to the highlighted menu item, and turning off animations in Windows turns them off here too
-- An app's processes share its limit. A browser with four processes downloading could use four times its limit, get past a data cap's slowdown the same way, and take four shares of the whole-PC limit. If you want it the old way for a rule, turn on **Give each process the whole limit** in its form, or use `--each-process`
+- An app's processes share its limit. A browser with four processes downloading could use four times its limit, get past a data cap's slowdown the same way, and take four shares of the whole-PC limit. If you want it the old way for a rule, turn on **Give each process the whole limit** in its form, or use `--each-process` Programs that only run other apps, like Java, Python, Node.js, .NET, PowerShell and WebView2, are the exception: each of their processes gets the limit to itself, since two of them are usually two unrelated apps
 - Connections under one limit take turns. A page opens quickly while the same browser downloads something big. It used to wait behind everything the download had lined up, for as long as two seconds. The same goes for the apps in a WSL or virtual machine under the whole-PC limit
 - The live chart stays put when a warning shows above the tabs. It used to disappear to make room (#8)
 - `onl` uses everything you type or stops with an error. A mistyped `--port`, or an `--ip` with nothing after it, used to be dropped, which left a rule on all of the app's traffic. An unknown command ends in exit code 1, and `onl help` in 0
 - A rule for certain hours that run past midnight belongs to the day it starts on. Friday from 22:00 to 06:00 now covers early Saturday, where before it covered early Friday
 - The Rules tab says **Expired** for a rule whose time has run out. Turning it on again clears its end time
 - Changing a limit or answering Ask mode again after a temporary one ran out uses that rule again, so the list doesn't fill up with dead ones
+- `onl api-key set` turns down a key typed on the command line, where other programs can read it. It used to ignore it
+- A webhook with a plain `http://` address is refused, and the service log says which one. Give it an `https://` address
+- The driver notes list what Defender, Malwarebytes and Bitdefender call the driver, as far as that's known, and the one file to allow
 
 ### Security
 - Only administrators can change the files in `%ProgramData%\OpenNetLimit`. Any user of the PC could leave rules or an API key there before the service made its own, and the service trusted them. It now renames what another account left there to end in `.untrusted`, and never uses a file it can't rename. Webhook manifests in `plugins` and country databases (`.mmdb`) stay, since those are yours to add
 - `Install-Service.ps1` copies the service to `C:\Program Files\OpenNetLimit Service` and runs it from there. It ran from wherever you unpacked the ZIP, where another program could replace a file that Windows starts with full rights. If you installed from the ZIP, run the new script once to move it. The setup exe already used a protected folder
 - The service closes connections to its local pipe that come from another PC
 - The diagnostics file leaves app names and paths out of the event log and error text too, unless you add `--include-apps`
+- The app and `onl` check that the service's pipe really belongs to the service before they send anything. While the service was stopped, another program could take its name and get what was meant for it, a new API key included. Now it gets nothing, and the app says which program it is
+- Setup locks a new install folder so only administrators can change what's in it, and refuses a folder with files that other accounts can change. On a data drive, anyone with an account on the PC could swap a file the service runs with full rights. `Install-Service.ps1` refuses to install from such a folder too
+- Webhook addresses stay private. The API and the pipe show only the scheme and host, and only administrators and the system can read the `plugins` folder
+- A VirusTotal key in `OPENNETLIMIT_VIRUSTOTAL_API_KEY` still works, but every account on the PC can read it there. The service's log and `onl diagnose` now say so
+- Asking which rule decides for a program can no longer make the service check the signatures of files that aren't running. Names and paths over 1024 characters are refused
 
 ### Fixed
 - **Set limit** opens with the limit the app has, a rule on its folder included. It opened at 0 and 0, so changing the download took the upload limit off
@@ -51,7 +67,7 @@
 - An alert needs a speed above 0, and saving one that was deleted somewhere else doesn't bring it back
 - The **History** tab works on a PC whose Windows format counts years differently, like Thai, Saudi or Persian. History already recorded there moves to its real dates
 - Settings says when the country database couldn't be loaded. It said GeoIP was off. The rule form tells you when a rule on countries won't apply to anything because GeoIP isn't working
-- A change that couldn't be saved to disk says so, since a restart would lose it
+- A change that couldn't be saved to disk says so, since a restart would lose it. The app names the file where the "saved" message goes, `onl` prints a warning and exits with code 2, and REST and pipe replies carry it as `notSaved`. The newest problem stays above the tabs until a later save works, including when traffic history or data cap use can't be written
 - A name that can't be a program is pointed out in the auto-pause list instead of vanishing from it, and changing the list through the API doesn't turn auto-pause back on
 - Installing, updating or removing OpenNetLimit doesn't stop a WinDivert driver that another program loaded. After that, OpenNetLimit couldn't start until the other program closed
 - When Windows blocks the driver, the error says which policy did it: the Windows Driver Policy, the vulnerable driver blocklist, Smart App Control or your company's own. If Windows didn't log a reason, it says so and points at antivirus. `onl diagnose` includes those events, and the driver guide lists the right hashes for App Control
@@ -63,6 +79,14 @@
 - Speeds don't jump up for a moment when the PC is busy
 - Rules for a network or a metered connection keep up with changes on Windows Server
 - `onl selftest` doesn't fail just because the PC is busy
+- When a limit's queue was full, packets that were dropped still used up the limit and counted as traffic, so apps could run slower than their limit
+- A connection could hang if a process using it exited just as one of its packets was being sent
+- When a data cap is used up, the Rules tab, `onl rules explain` and the API name the rule whose cap blocks or slows the app, and the speed it's down to. They named the first rule in the list
+- When Windows refuses the driver, the error no longer blames an event about another program's copy of WinDivert. If it isn't certain which copy an event is about, it says so. A slow or stuck event log can't hold up the error for more than two seconds
+- Speed boxes refuse what isn't clearly a speed. `5 b` became 5 bytes a second, and `1.500 KB/s` could mean 1.5 or 1500 depending on the language. `onl` asks whether `20mb` means bits or bytes instead of guessing
+- When another program holds the service's pipe name at start, the service says so in its log and keeps trying until the name is free
+- A program on this PC that keeps sending a wrong API key no longer locks out the right one. Wrong keys still get `429`, and callers on other PCs are locked out as before
+- Traffic the service couldn't write to the history, because the disk was full or the file was in use, is kept and saved with the next write that works, in the hour it moved. If that goes on for days, `onl status` says which hours were lost
 
 ## 1.2.0 (2026-12-21)
 
