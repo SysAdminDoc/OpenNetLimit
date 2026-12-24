@@ -256,7 +256,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
 
         _rules = rules;
         if (quotas is not null)
-            _quotas = quotas.GroupBy(q => q.RuleId).ToDictionary(g => g.Key, g => g.First());
+            SetQuotas(quotas);
         if (alerts is not null)
             _alerts = alerts;
         _alertsLoaded = alerts is not null;
@@ -519,9 +519,19 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         await ReloadAfterChangeAsync(LocalizationManager.Format("Rules_Imported", rules.Count, Path.GetFileName(path)));
     }
 
+    /// <summary>Takes in a QUOTAS reply that came while the rules were on screen. The rows follow on the next <see cref="ShowRulesThatRanOut"/>.</summary>
+    internal void QuotasReported(string? reply)
+    {
+        if (ReadList<QuotaUsage>(reply) is { } quotas)
+            SetQuotas(quotas);
+    }
+
+    private void SetQuotas(List<QuotaUsage> quotas) =>
+        _quotas = quotas.GroupBy(q => q.RuleId).ToDictionary(g => g.Key, g => g.First());
+
     /// <summary>
-    /// Shows what the clock or the network changed while the rules were on screen: one ran out, its
-    /// hours began, or another one took over. Called on every poll.
+    /// Shows what the clock, the network or a data cap changed while the rules were on screen: one
+    /// ran out, its hours began, or another one took over. Called on every poll.
     /// </summary>
     internal void ShowRulesThatRanOut()
     {
@@ -534,7 +544,8 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     private Dictionary<Guid, string> StatesNow()
     {
         var states = new Dictionary<Guid, string>(_rules.Count);
-        foreach (var standing in RuleStandings.Of(_rules, new RuleMoment(DateTime.UtcNow, Network, _activeProfile)))
+        var usedUp = _quotas.Values.Where(q => q.IsExceeded).Select(q => q.RuleId).ToHashSet();
+        foreach (var standing in RuleStandings.Of(_rules, new RuleMoment(DateTime.UtcNow, Network, _activeProfile, usedUp)))
             states[standing.Rule.Id] = RuleRow.StateOf(standing, _rules.Find(r => r.Id == standing.OverriddenBy));
         return states;
     }
@@ -771,7 +782,8 @@ public sealed class RuleRow
     /// <summary>A row for a rule with no others beside it.</summary>
     internal RuleRow(BandwidthRule rule, RulesViewModel.QuotaUsage? quota, string? activeProfile = null)
         : this(rule, StateOf(RuleStandings.Of([rule],
-            new RuleMoment(DateTime.UtcNow, null, activeProfile ?? ProfilesState.DefaultProfileName))[0], overriddenBy: null), quota)
+            new RuleMoment(DateTime.UtcNow, null, activeProfile ?? ProfilesState.DefaultProfileName,
+                quota is { IsExceeded: true } ? new HashSet<Guid> { rule.Id } : []))[0], overriddenBy: null), quota)
     {
     }
 
@@ -816,7 +828,7 @@ public sealed class RuleRow
     public string QuotaDisplay { get; }
     public string StateDisplay { get; }
 
-    /// <summary>The State column: On, or the first thing that keeps the rule from applying.</summary>
+    /// <summary>The State column: On, what its used-up data cap does, or the first thing that keeps the rule from applying.</summary>
     internal static string StateOf(RuleStanding standing, BandwidthRule? overriddenBy) => standing.State switch
     {
         RuleState.Applies => LocalizationManager.Text("Rules_On"),
@@ -830,6 +842,9 @@ public sealed class RuleRow
         RuleState.OtherNetwork => LocalizationManager.Text("Rules_OtherNetwork"),
         RuleState.NotMetered => LocalizationManager.Text("Rules_NotMetered"),
         RuleState.NeedsServiceName => LocalizationManager.Text("Rules_NeedsServiceName"),
+        RuleState.DataCapBlocks => LocalizationManager.Text("Rules_CapBlocks"),
+        RuleState.DataCapSlows => LocalizationManager.Format("Rules_CapSlows",
+            ProcessViewModel.FormatBytes(standing.Rule.Quota?.ThrottleBytesPerSecond ?? 0)),
         RuleState.Overridden => LocalizationManager.Format("Rules_OverriddenBy", overriddenBy is null ? string.Empty
             : overriddenBy.Name.Length > 0 ? overriddenBy.Name : RulesViewModel.ShortTarget(TargetOf(overriddenBy))),
         // The other two need a program to look at, and a row has none.

@@ -375,12 +375,9 @@ public class RuleReconciler
     {
         if (_quotaTracker is null)
             return [];
-        // A state only counts for the apps it was measured on. A rule just pointed at another app
-        // keeps the old app's used-up state until the next quota update replaces it, and a
-        // reconcile in between (a schedule tick, or an update that failed) would block the new app.
-        var usedUp = _quotaTracker.GetAllQuotaStates().Where(s => s.IsExceeded).ToDictionary(s => s.RuleId);
+        var usedUp = _quotaTracker.UsedUpCaps(rules);
         return rules
-            .Where(r => usedUp.TryGetValue(r.Id, out var state) && state.IsFor(r)
+            .Where(r => usedUp.Contains(r.Id)
                 && r.Quota is { OnExceeded: QuotaAction.Block or QuotaAction.Throttle }
                 && r.IsActiveNow(network, activeProfile))
             .ToList();

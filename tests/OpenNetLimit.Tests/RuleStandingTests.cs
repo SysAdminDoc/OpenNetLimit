@@ -28,7 +28,7 @@ public sealed class RuleStandingTests
     private static readonly DateTime WednesdayEvening = new(2026, 12, 16, 20, 0, 0, DateTimeKind.Local);
 
     private static RuleMoment At(DateTime local, NetworkState? network = null, string profile = "Default") =>
-        new(local.ToUniversalTime(), network, profile);
+        new(local.ToUniversalTime(), network, profile, new HashSet<Guid>());
 
     private static BandwidthRule Limit(string? process = "chrome", string? path = null, string name = "") =>
         new() { Name = name, ProcessName = process, ProcessPath = path, DownloadBytesPerSecond = 65_536 };
@@ -246,7 +246,8 @@ public sealed class RuleStandingTests
                 engine.AddRule(rule);
             }
             var all = engine.GetAllRules();
-            var listed = RuleStandings.Of(all, new RuleMoment(DateTime.UtcNow, network, engine.ActiveProfile));
+            var now = new RuleMoment(DateTime.UtcNow, network, engine.ActiveProfile, new HashSet<Guid>());
+            var listed = RuleStandings.Of(all, now);
             var saidOverridden = listed.Where(s => s.State == RuleState.Overridden).Select(s => s.Rule.Id).ToHashSet();
             var saidIdle = listed.Where(s => s.State != RuleState.Applies).Select(s => s.Rule.Id).ToHashSet();
             overridden += saidOverridden.Count;
@@ -254,7 +255,7 @@ public sealed class RuleStandingTests
             foreach (var (name, path, services) in programs)
             {
                 // The rule every connection follows when none of the filters say otherwise.
-                var answer = ((OpenNetLimit.Core.Interfaces.IRuleEngine)engine).Explain(name, path, services);
+                var answer = RuleStandings.Explain(all, now, name, path, services, publisherResolver: Publisher);
                 Assert.Equal(engine.FindProcessWideRule(name, path, services)?.Id, answer.DecidingRule);
                 deciding += answer.DecidingRule is null ? 0 : 1;
                 var applies = answer.Rules.Where(s => s.State == RuleState.Applies).Select(s => s.Rule.Id).ToHashSet();

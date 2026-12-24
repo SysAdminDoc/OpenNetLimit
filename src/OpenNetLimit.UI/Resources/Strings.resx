@@ -613,4 +613,6 @@
   <data name="RuleEditor_NameShort" xml:space="preserve"><value>Name</value></data>
   <data name="RuleEditor_PortSummary" xml:space="preserve"><value>port {0}</value></data>
   <data name="Chart_LiveEmpty" xml:space="preserve"><value>The last minute of traffic shows up here.</value></data>
+  <data name="Rules_CapBlocks" xml:space="preserve"><value>Blocked, data cap used up</value></data>
+  <data name="Rules_CapSlows" xml:space="preserve"><value>At most {0}, data cap used up</value></data>
 </root>

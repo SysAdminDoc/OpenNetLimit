@@ -711,7 +711,7 @@ public class PipeServer
     private string ExplainRules(string program) =>
         string.IsNullOrWhiteSpace(program)
             ? ErrorResponse("name a program")
-            : JsonSerializer.Serialize(ProgramRules.Explain(_ruleEngine, _trafficMonitor, program), JsonOptions);
+            : JsonSerializer.Serialize(ProgramRules.Explain(_ruleEngine, _trafficMonitor, _controlPlane, program), JsonOptions);
 
     /// <summary>One process's connections when the payload is its ID, every process's when it's empty.</summary>
     private string GetOpenConnections(string payload)

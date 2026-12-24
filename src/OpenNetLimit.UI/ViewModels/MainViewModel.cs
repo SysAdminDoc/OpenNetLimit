@@ -753,10 +753,15 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         _engineStatus,
         TrayStatus.LimitsInForce(_lastProcesses, PcLimit));
 
-    /// <summary>A notice for each data cap used up since the last look, read every few polls.</summary>
+    /// <summary>
+    /// A notice for each data cap used up since the last look, read every few polls. The Rules tab
+    /// says what such a cap does.
+    /// </summary>
     private async Task PollQuotasAsync()
     {
-        foreach (var notice in _tray.QuotasReported(await _client.SendCommandAsync("QUOTAS")))
+        var reply = await _client.SendCommandAsync("QUOTAS");
+        RulesViewModel.QuotasReported(reply);
+        foreach (var notice in _tray.QuotasReported(reply))
             TrayNoticeRaised?.Invoke(notice);
     }
 

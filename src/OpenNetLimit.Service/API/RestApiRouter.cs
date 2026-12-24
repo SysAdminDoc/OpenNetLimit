@@ -90,7 +90,7 @@ public sealed class RestApiRouter
                 AddRule(request.Body),
             "/api/v1/rules/explain" when method == "GET" =>
                 query.TryGetValue("process", out var program) && !string.IsNullOrWhiteSpace(program)
-                    ? RestApiResponse.Json(200, ProgramRules.Explain(_ruleEngine, _trafficMonitor, program), JsonOptions)
+                    ? RestApiResponse.Json(200, ProgramRules.Explain(_ruleEngine, _trafficMonitor, _controlPlane, program), JsonOptions)
                     : RestApiResponse.Error(400, "process is required", JsonOptions),
             "/api/v1/rules/import" when method == "POST" =>
                 ImportRules(request.Body, GetBool(query, "replace")),

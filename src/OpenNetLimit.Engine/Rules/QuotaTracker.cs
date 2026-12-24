@@ -472,6 +472,28 @@ public class QuotaTracker
         return result;
     }
 
+    /// <summary>
+    /// The ids of the rules whose quota is used up. A state only counts for the apps it was measured
+    /// on. A rule just pointed at another app keeps the old app's used-up state until the next update
+    /// replaces it, and going by it in between (a schedule tick, or an update that failed) would
+    /// block the new app.
+    /// </summary>
+    public IReadOnlySet<Guid> UsedUpCaps(IReadOnlyList<BandwidthRule> rules)
+    {
+        var usedUp = new HashSet<Guid>();
+        foreach (var rule in rules)
+        {
+            if (!_quotas.TryGetValue(rule.Id, out var state))
+                continue;
+            lock (state)
+            {
+                if (state.IsExceeded && state.IsFor(rule))
+                    usedUp.Add(rule.Id);
+            }
+        }
+        return usedUp;
+    }
+
     private static QuotaState CopyState(QuotaState s) => new()
     {
         RuleId = s.RuleId,

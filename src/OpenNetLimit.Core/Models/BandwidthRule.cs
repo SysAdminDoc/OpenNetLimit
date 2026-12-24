@@ -675,6 +675,23 @@ public class BandwidthRule
     }
 
     /// <summary>
+    /// Whether some program could be under both rules, going by what the two say. True when that
+    /// can't be told, as with a pattern or two services that may share a process.
+    /// </summary>
+    internal bool CouldShareAProgramWith(BandwidthRule rule)
+    {
+        if (ServiceName is not null || rule.ServiceName is not null)
+            return ServiceName is not null && rule.ServiceName is not null;
+        return FileNameOf(this) is not { } name || FileNameOf(rule) is not { } other
+            || name.Equals(other, StringComparison.OrdinalIgnoreCase);
+
+        static string? FileNameOf(BandwidthRule rule) =>
+            rule.ProcessPath is not { } path ? rule.ProcessName
+            : path.IndexOfAny(['*', '?']) >= 0 ? null
+            : ProcessNames.Normalize(Path.GetFileName(path));
+    }
+
+    /// <summary>
     /// Whether this rule takes in every connection <paramref name="rule"/> does, for a program both
     /// reach: each filter here is left out, or the same as there.
     /// </summary>

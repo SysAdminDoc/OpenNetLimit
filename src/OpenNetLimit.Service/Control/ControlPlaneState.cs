@@ -121,4 +121,8 @@ public sealed class ControlPlaneState
 
     public IReadOnlyList<QuotaState> GetQuotaStates() =>
         QuotaTracker?.GetAllQuotaStates() ?? [];
+
+    /// <summary>The ids of the rules whose data cap is used up.</summary>
+    public IReadOnlySet<Guid> UsedUpCaps(IReadOnlyList<BandwidthRule> rules) =>
+        QuotaTracker?.UsedUpCaps(rules) ?? new HashSet<Guid>();
 }

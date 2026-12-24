@@ -613,4 +613,6 @@
   <data name="RuleEditor_NameShort" xml:space="preserve"><value>Nombre</value></data>
   <data name="RuleEditor_PortSummary" xml:space="preserve"><value>puerto {0}</value></data>
   <data name="Chart_LiveEmpty" xml:space="preserve"><value>Aquí aparece el tráfico del último minuto.</value></data>
+  <data name="Rules_CapBlocks" xml:space="preserve"><value>Sin conexión, límite de datos agotado</value></data>
+  <data name="Rules_CapSlows" xml:space="preserve"><value>Como máximo {0}, límite de datos agotado</value></data>
 </root>

@@ -38,14 +38,16 @@ internal static class RuleExplanationText
             text.AppendLine("  Windows needs this process, so no rule slows or blocks it.");
 
         var names = answer.Rules.ToDictionary(s => s.Rule.Id, s => NameOf(s.Rule));
-        text.AppendLine(answer.DecidingRule is { } deciding
-            ? $"  Decided by {names[deciding]}"
-            : "  No rule covers all of its traffic");
+        var decides = answer.Rules.FirstOrDefault(s => s.Rule.Id == answer.DecidingRule);
+        text.Append(decides is null ? "  No rule covers all of its traffic" : $"  Decided by {names[decides.Rule.Id]}");
+        if (decides?.State is RuleState.DataCapBlocks or RuleState.DataCapSlows)
+            text.Append($": {StateOf(decides, names)}");
+        text.AppendLine();
 
         int others = 0;
         foreach (var standing in answer.Rules)
         {
-            if (standing.Rule.Id == answer.DecidingRule)
+            if (standing == decides)
                 continue;
             if (standing.State == RuleState.OtherProgram && !IsAnotherCopy(standing.Rule, answer.ProcessName))
                 others++;
@@ -58,7 +60,11 @@ internal static class RuleExplanationText
 
     private static string StateOf(RuleStanding standing, Dictionary<Guid, string> names) => standing.State switch
     {
-        RuleState.Applies => "On, for the connections it names",
+        RuleState.Applies when standing.Rule.HasConnectionFilters => "On, for the connections it names",
+        // Something else decides, and this one still counts: a used-up cap slows each process on its own.
+        RuleState.Applies => "On, for all of the program's processes together",
+        RuleState.DataCapBlocks => "Blocked, data cap used up",
+        RuleState.DataCapSlows => $"At most {ByteFormatting.FormatRate(standing.Rule.Quota?.ThrottleBytesPerSecond ?? 0)}, data cap used up",
         RuleState.Off => "Off",
         RuleState.Expired => "Expired",
         RuleState.OtherProfile => $"Other profile ({standing.Rule.ProfileName})",

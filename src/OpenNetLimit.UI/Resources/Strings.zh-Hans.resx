@@ -614,4 +614,6 @@
   <data name="RuleEditor_NameShort" xml:space="preserve"><value>名称</value></data>
   <data name="RuleEditor_PortSummary" xml:space="preserve"><value>端口 {0}</value></data>
   <data name="Chart_LiveEmpty" xml:space="preserve"><value>这里显示最近一分钟的流量。</value></data>
+  <data name="Rules_CapBlocks" xml:space="preserve"><value>已封禁，流量上限已用完</value></data>
+  <data name="Rules_CapSlows" xml:space="preserve"><value>最高 {0}，流量上限已用完</value></data>
 </root>
