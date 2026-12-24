@@ -164,14 +164,15 @@ internal sealed class LimitQueue(ConcurrentDictionary<(int Flow, bool IsOutbound
 
     /// <summary>
     /// Adds a packet no limit holds behind the ones its connection still has here, and lets them
-    /// all go. False when nothing of that connection waits, so the packet can leave directly.
+    /// all go. False when nothing of that connection waits, so the packet can leave directly, or
+    /// when the queue takes no more packets.
     /// </summary>
     public bool TryAddReleased(in QueuedPacket packet, bool isOutbound, int flowId, out FlowLine? flow)
     {
         lock (_lock)
         {
             var lane = _lanes[LaneOf(isOutbound)];
-            if (!lane.Flows.TryGetValue(flowId, out flow) || !flow.HasUnsent)
+            if (!lane.Flows.TryGetValue(flowId, out flow) || !flow.HasUnsent || _retired)
                 return false;
             if (!flow.Released)
             {
@@ -374,11 +375,15 @@ internal sealed class LimitQueue(ConcurrentDictionary<(int Flow, bool IsOutbound
         }
     }
 
-    /// <summary>Takes every packet out, each connection's in order, whether its moment has come or not.</summary>
-    public List<QueuedPacket> TakeAll()
+    /// <summary>
+    /// Stops taking packets and gives up every one it holds, each connection's in order, whether its
+    /// moment has come or not.
+    /// </summary>
+    public List<QueuedPacket> Retire()
     {
         lock (_lock)
         {
+            _retired = true;
             var packets = new List<QueuedPacket>();
             foreach (var lane in _lanes)
             {
@@ -401,13 +406,9 @@ internal sealed class LimitQueue(ConcurrentDictionary<(int Flow, bool IsOutbound
     /// <summary>Stops taking packets and returns the ones it held to the pool. Returns how many.</summary>
     public int ReleaseAll()
     {
-        lock (_lock)
-        {
-            _retired = true;
-            var packets = TakeAll();
-            foreach (var packet in packets)
-                ArrayPool<byte>.Shared.Return(packet.Data);
-            return packets.Count;
-        }
+        var packets = Retire();
+        foreach (var packet in packets)
+            ArrayPool<byte>.Shared.Return(packet.Data);
+        return packets.Count;
     }
 }

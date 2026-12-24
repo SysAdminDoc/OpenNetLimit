@@ -240,7 +240,12 @@ public sealed class PacketScheduler : IDisposable
         if (!queue.TryAddReleased(packet, line.IsOutbound, line.Flow, out var flow))
         {
             ArrayPool<byte>.Shared.Return(packet.Data);
-            return false;
+            if (!queue.HasUnsent(line.IsOutbound, line.Flow))
+                return false;
+            // The queue went with its process while the pacer had the connection's last packet on
+            // its way out. This one follows it from a new queue.
+            Stage(line, packetData, addr, TimeSpan.Zero);
+            return true;
         }
         Interlocked.Increment(ref _totalDelayed);
         Staged(queue, line.IsOutbound, flow!, Stopwatch.GetTimestamp());
@@ -528,9 +533,12 @@ public sealed class PacketScheduler : IDisposable
         int batchCount = 0;
         int batchByteOffset = 0;
 
-        foreach (var queue in _queues.Values)
+        foreach (var (key, queue) in _queues)
         {
-            foreach (var packet in queue.TakeAll())
+            // Out of the map and closed before it's emptied. A packet added meanwhile starts a new
+            // queue, where it would have stayed behind in this one with nobody to send it.
+            _queues.TryRemove(new KeyValuePair<QueueKey, LimitQueue>(key, queue));
+            foreach (var packet in queue.Retire())
             {
                 if (sender is not null)
                     AddToBatch(sender, packet, taken: null, ref batchCount, ref batchByteOffset);
@@ -541,8 +549,6 @@ public sealed class PacketScheduler : IDisposable
 
         if (sender is not null && batchCount > 0)
             SendBatch(sender, batchCount, batchByteOffset);
-
-        _queues.Clear();
     }
 
     private void SignalWake(bool force = false)

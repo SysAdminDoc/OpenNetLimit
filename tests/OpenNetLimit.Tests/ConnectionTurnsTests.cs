@@ -215,6 +215,161 @@ public sealed class ConnectionTurnsTests
     }
 
     [Fact]
+    public void ARetiredQueue_TakesNothingMore_NotEvenBehindAPacketOnItsWayOut()
+    {
+        var queue = NewQueue();
+        Assert.True(Add(queue, Small, 1, sendAt: 1));
+        Assert.True(Add(queue, Small, 2, sendAt: 1));
+        Assert.True(queue.TryTake(0, 1, in _committed, out _, out var flow, out _));
+
+        Assert.Equal(2, Assert.Single(queue.Retire()).Address.Timestamp);
+
+        var packet = new QueuedPacket(new byte[Full], Full, default, epoch: 0);
+        Assert.True(queue.HasUnsent(false, Small));
+        Assert.False(queue.TryAddReleased(packet, false, Small, out _));
+        Assert.Equal(EnqueueResult.Retired, queue.TryEnqueue(packet, false, Small, 1, out _));
+        queue.MarkSent(0, flow!);
+        Assert.False(queue.HasUnsent(false, Small));
+        Assert.Empty(_waitingIn);
+    }
+
+    [Fact]
+    public void AnIdleQueue_RetiresOnlyOnceItsLastPacketIsOut()
+    {
+        var queue = NewQueue();
+        Assert.True(Add(queue, Small, 1, sendAt: 1));
+        Assert.False(queue.TryRetireIfIdle(long.MaxValue, idleTicks: 0));
+        Assert.True(queue.TryTake(0, 1, in _committed, out _, out var flow, out _));
+        Assert.False(queue.TryRetireIfIdle(long.MaxValue, idleTicks: 0));
+        queue.MarkSent(0, flow!);
+
+        Assert.True(queue.TryRetireIfIdle(long.MaxValue, idleTicks: 0));
+        Assert.Equal(EnqueueResult.Retired, queue.TryEnqueue(new QueuedPacket(new byte[Full], Full, default, epoch: 0),
+            isOutbound: false, Small, 1, out _));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AConnectionThatOutlivesItsQueue_GoesOnInOrder(bool limited)
+    {
+        using var sending = new ManualResetEventSlim();
+        using var goOn = new ManualResetEventSlim();
+        using var scheduler = new PacketScheduler();
+        var wire = new ConcurrentQueue<long>();
+        scheduler.SetSender((_, sent) =>
+        {
+            sending.Set();
+            goOn.Wait(TimeSpan.FromSeconds(10));
+            foreach (var address in sent)
+                wire.Enqueue(address.Timestamp);
+        });
+        var line = new PacketLine(App, Guid.Empty, IsOutbound: false, Small);
+        scheduler.Stage(line, new byte[60], new WinDivertAddress { Timestamp = 1 }, TimeSpan.Zero);
+        scheduler.CommitStaged();
+        Assert.True(sending.Wait(TimeSpan.FromSeconds(10)));
+
+        // The process exits with its first packet on its way out, and another one has the connection too.
+        scheduler.RemoveProcess(App);
+        for (int number = 2; number <= 3; number++)
+        {
+            var address = new WinDivertAddress { Timestamp = number };
+            if (limited)
+                scheduler.Stage(line, new byte[60], address, TimeSpan.Zero);
+            else
+                Assert.True(scheduler.StageBehindItsOwn(line, new byte[60], address));
+        }
+        scheduler.CommitStaged();
+        goOn.Set();
+
+        SpinWait.SpinUntil(() => wire.Count == 3, TimeSpan.FromSeconds(3));
+        Assert.Equal([1, 2, 3], wire);
+        Assert.True(SpinWait.SpinUntil(() => !scheduler.HasQueued(line), TimeSpan.FromSeconds(3)));
+        Assert.False(scheduler.StageBehindItsOwn(line, new byte[60], default));
+        Assert.Equal(0, scheduler.TotalDropped);
+    }
+
+    [Fact]
+    public void APacketQueuedWhileTheHandleIsLetGo_LeavesThroughTheNextOne()
+    {
+        using var scheduler = new PacketScheduler();
+        var line = new PacketLine(App, Guid.Empty, IsOutbound: false, Small);
+        scheduler.Stage(line, new byte[60], new WinDivertAddress { Timestamp = 1 }, TimeSpan.FromSeconds(1));
+        scheduler.CommitStaged();
+        var first = new ConcurrentQueue<long>();
+        scheduler.SetSender((_, sent) =>
+        {
+            foreach (var address in sent)
+                first.Enqueue(address.Timestamp);
+            // The queue has just been emptied, and the packet loop hasn't stopped yet.
+            scheduler.Stage(line, new byte[60], new WinDivertAddress { Timestamp = 2 }, TimeSpan.Zero);
+            scheduler.CommitStaged();
+        });
+
+        scheduler.Detach();
+
+        Assert.Equal([1], first);
+        var next = new ConcurrentQueue<long>();
+        scheduler.SetSender((_, sent) =>
+        {
+            foreach (var address in sent)
+                next.Enqueue(address.Timestamp);
+        });
+        SpinWait.SpinUntil(() => !next.IsEmpty, TimeSpan.FromSeconds(3));
+        Assert.Equal([2], next);
+        Assert.True(SpinWait.SpinUntil(() => !scheduler.HasQueued(line), TimeSpan.FromSeconds(3)));
+    }
+
+    [Fact]
+    public void EveryQueuedPacket_LeavesOrIsCountedAsDropped_WhileQueuesComeAndGo()
+    {
+        using var scheduler = new PacketScheduler();
+        PacketBatchSender send = (_, _) => { };
+        scheduler.SetSender(send);
+        bool done = false;
+        var closing = new Thread(() =>
+        {
+            var random = new Random(5);
+            while (!Volatile.Read(ref done))
+            {
+                if (random.Next(10) == 0)
+                {
+                    scheduler.Detach();
+                    scheduler.SetSender(send);
+                }
+                else
+                {
+                    scheduler.RemoveProcess((uint)random.Next(1, 4));
+                }
+                Thread.Yield();
+            }
+        }) { IsBackground = true };
+        closing.Start();
+
+        var random = new Random(3);
+        for (int i = 1; i <= 50_000; i++)
+        {
+            // Another limit, or none, can take over between any two packets.
+            var line = new PacketLine(random.Next(1, 4), Guid.Empty, IsOutbound: false, random.Next(1, 6));
+            if (random.Next(4) == 0)
+                scheduler.StageBehindItsOwn(line, new byte[60], default);
+            else
+                scheduler.Stage(line, new byte[60], default, TimeSpan.FromMicroseconds(random.Next(300)));
+            if (random.Next(10) == 0)
+                scheduler.CommitStaged();
+        }
+        scheduler.CommitStaged();
+        Volatile.Write(ref done, true);
+        Assert.True(closing.Join(TimeSpan.FromSeconds(10)));
+
+        SpinWait.SpinUntil(() => scheduler.TotalSent + scheduler.TotalDropped >= scheduler.TotalDelayed, TimeSpan.FromSeconds(10));
+        Assert.Equal(scheduler.TotalDelayed, scheduler.TotalSent + scheduler.TotalDropped);
+        for (int flow = 1; flow < 6; flow++)
+            Assert.True(SpinWait.SpinUntil(() => !scheduler.HasQueued(new PacketLine(1, Guid.Empty, IsOutbound: false, flow)),
+                TimeSpan.FromSeconds(3)));
+    }
+
+    [Fact]
     public void AnExitedProcess_TakesOnlyItsOwnQueueWithIt()
     {
         using var scheduler = new PacketScheduler();
