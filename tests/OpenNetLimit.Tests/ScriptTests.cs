@@ -164,6 +164,8 @@ public sealed class ScriptTests : IDisposable
             security.AddAccessRule(new FileSystemAccessRule(account, FileSystemRights.FullControl, Everything, PropagationFlags.None, AccessControlType.Allow));
         security.AddAccessRule(new FileSystemAccessRule(CreatorOwner, FileSystemRights.FullControl, Everything, PropagationFlags.InheritOnly, AccessControlType.Allow));
         security.AddAccessRule(new FileSystemAccessRule(Users, FileSystemRights.ReadAndExecute, Everything, PropagationFlags.None, AccessControlType.Allow));
+        // An elevated account's new folders belong to Administrators, so say who owns it.
+        security.SetOwner(Me);
         new DirectoryInfo(Service).SetAccessControl(security);
     }
 

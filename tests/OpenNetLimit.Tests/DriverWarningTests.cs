@@ -51,7 +51,8 @@ public sealed class DriverWarningTests
     public void TheStrip_ShowsOnlyWithAWarning_AndLeavesTheChartItsRoom(string language, string text, string button) =>
         DialogLayoutTests.InLanguage(language, () =>
         {
-            var window = new MainWindow();
+            // The size it opens at, not the one it fits to this PC's screen.
+            var window = new MainWindow { Width = 1120, Height = 860 };
             try
             {
                 var viewModel = Assert.IsType<MainViewModel>(window.DataContext);

@@ -152,9 +152,16 @@ public sealed class InstallerFolderTests(InstallerFolderTests.FolderSetup setup)
         var link = Path.Combine(safe, "OpenNetLimit");
         CreateJunction(link, target);
 
-        var answers = setup.Ask(["problem " + link]);
-
-        Directory.Delete(link);
+        string[] answers;
+        try
+        {
+            answers = setup.Ask(["problem " + link]);
+        }
+        finally
+        {
+            // Also when the test is skipped: deleting the temp folder stops at the link.
+            Directory.Delete(link);
+        }
         Assert.Equal(["Others can change " + link], answers);
     }
 
