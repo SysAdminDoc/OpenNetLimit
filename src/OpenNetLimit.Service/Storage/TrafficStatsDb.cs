@@ -125,12 +125,15 @@ public sealed class TrafficStatsDb : IDisposable
         walCmd.ExecuteNonQuery();
     }
 
-    public void RecordUsage(TrafficUsageDelta usage)
-    {
-        var utcNow = DateTime.UtcNow;
-        var hourKey = HourKey(utcNow);
-        var dateKey = DayKey(utcNow);
+    public void RecordUsage(TrafficUsageDelta usage) => RecordUsage([usage]);
 
+    /// <summary>
+    /// Writes intervals in one transaction, so either all of them are in the history or none is,
+    /// and one that failed can be sent again whole. Each counts in the UTC hour and day of its own
+    /// <see cref="TrafficUsageDelta.Timestamp"/>, however late it's written.
+    /// </summary>
+    public void RecordUsage(IReadOnlyList<TrafficUsageDelta> intervals)
+    {
         lock (_dbLock)
         {
             if (_disposed)
@@ -151,7 +154,6 @@ public sealed class TrafficStatsDb : IDisposable
                 var hHour = hourlyCmd.Parameters.Add("@hour", SqliteType.Text);
                 var hRecv = hourlyCmd.Parameters.Add("@recv", SqliteType.Integer);
                 var hSent = hourlyCmd.Parameters.Add("@sent", SqliteType.Integer);
-                hHour.Value = hourKey;
 
                 using var dailyCmd = _connection.CreateCommand();
                 dailyCmd.Transaction = transaction;
@@ -166,22 +168,26 @@ public sealed class TrafficStatsDb : IDisposable
                 var dDate = dailyCmd.Parameters.Add("@date", SqliteType.Text);
                 var dRecv = dailyCmd.Parameters.Add("@recv", SqliteType.Integer);
                 var dSent = dailyCmd.Parameters.Add("@sent", SqliteType.Integer);
-                dDate.Value = dateKey;
 
-                foreach (var proc in usage.Processes)
+                foreach (var usage in intervals)
                 {
-                    if (proc.BytesReceived == 0 && proc.BytesSent == 0)
-                        continue;
+                    hHour.Value = HourKey(usage.Timestamp);
+                    dDate.Value = DayKey(usage.Timestamp);
+                    foreach (var proc in usage.Processes)
+                    {
+                        if (proc.BytesReceived == 0 && proc.BytesSent == 0)
+                            continue;
 
-                    hName.Value = proc.ProcessName;
-                    hRecv.Value = proc.BytesReceived;
-                    hSent.Value = proc.BytesSent;
-                    hourlyCmd.ExecuteNonQuery();
+                        hName.Value = proc.ProcessName;
+                        hRecv.Value = proc.BytesReceived;
+                        hSent.Value = proc.BytesSent;
+                        hourlyCmd.ExecuteNonQuery();
 
-                    dName.Value = proc.ProcessName;
-                    dRecv.Value = proc.BytesReceived;
-                    dSent.Value = proc.BytesSent;
-                    dailyCmd.ExecuteNonQuery();
+                        dName.Value = proc.ProcessName;
+                        dRecv.Value = proc.BytesReceived;
+                        dSent.Value = proc.BytesSent;
+                        dailyCmd.ExecuteNonQuery();
+                    }
                 }
                 transaction.Commit();
             }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using OpenNetLimit.Core.Interfaces;
 using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
@@ -38,6 +39,10 @@ internal sealed class PeriodicMaintenanceRunner
 
     private readonly object _statsDbLock = new();
     private TrafficStatsDb? _statsDb;
+    // These three are only touched under _statsDbLock.
+    private readonly UnsavedHistory _unsaved;
+    private DateTime? _historyFailingSince;
+    private bool _historyDropLogged;
     private CancellationTokenSource? _cts;
     private readonly List<Task> _loops = [];
 
@@ -52,7 +57,8 @@ internal sealed class PeriodicMaintenanceRunner
         Action<bool> saveQuotas,
         DriverBlockWatch driverBlockWatch,
         ILogger logger,
-        Func<CancellationToken, Task>? evaluateAutoPause = null)
+        Func<CancellationToken, Task>? evaluateAutoPause = null,
+        UnsavedHistory? unsaved = null)
     {
         _trafficMonitor = trafficMonitor;
         _flowTracker = flowTracker;
@@ -65,7 +71,12 @@ internal sealed class PeriodicMaintenanceRunner
         _driverBlockWatch = driverBlockWatch;
         _evaluateAutoPause = evaluateAutoPause;
         _logger = logger;
+        _unsaved = unsaved ?? new UnsavedHistory();
     }
+
+    /// <summary>Writes intervals to the history. Tests make it fail.</summary>
+    internal Action<TrafficStatsDb, IReadOnlyList<TrafficUsageDelta>> WriteUsage { get; set; } =
+        (db, intervals) => db.RecordUsage(intervals);
 
     public void Start()
     {
@@ -91,6 +102,7 @@ internal sealed class PeriodicMaintenanceRunner
         {
             _logger.LogWarning(ex, "Failed to initialize stats database; statistics will be unavailable");
             HistoryFailed(ex);
+            _controlPlane.HistoryProblem = $"The traffic history is off until the service restarts, because {_statsDbPath} wouldn't open: {ex.Message}";
         }
 
         _loops.Add(RunPeriodicAsync(FlowPurgeInterval, PurgeStaleFlows, _logger, ct));
@@ -132,6 +144,9 @@ internal sealed class PeriodicMaintenanceRunner
         RecordStats();
         lock (_statsDbLock)
         {
+            if (_unsaved.Rows > 0)
+                _logger.LogWarning("The service is stopping with {Rows} rows of traffic history it couldn't save, from {First:u} on",
+                    _unsaved.Rows, _unsaved.ByHour().First().Timestamp);
             _controlPlane.StatsProvider = null;
             _statsDb?.Dispose();
             _statsDb = null;
@@ -314,30 +329,53 @@ internal sealed class PeriodicMaintenanceRunner
         }
     }
 
-    private void RecordStats()
+    /// <summary>
+    /// Writes what moved since the last call to the history. Taking it clears the counters, so an
+    /// interval that can't be written is kept and goes in with the next write that works.
+    /// </summary>
+    internal void RecordStats()
     {
         lock (_statsDbLock)
         {
             if (_statsDb is null)
                 return;
+            TrafficUsageDelta usage;
             try
             {
-                var usage = _trafficMonitor.TakeUsage();
-                _statsDb.RecordUsage(usage);
-                // With nothing to write it works on a database that can't be written too.
-                if (usage.Processes.Any(app => app.BytesReceived != 0 || app.BytesSent != 0))
-                    _controlPlane.SaveProblems.Saved("history");
+                usage = _trafficMonitor.TakeUsage();
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Failed to record traffic statistics");
+                _logger.LogWarning(ex, "Failed to read what moved since the last history write");
+                return;
+            }
+            // With nothing to write it works on a database that can't be written too, so only a
+            // write that carried something says the history is saved again.
+            bool carriesSomething = _unsaved.Rows > 0 || usage.Processes.Any(app => app.BytesReceived != 0 || app.BytesSent != 0);
+            try
+            {
+                WriteUsage(_statsDb, [.. _unsaved.ByHour(), usage]);
+            }
+            catch (Exception ex)
+            {
+                _unsaved.Add(usage);
+                OnHistoryNotSaved(ex, usage.Timestamp);
                 HistoryFailed(ex);
+                return;
+            }
+            // First thing after the write: anything that threw in between would send it all again.
+            _unsaved.Clear();
+            if (carriesSomething)
+            {
+                OnHistorySaved();
+                _controlPlane.SaveProblems.Saved("history");
             }
         }
     }
 
     private void HistoryFailed(Exception ex) =>
         _controlPlane.SaveProblems.Failed("history", ServiceProblem.Of(ServiceProblemKinds.History, _statsDbPath, ex.Message));
+
     /// <summary>
     /// What the programs <paramref name="rule"/> could cover used since midnight on
     /// <paramref name="day"/>, or null when the history can't say. It goes by name, so it can
@@ -360,6 +398,40 @@ internal sealed class PeriodicMaintenanceRunner
             }
         }
     }
+
+    /// <summary>Logged when it starts failing and when the oldest hours start to go, not at every try.</summary>
+    private void OnHistoryNotSaved(Exception ex, DateTime at)
+    {
+        bool isNew = _historyFailingSince is null;
+        var since = _historyFailingSince ??= at;
+        _controlPlane.HistoryProblem =
+            $"The traffic history hasn't been saved since {Utc(since)}: {ex.Message.TrimEnd('.')}. What moved since then is kept in memory until a write works.{MissingHours()}";
+        if (isNew)
+            _logger.LogWarning(ex, "Couldn't save the traffic history; it's kept in memory and tried again every {Seconds} seconds",
+                StatsInterval.TotalSeconds);
+        if (_unsaved.DroppedHours is { } dropped && !_historyDropLogged)
+        {
+            _historyDropLogged = true;
+            _logger.LogWarning("No room for more unsaved traffic history, so the oldest hours are lost, from {First} on", Utc(dropped.First));
+        }
+    }
+
+    private void OnHistorySaved()
+    {
+        if (_historyFailingSince is not { } since)
+            return;
+        _historyFailingSince = null;
+        _historyDropLogged = false;
+        _controlPlane.HistoryProblem = MissingHours() is { Length: > 0 } missing ? missing.TrimStart() : null;
+        _logger.LogInformation("The traffic history is saved again, with what moved since {Since}", Utc(since));
+    }
+
+    /// <summary>The hours the history will never have, as a sentence to put after another. Empty when there are none.</summary>
+    private string MissingHours() => _unsaved.DroppedHours is not { } dropped
+        ? string.Empty
+        : $" Some traffic from {Utc(dropped.First)} to {Utc(dropped.Last.AddHours(1))} is missing from the history: it couldn't be saved for so long that there was no more room to keep it.";
+
+    private static string Utc(DateTime time) => time.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
 
     private void PurgeOldStats()
     {

@@ -6,6 +6,7 @@ namespace OpenNetLimit.Core.Models;
 /// </summary>
 public sealed class TrafficUsageDelta
 {
+    /// <summary>When the deltas were read, in UTC. The history counts them in that hour and day.</summary>
     public DateTime Timestamp { get; init; } = DateTime.UtcNow;
     public IReadOnlyList<ProcessUsageDelta> Processes { get; init; } = [];
     public long TotalBytesReceived { get; init; }

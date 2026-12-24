@@ -75,4 +75,10 @@ public class DiagnosticInfo
     public string? GeoIpSource { get; set; }
     public bool ApiKeyConfigured { get; set; }
     public int StatsRetentionDays { get; set; } = 90;
+
+    /// <summary>
+    /// Why the traffic history isn't being saved, or which hours it's missing because it couldn't
+    /// be for too long. Null while every interval since the service started is in it.
+    /// </summary>
+    public string? HistoryProblem { get; set; }
 }

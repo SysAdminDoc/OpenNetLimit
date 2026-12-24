@@ -12,6 +12,10 @@ public sealed class ControlPlaneState
     public Func<DiagnosticInfo>? DiagnosticProvider { get; set; }
     public Func<IReadOnlyList<object>>? ConnectionLogProvider { get; set; }
     public TrafficStatsDb? StatsProvider { get; set; }
+
+    /// <summary>What's wrong with the traffic history, for <see cref="DiagnosticInfo.HistoryProblem"/>. Null when nothing is.</summary>
+    public string? HistoryProblem { get; set; }
+
     public QuotaTracker? QuotaTracker { get; set; }
 
     /// <summary>
@@ -113,9 +117,10 @@ public sealed class ControlPlaneState
 
     public AskStatus GetAskStatus() => AskStatusProvider?.Invoke() ?? new AskStatus();
 
-    /// <summary>Stamps non-secret integration status onto <paramref name="diag"/> and returns it.</summary>
+    /// <summary>Stamps the history's state and non-secret integration status onto <paramref name="diag"/> and returns it.</summary>
     public DiagnosticInfo Stamp(DiagnosticInfo diag)
     {
+        diag.HistoryProblem = HistoryProblem;
         IntegrationStatusStamper?.Invoke(diag);
         return diag;
     }
