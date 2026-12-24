@@ -70,6 +70,8 @@ public class RuleEngineTests
         { new BandwidthRule { ProcessName = "app", TrafficPriority = (TrafficPriority)5 }, "trafficPriority" },
         { new BandwidthRule { ProcessName = "app", Quota = new QuotaConfig { LimitBytes = 1000, Period = (QuotaPeriod)7 } }, "period" },
         { new BandwidthRule { ProcessName = "app", Quota = new QuotaConfig { LimitBytes = 1000, OnExceeded = (QuotaAction)7 } }, "onExceeded" },
+        { new BandwidthRule { ProcessName = "app", Quota = new QuotaConfig { LimitBytes = 1000, Period = QuotaPeriod.Monthly, ResetDay = 0 } }, "resetDay" },
+        { new BandwidthRule { ProcessName = "app", Quota = new QuotaConfig { LimitBytes = 1000, Period = QuotaPeriod.Monthly, ResetDay = 32 } }, "resetDay" },
         { new BandwidthRule { ProcessName = "app", Schedule = new RuleSchedule { ActiveDays = [(DayOfWeek)9] } }, "day" },
         {
             new BandwidthRule
@@ -343,6 +345,56 @@ public class RuleEngineTests
         Assert.Equal(RuleAction.Block, rule.Action);
         Assert.Equal(QuotaPeriod.Weekly, rule.Quota!.Period);
         Assert.Contains("\"action\": 1", engine.ExportRules());
+    }
+
+    [Fact]
+    public void AQuotasResetDay_IsSaved_AndIsThe1stInAFileWithoutOne()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"onl-rules-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(path, """
+                {"version":1,"rules":[
+                {"processName":"old","quota":{"limitBytes":1024,"period":2}},
+                {"processName":"plan","quota":{"limitBytes":1024,"period":2,"resetDay":31}},
+                {"id":"6f1f4a0e-3a50-4c4b-9b7e-0d1f0a3c9a11","processName":"typo","quota":{"limitBytes":1024,"period":2,"resetDay":99}}]}
+                """);
+            var engine = new RuleEngine();
+            engine.LoadRules(path);
+            engine.SaveRules(path);
+            var again = new RuleEngine();
+            again.LoadRules(path);
+
+            Assert.Equal([1, 31, 99], again.GetAllRules().Select(r => r.Quota!.ResetDay));
+
+            // One typed into the file by hand still turns off, but isn't taken on another rule.
+            var typo = again.GetAllRules()[2];
+            typo.Enabled = false;
+            again.UpdateRule(typo);
+            typo.Id = Guid.NewGuid();
+            Assert.Throws<ArgumentException>(() => again.AddRule(typo));
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(RuleEngine.RemovedRulesPath(path));
+        }
+    }
+
+    [Theory]
+    [InlineData("chrome", null, "chrome", true)]
+    [InlineData("chrome", null, "chromium", false)]
+    [InlineData(null, @"C:\Apps\Chat\app-*\Chat.exe", "chat", true)]
+    [InlineData(null, @"C:\Apps\Chat\app-*\Chat.exe", "steam", false)]
+    [InlineData(null, @"C:\Games\*", "steam", true)]
+    [InlineData(null, @"C:\Games\ga*", "steam", true)]
+    [InlineData(null, @"C:\Games\st??m.exe", "steam", true)]
+    [InlineData("chat", @"C:\Apps\talk.exe", "talk", true)]
+    [InlineData("chat", @"C:\Apps\talk.exe", "steam", false)]
+    public void CouldCoverName_LeavesOutOnlyNamesTheRuleCantMean(string? name, string? path, string program, bool could)
+    {
+        Assert.Equal(could, new BandwidthRule { ProcessName = name, ProcessPath = path }.CouldCoverName(program));
+        Assert.True(new BandwidthRule { ServiceName = "BITS" }.CouldCoverName(program));
     }
 
     [Fact]

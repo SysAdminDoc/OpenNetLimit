@@ -629,4 +629,8 @@
   <data name="Settings_VirusTotalKeySavedOff" xml:space="preserve"><value>Clave guardada, consultas desactivadas</value></data>
   <data name="Settings_VirusTotalKeyInEnvironment" xml:space="preserve"><value>Clave en una variable de entorno, donde cualquier cuenta de este PC puede leerla. Guárdala con: onl virustotal-key set</value></data>
   <data name="Settings_VirusTotalNoKey" xml:space="preserve"><value>Ninguna clave guardada</value></data>
+  <data name="RuleEditor_ResetDayLabel" xml:space="preserve"><value>Se reinicia el día</value></data>
+  <data name="RuleEditor_ResetDayShortMonth" xml:space="preserve"><value>o el último día de un mes más corto</value></data>
+  <data name="RuleEditor_ResetDaySummary" xml:space="preserve"><value>se reinicia el día {0}</value></data>
+  <data name="Rules_QuotaSince" xml:space="preserve"><value>{0} de {1} desde el {2}</value></data>
 </root>

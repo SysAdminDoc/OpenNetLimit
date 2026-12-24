@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using OpenNetLimit.Core.Interfaces;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.Engine.Monitoring;
@@ -156,17 +157,19 @@ public class QuotaTrackerTests
     public void UpdateIfDue_ChecksAtOnce_AfterThePeriodResets()
     {
         long now = 0;
+        var day = Sunday;
         var ruleEngine = new RuleEngine();
         var monitor = new TrafficMonitor();
         ruleEngine.AddRule(QuotaRule(QuotaAction.Block));
         monitor.RecordBytes(1, "curl", 500, false);
-        var tracker = new QuotaTracker(ruleEngine, monitor, () => now);
+        var tracker = new QuotaTracker(ruleEngine, monitor, () => now, () => day);
         tracker.UpdateIfDue();
         monitor.RecordBytes(1, "curl", 5000, false);
         now += 1000;
         tracker.UpdateIfDue();
 
-        tracker.ResetPeriod(QuotaPeriod.Daily);
+        day = day.AddDays(1);
+        tracker.ResetEndedPeriods();
         now += 1;
 
         Assert.True(tracker.UpdateIfDue());
@@ -272,7 +275,7 @@ public class QuotaTrackerTests
     }
 
     [Fact]
-    public void ResetPeriod_ClearsState()
+    public void ANewPeriod_ClearsState()
     {
         var ruleEngine = new RuleEngine();
         var monitor = new TrafficMonitor();
@@ -288,16 +291,18 @@ public class QuotaTrackerTests
         });
 
         monitor.RecordBytes(1, "chrome", 200, false);
-        var tracker = new QuotaTracker(ruleEngine, monitor);
+        var day = Sunday;
+        var tracker = new QuotaTracker(ruleEngine, monitor, () => 0, () => day);
         tracker.Update();
         Assert.True(tracker.GetQuotaState("chrome")!.IsExceeded);
 
-        tracker.ResetPeriod(QuotaPeriod.Daily);
+        day = day.AddDays(1);
+        tracker.ResetEndedPeriods();
         Assert.False(tracker.GetQuotaState("chrome")!.IsExceeded);
     }
 
     [Fact]
-    public void ResetPeriod_UsageCountsOnlyBytesSinceReset()
+    public void ANewPeriod_CountsOnlyBytesSinceItBegan()
     {
         var ruleEngine = new RuleEngine();
         var monitor = new TrafficMonitor();
@@ -313,11 +318,13 @@ public class QuotaTrackerTests
         });
 
         monitor.RecordBytes(1, "chrome", 800, false);
-        var tracker = new QuotaTracker(ruleEngine, monitor);
+        var day = Sunday;
+        var tracker = new QuotaTracker(ruleEngine, monitor, () => 0, () => day);
         tracker.Update();
         Assert.Equal(800, tracker.GetQuotaState("chrome")!.UsedBytes);
 
-        tracker.ResetPeriod(QuotaPeriod.Daily);
+        day = day.AddDays(1);
+        tracker.ResetEndedPeriods();
         tracker.Update();
         Assert.Equal(0, tracker.GetQuotaState("chrome")!.UsedBytes);
 
@@ -451,9 +458,11 @@ public class QuotaTrackerTests
         };
         ruleEngine.AddRule(rule);
         monitor.RecordBytes(1, "chrome", 1500, false, @"C:\Chrome\chrome.exe");
-        var tracker = new QuotaTracker(ruleEngine, monitor);
+        var day = Sunday;
+        var tracker = new QuotaTracker(ruleEngine, monitor, () => 0, () => day);
         tracker.Update();
-        tracker.ResetPeriod(QuotaPeriod.Daily);
+        day = day.AddDays(1);
+        tracker.ResetEndedPeriods();
         monitor.RecordBytes(1, "chrome", 100, false, @"C:\Chrome\chrome.exe");
         tracker.Update();
 
@@ -568,12 +577,14 @@ public class QuotaTrackerTests
             Quota = new QuotaConfig { LimitBytes = 1000, Period = QuotaPeriod.Daily }
         });
         monitor.Add("chrome", 1500);
-        var tracker = new QuotaTracker(ruleEngine, monitor);
+        var day = Sunday;
+        var tracker = new QuotaTracker(ruleEngine, monitor, () => 0, () => day);
         QuotaState? alerted = null;
         tracker.OnQuotaExceeded += (_, state) => alerted = state;
         tracker.Update();
 
-        tracker.ResetPeriod(QuotaPeriod.Daily);
+        day = day.AddDays(1);
+        tracker.ResetEndedPeriods();
 
         Assert.NotNull(alerted);
         Assert.Equal(1500, alerted.UsedBytes);
@@ -773,12 +784,14 @@ public class QuotaTrackerTests
         };
         ruleEngine.AddRule(rule);
         monitor.RecordBytes(1, "steam", 5000, false, @"C:\Games\Steam\steam.exe");
-        var tracker = new QuotaTracker(ruleEngine, monitor);
+        var day = Sunday;
+        var tracker = new QuotaTracker(ruleEngine, monitor, () => 0, () => day);
 
         tracker.Update();
         Assert.True(tracker.GetQuotaState(rule.Id)!.IsExceeded);
 
-        tracker.ResetPeriod(QuotaPeriod.Daily);
+        day = day.AddDays(1);
+        tracker.ResetEndedPeriods();
         tracker.Update();
         var state = tracker.GetQuotaState(rule.Id)!;
         Assert.False(state.IsExceeded);
@@ -1062,12 +1075,14 @@ public class QuotaTrackerTests
         };
         ruleEngine.AddRule(rule);
         monitor.RecordBytes(1, "chrome", 1500, false);
-        var tracker = new QuotaTracker(ruleEngine, monitor);
+        var day = Sunday;
+        var tracker = new QuotaTracker(ruleEngine, monitor, () => 0, () => day);
         tracker.Update();
 
         ruleEngine.RemoveRule(rule.Id);
         tracker.Update();
-        tracker.ResetPeriod(QuotaPeriod.Daily);
+        day = day.AddDays(1);
+        tracker.ResetEndedPeriods();
         ruleEngine.AddRule(rule.Clone());
         tracker.Update();
 
@@ -1089,11 +1104,13 @@ public class QuotaTrackerTests
         };
         ruleEngine.AddRule(rule);
         monitor.RecordBytes(1, "chrome", 1500, false);
-        var tracker = new QuotaTracker(ruleEngine, monitor);
+        var day = Sunday;
+        var tracker = new QuotaTracker(ruleEngine, monitor, () => 0, () => day);
         tracker.Update();
 
         ruleEngine.RemoveRule(rule.Id);
-        tracker.ResetPeriod(QuotaPeriod.Daily);
+        day = day.AddDays(1);
+        tracker.ResetEndedPeriods();
         tracker.Update();
         ruleEngine.AddRule(rule.Clone());
         tracker.Update();
@@ -1334,16 +1351,321 @@ public class QuotaTrackerTests
     [InlineData("2025-11-20", "2026-11-20", "Daily,Weekly,Monthly")]
     [InlineData("2026-11-16", "2026-11-15", "")]
     [InlineData("2026-12-01", "2026-11-30", "")]
-    public void PeriodsStartedSince_EndsEveryPeriodThatStartedSinceTheLastCheck(string lastCheck, string now, string expected)
+    public void ResetEndedPeriods_EndsEveryPeriodThatStartedSinceTheLastCheck(string lastCheck, string now, string expected)
     {
-        var started = QuotaTracker.PeriodsStartedSince(
-            DateTime.Parse(lastCheck, CultureInfo.InvariantCulture), DateTime.Parse(now, CultureInfo.InvariantCulture));
+        var day = Day(lastCheck);
+        var ruleEngine = new RuleEngine();
+        var monitor = new TrafficMonitor();
+        var rules = Enum.GetValues<QuotaPeriod>().ToDictionary(period => period, period => QuotaRule(period));
+        foreach (var rule in rules.Values)
+            ruleEngine.AddRule(rule);
+        monitor.RecordBytes(1, "curl", 600, false);
+        var tracker = new QuotaTracker(ruleEngine, monitor, () => 0, () => day);
+        tracker.Update();
+        day = Day(now);
 
-        Assert.Equal(expected, string.Join(',', started));
+        int count = tracker.ResetEndedPeriods();
+
+        var reset = rules.Where(r => tracker.GetQuotaState(r.Value.Id)!.UsedBytes == 0).Select(r => r.Key).ToList();
+        Assert.Equal(expected, string.Join(',', reset));
+        Assert.Equal(reset.Count, count);
+    }
+
+    private static DateTime Day(string text) => DateTime.Parse(text, CultureInfo.InvariantCulture);
+
+    [Theory]
+    // A plain day, on both sides of it.
+    [InlineData(15, "2026-12-14", "2026-11-15")]
+    [InlineData(15, "2026-12-15", "2026-12-15")]
+    [InlineData(1, "2026-12-31", "2026-12-01")]
+    [InlineData(20, "2027-01-05", "2026-12-20")]
+    // February ends a period on its last day when it has no such day, and March goes back to it.
+    [InlineData(31, "2026-02-27", "2026-01-31")]
+    [InlineData(31, "2026-02-28", "2026-02-28")]
+    [InlineData(31, "2026-03-30", "2026-02-28")]
+    [InlineData(31, "2026-03-31", "2026-03-31")]
+    [InlineData(29, "2026-02-28", "2026-02-28")]
+    [InlineData(29, "2026-03-28", "2026-02-28")]
+    [InlineData(29, "2026-03-29", "2026-03-29")]
+    // A leap year has a 29th.
+    [InlineData(29, "2028-02-28", "2028-01-29")]
+    [InlineData(29, "2028-02-29", "2028-02-29")]
+    [InlineData(31, "2028-02-28", "2028-01-31")]
+    [InlineData(31, "2028-02-29", "2028-02-29")]
+    [InlineData(30, "2028-03-01", "2028-02-29")]
+    [InlineData(31, "2026-04-30", "2026-04-30")]
+    [InlineData(31, "2026-05-30", "2026-04-30")]
+    public void AMonthlyPeriod_StartsOnItsDay_OrTheMonthsLast(int resetDay, string today, string start)
+    {
+        var quota = new QuotaConfig { Period = QuotaPeriod.Monthly, ResetDay = resetDay };
+
+        Assert.Equal(DateOnly.FromDateTime(Day(start)), quota.PeriodStartOn(DateOnly.FromDateTime(Day(today))));
     }
 
     [Fact]
-    public void ResetPeriod_SavesTheNewPeriodsStart()
+    public void AMonthlyPeriod_StartsTwelveTimesAYear_WhateverTheDay()
+    {
+        for (int resetDay = 1; resetDay <= 31; resetDay++)
+        {
+            var quota = new QuotaConfig { Period = QuotaPeriod.Monthly, ResetDay = resetDay };
+            var starts = Enumerable.Range(0, 366).Select(i => new DateOnly(2028, 1, 1).AddDays(i))
+                .Where(day => quota.PeriodStartOn(day) == day).ToList();
+
+            Assert.Equal(Enumerable.Range(1, 12), starts.Select(day => day.Month));
+        }
+    }
+
+    private static BandwidthRule MonthlyRule(int resetDay, long limitBytes = 1000)
+    {
+        var rule = QuotaRule(QuotaPeriod.Monthly);
+        rule.Quota!.ResetDay = resetDay;
+        rule.Quota.LimitBytes = limitBytes;
+        return rule;
+    }
+
+    [Fact]
+    public void AMonthlyCap_StartsOverOnItsOwnDay_AndLeavesOneOnAnotherDayAlone()
+    {
+        var day = Day("2026-12-14 20:00");
+        var ruleEngine = new RuleEngine();
+        var monitor = new TrafficMonitor();
+        var onThe15th = MonthlyRule(15);
+        var onThe1st = MonthlyRule(1);
+        ruleEngine.AddRule(onThe15th);
+        ruleEngine.AddRule(onThe1st);
+        monitor.RecordBytes(1, "curl", 1500, false);
+        var tracker = new QuotaTracker(ruleEngine, monitor, () => 0, () => day);
+        tracker.Update();
+        Assert.Equal(0, tracker.ResetEndedPeriods());
+
+        day = Day("2026-12-15 00:00");
+        Assert.Equal(1, tracker.ResetEndedPeriods());
+
+        Assert.Equal(0, tracker.GetQuotaState(onThe15th.Id)!.UsedBytes);
+        Assert.False(tracker.GetQuotaState(onThe15th.Id)!.IsExceeded);
+        Assert.Equal(1500, tracker.GetQuotaState(onThe1st.Id)!.UsedBytes);
+        Assert.True(tracker.GetQuotaState(onThe1st.Id)!.IsExceeded);
+    }
+
+    [Fact]
+    public void ACapThatStartsOnThe31st_StartsOverOnTheLastDayOfFebruary_AndAgainOnMarch31st()
+    {
+        var day = Day("2026-02-27");
+        var ruleEngine = new RuleEngine();
+        ruleEngine.AddRule(MonthlyRule(31));
+        var tracker = new QuotaTracker(ruleEngine, new TrafficMonitor(), () => 0, () => day);
+        tracker.Update();
+        var resets = new List<DateOnly>();
+        for (; day < Day("2026-05-01"); day = day.AddDays(1))
+        {
+            if (tracker.ResetEndedPeriods() > 0)
+                resets.Add(DateOnly.FromDateTime(day));
+        }
+
+        Assert.Equal([new(2026, 2, 28), new(2026, 3, 31), new(2026, 4, 30)], resets);
+    }
+
+    [Fact]
+    public void AClockSetBack_StartsNothingOver_NorDoesPuttingItRight()
+    {
+        var day = Day("2026-12-15 00:10");
+        var ruleEngine = new RuleEngine();
+        var monitor = new TrafficMonitor();
+        var rules = new[] { MonthlyRule(15), QuotaRule(QuotaPeriod.Daily), QuotaRule(QuotaPeriod.Weekly) };
+        foreach (var rule in rules)
+            ruleEngine.AddRule(rule);
+        monitor.RecordBytes(1, "curl", 600, false);
+        var tracker = new QuotaTracker(ruleEngine, monitor, () => 0, () => day);
+        tracker.Update();
+
+        foreach (var clock in new[] { "2026-12-14 23:10", "2026-11-02 12:00", "2026-12-15 00:11" })
+        {
+            day = Day(clock);
+            Assert.Equal(0, tracker.ResetEndedPeriods());
+            tracker.Update();
+            Assert.All(rules, rule => Assert.Equal(600, tracker.GetQuotaState(rule.Id)!.UsedBytes));
+        }
+
+        // And the next day still ends the daily one.
+        day = Day("2026-12-16 00:00");
+        Assert.Equal(1, tracker.ResetEndedPeriods());
+    }
+
+    /// <summary>
+    /// A cap that had used <paramref name="used"/> bytes of its 1000 in the month before its reset day
+    /// moved from the 1st to <paramref name="newDay"/> on 2026-12-24.
+    /// </summary>
+    private static (QuotaTracker Tracker, BandwidthRule Rule, TrafficMonitor Monitor) MovedOnThe24th(int used, int newDay,
+        Func<BandwidthRule, DateOnly, long?>? history, List<string>? alerts = null)
+    {
+        var ruleEngine = new RuleEngine();
+        var monitor = new TrafficMonitor();
+        var rule = MonthlyRule(1);
+        ruleEngine.AddRule(rule);
+        var tracker = new QuotaTracker(ruleEngine, monitor, () => 0, () => Day("2026-12-24 12:00")) { UsedSince = history };
+        tracker.OnQuotaWarning += (_, state) => alerts?.Add($"warned {state.PercentUsed}");
+        tracker.OnQuotaExceeded += (_, state) => alerts?.Add($"used up {state.PercentUsed}");
+        monitor.RecordBytes(1, "curl", used, false);
+        tracker.Update();
+
+        var moved = rule.Clone();
+        moved.Quota!.ResetDay = newDay;
+        ruleEngine.UpdateRule(moved);
+        tracker.Update();
+        return (tracker, moved, monitor);
+    }
+
+    [Fact]
+    public void ANewResetDay_LaterInTheMonth_KeepsWhatTheHistoryHasFromThenOn()
+    {
+        DateOnly? asked = null;
+        var (tracker, rule, monitor) = MovedOnThe24th(600, 15, (_, since) =>
+        {
+            asked = since;
+            return 250;
+        });
+
+        Assert.Equal(new DateOnly(2026, 12, 15), asked);
+        Assert.Equal(250, tracker.GetQuotaState(rule.Id)!.UsedBytes);
+        var saved = tracker.SaveStates().Single();
+        Assert.Equal(new DateOnly(2026, 12, 15), saved.PeriodStart);
+        Assert.Equal(15, saved.ResetDay);
+
+        monitor.RecordBytes(1, "curl", 100, false);
+        tracker.Update();
+        Assert.Equal(350, tracker.GetQuotaState(rule.Id)!.UsedBytes);
+    }
+
+    [Fact]
+    public void ANewResetDay_NeverAddsUse_WhenTheHistoryCountsMoreThanTheRuleDid()
+    {
+        var (tracker, rule, _) = MovedOnThe24th(600, 15, (_, _) => 9_000);
+
+        Assert.Equal(600, tracker.GetQuotaState(rule.Id)!.UsedBytes);
+    }
+
+    [Fact]
+    public void ANewResetDay_KeepsAllItsUse_WithoutAHistory()
+    {
+        var (none, rule, _) = MovedOnThe24th(600, 15, history: null);
+        var (unreadable, other, _) = MovedOnThe24th(600, 15, (_, _) => null);
+
+        Assert.Equal(600, none.GetQuotaState(rule.Id)!.UsedBytes);
+        Assert.Equal(600, unreadable.GetQuotaState(other.Id)!.UsedBytes);
+        Assert.Equal(new DateOnly(2026, 12, 15), none.SaveStates().Single().PeriodStart);
+    }
+
+    [Fact]
+    public void ANewResetDay_StillToComeThisMonth_KeepsAllItsUse()
+    {
+        // The 28th hasn't come, so the period now began on November 28, before the count did.
+        var (tracker, rule, _) = MovedOnThe24th(600, 28, (_, _) => throw new InvalidOperationException("nothing to ask"));
+
+        Assert.Equal(600, tracker.GetQuotaState(rule.Id)!.UsedBytes);
+        Assert.Equal(new DateOnly(2026, 11, 28), tracker.SaveStates().Single().PeriodStart);
+    }
+
+    [Fact]
+    public void ANewResetDay_LiftsACapThatRanOutBeforeIt_AndItCanRunOutAgain()
+    {
+        var alerts = new List<string>();
+        var (tracker, rule, monitor) = MovedOnThe24th(1200, 15, (_, _) => 300, alerts);
+
+        Assert.False(tracker.GetQuotaState(rule.Id)!.IsExceeded);
+        Assert.Equal(300, tracker.GetQuotaState(rule.Id)!.UsedBytes);
+
+        monitor.RecordBytes(1, "curl", 550, false);
+        tracker.Update();
+        monitor.RecordBytes(1, "curl", 200, false);
+        tracker.Update();
+        Assert.True(tracker.GetQuotaState(rule.Id)!.IsExceeded);
+        Assert.Equal(["used up 120", "warned 85", "used up 105"], alerts);
+    }
+
+    [Fact]
+    public void ANewResetDay_LeavesACapUsedUp_WhenItRanOutSinceThen()
+    {
+        var alerts = new List<string>();
+        var (tracker, rule, _) = MovedOnThe24th(1500, 15, (_, _) => 1100, alerts);
+
+        Assert.True(tracker.GetQuotaState(rule.Id)!.IsExceeded);
+        Assert.Equal(["used up 150"], alerts);
+    }
+
+    [Fact]
+    public void ANewResetDayOnADailyCap_DoesntEndItsDay()
+    {
+        var day = Sunday;
+        var ruleEngine = new RuleEngine();
+        var monitor = new TrafficMonitor();
+        var rule = QuotaRule(QuotaPeriod.Daily);
+        ruleEngine.AddRule(rule);
+        monitor.RecordBytes(1, "curl", 600, false);
+        var tracker = new QuotaTracker(ruleEngine, monitor, () => 0, () => day);
+        tracker.Update();
+
+        // Midnight passes, and the edit gets in before the check that ends the day.
+        day = day.AddDays(1);
+        var edited = rule.Clone();
+        edited.Quota!.ResetDay = 9;
+        ruleEngine.UpdateRule(edited);
+        tracker.Update();
+
+        Assert.Equal(1, tracker.ResetEndedPeriods());
+        Assert.Equal(0, tracker.GetQuotaState(rule.Id)!.UsedBytes);
+    }
+
+    [Theory]
+    [InlineData("2026-12-15 08:00", "2027-01-14 23:59", true)]
+    [InlineData("2026-12-14 23:59", "2026-12-15 00:00", false)]
+    [InlineData("2026-12-20 12:00", "2027-01-15 00:00", false)]
+    public void Restore_CarriesAMonthlyCapOn_WithinTheMonthItsDayBegan(string savedAt, string restartedAt, bool carriesOn)
+    {
+        var rule = MonthlyRule(15);
+        var saved = SavedAfter(rule, 600, Day(savedAt));
+
+        var tracker = Restarted(rule, saved, 300, Day(restartedAt));
+
+        Assert.Equal(carriesOn ? 900 : 300, tracker.GetQuotaState(rule.Id)!.UsedBytes);
+    }
+
+    [Fact]
+    public void Restore_FromAFileWithoutAResetDay_CarriesOnAsTheFirst()
+    {
+        // Written by the version before there was a reset day.
+        var rule = MonthlyRule(1);
+        var saved = JsonSerializer.Deserialize<SavedQuota>(
+            $$"""{"ruleId":"{{rule.Id}}","processName":"curl","period":2,"periodStart":"2026-12-01","usedBytes":600}""",
+            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase })!;
+        Assert.Equal(1, saved.ResetDay);
+
+        Assert.Equal(900, Restarted(rule, [saved], 300, Day("2026-12-24")).GetQuotaState(rule.Id)!.UsedBytes);
+
+        // The day changed while the service was stopped, which only a hand-edited file can do.
+        var moved = rule.Clone();
+        moved.Quota!.ResetDay = 15;
+        var restarted = Restarted(moved, [saved], 300, Day("2026-12-24"));
+        Assert.Equal(900, restarted.GetQuotaState(rule.Id)!.UsedBytes);
+        Assert.Equal(new DateOnly(2026, 12, 15), restarted.SaveStates().Single().PeriodStart);
+    }
+
+    [Fact]
+    public void ASavedCapWhoseRuleIsMissing_IsKeptUntilItsOwnDay()
+    {
+        var saved = SavedAfter(MonthlyRule(15), 600, Day("2026-12-20"));
+        var now = Day("2026-12-21");
+        var tracker = new QuotaTracker(new RuleEngine(), new TrafficMonitor(), () => 0, () => now);
+        tracker.Restore(saved);
+        tracker.Update();
+
+        now = Day("2027-01-02");
+        Assert.Equal(saved, tracker.SaveStates());
+        now = Day("2027-01-15");
+        Assert.Empty(tracker.SaveStates());
+    }
+
+    [Fact]
+    public void ANewPeriod_SavesItsStart()
     {
         var now = Sunday;
         var ruleEngine = new RuleEngine();
@@ -1352,7 +1674,7 @@ public class QuotaTrackerTests
         tracker.Update();
         now = new DateTime(2026, 11, 16, 0, 0, 30);
 
-        tracker.ResetPeriod(QuotaPeriod.Weekly);
+        tracker.ResetEndedPeriods();
 
         Assert.Equal(new DateOnly(2026, 11, 16), tracker.SaveStates().Single().PeriodStart);
     }

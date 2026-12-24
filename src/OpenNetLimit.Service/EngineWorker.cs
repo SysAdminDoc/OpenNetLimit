@@ -303,7 +303,10 @@ public class EngineWorker : BackgroundService
         _quotaTracker = new QuotaTracker(
             _ruleEngine,
             _trafficMonitor,
-            publisherResolver: _signerCache is not null ? _signerCache.GetVerifiedPublisher : null);
+            publisherResolver: _signerCache is not null ? _signerCache.GetVerifiedPublisher : null)
+        {
+            UsedSince = _maintenance.UsedSince
+        };
         _reconciler = new RuleReconciler(_ruleEngine, _rateLimiter, _flowTracker, _quotaTracker, _serviceHosts,
             tokenCheck: ProtectedProcesses.CheckToken);
         if (_signerCache is not null)

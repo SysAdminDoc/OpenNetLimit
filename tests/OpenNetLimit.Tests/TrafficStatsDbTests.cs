@@ -266,6 +266,49 @@ public class TrafficStatsDbTests : IDisposable
         Assert.Equal(expectedBytes, OpenNetLimit.Core.ByteFormatting.FormatBytes(bytes));
     }
 
+    [Fact]
+    public void GetUsageSince_AddsUpTheHoursFromThenOn_ForTheProgramsAsked()
+    {
+        var since = new DateTime(2026, 12, 15, 5, 0, 0, DateTimeKind.Utc);
+        WriteHours(("chrome", "2026-12-15T04", 1, 1), ("chrome", "2026-12-15T05", 100, 10), ("Chrome", "2026-12-20T23", 200, 20),
+            ("steam", "2026-12-16T00", 4000, 400));
+
+        Assert.Equal(330, _db.GetUsageSince(since, name => name.Equals("chrome", StringComparison.OrdinalIgnoreCase)));
+        // An hour that's half over at that time counts whole: some of it may be from before.
+        Assert.Equal(330, _db.GetUsageSince(since.AddMinutes(30), name => name.Equals("chrome", StringComparison.OrdinalIgnoreCase)));
+        Assert.Equal(4730, _db.GetUsageSince(since, _ => true));
+        Assert.Equal(0, _db.GetUsageSince(since, _ => false));
+    }
+
+    [Fact]
+    public void GetUsageSince_SaysItCantTell_WhenTheHistoryStartsLater()
+    {
+        var since = new DateTime(2026, 12, 15, 5, 0, 0, DateTimeKind.Utc);
+        Assert.Null(_db.GetUsageSince(since, _ => true));
+
+        WriteHours(("chrome", "2026-12-15T06", 100, 10));
+        Assert.Null(_db.GetUsageSince(since, _ => true));
+
+        _db.Dispose();
+        Assert.Null(_db.GetUsageSince(since, _ => true));
+    }
+
+    private void WriteHours(params (string Name, string Hour, long Received, long Sent)[] rows)
+    {
+        using var raw = new SqliteConnection($"Data Source={_dbPath};Pooling=False");
+        raw.Open();
+        foreach (var (name, hour, received, sent) in rows)
+        {
+            using var insert = raw.CreateCommand();
+            insert.CommandText = "INSERT INTO traffic_hourly VALUES (@name, @hour, @received, @sent);";
+            insert.Parameters.AddWithValue("@name", name);
+            insert.Parameters.AddWithValue("@hour", hour);
+            insert.Parameters.AddWithValue("@received", received);
+            insert.Parameters.AddWithValue("@sent", sent);
+            insert.ExecuteNonQuery();
+        }
+    }
+
     /// <summary>A usage record, as the history writer takes it: each app's name with the bytes it received and sent.</summary>
     internal static TrafficUsageDelta Usage(params (string Name, long Received, long Sent)[] apps) => new()
     {

@@ -908,6 +908,52 @@ public sealed class EngineWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task ANewResetDay_CountsFromTheHistory_AndIsSavedRightAway()
+    {
+        // The cap has counted since a day that comes round tomorrow, so moving it to today's leaves
+        // only what the history has from midnight on: the 600 bytes used since the service started.
+        Directory.CreateDirectory(_dataDir);
+        var id = Guid.NewGuid();
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        int tomorrow = today.AddDays(1).Day;
+        var began = QuotaConfig.PeriodStartOn(QuotaPeriod.Monthly, tomorrow, today);
+        File.WriteAllText(RulesPath, $$"""
+            {"version":1,"rules":[{"id":"{{id}}","processName":"chrome",
+             "quota":{"limitBytes":1000000,"period":"Monthly","resetDay":{{tomorrow}},"onExceeded":"Block"} }]}
+            """);
+        File.WriteAllText(QuotasPath, $$"""
+            {"version":1,"quotas":[{"ruleId":"{{id}}","processName":"chrome","period":"Monthly",
+             "periodStart":"{{began:yyyy-MM-dd}}","resetDay":{{tomorrow}},"usedBytes":5000}]}
+            """);
+        var statistics = Path.Combine(_dataDir, "traffic.db");
+        using (new TrafficStatsDb(statistics)) { }
+        using (var raw = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={statistics};Pooling=False"))
+        {
+            raw.Open();
+            using var insert = raw.CreateCommand();
+            insert.CommandText = "INSERT INTO traffic_hourly VALUES ('chrome', @hour, 5000, 0);";
+            insert.Parameters.AddWithValue("@hour", DateTime.UtcNow.AddDays(-3).ToString("yyyy-MM-dd'T'HH", System.Globalization.CultureInfo.InvariantCulture));
+            insert.ExecuteNonQuery();
+        }
+        using var worker = CreateWorker(new FakeInterceptor(), isAdmin: true);
+        await StartAndWaitForBootAsync(worker);
+        _monitor.RecordBytes(1, "chrome", 600, false);
+        _controlPlane.QuotaTracker!.Update();
+        Assert.Equal(5600, _controlPlane.QuotaTracker.GetQuotaState(id)!.UsedBytes);
+
+        var moved = _rules.GetRule(id)!;
+        moved.Quota!.ResetDay = today.Day;
+        _rules.UpdateRule(moved);
+        var state = _controlPlane.QuotaTracker.GetQuotaState(id);
+        var saved = File.ReadAllText(QuotasPath);
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.Equal(600, state!.UsedBytes);
+        Assert.Contains($"\"resetDay\": {today.Day}", saved);
+        Assert.Contains($"\"periodStart\": \"{today:yyyy-MM-dd}\"", saved);
+    }
+
+    [Fact]
     public async Task AQuotaThatRunsOutAtAServiceChange_IsSavedRightAway()
     {
         var hosts = new FakeServiceHosts();

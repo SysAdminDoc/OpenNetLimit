@@ -98,6 +98,9 @@ public sealed class RuleDraft
     public bool HasQuota { get; set; }
     public string QuotaMegabytes { get; set; } = "1024";
     public QuotaPeriod QuotaPeriod { get; set; } = QuotaPeriod.Daily;
+
+    /// <summary>The day of the month a monthly cap starts over on. The other periods keep it unused.</summary>
+    public int QuotaResetDay { get; set; } = 1;
     public QuotaAction QuotaAction { get; set; } = QuotaAction.Throttle;
     public string ThrottleKbps { get; set; } = "10";
 
@@ -146,6 +149,7 @@ public sealed class RuleDraft
         {
             draft.QuotaMegabytes = Units(quota.LimitBytes, BytesPerMegabyte);
             draft.QuotaPeriod = quota.Period;
+            draft.QuotaResetDay = quota.ResetDay;
             draft.QuotaAction = quota.OnExceeded;
             draft.ThrottleKbps = Units(quota.ThrottleBytesPerSecond, speedUnit);
         }
@@ -273,6 +277,7 @@ public sealed class RuleDraft
         {
             LimitBytes = quotaBytes,
             Period = QuotaPeriod,
+            ResetDay = QuotaResetDay,
             OnExceeded = QuotaAction,
             ThrottleBytesPerSecond = throttle,
             WarningPercent = oldQuota?.WarningPercent ?? DefaultWarningPercent

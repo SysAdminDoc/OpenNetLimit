@@ -688,6 +688,8 @@ public class RuleEngine : IRuleEngine
                 $"\"{domain}\" isn't a domain name. Use one like example.com, or *.example.com for everything under it, or leave the filter out.");
         if (rule.Quota is { LimitBytes: < 0 })
             throw new ArgumentException("Quota limit cannot be negative.");
+        if (rule.Quota is { ResetDay: < 1 or > 31 } onNoDay && onNoDay.ResetDay != existing?.Quota?.ResetDay)
+            throw new ArgumentException($"Quota resetDay {onNoDay.ResetDay} must be a day of the month, from 1 to 31.");
         if (rule.Quota is { OnExceeded: QuotaAction.Throttle, ThrottleBytesPerSecond: <= 0 } throttled
             && !(existing?.Quota is { OnExceeded: QuotaAction.Throttle } before
                 && before.ThrottleBytesPerSecond == throttled.ThrottleBytesPerSecond))

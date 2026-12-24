@@ -630,4 +630,8 @@
   <data name="Settings_VirusTotalKeySavedOff" xml:space="preserve"><value>已保存密钥，查询已关闭</value></data>
   <data name="Settings_VirusTotalKeyInEnvironment" xml:space="preserve"><value>密钥位于环境变量中，本机的任何账户都能读取。请改用以下命令保存：onl virustotal-key set</value></data>
   <data name="Settings_VirusTotalNoKey" xml:space="preserve"><value>未保存密钥</value></data>
+  <data name="RuleEditor_ResetDayLabel" xml:space="preserve"><value>每月重置日</value></data>
+  <data name="RuleEditor_ResetDayShortMonth" xml:space="preserve"><value>当月没有这一天时，在最后一天重置</value></data>
+  <data name="RuleEditor_ResetDaySummary" xml:space="preserve"><value>每月 {0} 日重置</value></data>
+  <data name="Rules_QuotaSince" xml:space="preserve"><value>自 {2}起 {0} / {1}</value></data>
 </root>

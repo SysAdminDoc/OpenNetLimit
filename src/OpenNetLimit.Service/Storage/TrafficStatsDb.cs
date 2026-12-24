@@ -233,6 +233,40 @@ public sealed class TrafficStatsDb : IDisposable
         }
     }
 
+    /// <summary>
+    /// Bytes both ways since <paramref name="sinceUtc"/> for the programs <paramref name="counts"/>
+    /// takes by name, from the start of that hour. Null when the history doesn't go back that far.
+    /// </summary>
+    public long? GetUsageSince(DateTime sinceUtc, Func<string, bool> counts)
+    {
+        lock (_dbLock)
+        {
+            if (_disposed)
+                return null;
+            var since = HourKey(sinceUtc);
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT EXISTS(SELECT 1 FROM traffic_hourly WHERE hour_utc <= @since);";
+            cmd.Parameters.AddWithValue("@since", since);
+            if (cmd.ExecuteScalar() is not 1L)
+                return null;
+
+            cmd.CommandText = """
+                SELECT process_name, SUM(bytes_received) + SUM(bytes_sent)
+                FROM traffic_hourly
+                WHERE hour_utc >= @since
+                GROUP BY process_name;
+                """;
+            using var reader = cmd.ExecuteReader();
+            long total = 0;
+            while (reader.Read())
+            {
+                if (counts(reader.GetString(0)))
+                    total += reader.GetInt64(1);
+            }
+            return total;
+        }
+    }
+
     public List<TrafficStatEntry> GetDailyStats(string? processName, int days = 30)
     {
         lock (_dbLock)

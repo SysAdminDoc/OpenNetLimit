@@ -946,18 +946,25 @@ public sealed class RuleRow
         return Enumerable.Range(0, 7).Select(i => (DayOfWeek)((first + i) % 7));
     }
 
+    /// <summary>The month and day the way the language writes them, with the month cut short: "Dec 15".</summary>
+    internal static string ShortDate(DateOnly date, CultureInfo culture) =>
+        date.ToString(culture.DateTimeFormat.MonthDayPattern.Replace("MMMM", "MMM"), culture);
+
     private static string QuotaOf(QuotaConfig? quota, RulesViewModel.QuotaUsage? usage)
     {
         if (quota is null)
             return string.Empty;
-        var text = LocalizationManager.Format(quota.Period switch
-            {
-                QuotaPeriod.Weekly => "Rules_QuotaWeekly",
-                QuotaPeriod.Monthly => "Rules_QuotaMonthly",
-                _ => "Rules_QuotaDaily"
-            },
-            ProcessViewModel.FormatTotalBytes(usage?.UsedBytes ?? 0),
-            ProcessViewModel.FormatTotalBytes(quota.LimitBytes));
+        var used = ProcessViewModel.FormatTotalBytes(usage?.UsedBytes ?? 0);
+        var limit = ProcessViewModel.FormatTotalBytes(quota.LimitBytes);
+        var text = quota switch
+        {
+            // "This month" would be wrong for one that began on the 15th.
+            { Period: QuotaPeriod.Monthly, ResetDay: not 1 } => LocalizationManager.Format("Rules_QuotaSince", used, limit,
+                ShortDate(quota.PeriodStartOn(DateOnly.FromDateTime(DateTime.Now)), CultureInfo.CurrentCulture)),
+            { Period: QuotaPeriod.Monthly } => LocalizationManager.Format("Rules_QuotaMonthly", used, limit),
+            { Period: QuotaPeriod.Weekly } => LocalizationManager.Format("Rules_QuotaWeekly", used, limit),
+            _ => LocalizationManager.Format("Rules_QuotaDaily", used, limit)
+        };
         return usage is { IsExceeded: true } ? $"{text} {LocalizationManager.Text("Rules_QuotaUsedUp")}" : text;
     }
 }

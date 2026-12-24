@@ -98,6 +98,51 @@ public sealed class DialogLayoutTests
     });
 
     [Fact]
+    public void TheResetDay_ShowsForAMonthlyCapOnly_AndExplainsADaySomeMonthsLack() => InEnglish(() =>
+    {
+        var dialog = Editor(new BandwidthRule
+        {
+            ProcessName = "steam",
+            Quota = new QuotaConfig { Period = QuotaPeriod.Monthly, LimitBytes = 5120L * 1024 * 1024, ResetDay = 28 }
+        });
+        Assert.Equal(Visibility.Visible, dialog.ResetDayRow.Visibility);
+        Assert.Equal("28", ((ComboBoxItem)dialog.ResetDayCombo.SelectedItem).Content);
+        Assert.Equal(Visibility.Collapsed, dialog.ShortMonthText.Visibility);
+        Assert.Equal("5120 MB per month, resets on day 28", dialog.QuotaExpander.Tag);
+
+        dialog.ResetDayCombo.SelectedIndex = 28;
+        Assert.Equal(Visibility.Visible, dialog.ShortMonthText.Visibility);
+        Assert.Equal("5120 MB per month, resets on day 29", dialog.QuotaExpander.Tag);
+
+        EditorChoices.Select(dialog.PeriodCombo, QuotaPeriod.Weekly);
+        Assert.Equal(Visibility.Collapsed, dialog.ResetDayRow.Visibility);
+        Assert.Equal("5120 MB per week", dialog.QuotaExpander.Tag);
+
+        // The 1st is what everyone expects, so the heading doesn't mention it.
+        EditorChoices.Select(dialog.PeriodCombo, QuotaPeriod.Monthly);
+        dialog.ResetDayCombo.SelectedIndex = 0;
+        Assert.Equal("5120 MB per month", dialog.QuotaExpander.Tag);
+    });
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("es")]
+    [InlineData("zh-Hans")]
+    public void TheResetDayRow_FitsTheForm(string language) => InLanguage(language, () =>
+    {
+        var dialog = Editor(new BandwidthRule
+        {
+            ProcessName = "steam",
+            Quota = new QuotaConfig { Period = QuotaPeriod.Monthly, LimitBytes = 5120L * 1024 * 1024, ResetDay = 31 }
+        });
+        LayOut(dialog);
+
+        var right = dialog.ShortMonthText.TranslatePoint(new Point(dialog.ShortMonthText.ActualWidth, 0), dialog.ResetDayRow).X;
+        Assert.True(dialog.ShortMonthText.ActualWidth > 50, "The row wasn't laid out.");
+        Assert.True(right <= dialog.ResetDayRow.ActualWidth + 0.5, $"The text ends at {right} in a row {dialog.ResetDayRow.ActualWidth} wide.");
+    });
+
+    [Fact]
     public void ALimitOnAService_NamesTheOnePicked() => InEnglish(() =>
     {
         var dialog = SetLimitDialog.ForServices("svchost", ["BITS", "DoSvc"]);

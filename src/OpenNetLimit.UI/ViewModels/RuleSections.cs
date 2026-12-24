@@ -1,4 +1,5 @@
 using System.Globalization;
+using OpenNetLimit.Core.Models;
 using OpenNetLimit.UI.Services;
 
 namespace OpenNetLimit.UI.ViewModels;
@@ -28,7 +29,9 @@ public static class RuleSections
 
     /// <param name="period">The chosen period's label, such as "per day".</param>
     public static string DataCap(RuleDraft draft, string period) => draft.HasQuota
-        ? $"{draft.QuotaMegabytes.Trim()} {LocalizationManager.Text("RateUnit_MB")} {period}".TrimStart()
+        ? Join(string.Empty, $"{draft.QuotaMegabytes.Trim()} {LocalizationManager.Text("RateUnit_MB")} {period}",
+            draft is { QuotaPeriod: QuotaPeriod.Monthly, QuotaResetDay: not 1 }
+                ? LocalizationManager.Format("RuleEditor_ResetDaySummary", draft.QuotaResetDay) : null)
         : LocalizationManager.Text("RuleEditor_NoCap");
 
     public static string Connections(RuleDraft draft) => Join(LocalizationManager.Text("RuleEditor_AllConnections"),

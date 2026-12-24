@@ -60,6 +60,8 @@ public partial class RuleEditorDialog : Window
         EditorChoices.Fill(PeriodCombo,
             (QuotaPeriod.Daily, "RuleEditor_PeriodDaily"), (QuotaPeriod.Weekly, "RuleEditor_PeriodWeekly"),
             (QuotaPeriod.Monthly, "RuleEditor_PeriodMonthly"));
+        for (var day = 1; day <= 31; day++)
+            ResetDayCombo.Items.Add(new WpfComboBoxItem { Content = day.ToString(CultureInfo.CurrentCulture), Tag = day });
         EditorChoices.Fill(QuotaActionCombo,
             (QuotaAction.Throttle, "RuleEditor_QuotaThrottle"), (QuotaAction.Block, "RuleEditor_QuotaBlock"),
             (QuotaAction.WarnOnly, "RuleEditor_QuotaWarn"));
@@ -236,6 +238,7 @@ public partial class RuleEditorDialog : Window
         QuotaCheck.IsChecked = draft.HasQuota;
         QuotaBox.Text = draft.QuotaMegabytes;
         EditorChoices.Select(PeriodCombo, draft.QuotaPeriod);
+        ResetDayCombo.SelectedIndex = Math.Clamp(draft.QuotaResetDay, 1, 31) - 1;
         EditorChoices.Select(QuotaActionCombo, draft.QuotaAction);
         ThrottleBox.Text = draft.ThrottleKbps;
     }
@@ -292,6 +295,7 @@ public partial class RuleEditorDialog : Window
             HasQuota = QuotaCheck.IsChecked == true,
             QuotaMegabytes = QuotaBox.Text,
             QuotaPeriod = EditorChoices.Selected(PeriodCombo, QuotaPeriod.Daily),
+            QuotaResetDay = ResetDayCombo.SelectedIndex + 1,
             QuotaAction = EditorChoices.Selected(QuotaActionCombo, QuotaAction.Throttle),
             ThrottleKbps = ThrottleBox.Text
         };
@@ -324,7 +328,7 @@ public partial class RuleEditorDialog : Window
     private void UpdateFieldStates()
     {
         // Selection and check events can fire while the window is still being built.
-        if (ThrottlePanel is null || QuotaActionCombo is null)
+        if (ThrottlePanel is null || QuotaActionCombo is null || ShortMonthText is null)
             return;
         var action = EditorChoices.Selected(ActionCombo, RuleAction.Limit);
         DownloadBox.IsEnabled = UploadBox.IsEnabled = action == RuleAction.Limit;
@@ -333,7 +337,12 @@ public partial class RuleEditorDialog : Window
         PriorityCombo.IsEnabled = action != RuleAction.Block;
         PriorityPanel.Visibility = action != RuleAction.Block ? Visibility.Visible : Visibility.Collapsed;
         var quota = QuotaCheck.IsChecked == true;
-        QuotaBox.IsEnabled = PeriodCombo.IsEnabled = QuotaActionCombo.IsEnabled = ThrottleBox.IsEnabled = quota;
+        QuotaBox.IsEnabled = PeriodCombo.IsEnabled = ResetDayCombo.IsEnabled = QuotaActionCombo.IsEnabled = ThrottleBox.IsEnabled = quota;
+        ResetDayRow.Visibility = EditorChoices.Selected(PeriodCombo, QuotaPeriod.Daily) == QuotaPeriod.Monthly
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        // February has no 29th most years, so say what happens then.
+        ShortMonthText.Visibility = ResetDayCombo.SelectedIndex >= 28 ? Visibility.Visible : Visibility.Collapsed;
         ThrottlePanel.Visibility = EditorChoices.Selected(QuotaActionCombo, QuotaAction.Throttle) == QuotaAction.Throttle
             ? Visibility.Visible
             : Visibility.Collapsed;

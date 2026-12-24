@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
@@ -95,6 +96,33 @@ public sealed class RulesViewModelTests : IDisposable
                 ProcessViewModel.FormatTotalBytes(2048), ProcessViewModel.FormatTotalBytes(1024)) +
             " " + LocalizationManager.Text("Rules_QuotaUsedUp"), vm.Rules[0].QuotaDisplay);
     }
+
+    [Fact]
+    public async Task AMonthlyCapWithItsOwnDay_SaysWhenItsPeriodBegan()
+    {
+        var id = Guid.NewGuid();
+        int day = DateTime.Now.AddDays(1).Day;
+        _replies["RULES"] = $$"""[{"id":"{{id}}","processName":"onedrive","quota":{"limitBytes":1024,"period":2,"resetDay":{{day}}} }]""";
+        _replies["QUOTAS"] = $$"""[{"ruleId":"{{id}}","usedBytes":512}]""";
+        var vm = Create();
+
+        await vm.RefreshAsync();
+
+        var began = QuotaConfig.PeriodStartOn(QuotaPeriod.Monthly, day, DateOnly.FromDateTime(DateTime.Now));
+        var shown = vm.Rules[0].QuotaDisplay;
+        Assert.Equal(day == 1
+                ? LocalizationManager.Format("Rules_QuotaMonthly", ProcessViewModel.FormatTotalBytes(512), ProcessViewModel.FormatTotalBytes(1024))
+                : LocalizationManager.Format("Rules_QuotaSince", ProcessViewModel.FormatTotalBytes(512), ProcessViewModel.FormatTotalBytes(1024),
+                    RuleRow.ShortDate(began, CultureInfo.CurrentCulture)),
+            shown);
+    }
+
+    [Theory]
+    [InlineData("en-US", "Dec 15")]
+    [InlineData("es-ES", "15 de dic")]
+    [InlineData("zh-CN", "12月15日")]
+    public void AShortDate_IsWrittenTheWayTheLanguageDoes(string culture, string shown) =>
+        Assert.Equal(shown, RuleRow.ShortDate(new DateOnly(2026, 12, 15), CultureInfo.GetCultureInfo(culture)));
 
     [Fact]
     public void DaysInARow_ShowAsARange()

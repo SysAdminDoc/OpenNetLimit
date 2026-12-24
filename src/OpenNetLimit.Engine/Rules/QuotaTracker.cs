@@ -33,7 +33,7 @@ public class QuotaTracker
     private readonly Dictionary<string, string> _lastPublisher = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Serializes <see cref="Update"/> and <see cref="ResetPeriod"/>. A rule edit updates quotas
+    /// Serializes <see cref="Update"/> and <see cref="ResetEndedPeriods"/>. A rule edit updates quotas
     /// while the quota timer may be doing the same; without this the timer could finish last with
     /// the rules it read before the edit and put the old app's used-up state back.
     /// </summary>
@@ -44,6 +44,12 @@ public class QuotaTracker
     /// service started; a rule added or pointed at another app later counts from that update on.
     /// </summary>
     private bool _started;
+
+    /// <summary>
+    /// What the programs a rule covers used since midnight on a day, from the saved traffic
+    /// history, or null when the history can't say. It may count more than the rule does.
+    /// </summary>
+    public Func<BandwidthRule, DateOnly, long?>? UsedSince { get; set; }
 
     private readonly Func<long> _nowMs;
 
@@ -131,8 +137,8 @@ public class QuotaTracker
         var result = new List<SavedQuota>();
         lock (_updateLock)
         {
-            var now = _localNow();
-            foreach (var ended in _unclaimed.Values.Where(q => q.PeriodStart != PeriodStartOf(q.Period, now)).ToList())
+            var today = Today();
+            foreach (var ended in _unclaimed.Values.Where(q => HasEnded(q.Period, q.ResetDay, q.PeriodStart, today)).ToList())
                 _unclaimed.Remove(ended.RuleId);
             result.AddRange(_unclaimed.Values);
         }
@@ -149,6 +155,7 @@ public class QuotaTracker
                     PublisherFilter = state.PublisherFilter,
                     Period = state.Period,
                     PeriodStart = state.PeriodStart,
+                    ResetDay = state.ResetDay,
                     UsedBytes = state.UsedBytes,
                     IsExceeded = state.IsExceeded,
                     UsedUpAtLimitBytes = state.UsedUpAtLimitBytes,
@@ -161,28 +168,14 @@ public class QuotaTracker
         return result;
     }
 
-    /// <summary>
-    /// The first day of the quota period <paramref name="now"/> falls in: that day, that week's
-    /// Monday, or the first of that month. Periods reset at midnight on those days.
-    /// </summary>
-    internal static DateOnly PeriodStartOf(QuotaPeriod period, DateTime now)
-    {
-        var today = DateOnly.FromDateTime(now);
-        return period switch
-        {
-            QuotaPeriod.Weekly => today.AddDays(-(((int)today.DayOfWeek + 6) % 7)),
-            QuotaPeriod.Monthly => new DateOnly(today.Year, today.Month, 1),
-            _ => today
-        };
-    }
+    private DateOnly Today() => DateOnly.FromDateTime(_localNow());
 
     /// <summary>
-    /// The quota periods that started after <paramref name="lastCheck"/>, up to and including
-    /// <paramref name="now"/>, so a check that comes late (the PC slept through a Monday or the
-    /// 1st) still ends the week or month. None when the clock went back.
+    /// Whether the period that began on <paramref name="start"/> is over: a later one has begun.
+    /// Never when the clock went back.
     /// </summary>
-    public static IReadOnlyList<QuotaPeriod> PeriodsStartedSince(DateTime lastCheck, DateTime now) =>
-        [.. Enum.GetValues<QuotaPeriod>().Where(period => PeriodStartOf(period, now) > PeriodStartOf(period, lastCheck))];
+    private static bool HasEnded(QuotaPeriod period, int resetDay, DateOnly start, DateOnly today) =>
+        QuotaConfig.PeriodStartOn(period, resetDay, today) > start;
 
     /// <summary>
     /// Runs <see cref="Update"/> when it's due: every second while a Block or Throttle quota has
@@ -240,7 +233,7 @@ public class QuotaTracker
         var activeProfile = _ruleEngine.ActiveProfile;
         var rules = QuotaRules(allRules);
         var processes = _trafficMonitor.GetUsageTotals();
-        var now = _localNow();
+        var today = Today();
         bool firstUpdate = !_started;
         _started = true;
 
@@ -278,8 +271,8 @@ public class QuotaTracker
             // app's earlier traffic can't be split by quota period, so it isn't charged.
             // At the first update, a quota saved before the restart carries on from what it had used.
             var state = _quotas.AddOrUpdate(rule.Id,
-                _ => (firstUpdate ? Restored(rule, stops, now) : null) ?? NewState(rule, firstUpdate ? 0 : totalBytes, stops, now),
-                (_, current) => current.IsFor(rule) && current.Stops == stops ? current : NewState(rule, totalBytes, stops, now));
+                _ => (firstUpdate ? Restored(rule, stops, today) : null) ?? NewState(rule, firstUpdate ? 0 : totalBytes, stops, today),
+                (_, current) => current.IsFor(rule) && current.Stops == stops ? current : NewState(rule, totalBytes, stops, today));
 
             lock (state)
             {
@@ -297,9 +290,13 @@ public class QuotaTracker
                 state.AppliedAtLastUpdate = rule.AppliesOn(network) && rule.AppliesInProfile(activeProfile);
                 state.UsedBytes = totalBytes - state.BaselineBytes;
                 // A quota moved to another period keeps its use, now as the new period's.
+                bool startsLater = false;
                 if (state.Period != rule.Quota.Period)
-                    state.PeriodStart = PeriodStartOf(rule.Quota.Period, now);
+                    state.PeriodStart = rule.Quota.PeriodStartOn(today);
+                else if (state.Period == QuotaPeriod.Monthly && state.ResetDay != rule.Quota.ResetDay)
+                    startsLater = MoveToNewResetDay(state, rule, today);
                 state.Period = rule.Quota.Period;
+                state.ResetDay = rule.Quota.ResetDay;
                 state.WarningPercent = rule.Quota.WarningPercent;
                 state.Action = rule.Quota.OnExceeded;
 
@@ -307,17 +304,18 @@ public class QuotaTracker
                 // back. Usage can drop (an app's bytes stop counting when its path changes), so
                 // being under a lower limit proves nothing, even one raised again since. A new
                 // limit or warning level that leaves usage under the warning level warns again on
-                // the way up.
+                // the way up. A new reset day that leaves out some of the use does the same: what
+                // it ran out on was before the period began.
                 if (state.IsExceeded)
                 {
-                    if (raisedPastUsedUp && state.UsedBytes < state.LimitBytes)
+                    if ((raisedPastUsedUp || startsLater) && state.UsedBytes < state.LimitBytes)
                     {
                         state.IsExceeded = false;
                         state.ExceededNotified = false;
                         state.WarningNotified = false;
                     }
                 }
-                else if (levelsChanged && state.PercentUsed < state.WarningPercent)
+                else if ((levelsChanged || startsLater) && state.PercentUsed < state.WarningPercent)
                 {
                     state.WarningNotified = false;
                 }
@@ -366,13 +364,32 @@ public class QuotaTracker
     }
 
     /// <summary>
+    /// Moves a monthly quota to the period its rule's new reset day puts <paramref name="today"/>
+    /// in. It keeps its use. When the new period began later than the old one, what was used
+    /// before it isn't part of it, and the traffic history says how much came after. Without the
+    /// history it all stays. Returns whether some of the use was left out.
+    /// </summary>
+    private bool MoveToNewResetDay(QuotaState state, BandwidthRule rule, DateOnly today)
+    {
+        var start = rule.Quota!.PeriodStartOn(today);
+        bool later = start > state.PeriodStart;
+        state.PeriodStart = start;
+        if (!later || UsedSince?.Invoke(rule, start) is not { } sinceStart || sinceStart >= state.UsedBytes)
+            return false;
+        state.BaselineBytes += state.UsedBytes - sinceStart;
+        state.UsedBytes = sinceStart;
+        return true;
+    }
+
+    /// <summary>
     /// The state <paramref name="rule"/>'s quota had before the service restarted, or null when
     /// none was saved, the rule now counts other apps or another period, or that period has ended.
     /// </summary>
-    private QuotaState? Restored(BandwidthRule rule, long stops, DateTime now)
+    private QuotaState? Restored(BandwidthRule rule, long stops, DateOnly today)
     {
         if (!_saved.TryGetValue(rule.Id, out var saved) || saved.ProcessName is null || saved.UsedBytes < 0
-            || saved.Period != rule.Quota!.Period || saved.PeriodStart != PeriodStartOf(saved.Period, now))
+            || saved.Period != rule.Quota!.Period
+            || saved.PeriodStart != QuotaConfig.PeriodStartOn(saved.Period, saved.ResetDay, today))
             return null;
 
         // Its use so far goes below zero in the baseline, so it adds to what's counted from the restart.
@@ -386,6 +403,7 @@ public class QuotaTracker
             BaselineBytes = -saved.UsedBytes,
             Period = saved.Period,
             PeriodStart = saved.PeriodStart,
+            ResetDay = saved.ResetDay,
             IsExceeded = saved.IsExceeded,
             UsedUpAtLimitBytes = saved.UsedUpAtLimitBytes,
             WarningNotified = saved.WarningNotified,
@@ -448,7 +466,7 @@ public class QuotaTracker
     private static string DisplayName(BandwidthRule rule) =>
         rule.ServiceName ?? rule.ProcessName ?? rule.ProcessPath ?? string.Empty;
 
-    private static QuotaState NewState(BandwidthRule rule, long baselineBytes, long stops, DateTime now) => new()
+    private static QuotaState NewState(BandwidthRule rule, long baselineBytes, long stops, DateOnly today) => new()
     {
         RuleId = rule.Id,
         ProcessName = DisplayName(rule),
@@ -457,7 +475,8 @@ public class QuotaTracker
         PublisherFilter = rule.PublisherFilter,
         BaselineBytes = baselineBytes,
         Period = rule.Quota!.Period,
-        PeriodStart = PeriodStartOf(rule.Quota.Period, now),
+        PeriodStart = rule.Quota.PeriodStartOn(today),
+        ResetDay = rule.Quota.ResetDay,
         Stops = stops
     };
 
@@ -512,22 +531,31 @@ public class QuotaTracker
         ExceededNotified = s.ExceededNotified
     };
 
-    public void ResetPeriod(QuotaPeriod period)
+    /// <summary>
+    /// Starts over every quota whose own period has ended, however late the check comes (the PC
+    /// slept through the day it started over on). Returns how many did. A clock set back ends none.
+    /// </summary>
+    public int ResetEndedPeriods()
     {
         lock (_updateLock)
         {
+            var today = Today();
+            bool Ended(QuotaState state) => HasEnded(state.Period, state.ResetDay, state.PeriodStart, today);
+
+            // A removed rule's use belongs to the period that just ended. Put back later, it
+            // counts from then, like any new rule.
+            foreach (var id in _removed.Where(p => Ended(p.Value)).Select(p => p.Key).ToList())
+                _removed.Remove(id);
+
+            var ended = _quotas.Values.Where(Ended).ToList();
+            if (ended.Count == 0)
+                return 0;
+
             // Quotas that ran out have their traffic back, so the next check is due at once.
             _lastUpdateMs = null;
             var processes = _trafficMonitor.GetUsageTotals();
             var rules = _ruleEngine.GetAllRules();
-            var now = _localNow();
-
-            // A removed rule's use belongs to the period that just ended. Put back later, it
-            // counts from then, like any new rule.
-            foreach (var id in _removed.Where(p => p.Value.Period == period).Select(p => p.Key).ToList())
-                _removed.Remove(id);
-
-            foreach (var state in _quotas.Values.Where(s => s.Period == period))
+            foreach (var state in ended)
             {
                 var rule = rules.FirstOrDefault(r => r.Id == state.RuleId);
                 if (rule is null)
@@ -543,13 +571,14 @@ public class QuotaTracker
                 {
                     state.BaselineBytes = currentTotal;
                     state.TotalAtLastUpdate = currentTotal;
-                    state.PeriodStart = PeriodStartOf(period, now);
+                    state.PeriodStart = QuotaConfig.PeriodStartOn(state.Period, state.ResetDay, today);
                     state.UsedBytes = 0;
                     state.IsExceeded = false;
                     state.WarningNotified = false;
                     state.ExceededNotified = false;
                 }
             }
+            return ended.Count;
         }
     }
 }
@@ -583,6 +612,9 @@ public class QuotaState
 
     /// <summary>The first day of the period this use belongs to.</summary>
     internal DateOnly PeriodStart { get; set; }
+
+    /// <summary>The day of the month <see cref="PeriodStart"/> was worked out from, for a monthly quota.</summary>
+    internal int ResetDay { get; set; } = 1;
 
     /// <summary>What the apps had sent and received at the last update, or null before the first.</summary>
     internal long? TotalAtLastUpdate { get; set; }
@@ -625,6 +657,9 @@ public sealed record SavedQuota
 
     /// <summary>The first day of the period <see cref="UsedBytes"/> was used in.</summary>
     public DateOnly PeriodStart { get; init; }
+
+    /// <summary>The rule's reset day then. A file from before there was one has none, which is the 1st.</summary>
+    public int ResetDay { get; init; } = 1;
     public long UsedBytes { get; init; }
     public bool IsExceeded { get; init; }
 

@@ -255,6 +255,26 @@ public class RestApiRouterTests
     }
 
     [Fact]
+    public async Task AQuotasResetDay_IsTakenAndSentBack_AndOneNoMonthHasIsRefused()
+    {
+        var (_, rules, router) = CreateRouter("secret");
+        Task<RestApiResponse> Send(string method, string quota) => router.HandleAsync(new RestApiRequest(method, "/api/v1/rules", string.Empty,
+            $$"""{"processName":"steam","quota":{"limitBytes":1000,"period":"Monthly"{{quota}}} }""", IsLoopback: true, ApiKey: "secret"));
+
+        var refused = await Send("POST", ",\"resetDay\":32");
+        Assert.Equal(400, refused.StatusCode);
+        Assert.Contains("from 1 to 31", refused.Body);
+        Assert.Empty(rules.GetAllRules());
+
+        var taken = await Send("POST", ",\"resetDay\":15");
+        var without = await Send("POST", "");
+        Assert.True(taken.StatusCode is 200 or 201, taken.Body);
+        Assert.True(without.StatusCode is 200 or 201, without.Body);
+        Assert.Equal([15, 1], rules.GetAllRules().Select(rule => rule.Quota!.ResetDay));
+        Assert.Contains("\"resetDay\":15", (await Send("GET", "")).Body.Replace(" ", ""));
+    }
+
+    [Fact]
     public async Task PutRule_ThatDropsItsProgram_IsABadRequest_AndChangesNothing()
     {
         var (_, rules, router) = CreateRouter("secret");

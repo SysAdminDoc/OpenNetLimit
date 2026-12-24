@@ -172,8 +172,17 @@
                                         <TextBox x:Name="QuotaBox" Width="110"
                                                  AutomationProperties.Name="{loc:Loc RuleEditor_QuotaLabel}"/>
                                         <TextBlock Text="{loc:Loc RateUnit_MB}" Style="{StaticResource InlineText}"/>
-                                        <ComboBox x:Name="PeriodCombo" MinWidth="140"
+                                        <ComboBox x:Name="PeriodCombo" MinWidth="140" SelectionChanged="OnChoiceChanged"
                                                   AutomationProperties.Name="{loc:Loc RuleEditor_QuotaPeriodAutomation}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <!-- Only a month starts on a day people choose, like a phone plan's billing day. -->
+                                <DockPanel x:Name="ResetDayRow" Style="{StaticResource FormRow}">
+                                    <TextBlock Text="{loc:Loc RuleEditor_ResetDayLabel}" Style="{StaticResource RowLabel}"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <ComboBox x:Name="ResetDayCombo" MinWidth="80" SelectionChanged="OnChoiceChanged"
+                                                  AutomationProperties.Name="{loc:Loc RuleEditor_ResetDayLabel}"/>
+                                        <TextBlock x:Name="ShortMonthText" Text="{loc:Loc RuleEditor_ResetDayShortMonth}" Style="{StaticResource InlineText}"/>
                                     </StackPanel>
                                 </DockPanel>
                                 <DockPanel Style="{StaticResource FormRow}">

@@ -558,6 +558,7 @@ public class BandwidthRule
         {
             LimitBytes = Quota.LimitBytes,
             Period = Quota.Period,
+            ResetDay = Quota.ResetDay,
             OnExceeded = Quota.OnExceeded,
             ThrottleBytesPerSecond = Quota.ThrottleBytesPerSecond,
             WarningPercent = Quota.WarningPercent
@@ -704,6 +705,20 @@ public class BandwidthRule
             || rule.CountryFilter is { Length: > 0 } others
                 && others.All(code => countries.Contains(code, StringComparer.OrdinalIgnoreCase)));
 
+    /// <summary>
+    /// Whether the rule could cover a program by this name, with nothing else known about it. The
+    /// name doesn't say which folder it ran from, who signed it or which service was in it, so
+    /// those count as fitting.
+    /// </summary>
+    public bool CouldCoverName(string processName)
+    {
+        if (ServiceName is not null || processName.Equals(ProcessName, StringComparison.OrdinalIgnoreCase))
+            return true;
+        // A "*" at the end takes in every program in the folders below.
+        return ProcessPath is { } path && (path.EndsWith('*')
+            || WildcardMatcher.IsMatch(processName, ProcessNames.Normalize(Path.GetFileName(path)) ?? string.Empty));
+    }
+
     private static bool Includes(string? filter, string? other) =>
         filter is null || string.Equals(filter.Trim(), other?.Trim(), StringComparison.OrdinalIgnoreCase);
 }
@@ -726,9 +741,44 @@ public class QuotaConfig
 {
     public long LimitBytes { get; set; }
     public QuotaPeriod Period { get; set; } = QuotaPeriod.Daily;
+
+    /// <summary>
+    /// The day of the month a monthly quota starts over on, 1 to 31. A month without that day has
+    /// it on its last. Daily and weekly quotas don't use it. The 1st unless set, as it was before
+    /// this existed.
+    /// </summary>
+    public int ResetDay { get; set; } = 1;
+
     public QuotaAction OnExceeded { get; set; } = QuotaAction.Throttle;
     public long ThrottleBytesPerSecond { get; set; } = 10 * 1024;
     public int WarningPercent { get; set; } = 80;
+
+    /// <summary>The first day of the quota's period that <paramref name="today"/> falls in.</summary>
+    public DateOnly PeriodStartOn(DateOnly today) => PeriodStartOn(Period, ResetDay, today);
+
+    /// <summary>
+    /// The first day of the period <paramref name="today"/> falls in: that day, that week's Monday,
+    /// or the last <paramref name="resetDay"/> of the month to come round. Periods start at midnight.
+    /// </summary>
+    public static DateOnly PeriodStartOn(QuotaPeriod period, int resetDay, DateOnly today)
+    {
+        switch (period)
+        {
+            case QuotaPeriod.Weekly:
+                return today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+            case QuotaPeriod.Monthly:
+                var start = ResetDayIn(today.Year, today.Month);
+                if (start <= today)
+                    return start;
+                var lastMonth = today.AddMonths(-1);
+                return ResetDayIn(lastMonth.Year, lastMonth.Month);
+            default:
+                return today;
+        }
+
+        DateOnly ResetDayIn(int year, int month) =>
+            new(year, month, Math.Clamp(resetDay, 1, DateTime.DaysInMonth(year, month)));
+    }
 }
 
 public class RuleSchedule

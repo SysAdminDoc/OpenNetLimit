@@ -1,5 +1,6 @@
 using OpenNetLimit.Core.Interfaces;
 using OpenNetLimit.Core.IPC;
+using OpenNetLimit.Core.Models;
 using OpenNetLimit.Engine.Rules;
 using OpenNetLimit.Service.Control;
 using OpenNetLimit.Service.Storage;
@@ -39,7 +40,6 @@ internal sealed class PeriodicMaintenanceRunner
     private TrafficStatsDb? _statsDb;
     private CancellationTokenSource? _cts;
     private readonly List<Task> _loops = [];
-    private long _lastQuotaResetCheckTicks = DateTime.Now.Date.Ticks;
 
     public PeriodicMaintenanceRunner(
         ITrafficMonitor trafficMonitor,
@@ -277,21 +277,12 @@ internal sealed class PeriodicMaintenanceRunner
     {
         try
         {
-            var today = DateTime.Now.Date;
-            var lastCheck = new DateTime(Interlocked.Read(ref _lastQuotaResetCheckTicks));
-            if (today <= lastCheck)
+            int reset = _getQuotaTracker()?.ResetEndedPeriods() ?? 0;
+            if (reset == 0)
                 return;
-
-            foreach (var period in QuotaTracker.PeriodsStartedSince(lastCheck, today))
-            {
-                _getQuotaTracker()?.ResetPeriod(period);
-                _logger.LogInformation("{Period} quota period reset", period);
-            }
-
+            _logger.LogInformation("{Count} quotas started over: their day, week or month ended", reset);
             _getReconciler()?.Reconcile();
             _saveQuotas(false);
-
-            Interlocked.Exchange(ref _lastQuotaResetCheckTicks, today.Ticks);
         }
         catch (Exception ex)
         {
@@ -347,6 +338,28 @@ internal sealed class PeriodicMaintenanceRunner
 
     private void HistoryFailed(Exception ex) =>
         _controlPlane.SaveProblems.Failed("history", ServiceProblem.Of(ServiceProblemKinds.History, _statsDbPath, ex.Message));
+    /// <summary>
+    /// What the programs <paramref name="rule"/> could cover used since midnight on
+    /// <paramref name="day"/>, or null when the history can't say. It goes by name, so it can
+    /// count more than the rule does.
+    /// </summary>
+    internal long? UsedSince(BandwidthRule rule, DateOnly day)
+    {
+        lock (_statsDbLock)
+        {
+            // What's been counted since the last write belongs in it too.
+            RecordStats();
+            try
+            {
+                return _statsDb?.GetUsageSince(day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Local).ToUniversalTime(), rule.CouldCoverName);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to read the traffic history for a quota's new reset day; it keeps all it had counted");
+                return null;
+            }
+        }
+    }
 
     private void PurgeOldStats()
     {

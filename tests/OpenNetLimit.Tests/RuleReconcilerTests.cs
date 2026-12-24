@@ -612,7 +612,8 @@ public class RuleReconcilerTests
     {
         var rules = new RuleEngine();
         var monitor = new TrafficMonitor();
-        var quotas = new QuotaTracker(rules, monitor);
+        var day = new DateTime(2026, 11, 15, 20, 0, 0);
+        var quotas = new QuotaTracker(rules, monitor, () => 0, () => day);
         var limiter = new RecordingLimiter();
         var flows = new FlowTracker();
         var reconciler = Wire(rules, limiter, flows, quotas);
@@ -628,7 +629,8 @@ public class RuleReconcilerTests
         reconciler.ReconcileIfChanged();
         Assert.True(limiter.IsBlocked(500));
 
-        quotas.ResetPeriod(QuotaPeriod.Daily);
+        day = day.AddDays(1);
+        quotas.ResetEndedPeriods();
 
         Assert.True(reconciler.ReconcileIfChanged());
         Assert.False(limiter.IsBlocked(500));

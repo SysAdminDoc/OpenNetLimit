@@ -302,6 +302,24 @@ public sealed class RuleDraftTests
     }
 
     [Fact]
+    public void Edit_KeepsTheDayAMonthlyCapResetsOn()
+    {
+        var original = new BandwidthRule
+        {
+            ProcessName = "onedrive",
+            Quota = new QuotaConfig { LimitBytes = MB, Period = QuotaPeriod.Monthly, ResetDay = 15, OnExceeded = QuotaAction.Block }
+        };
+
+        var draft = RuleDraft.From(original);
+        Assert.Equal(15, draft.QuotaResetDay);
+        Assert.Equal(15, draft.Build(original).Rule!.Quota!.ResetDay);
+
+        draft.QuotaResetDay = 31;
+        Assert.Equal(31, draft.Build(original).Rule!.Quota!.ResetDay);
+        Assert.Equal(1, new RuleDraft { ProcessName = "steam", HasQuota = true }.Build(null).Rule!.Quota!.ResetDay);
+    }
+
+    [Fact]
     public void ClearingTheHoursAndDays_RemovesTheSchedule()
     {
         var original = new BandwidthRule

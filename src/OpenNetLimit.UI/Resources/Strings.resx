@@ -629,4 +629,8 @@
   <data name="Settings_VirusTotalKeySavedOff" xml:space="preserve"><value>Key saved, lookups turned off</value></data>
   <data name="Settings_VirusTotalKeyInEnvironment" xml:space="preserve"><value>Key in an environment variable, where every account on this PC can read it. Save it with: onl virustotal-key set</value></data>
   <data name="Settings_VirusTotalNoKey" xml:space="preserve"><value>No key saved</value></data>
+  <data name="RuleEditor_ResetDayLabel" xml:space="preserve"><value>Resets on day</value></data>
+  <data name="RuleEditor_ResetDayShortMonth" xml:space="preserve"><value>or the last day of a shorter month</value></data>
+  <data name="RuleEditor_ResetDaySummary" xml:space="preserve"><value>resets on day {0}</value></data>
+  <data name="Rules_QuotaSince" xml:space="preserve"><value>{0} of {1} since {2}</value></data>
 </root>
