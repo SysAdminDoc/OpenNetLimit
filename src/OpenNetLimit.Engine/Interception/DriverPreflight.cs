@@ -40,7 +40,12 @@ public sealed class DriverPreflight
 
     /// <summary>Windows writes the event that says why a moment after the open fails.</summary>
     internal static readonly TimeSpan BlockEventDelay = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan BlockEventReadLimit = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// The longest the error waits for that event, the delay above and both looks included. Kept
+    /// clear of two seconds, so a slow PC doesn't go past them.
+    /// </summary>
+    internal static readonly TimeSpan BlockEventLimit = TimeSpan.FromSeconds(1.8);
 
     private readonly IDriverService _service;
     private readonly Action<TimeSpan, CancellationToken> _sleep;
@@ -111,14 +116,14 @@ public sealed class DriverPreflight
             }
             catch (WinDivertOpenException retryFailure)
             {
-                throw retryFailure.WithDetail(WhatRefusedIt(retryFailure, cancellationToken) is { } refusal
+                throw retryFailure.WithDetail(WhatRefusedIt(retryFailure, driverFolder, cancellationToken) is { } refusal
                     ? $"{diagnosis.Reason} {refusal}"
                     : AfterFailedRetry(diagnosis, retryFailure.NativeErrorCode));
             }
         }
         catch (WinDivertOpenException ex)
         {
-            if (WhatRefusedIt(ex, cancellationToken) is { } refusal)
+            if (WhatRefusedIt(ex, driverFolder, cancellationToken) is { } refusal)
                 throw ex.WithDetail(refusal);
             throw;
         }
@@ -126,32 +131,67 @@ public sealed class DriverPreflight
 
     /// <summary>
     /// What Windows' own log says refused the driver. Null when Windows didn't refuse it, or when
-    /// the log can't be read.
+    /// the log can't be read within <see cref="BlockEventLimit"/>.
     /// </summary>
-    private string? WhatRefusedIt(WinDivertOpenException failure, CancellationToken cancellationToken)
+    private string? WhatRefusedIt(WinDivertOpenException failure, Func<string> driverFolder, CancellationToken cancellationToken)
     {
         if (failure.NativeErrorCode is not (ErrorInvalidImageHash or ErrorDriverBlocked))
             return null;
 
+        var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(BlockEventLimit);
+        var token = limit.Token;
+        string? soFar = null;
+        // On a thread of its own, so whatever it gets stuck in, starting a program included, the
+        // error doesn't wait for it.
+        var lookup = Task.Run(() => LookUpRefusal(driverFolder, early => Volatile.Write(ref soFar, early), token), CancellationToken.None);
         try
         {
-            var events = _recentBlocks(cancellationToken);
-            if (!events.Any(e => e.EventId == DriverBlockEvents.Blocked))
-            {
-                _sleep(BlockEventDelay, cancellationToken);
-                events = _recentBlocks(cancellationToken);
-            }
-            return DriverBlockEvents.Explain(events);
+            return lookup.WaitAsync(token).GetAwaiter().GetResult();
         }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception ex)
         {
-            Trace.TraceWarning($"Reading the Code Integrity event log failed, so what blocked the driver isn't known: {ex.Message}");
-            return null;
+            cancellationToken.ThrowIfCancellationRequested();
+            var reason = ex is OperationCanceledException ? "it took too long" : ex.Message;
+            Trace.TraceWarning($"Reading the Code Integrity event log failed, so what blocked the driver may not be known: {reason}");
+            return Volatile.Read(ref soFar);
+        }
+        finally
+        {
+            _ = lookup.ContinueWith(_ => limit.Dispose(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
     }
 
+    /// <param name="foundEarly">Told what the first look found when the second could still find better.</param>
+    private string LookUpRefusal(Func<string> driverFolder, Action<string> foundEarly, CancellationToken limit)
+    {
+        var elapsed = Stopwatch.StartNew();
+        var ours = Path.Combine(driverFolder(), "WinDivert64.sys");
+        // WinDivert.dll starts the driver that's already registered, and registers its own only
+        // when there's none. So the file Windows refused can be another program's.
+        var loading = ImagePathToFile(TryRegisteredImagePath()) ?? ours;
+        var whose = DevicePath.Same(loading, ours)
+            ? string.Empty
+            : $"Windows was loading {loading}, which another program registered. ";
+
+        var events = DriverBlockEvents.Match(_recentBlocks(limit), loading);
+        if (!events.Any(IsTheAnswer))
+        {
+            if (events.Any(e => e.Copy != DriverCopy.Other))
+                foundEarly(whose + DriverBlockEvents.Explain(events));
+
+            // The wait gets shorter when the log is slow, to leave the second look twice the time the first took.
+            var wait = BlockEventLimit - 3 * elapsed.Elapsed;
+            _sleep(wait > BlockEventDelay ? BlockEventDelay : wait > TimeSpan.Zero ? wait : TimeSpan.Zero, limit);
+            events = DriverBlockEvents.Match(_recentBlocks(limit), loading);
+        }
+        return whose + DriverBlockEvents.Explain(events);
+
+        static bool IsTheAnswer(DriverBlockEvent entry) => entry is { EventId: DriverBlockEvents.Blocked, Copy: DriverCopy.Ours };
+    }
+
     private static IReadOnlyList<DriverBlockEvent> ReadRecentBlocks(CancellationToken cancellationToken) =>
-        DriverBlockEvents.ReadAsync(DriverBlockEvents.Recent, BlockEventReadLimit, cancellationToken).GetAwaiter().GetResult();
+        DriverBlockEvents.ReadAsync(DriverBlockEvents.Recent, BlockEventLimit, cancellationToken).GetAwaiter().GetResult();
 
     /// <summary>
     /// Explains an open that failed with error 2 or 3, and removes a registration whose driver

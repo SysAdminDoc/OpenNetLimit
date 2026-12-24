@@ -4,9 +4,25 @@ using System.Xml.Linq;
 
 namespace OpenNetLimit.Core.Diagnostics;
 
-/// <summary>One entry Windows' Code Integrity log holds about the WinDivert driver.</summary>
+/// <summary>Which WinDivert64.sys an event is about. Other programs ship one too.</summary>
+public enum DriverCopy
+{
+    /// <summary>The event has no usable path, or Windows couldn't tell where the file it's compared with is.</summary>
+    Unknown,
+
+    /// <summary>The file it was compared with.</summary>
+    Ours,
+
+    /// <summary>A file somewhere else.</summary>
+    Other
+}
+
+/// <summary>One entry Windows' Code Integrity log holds about a WinDivert driver.</summary>
 /// <param name="PolicyId">The policy that was broken, when the event names one. Event 3033 never does.</param>
-public sealed record DriverBlockEvent(DateTime TimeUtc, int EventId, string? PolicyName = null, Guid? PolicyId = null);
+/// <param name="FilePath">The driver file as the event names it, usually \Device\HarddiskVolume3\...</param>
+/// <param name="Copy">Whose file that is, once <see cref="DriverBlockEvents.Match"/> has compared it.</param>
+public sealed record DriverBlockEvent(DateTime TimeUtc, int EventId, string? PolicyName = null, Guid? PolicyId = null,
+    string? FilePath = null, DriverCopy Copy = DriverCopy.Unknown);
 
 /// <summary>
 /// What Windows wrote down when it refused to load WinDivert64.sys. Errors 577 and 1275 only say
@@ -28,6 +44,10 @@ public static class DriverBlockEvents
 
     private const string Log = "Microsoft-Windows-CodeIntegrity/Operational";
     private const string DriverFile = "WinDivert64.sys";
+
+    /// <summary>What the driver's own version information calls it, on x64 too.</summary>
+    private const string DriverOriginalName = "WinDivert.sys";
+
     private const string Guide = "See docs/enterprise-driver-deployment.md.";
 
     /// <summary>The log is 1 MB unless someone made it bigger, which is fewer entries than this.</summary>
@@ -60,8 +80,27 @@ public static class DriverBlockEvents
             timeout, exitCodeFails: true, ct));
     }
 
-    /// <summary>Reads what <c>wevtutil qe /f:xml /e:Events</c> prints, keeping only what's about the driver.</summary>
-    internal static IReadOnlyList<DriverBlockEvent> Parse(string xml)
+    /// <summary>
+    /// Says for each event whether it's about one of <paramref name="driverFiles"/>, which are
+    /// ordinary paths. The log names files by volume, so both are compared that way.
+    /// </summary>
+    public static IReadOnlyList<DriverBlockEvent> Match(IReadOnlyList<DriverBlockEvent> events, params IReadOnlyList<string> driverFiles)
+    {
+        if (events.Count == 0)
+            return events;
+
+        var ours = driverFiles.SelectMany(DevicePath.Of).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return events.Select(entry => entry with
+        {
+            Copy = ours.Count == 0 || DevicePath.FromAny(entry.FilePath) is not { } file ? DriverCopy.Unknown
+                : ours.Contains(file) ? DriverCopy.Ours : DriverCopy.Other
+        }).ToList();
+    }
+
+    /// <summary>Reads what <c>wevtutil qe /f:xml /e:Events</c> prints, keeping only what's about a WinDivert driver.</summary>
+    internal static IReadOnlyList<DriverBlockEvent> Parse(string xml) => ParseAll(xml, onlyDriver: true);
+
+    internal static IReadOnlyList<DriverBlockEvent> ParseAll(string xml, bool onlyDriver = false)
     {
         if (string.IsNullOrWhiteSpace(xml))
             return [];
@@ -75,7 +114,10 @@ public static class DriverBlockEvents
 
             // 3076 and 3077 call it "File Name", 3033 calls it "FileNameBuffer".
             var file = Field("File Name") ?? Field("FileNameBuffer");
-            if (!string.Equals(Path.GetFileName(file), DriverFile, StringComparison.OrdinalIgnoreCase))
+            var isDriver = string.IsNullOrEmpty(file)
+                ? string.Equals(Field("OriginalFileName"), DriverOriginalName, StringComparison.OrdinalIgnoreCase)
+                : string.Equals(Path.GetFileName(file), DriverFile, StringComparison.OrdinalIgnoreCase);
+            if (onlyDriver && !isDriver)
                 continue;
 
             var system = entry.Element(ns + "System");
@@ -86,38 +128,49 @@ public static class DriverBlockEvents
 
             var name = Field("PolicyName");
             found.Add(new DriverBlockEvent(time, id, string.IsNullOrEmpty(name) ? null : name,
-                Guid.TryParse(Field("PolicyGUID"), out var policy) ? policy : null));
+                Guid.TryParse(Field("PolicyGUID"), out var policy) ? policy : null, string.IsNullOrEmpty(file) ? null : file));
         }
         return found;
     }
 
     /// <summary>
-    /// What stopped the driver, going by <paramref name="recent"/>: the policy an event names, or
-    /// that there's no such event, which points at antivirus and Memory Integrity instead.
+    /// What stopped the driver, going by <paramref name="recent"/> after <see cref="Match"/>: the
+    /// policy an event names, or that there's no such event, which points at antivirus and Memory
+    /// Integrity instead. Another program's file is never the reason. An event that doesn't say
+    /// whose file it was is used only when there's none about ours, and the answer says so.
     /// </summary>
     public static string Explain(IReadOnlyList<DriverBlockEvent> recent)
     {
-        if (recent.FirstOrDefault(e => e.EventId == Blocked) is { } blocked)
+        var about = recent.Where(e => e.Copy == DriverCopy.Ours).ToList();
+        var next = string.Empty;
+        if (about.Count == 0)
+        {
+            about = recent.Where(e => e.Copy == DriverCopy.Unknown).ToList();
+            next = "That event couldn't be matched to OpenNetLimit's copy of the file, so it may be about another program's. ";
+        }
+
+        if (about.FirstOrDefault(e => e.EventId == Blocked) is { } blocked)
         {
             // Microsoft's own policies can't be edited. One the PC's owner or company set can.
-            var next = KnownName(blocked) is null ? "Whoever manages this PC can allow the driver there. " : string.Empty;
+            if (KnownName(blocked) is null)
+                next += "Whoever manages this PC can allow the driver there. ";
             return $"{PolicyOf(blocked)} blocked {DriverFile} from loading (Code Integrity event {Blocked}). {next}{Guide}";
         }
-        if (recent.Any(e => e.EventId == SignatureRefused))
+        if (about.Any(e => e.EventId == SignatureRefused))
         {
             return $"Windows refused the signature on {DriverFile} (Code Integrity event {SignatureRefused}) and named no policy. " +
-                   $"That often means a certificate was revoked. {Guide}";
+                   $"That often means a certificate was revoked. {next}{Guide}";
         }
-        if (recent.FirstOrDefault(e => e.EventId == Audited) is { } audited)
+        if (about.FirstOrDefault(e => e.EventId == Audited) is { } audited)
         {
             return $"Windows blocked {DriverFile} from loading, and no event says what did it. {PolicyOf(audited)} would block it too, " +
-                   $"but it's only watching for now (Code Integrity event {Audited}). Check your antivirus and Memory Integrity first. {Guide}";
+                   $"but it's only watching for now (Code Integrity event {Audited}). {next}Check your antivirus and Memory Integrity first. {Guide}";
         }
         return $"Windows blocked {DriverFile} from loading, and the Code Integrity log has no event about it from the last two minutes, " +
                $"so a Windows driver policy probably isn't the cause. Check your antivirus and Memory Integrity first. {Guide}";
     }
 
-    /// <summary>One line an event for <c>onl diagnose</c>, with no folder names in it.</summary>
+    /// <summary>One line an event for <c>onl diagnose</c>, after <see cref="Match"/>, with no folder names in it.</summary>
     public static string Describe(IReadOnlyList<DriverBlockEvent> events)
     {
         if (events.Count == 0)
@@ -135,7 +188,12 @@ public static class DriverBlockEvents
             text.Append(CultureInfo.InvariantCulture, $"{entry.TimeUtc:yyyy-MM-dd HH:mm:ss} UTC  event {entry.EventId}  {DriverFile} {what}");
             if (entry.EventId != SignatureRefused)
                 text.Append($"  by: {PolicyOf(entry)}{(entry.PolicyId is { } id ? $" {id:B}" : string.Empty)}");
-            text.AppendLine();
+            text.AppendLine(entry.Copy switch
+            {
+                DriverCopy.Ours => "  file: OpenNetLimit's",
+                DriverCopy.Other => "  file: at another path",
+                _ => "  file: couldn't be matched"
+            });
         }
         return text.ToString();
     }

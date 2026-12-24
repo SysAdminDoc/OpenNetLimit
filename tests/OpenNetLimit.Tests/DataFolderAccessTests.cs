@@ -342,7 +342,7 @@ public sealed class DataFolderAccessTests : IDisposable
         Assert.Contains(rules, rule => rule.IdentityReference == Users && rule.FileSystemRights.HasFlag(FileSystemRights.ReadAndExecute));
     }
 
-    private static void CreateJunction(string link, string target)
+    internal static void CreateJunction(string link, string target)
     {
         using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe")
         {

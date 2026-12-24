@@ -140,8 +140,8 @@ public static partial class DiagnoseBundle
         envBuilder.AppendLine($"OPENNETLIMIT_NO_UPDATE_CHECK: {Environment.GetEnvironmentVariable("OPENNETLIMIT_NO_UPDATE_CHECK") ?? "(unset)"}");
         envBuilder.AppendLine($"IncludeApps: {includeApps}");
         envBuilder.AppendLine();
-        var serviceConfigText = (await serviceConfig).Text;
-        var driverConfigText = (await driverConfig).Text;
+        var serviceConfigText = (await serviceConfig).Value;
+        var driverConfigText = (await driverConfig).Value;
         envBuilder.AppendLine($"--- Service: {ServiceName} ---");
         envBuilder.AppendLine(RedactText(Show(await serviceState, $"Could not run sc query {ServiceName}", warnings)));
         envBuilder.AppendLine(RedactText(Show(await serviceConfig, $"Could not run sc qc {ServiceName}", warnings)));
@@ -161,16 +161,17 @@ public static partial class DiagnoseBundle
         if (eventsPart.Error is not null)
             warnings.Add($"Could not read the service's entries in the event log: {RedactText(eventsPart.Error)}");
         else
-            WriteEntry(archive, "service-events.txt", string.IsNullOrWhiteSpace(eventsPart.Text)
+            WriteEntry(archive, "service-events.txt", string.IsNullOrWhiteSpace(eventsPart.Value)
                 ? "The Application event log has no entries from OpenNetLimit."
-                : RedactLog(Capped(eventsPart.Text, MaxEventsText), includeApps), entries);
+                : RedactLog(Capped(eventsPart.Value, MaxEventsText), includeApps), entries);
 
-        // Whether Windows refused to load the driver, and which policy did it
+        // Whether Windows refused to load the driver, or would have, and which policy it was
         var blocksPart = await driverBlocks;
-        if (blocksPart.Error is not null)
-            warnings.Add($"Could not read the Code Integrity event log: {RedactText(blocksPart.Error)}");
+        if (blocksPart.Value is null)
+            warnings.Add($"Could not read the Code Integrity event log: {RedactText(blocksPart.Error ?? string.Empty)}");
         else
-            WriteEntry(archive, "driver-block-events.txt", RedactText(Capped(blocksPart.Text ?? string.Empty, MaxEventsText)), entries);
+            WriteEntry(archive, "driver-block-events.txt", RedactText(Capped(
+                DriverBlockEvents.Describe(DriverBlockEvents.Match(blocksPart.Value, ServiceDriverPaths(serviceConfigText))), MaxEventsText)), entries);
         if (selfTest is not null)
             WriteEntry(archive, "last-selftest.txt", RedactText(Capped(selfTest, MaxSelfTestText)), entries);
 
@@ -611,7 +612,7 @@ public static partial class DiagnoseBundle
     private static partial Regex Ipv6Regex();
 
     /// <summary>One part of the bundle, read. A part that throws comes back as its error instead.</summary>
-    private static async Task<(string? Text, string? Error)> ReadPartAsync(Func<Task<string>> read, CancellationToken ct)
+    private static async Task<(T? Value, string? Error)> ReadPartAsync<T>(Func<Task<T>> read, CancellationToken ct) where T : class
     {
         try
         {
@@ -625,14 +626,14 @@ public static partial class DiagnoseBundle
     }
 
     /// <summary>A part as environment.txt shows it, or <see cref="Unreadable"/> with a warning that says why.</summary>
-    private static string Show((string? Text, string? Error) part, string failure, List<string> warnings)
+    private static string Show((string? Value, string? Error) part, string failure, List<string> warnings)
     {
         if (part.Error is not null)
         {
             warnings.Add($"{failure}: {RedactText(part.Error)}");
             return Unreadable;
         }
-        return string.IsNullOrWhiteSpace(part.Text) ? "(nothing reported)" : part.Text.Trim();
+        return string.IsNullOrWhiteSpace(part.Value) ? "(nothing reported)" : part.Value.Trim();
     }
 
     private static string Capped(string text, int maxLength) =>
@@ -655,18 +656,23 @@ public static partial class DiagnoseBundle
             if (Path.GetDirectoryName(driver) is { Length: > 0 } driverFolder)
                 candidates.Add(Path.Combine(driverFolder, "WinDivert.dll"));
         }
-        if (serviceConfig is not null && BinaryPath(serviceConfig) is { } service
-            && Path.GetDirectoryName(service) is { Length: > 0 } serviceFolder)
+        foreach (var ours in ServiceDriverPaths(serviceConfig))
         {
-            // A framework-dependent build keeps them under runtimes\.
-            foreach (var folder in new[] { serviceFolder, Path.Combine(serviceFolder, "runtimes", "win-x64", "native") })
-            {
-                candidates.Add(Path.Combine(folder, "WinDivert64.sys"));
-                candidates.Add(Path.Combine(folder, "WinDivert.dll"));
-            }
+            candidates.Add(ours);
+            candidates.Add(Path.Combine(Path.GetDirectoryName(ours)!, "WinDivert.dll"));
         }
         return candidates.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
+
+    /// <summary>
+    /// Where the service's own WinDivert64.sys can be: beside it, or under runtimes\ in a
+    /// framework-dependent build. None when its folder isn't known.
+    /// </summary>
+    private static List<string> ServiceDriverPaths(string? serviceConfig) =>
+        serviceConfig is not null && BinaryPath(serviceConfig) is { } service
+        && Path.GetDirectoryName(service) is { Length: > 0 } folder
+            ? [Path.Combine(folder, "WinDivert64.sys"), Path.Combine(folder, "runtimes", "win-x64", "native", "WinDivert64.sys")]
+            : [];
 
     /// <summary>Each driver file's size, SHA-256, and Authenticode signer/expiry status, without echoing install paths.</summary>
     private static void AppendDriverFiles(StringBuilder envBuilder, List<string> files, bool anyCandidateChecked,

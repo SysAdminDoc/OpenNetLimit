@@ -1,0 +1,93 @@
+<templates windows="26300">
+<event id="3033" version="0" level="2" task="1" opcode="111">
+<template xmlns="http://schemas.microsoft.com/win/2004/08/events">
+  <data name="FileNameLength" inType="win:UInt16" outType="xs:unsignedShort"/>
+  <data name="FileNameBuffer" inType="win:UnicodeString" outType="xs:string" length="FileNameLength"/>
+  <data name="ProcessNameLength" inType="win:UInt16" outType="xs:unsignedShort"/>
+  <data name="ProcessNameBuffer" inType="win:UnicodeString" outType="xs:string" length="ProcessNameLength"/>
+  <data name="RequestedPolicy" inType="win:UInt8" outType="xs:unsignedByte"/>
+  <data name="ValidatedPolicy" inType="win:UInt8" outType="xs:unsignedByte"/>
+  <data name="Status" inType="win:UInt32" outType="xs:unsignedInt"/>
+</template>
+</event>
+<event id="3076" version="5" level="4" task="18" opcode="118">
+<template xmlns="http://schemas.microsoft.com/win/2004/08/events">
+  <data name="FileNameLength" inType="win:UInt16" outType="xs:unsignedShort"/>
+  <data name="File Name" inType="win:UnicodeString" outType="xs:string" length="FileNameLength"/>
+  <data name="ProcessNameLength" inType="win:UInt16" outType="xs:unsignedShort"/>
+  <data name="Process Name" inType="win:UnicodeString" outType="xs:string" length="ProcessNameLength"/>
+  <data name="Requested Signing Level" inType="win:UInt8" outType="xs:unsignedByte"/>
+  <data name="Validated Signing Level" inType="win:UInt8" outType="xs:unsignedByte"/>
+  <data name="Status" inType="win:HexInt32" outType="win:HexInt32"/>
+  <data name="SHA1 Hash Size" inType="win:UInt32" outType="xs:unsignedInt"/>
+  <data name="SHA1 Hash" inType="win:Binary" outType="xs:hexBinary" length="SHA1 Hash Size"/>
+  <data name="SHA256 Hash Size" inType="win:UInt32" outType="xs:unsignedInt"/>
+  <data name="SHA256 Hash" inType="win:Binary" outType="xs:hexBinary" length="SHA256 Hash Size"/>
+  <data name="SHA1 Flat Hash Size" inType="win:UInt32" outType="xs:unsignedInt"/>
+  <data name="SHA1 Flat Hash" inType="win:Binary" outType="xs:hexBinary" length="SHA1 Flat Hash Size"/>
+  <data name="SHA256 Flat Hash Size" inType="win:UInt32" outType="xs:unsignedInt"/>
+  <data name="SHA256 Flat Hash" inType="win:Binary" outType="xs:hexBinary" length="SHA256 Flat Hash Size"/>
+  <data name="USN" inType="win:UInt64" outType="win:HexInt64"/>
+  <data name="SI Signing Scenario" inType="win:UInt32" outType="xs:unsignedInt"/>
+  <data name="PolicyNameLength" inType="win:UInt16" outType="xs:unsignedShort"/>
+  <data name="PolicyName" inType="win:UnicodeString" outType="xs:string" length="PolicyNameLength"/>
+  <data name="PolicyIDLength" inType="win:UInt16" outType="xs:unsignedShort"/>
+  <data name="PolicyID" inType="win:UnicodeString" outType="xs:string" length="PolicyIDLength"/>
+  <data name="PolicyHashSize" inType="win:UInt32" outType="xs:unsignedInt"/>
+  <data name="PolicyHash" inType="win:Binary" outType="xs:hexBinary" length="PolicyHashSize"/>
+  <data name="OriginalFileNameLength" inType="win:UInt16" outType="xs:unsignedShort"/>
+  <data name="OriginalFileName" inType="win:UnicodeString" outType="xs:string" length="OriginalFileNameLength"/>
+  <data name="InternalNameLength" inType="win:UInt16" outType="xs:unsignedShort"/>
+  <data name="InternalName" inType="win:UnicodeString" outType="xs:string" length="InternalNameLength"/>
+  <data name="FileDescriptionLength" inType="win:UInt16" outType="xs:unsignedShort"/>
+  <data name="FileDescription" inType="win:UnicodeString" outType="xs:string" length="FileDescriptionLength"/>
+  <data name="ProductNameLength" inType="win:UInt16" outType="xs:unsignedShort"/>
+  <data name="ProductName" inType="win:UnicodeString" outType="xs:string" length="ProductNameLength"/>
+  <data name="FileVersion" inType="win:AnsiString" outType="xs:string"/>
+  <data name="PolicyGUID" inType="win:GUID" outType="xs:GUID"/>
+  <data name="UserWriteable" inType="win:Boolean" outType="xs:boolean"/>
+  <data name="PackageFamilyNameLength" inType="win:UInt16" outType="xs:unsignedShort"/>
+  <data name="PackageFamilyName" inType="win:UnicodeString" outType="xs:string" length="PackageFamilyNameLength"/>
+</template>
+</event>
+<event id="3077" version="5" level="2" task="18" opcode="111">
+<template xmlns="http://schemas.microsoft.com/win/2004/08/events">
+  <data name="FileNameLength" inType="win:UInt16" outType="xs:unsignedShort"/>
+  <data name="File Name" inType="win:UnicodeString" outType="xs:string" length="FileNameLength"/>
+  <data name="ProcessNameLength" inType="win:UInt16" outType="xs:unsignedShort"/>
+  <data name="Process Name" inType="win:UnicodeString" outType="xs:string" length="ProcessNameLength"/>
+  <data name="Requested Signing Level" inType="win:UInt8" outType="xs:unsignedByte"/>
+  <data name="Validated Signing Level" inType="win:UInt8" outType="xs:unsignedByte"/>
+  <data name="Status" inType="win:HexInt32" outType="win:HexInt32"/>
+  <data name="SHA1 Hash Size" inType="win:UInt32" outType="xs:unsignedInt"/>
+  <data name="SHA1 Hash" inType="win:Binary" outType="xs:hexBinary" length="SHA1 Hash Size"/>
+  <data name="SHA256 Hash Size" inType="win:UInt32" outType="xs:unsignedInt"/>
+  <data name="SHA256 Hash" inType="win:Binary" outType="xs:hexBinary" length="SHA256 Hash Size"/>
+  <data name="SHA1 Flat Hash Size" inType="win:UInt32" outType="xs:unsignedInt"/>
+  <data name="SHA1 Flat Hash" inType="win:Binary" outType="xs:hexBinary" length="SHA1 Flat Hash Size"/>
+  <data name="SHA256 Flat Hash Size" inType="win:UInt32" outType="xs:unsignedInt"/>
+  <data name="SHA256 Flat Hash" inType="win:Binary" outType="xs:hexBinary" length="SHA256 Flat Hash Size"/>
+  <data name="USN" inType="win:UInt64" outType="win:HexInt64"/>
+  <data name="SI Signing Scenario" inType="win:UInt32" outType="xs:unsignedInt"/>
+  <data name="PolicyNameLength" inType="win:UInt16" outType="xs:unsignedShort"/>
+  <data name="PolicyName" inType="win:UnicodeString" outType="xs:string" length="PolicyNameLength"/>
+  <data name="PolicyIDLength" inType="win:UInt16" outType="xs:unsignedShort"/>
+  <data name="PolicyID" inType="win:UnicodeString" outType="xs:string" length="PolicyIDLength"/>
+  <data name="PolicyHashSize" inType="win:UInt32" outType="xs:unsignedInt"/>
+  <data name="PolicyHash" inType="win:Binary" outType="xs:hexBinary" length="PolicyHashSize"/>
+  <data name="OriginalFileNameLength" inType="win:UInt16" outType="xs:unsignedShort"/>
+  <data name="OriginalFileName" inType="win:UnicodeString" outType="xs:string" length="OriginalFileNameLength"/>
+  <data name="InternalNameLength" inType="win:UInt16" outType="xs:unsignedShort"/>
+  <data name="InternalName" inType="win:UnicodeString" outType="xs:string" length="InternalNameLength"/>
+  <data name="FileDescriptionLength" inType="win:UInt16" outType="xs:unsignedShort"/>
+  <data name="FileDescription" inType="win:UnicodeString" outType="xs:string" length="FileDescriptionLength"/>
+  <data name="ProductNameLength" inType="win:UInt16" outType="xs:unsignedShort"/>
+  <data name="ProductName" inType="win:UnicodeString" outType="xs:string" length="ProductNameLength"/>
+  <data name="FileVersion" inType="win:AnsiString" outType="xs:string"/>
+  <data name="PolicyGUID" inType="win:GUID" outType="xs:GUID"/>
+  <data name="UserWriteable" inType="win:Boolean" outType="xs:boolean"/>
+  <data name="PackageFamilyNameLength" inType="win:UInt16" outType="xs:unsignedShort"/>
+  <data name="PackageFamilyName" inType="win:UnicodeString" outType="xs:string" length="PackageFamilyNameLength"/>
+</template>
+</event>
+</templates>

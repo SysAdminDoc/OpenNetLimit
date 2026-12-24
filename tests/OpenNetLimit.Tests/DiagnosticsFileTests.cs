@@ -52,7 +52,7 @@ public sealed class DiagnosticsFileTests : IDisposable
             QueryService = (name, _) => Task.FromResult($"SERVICE_NAME: {name} STATE: RUNNING"),
             QueryServiceConfig = (name, _) => Task.FromResult($"SERVICE_NAME: {name}"),
             ServiceEvents = _ => Task.FromResult(string.Empty),
-            DriverBlocks = _ => Task.FromResult(string.Empty),
+            DriverBlocks = _ => Task.FromResult<IReadOnlyList<DriverBlockEvent>>([]),
             WindowsBuild = _ => Task.FromResult("26100.1"),
             MemoryIntegrity = _ => Task.FromResult("off"),
             Antivirus = _ => Task.FromResult("Windows Defender"),

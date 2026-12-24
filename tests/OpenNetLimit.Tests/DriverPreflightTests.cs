@@ -63,6 +63,7 @@ public class DriverPreflightTests
             if (DeleteFailure is not null)
                 throw DeleteFailure;
             Deleted = true;
+            ImagePath = null;
         }
 
         public void Stop()
@@ -96,15 +97,20 @@ public class DriverPreflightTests
     private static DriverPreflight PreflightWithLog(List<TimeSpan> sleeps, params IReadOnlyList<DriverBlockEvent>[] looks)
     {
         var left = new Queue<IReadOnlyList<DriverBlockEvent>>(looks);
-        return new DriverPreflight(new FakeDriverService(DriverServiceState.NotInstalled), (delay, ct) =>
-        {
-            ct.ThrowIfCancellationRequested();
-            sleeps.Add(delay);
-        }, _ => true, () => new FakeLock(), _ => left.Dequeue());
+        return PreflightWithLog(_ => left.Dequeue(), sleeps);
     }
 
-    private static DriverBlockEvent BlockedBy(string policy) =>
-        new(DateTime.UtcNow, DriverBlockEvents.Blocked, "Contoso Baseline", new Guid(policy));
+    private static DriverPreflight PreflightWithLog(Func<CancellationToken, IReadOnlyList<DriverBlockEvent>> look,
+        List<TimeSpan>? sleeps = null, string? registered = null) =>
+        new(new FakeDriverService(DriverServiceState.NotInstalled) { ImagePath = registered }, (delay, ct) =>
+        {
+            ct.ThrowIfCancellationRequested();
+            sleeps?.Add(delay);
+        }, _ => true, () => new FakeLock(), look);
+
+    /// <summary>An event 3077 about our driver, or about <paramref name="file"/>, named by volume as Windows logs it.</summary>
+    private static DriverBlockEvent BlockedBy(string policy, string file = OurDriver) =>
+        new(DateTime.UtcNow, DriverBlockEvents.Blocked, "Contoso Baseline", new Guid(policy), DevicePath.FromAny(file));
 
     private static WinDivertOpenException OpenError(int code) =>
         new(WinDivert.Layer.Flow, WinDivert.Flag.Sniff | WinDivert.Flag.RecvOnly, code, "native text");
@@ -548,7 +554,7 @@ public class DriverPreflightTests
     public void OpenWindowsRefused_LooksAgainForAnEventThatIsntWrittenYet()
     {
         var sleeps = new List<TimeSpan>();
-        var signature = new DriverBlockEvent(DateTime.UtcNow, DriverBlockEvents.SignatureRefused);
+        var signature = new DriverBlockEvent(DateTime.UtcNow, DriverBlockEvents.SignatureRefused, FilePath: DevicePath.FromAny(OurDriver));
 
         var thrown = Assert.Throws<WinDivertOpenException>(() =>
             PreflightWithLog(sleeps, [signature], [BlockedBy("11111111-2222-3333-4444-555555555555"), signature])
@@ -590,6 +596,141 @@ public class DriverPreflightTests
         // One look that finds nothing: a lone [] would be taken as no looks at all.
         Assert.Throws<OperationCanceledException>(() => PreflightWithLog([], [[]]).OpenLoadingDriver<string>(
             () => throw OpenError(1275), () => OurFolder, stopping.Token));
+    }
+
+    [Fact]
+    public void OpenWindowsRefused_AnEventAboutAnotherProgramsCopy_IsntTheReason()
+    {
+        var sleeps = new List<TimeSpan>();
+        IReadOnlyList<DriverBlockEvent> theirs = [BlockedBy("D2BDA982-CCF6-4344-AC5B-0B44427B6816", @"C:\Tools\OtherLimiter\WinDivert64.sys")];
+
+        var thrown = Assert.Throws<WinDivertOpenException>(() =>
+            PreflightWithLog(sleeps, theirs, theirs).OpenLoadingDriver<string>(() => throw OpenError(1275), () => OurFolder));
+
+        Assert.Single(sleeps);
+        Assert.Contains("has no event about it", thrown.Reason);
+        Assert.DoesNotContain("blocklist", thrown.Reason);
+    }
+
+    [Fact]
+    public void OpenWindowsRefused_AnEventWithoutAFolder_IsKeptButSaysItsNotCertain()
+    {
+        IReadOnlyList<DriverBlockEvent> unsure =
+            [new(DateTime.UtcNow, DriverBlockEvents.Blocked, "Contoso Baseline", FilePath: "WinDivert64.sys")];
+        var sleeps = new List<TimeSpan>();
+
+        var thrown = Assert.Throws<WinDivertOpenException>(() =>
+            PreflightWithLog(sleeps, unsure, unsure).OpenLoadingDriver<string>(() => throw OpenError(1275), () => OurFolder));
+
+        Assert.Single(sleeps);
+        Assert.Contains("\"Contoso Baseline\" blocked", thrown.Reason);
+        Assert.Contains("couldn't be matched to OpenNetLimit's copy", thrown.Reason);
+    }
+
+    [Fact]
+    public void OpenWindowsRefused_WithAnotherProgramsDriverRegistered_LooksForThatFileAndNamesIt()
+    {
+        // WinDivert.dll starts the driver that's registered already, so this is the file Windows refused.
+        const string theirs = @"C:\Tools\OtherLimiter\WinDivert64.sys";
+        IReadOnlyList<DriverBlockEvent> events = [BlockedBy("D2BDA982-CCF6-4344-AC5B-0B44427B6816", theirs)];
+
+        var thrown = Assert.Throws<WinDivertOpenException>(() =>
+            PreflightWithLog(_ => events, registered: @"\??\" + theirs)
+                .OpenLoadingDriver<string>(() => throw OpenError(1275), () => OurFolder));
+
+        Assert.StartsWith($"Windows was loading {theirs}, which another program registered. Microsoft's vulnerable driver blocklist blocked",
+            thrown.Reason);
+    }
+
+    [Fact]
+    public void OpenWindowsRefused_LimitIsUnderTwoSeconds() =>
+        Assert.InRange(DriverPreflight.BlockEventLimit, DriverPreflight.BlockEventDelay, TimeSpan.FromSeconds(1.9));
+
+    [Fact]
+    public void OpenWindowsRefused_ALogThatNeverAnswers_DoesntHoldUpTheError()
+    {
+        using var stuck = new ManualResetEventSlim();
+        var original = OpenError(1275);
+        try
+        {
+            // It ignores the token, as a program that's slow to start would.
+            var preflight = PreflightWithLog(_ => { stuck.Wait(); return []; });
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            var thrown = Assert.Throws<WinDivertOpenException>(() =>
+                preflight.OpenLoadingDriver<string>(() => throw original, () => OurFolder));
+
+            Assert.Same(original, thrown);
+            // The limit itself is checked above. A busy PC gets room here.
+            Assert.True(waited.Elapsed < TimeSpan.FromSeconds(8), $"The error waited {waited.Elapsed} for the log.");
+        }
+        finally
+        {
+            stuck.Set();
+        }
+    }
+
+    [Fact]
+    public void OpenWindowsRefused_ASecondLookThatNeverAnswers_LeavesWhatTheFirstFound()
+    {
+        using var stuck = new ManualResetEventSlim();
+        IReadOnlyList<DriverBlockEvent> first =
+            [new(DateTime.UtcNow, DriverBlockEvents.SignatureRefused, FilePath: DevicePath.FromAny(OurDriver))];
+        int looks = 0;
+        try
+        {
+            var preflight = PreflightWithLog(_ =>
+            {
+                if (++looks > 1)
+                    stuck.Wait();
+                return first;
+            });
+            var thrown = Assert.Throws<WinDivertOpenException>(() =>
+                preflight.OpenLoadingDriver<string>(() => throw OpenError(1275), () => OurFolder));
+
+            Assert.Contains("refused the signature", thrown.Reason);
+        }
+        finally
+        {
+            stuck.Set();
+        }
+    }
+
+    [Fact]
+    public void OpenWindowsRefused_ASlowFirstLook_ShortensTheWaitForTheSecond()
+    {
+        var sleeps = new List<TimeSpan>();
+        var preflight = PreflightWithLog(_ => { Thread.Sleep(300); return []; }, sleeps);
+
+        Assert.Throws<WinDivertOpenException>(() =>
+            preflight.OpenLoadingDriver<string>(() => throw OpenError(1275), () => OurFolder));
+
+        Assert.InRange(Assert.Single(sleeps), TimeSpan.Zero, DriverPreflight.BlockEventDelay - TimeSpan.FromTicks(1));
+    }
+
+    [Fact]
+    public void OpenWindowsRefused_AStopWhileTheLogIsStuck_EndsItAtOnce()
+    {
+        using var stuck = new ManualResetEventSlim();
+        using var stopping = new CancellationTokenSource();
+        try
+        {
+            var stopped = new System.Diagnostics.Stopwatch();
+            var preflight = PreflightWithLog(_ =>
+            {
+                stopped.Start();
+                stopping.Cancel();
+                stuck.Wait();
+                return [];
+            });
+
+            Assert.Throws<OperationCanceledException>(() =>
+                preflight.OpenLoadingDriver<string>(() => throw OpenError(1275), () => OurFolder, stopping.Token));
+            Assert.True(stopped.Elapsed < DriverPreflight.BlockEventLimit, $"It took {stopped.Elapsed} to stop.");
+        }
+        finally
+        {
+            stuck.Set();
+        }
     }
 
     [Fact]
