@@ -197,17 +197,41 @@ The screenshot script works on separate Windows desktops and never switches away
 ./scripts/capture-marketing.ps1
 ```
 
-## Add a language
+## Translating
 
-The app ships in English, Spanish and Simplified Chinese, and a new language is a single file plus one line of code.
+The app ships in English, Spanish and Simplified Chinese. A new language is one file with the app's text, one line of code, and the setup's own few sentences. French (`fr`) stands in for yours here.
 
-1. Copy `src/OpenNetLimit.UI/Resources/Strings.resx` to `Strings.<code>.resx` in the same folder, where `<code>` is the language's culture name (`fr`, `pt-BR`, `zh-Hant`).
+1. Copy `src/OpenNetLimit.UI/Resources/Strings.resx` to `Strings.fr.resx` in the same folder. The middle part is the language's culture name, like `fr`, `pt-BR` or `zh-Hant`.
 2. Translate every `<value>`. Keep placeholders like `{0}` and `{1:N0}` exactly as they are, and leave the `name` attributes alone.
-3. Add the code to `CultureOrder` in `src/OpenNetLimit.UI/Services/LocalizationManager.cs`.
-4. Run `dotnet test OpenNetLimit.sln -c Release --filter FullyQualifiedName~LocalizationManagerTests`. It fails on any missing string or changed placeholder.
-5. Start the app and press the Language button until your language comes up.
+3. Add the same code to `CultureOrder` in `src/OpenNetLimit.UI/Services/LocalizationManager.cs`.
+4. In `installer/OpenNetLimit.iss`, add a line under `[Languages]`, like `Name: "french"; MessagesFile: "compiler:Languages\French.isl"`. Then copy each `english.` line under `[CustomMessages]` and `[Messages]`, start the copy with `french.` and translate it. Keep `%1`, `%n` and `%%ProgramData%%`. Inno Setup comes with the rest of the setup's text in many languages. If yours isn't one of them, put its `.isl` file in `installer/Languages`, where Simplified Chinese has one.
+5. Check it:
 
-Pull requests for new languages are welcome.
+   ```powershell
+   dotnet test OpenNetLimit.sln -c Release --filter "FullyQualifiedName~LocalizationManagerTests|FullyQualifiedName~InstallerTextTests"
+   ```
+
+   `EveryString_HasATranslationWithTheSamePlaceholders` fails when the app has a missing string or a changed placeholder, and `EveryText_IsThereInEveryLanguage_WithTheSamePlaceholders` does the same for the setup. Both name the file and the string.
+6. Close OpenNetLimit if it's running, then start your build in that language:
+
+   ```powershell
+   $env:OPENNETLIMIT_UI_CULTURE = 'fr'
+   dotnet run --project src/OpenNetLimit.UI -c Release
+   ```
+
+   The variable counts for that window only and doesn't change the language you use day to day. Without it, press the Language button in the status bar until yours comes up.
+
+Pick one word for each thing the app does and use it everywhere, in the app and in the setup. Simplified Chinese does it like this, and puts the name of a button or a tab in 「」:
+
+| English | Simplified Chinese |
+|---|---|
+| limit | 限速 |
+| block | 封禁 |
+| allow (the rule) | 放行 |
+| whole-PC limit | 全机限速 |
+| data cap | 流量上限 |
+
+Pull requests for new languages, and for better wording in the ones there are, are welcome.
 
 ## How it is put together
 
@@ -224,6 +248,7 @@ Persistent state lives in `%ProgramData%\OpenNetLimit`. The service locks that f
 
 - [CLI and REST API](docs/automation-api.md)
 - [Driver trust and enterprise deployment](docs/enterprise-driver-deployment.md)
+- [Translating the app](#translating)
 - [Third-party notices](THIRD-PARTY-NOTICES.txt)
 - [Changelog](CHANGELOG.md)
 

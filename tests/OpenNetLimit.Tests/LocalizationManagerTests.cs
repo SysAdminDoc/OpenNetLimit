@@ -123,19 +123,50 @@ public class LocalizationManagerTests
     [MemberData(nameof(Translations))]
     public void EveryString_HasATranslationWithTheSamePlaceholders(string cultureCode)
     {
-        var resources = new ResourceManager("OpenNetLimit.UI.Resources.Strings", typeof(LocalizationManager).Assembly);
-        var english = Strings(resources, CultureInfo.InvariantCulture);
-        var translated = Strings(resources, CultureInfo.GetCultureInfo(cultureCode));
+        var problems = Problems(cultureCode, Strings(CultureInfo.InvariantCulture)!, Strings(CultureInfo.GetCultureInfo(cultureCode)));
 
-        Assert.Empty(english.Keys.Except(translated.Keys).Order());
-        Assert.Empty(translated.Keys.Except(english.Keys).Order());
-        Assert.Empty(english.Keys
-            .Where(key => !Placeholders(english[key]).SequenceEqual(Placeholders(translated[key])))
-            .Order());
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
     }
 
-    private static Dictionary<string, string> Strings(ResourceManager resources, CultureInfo culture) =>
-        resources.GetResourceSet(culture, createIfNotExists: true, tryParents: false)!
+    // What somebody translating the app gets to read when a string is missing.
+    [Fact]
+    public void AProblemWithATranslation_NamesTheFileAndTheString()
+    {
+        var english = new Dictionary<string, string> { ["Close"] = "Close", ["Used"] = "{0} of {1:N0}", ["Ok"] = "OK {0}" };
+
+        Assert.Equal(
+        [
+            "Strings.fr.resx has no Close.",
+            "Strings.fr.resx has Clsoe, which isn't in Strings.resx.",
+            "Used in Strings.fr.resx needs the placeholders {0} {1:N0} and has {0} {1}."
+        ], Problems("fr", english, new() { ["Clsoe"] = "Fermer", ["Used"] = "{0} sur {1}", ["Ok"] = "D'accord {0}" }));
+
+        // In CultureOrder with no file for it. No translation will ever claim this one.
+        Assert.Equal(["The app has no Strings.qps-ploc.resx. It goes beside Strings.resx in src/OpenNetLimit.UI/Resources."],
+            Problems("qps-ploc", english, Strings(CultureInfo.GetCultureInfo("qps-ploc"))));
+    }
+
+    private static List<string> Problems(string cultureCode, Dictionary<string, string> english, Dictionary<string, string>? translated)
+    {
+        var file = $"Strings.{cultureCode}.resx";
+        if (translated is null)
+            return [$"The app has no {file}. It goes beside Strings.resx in src/OpenNetLimit.UI/Resources."];
+        return
+        [
+            .. english.Keys.Except(translated.Keys).Order().Select(key => $"{file} has no {key}."),
+            .. translated.Keys.Except(english.Keys).Order().Select(key => $"{file} has {key}, which isn't in Strings.resx."),
+            .. from key in english.Keys.Intersect(translated.Keys).Order()
+               let needed = string.Join(' ', Placeholders(english[key]))
+               let found = string.Join(' ', Placeholders(translated[key]))
+               where needed != found
+               select $"{key} in {file} needs the placeholders {(needed == "" ? "(none)" : needed)} and has {(found == "" ? "(none)" : found)}."
+        ];
+    }
+
+    /// <summary>Null when the app has no file for that language.</summary>
+    private static Dictionary<string, string>? Strings(CultureInfo culture) =>
+        new ResourceManager("OpenNetLimit.UI.Resources.Strings", typeof(LocalizationManager).Assembly)
+            .GetResourceSet(culture, createIfNotExists: true, tryParents: false)?
             .Cast<DictionaryEntry>()
             .ToDictionary(e => (string)e.Key, e => (string)e.Value!);
 
