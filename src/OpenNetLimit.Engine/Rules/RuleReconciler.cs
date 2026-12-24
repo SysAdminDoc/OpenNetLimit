@@ -1,3 +1,4 @@
+using OpenNetLimit.Core;
 using OpenNetLimit.Core.Interfaces;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.Engine.Monitoring;
@@ -220,15 +221,24 @@ public class RuleReconciler
 
     /// <summary>
     /// Says whose share of the whole-PC limit the process uses: its program's, or its own under a
-    /// rule that limits each process. Each svchost has its own, since they run unrelated services.
+    /// rule that limits each process. Each svchost has its own, since they run unrelated services,
+    /// and so has each process of a program that runs other apps.
     /// </summary>
     private void SetApp(uint processId, string processName, string? processPath, Policy? policy) =>
         _rateLimiter.SetApp(processId, policy is { EachProcess: true } || BandwidthRule.IsServiceHost(processName, processPath)
+            || HostPrograms.Contains(processName, processPath)
             ? null : ProgramOf(processName, processPath));
 
     /// <summary>What the processes of one program have in common, whatever the case it's written in.</summary>
     private static string ProgramOf(string processName, string? processPath) =>
         (processPath ?? processName).ToUpperInvariant();
+
+    /// <summary>
+    /// Whether each process gets what the rule sets to itself: the rule says so, or the program
+    /// runs other apps, which have nothing to share it for.
+    /// </summary>
+    private static bool ForEachProcess(BandwidthRule rule, string processName, string? processPath) =>
+        rule.LimitEachProcess || HostPrograms.Contains(processName, processPath);
 
     private void Apply(uint processId, string processName, string? processPath, Policy policy)
     {
@@ -275,7 +285,7 @@ public class RuleReconciler
                 continue;
             if (rule.Quota!.OnExceeded == QuotaAction.Block)
                 return Policy.Blocked;
-            policy = Throttle(policy, rule, ProgramOf(processName, processPath));
+            policy = Throttle(policy, rule, processName, processPath);
         }
         return policy;
     }
@@ -315,9 +325,10 @@ public class RuleReconciler
             ? rule.DownloadBytesPerSecond : 0;
         long upload = limits && rule.Direction is RuleDirection.Both or RuleDirection.Upload
             ? rule.UploadBytesPerSecond : 0;
+        bool eachProcess = ForEachProcess(rule, processName, processPath);
         return download > 0 || upload > 0 || rule.TrafficPriority != TrafficPriority.Normal || rule.LimitEachProcess
-            ? new Policy(download, upload, Drop: false, rule.TrafficPriority, EachProcess: rule.LimitEachProcess,
-                SharedBy: rule.LimitEachProcess ? null : BudgetKey(rule, ProgramOf(processName, processPath)))
+            ? new Policy(download, upload, Drop: false, rule.TrafficPriority, EachProcess: eachProcess,
+                SharedBy: eachProcess ? null : BudgetKey(rule, ProgramOf(processName, processPath)))
             : null;
     }
 
@@ -332,14 +343,14 @@ public class RuleReconciler
     /// says whether the program's processes share it, and it's part of what they share the limit by:
     /// one it doesn't cover keeps the rule's own rates.
     /// </summary>
-    private static Policy? Throttle(Policy? policy, BandwidthRule quotaRule, string program)
+    private static Policy? Throttle(Policy? policy, BandwidthRule quotaRule, string processName, string? processPath)
     {
         long bytesPerSecond = quotaRule.Quota!.ThrottleBytesPerSecond;
         if (bytesPerSecond <= 0)
             return policy;
         // A rule with a connection filter has one limit for everything it matches.
-        bool eachProcess = quotaRule.LimitEachProcess && !quotaRule.HasConnectionFilters;
-        var sharedBy = eachProcess ? null : BudgetKey(quotaRule, program);
+        bool eachProcess = !quotaRule.HasConnectionFilters && ForEachProcess(quotaRule, processName, processPath);
+        var sharedBy = eachProcess ? null : BudgetKey(quotaRule, ProgramOf(processName, processPath));
         if (policy is not { } current)
             return new Policy(bytesPerSecond, bytesPerSecond, Drop: false, QuotaThrottle: bytesPerSecond,
                 EachProcess: eachProcess, SharedBy: sharedBy, QuotaSharedBy: sharedBy);

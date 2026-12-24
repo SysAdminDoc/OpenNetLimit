@@ -1060,7 +1060,10 @@ public static class Program
                 [--download <speed>]            Download limit: KB/s, or say the unit, like
                 [--upload <speed>]              20Mbps or 2.5MB/s. Upload limit the same way
                 [--each-process]                Give each process the whole limit. Without it
-                                                all processes of the program share one
+                                                all processes of the program share one,
+                                                except under dotnet, java, node, python,
+                                                powershell and msedgewebview2, which run
+                                                other apps
                 [--action Limit|Block|Allow]     Rule action (default: Limit)
                 [--priority Low|Normal|High]    Its share of the whole-PC limit beside
                                                 other apps (High gets 4x Normal, Normal

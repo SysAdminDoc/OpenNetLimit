@@ -101,7 +101,8 @@ public class BandwidthRule
     /// <summary>
     /// Every process of the program gets the rates, and a used-up data cap's slowdown, to itself.
     /// Off unless set: the program's processes share them, and one share of the whole-PC limit. A
-    /// rule with a connection filter has one limit for all it matches, whatever this says.
+    /// rule with a connection filter has one limit for all it matches, whatever this says, and the
+    /// processes of a program that runs other apps (<see cref="HostPrograms"/>) never share.
     /// </summary>
     public bool LimitEachProcess { get; set; }
 

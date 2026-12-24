@@ -272,7 +272,7 @@
   <data name="RuleEditor_UploadLabel" xml:space="preserve"><value>上传</value></data>
   <data name="RuleEditor_ZeroHint" xml:space="preserve"><value>填 0 表示该方向不限速。</value></data>
   <data name="RuleEditor_EachProcess" xml:space="preserve"><value>每个进程单独享有全部限速额度</value></data>
-  <data name="RuleEditor_EachProcessHint" xml:space="preserve"><value>关闭时，该程序的所有进程共用一个限速。打开后，有四个进程的程序最多可用四倍的速度。带连接筛选条件的规则始终对其匹配的全部流量共用一个限速。</value></data>
+  <data name="RuleEditor_EachProcessHint" xml:space="preserve"><value>关闭时，该程序的所有进程共用一个限速。打开后，有四个进程的程序最多可用四倍的速度。Java、Python、WebView2 等用来运行其他应用的程序始终按打开处理。带连接筛选条件的规则始终对其匹配的全部流量共用一个限速。</value></data>
   <data name="Rules_EachProcessNote" xml:space="preserve"><value>每个进程</value></data>
   <data name="RuleEditor_HoursLabel" xml:space="preserve"><value>时段</value></data>
   <data name="RuleEditor_To" xml:space="preserve"><value>至</value></data>

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using OpenNetLimit.Core;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.Engine.Interception;
 using OpenNetLimit.Engine.Monitoring;
@@ -102,6 +103,25 @@ public sealed class SharedLimitTests
         var got = Transfer([1, 2, 3, 4]);
 
         Assert.All(got.Values, bytes => Assert.InRange(bytes / 10.0, Limit * 0.9, Limit * 1.1));
+    }
+
+    [Theory]
+    [InlineData("dotnet", @"C:\Program Files\dotnet\dotnet.exe", 2)]
+    [InlineData("javaw", @"C:\Program Files\Java\bin\JAVAW.EXE", 2)]
+    [InlineData("python3.12", null, 2)]
+    [InlineData("browser", @"C:\Apps\browser.exe", 1)]
+    public void ARuleOnAProgramThatRunsOtherApps_GivesEachOfThemTheLimit(string name, string? path, int times)
+    {
+        Open(1, name, path);
+        Open(2, name, path);
+        _rules.AddRule(new BandwidthRule { ProcessName = name, DownloadBytesPerSecond = Limit });
+
+        var got = Transfer([1, 2]);
+
+        Assert.InRange(got.Values.Sum() / 10.0, Limit * times * 0.9, Limit * times * 1.1);
+        // Neither can be starved by the other, as `dotnet onl.dll selftest` was by an unrelated app.
+        if (times == 2)
+            Assert.All(got.Values, bytes => Assert.InRange(bytes / 10.0, Limit * 0.9, Limit * 1.1));
     }
 
     [Fact]
@@ -235,9 +255,10 @@ public sealed class SharedLimitTests
 
     private const long Slow = 100 * 1024;
 
-    private static BandwidthRule Cap(long slow = Slow, bool eachProcess = false, int priority = 0, int? port = null) => new()
+    private static BandwidthRule Cap(long slow = Slow, bool eachProcess = false, int priority = 0, int? port = null,
+        string program = "browser") => new()
     {
-        ProcessName = "browser",
+        ProcessName = program,
         Action = RuleAction.Allow,
         Priority = priority,
         LimitEachProcess = eachProcess,
@@ -246,21 +267,23 @@ public sealed class SharedLimitTests
     };
 
     /// <summary>Uses up the rules' data caps, and returns what two processes of the program get then.</summary>
-    private double SlowedTotal(params BandwidthRule[] caps)
+    private double SlowedTotal(params BandwidthRule[] caps) => Slowed("browser", caps).Values.Sum() / 10.0;
+
+    private Dictionary<uint, long> Slowed(string program, params BandwidthRule[] caps)
     {
         var monitor = new TrafficMonitor(TimeSpan.FromSeconds(1), null, sampleOnTimer: false);
         var quotas = new QuotaTracker(_rules, monitor);
         var reconciler = new RuleReconciler(_rules, _limiter, _flows, quotas);
         foreach (var cap in caps)
             _rules.AddRule(cap);
-        Open(1, "browser", @"C:\Apps\browser.exe");
-        Open(2, "browser", @"C:\Apps\browser.exe");
-        monitor.RecordBytes(1, "browser", 5_000, isUpload: false);
+        Open(1, program, $@"C:\Apps\{program}.exe");
+        Open(2, program, $@"C:\Apps\{program}.exe");
+        monitor.RecordBytes(1, program, 5_000, isUpload: false);
         quotas.Update();
         reconciler.Reconcile();
         Assert.All(new uint[] { 1, 2 }, processId => Assert.True(_limiter.HasQuotaThrottle(processId)));
 
-        return Transfer([1, 2]).Values.Sum() / 10.0;
+        return Transfer([1, 2]);
     }
 
     [Fact]
@@ -274,6 +297,28 @@ public sealed class SharedLimitTests
     [Fact]
     public void AUsedUpDataCapOnAPort_IsOneForAllItMatches() =>
         Assert.InRange(SlowedTotal(Cap(eachProcess: true, port: 443)), Slow * 0.9, Slow * 1.1);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AUsedUpDataCapOnAProgramThatRunsOtherApps_SlowsEachOfThem(bool withALimit)
+    {
+        var cap = Cap(program: "javaw");
+        if (withALimit)
+        {
+            cap.Action = RuleAction.Limit;
+            cap.DownloadBytesPerSecond = Limit;
+        }
+
+        var got = Slowed("javaw", cap);
+
+        Assert.All(got.Values, bytes => Assert.InRange(bytes / 10.0, Slow * 0.9, Slow * 1.1));
+        Assert.NotEqual(_limiter.ShareOf(1), _limiter.ShareOf(2));
+    }
+
+    [Fact]
+    public void AUsedUpDataCapOnAPort_IsOneForAllItMatches_WhateverTheProgram() =>
+        Assert.InRange(Slowed("javaw", Cap(port: 443, program: "javaw")).Values.Sum() / 10.0, Slow * 0.9, Slow * 1.1);
 
     [Theory]
     [InlineData(1, 0)]
@@ -310,6 +355,49 @@ public sealed class SharedLimitTests
 
         Assert.All(got.Values, bytes => Assert.InRange(bytes / 10.0, Limit * 0.17, Limit * 0.23));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UnderAFullWholePcLimit_AppsRunByOneProgramTakeAShareEach(bool withARule)
+    {
+        _limiter.SetPcLimit(new WholePcLimit { DownloadBytesPerSecond = Limit });
+        if (withARule)
+            _rules.AddRule(new BandwidthRule { ProcessName = "dotnet", DownloadBytesPerSecond = Limit });
+        Open(1, "dotnet", @"C:\Program Files\dotnet\dotnet.exe");
+        Open(2, "dotnet", @"C:\Program Files\dotnet\dotnet.exe");
+        Open(9, "game", @"C:\Games\game.exe");
+
+        var got = Transfer([1, 2, 9], wholePc: true);
+
+        Assert.All(got.Values, bytes => Assert.InRange(bytes / 10.0, Limit * 0.29, Limit * 0.37));
+    }
+
+    [Theory]
+    [InlineData("dotnet", null, true)]
+    [InlineData("java", null, true)]
+    [InlineData("javaw.exe", null, true)]
+    [InlineData("MSEdgeWebView2", @"C:\Program Files (x86)\Microsoft\EdgeWebView\Application\140.0.0.0\msedgewebview2.exe", true)]
+    [InlineData("node", @"\Device\HarddiskVolume3\nodejs\node.exe", true)]
+    [InlineData("powershell", null, true)]
+    [InlineData("pwsh", null, true)]
+    [InlineData("python", null, true)]
+    [InlineData("pythonw", null, true)]
+    // What Python from the Microsoft Store runs as, and python.org's build without the global lock.
+    [InlineData("pythonw3.12", null, true)]
+    [InlineData("python3.14t", null, true)]
+    // The file decides, since the name can be anything.
+    [InlineData("java", @"C:\Games\launcher.exe", false)]
+    [InlineData("launcher", @"C:\Java\bin\java.exe", true)]
+    [InlineData("pythonista", null, false)]
+    [InlineData("python-editor", null, false)]
+    [InlineData("nodepad", null, false)]
+    [InlineData("msedge", null, false)]
+    // Rules reach it only through its services, and it has a share for each process already.
+    [InlineData("svchost", @"C:\Windows\System32\svchost.exe", false)]
+    [InlineData("", null, false)]
+    public void ProgramsThatRunOtherApps_AreKnownByTheirFileName(string name, string? path, bool runsOthers) =>
+        Assert.Equal(runsOthers, HostPrograms.Contains(name, path));
 
     [Fact]
     public void AHighPriority_CountsForTheProgramsOneShare()

@@ -282,7 +282,7 @@
   <data name="RuleEditor_UploadLabel" xml:space="preserve"><value>Upload</value></data>
   <data name="RuleEditor_ZeroHint" xml:space="preserve"><value>0 leaves that direction unlimited.</value></data>
   <data name="RuleEditor_EachProcess" xml:space="preserve"><value>Give each process the whole limit</value></data>
-  <data name="RuleEditor_EachProcessHint" xml:space="preserve"><value>Off, all processes of the program share one limit. On, a program with four processes can use four times as much. A rule with a connection filter always has one limit for everything it matches.</value></data>
+  <data name="RuleEditor_EachProcessHint" xml:space="preserve"><value>Off, all processes of the program share one limit. On, a program with four processes can use four times as much. Programs that run other apps, like Java, Python or WebView2, always work as if it were on. A rule with a connection filter always has one limit for everything it matches.</value></data>
   <data name="Rules_EachProcessNote" xml:space="preserve"><value>each process</value></data>
   <data name="RuleEditor_HoursLabel" xml:space="preserve"><value>Hours</value></data>
   <data name="RuleEditor_To" xml:space="preserve"><value>to</value></data>
