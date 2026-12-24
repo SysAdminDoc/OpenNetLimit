@@ -89,9 +89,10 @@ public sealed class RestApiRouter
             "/api/v1/rules" when method == "POST" =>
                 AddRule(request.Body),
             "/api/v1/rules/explain" when method == "GET" =>
-                query.TryGetValue("process", out var program) && !string.IsNullOrWhiteSpace(program)
-                    ? RestApiResponse.Json(200, ProgramRules.Explain(_ruleEngine, _trafficMonitor, _controlPlane, program), JsonOptions)
-                    : RestApiResponse.Error(400, "process is required", JsonOptions),
+                !query.TryGetValue("process", out var program) || string.IsNullOrWhiteSpace(program)
+                    ? RestApiResponse.Error(400, "process is required", JsonOptions)
+                    : ProgramRules.IsTooLong(program) ? RestApiResponse.Error(400, ProgramRules.NameTooLong, JsonOptions)
+                    : RestApiResponse.Json(200, ProgramRules.Explain(_ruleEngine, _trafficMonitor, _controlPlane, program), JsonOptions),
             "/api/v1/rules/import" when method == "POST" =>
                 ImportRules(request.Body, GetBool(query, "replace")),
             "/api/v1/stats/hourly" when method == "GET" =>

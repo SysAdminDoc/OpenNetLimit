@@ -52,6 +52,12 @@ public interface IRuleEngine
     /// </summary>
     Func<string, string?>? PublisherResolver { get; set; }
 
+    /// <summary>
+    /// Whether a program's signature is still to be checked, so its publisher isn't known either
+    /// way. Asking doesn't start a check, as <see cref="PublisherResolver"/> does.
+    /// </summary>
+    Func<string, bool>? PublisherUnchecked => null;
+
     IReadOnlyList<BandwidthRule> GetRulesByGroup(string groupName);
     IReadOnlyList<string> GetGroupNames();
     void LoadRules(string filePath);
