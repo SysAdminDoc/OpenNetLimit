@@ -296,7 +296,11 @@ public sealed class RuleStandingTests
     private static async Task<RulesViewModel> ShowAsync(params BandwidthRule[] rules)
     {
         var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-        var vm = new RulesViewModel(command => Task.FromResult<string?>(command == "RULES" ? JsonSerializer.Serialize(rules, options) : "[]"));
+        var vm = new RulesViewModel(command => Task.FromResult<string?>(command == "RULES" ? JsonSerializer.Serialize(rules, options) : "[]"))
+        {
+            // Chrome and Steam needn't be on this PC.
+            IsProgramGone = _ => false
+        };
         await vm.RefreshAsync();
         return vm;
     }

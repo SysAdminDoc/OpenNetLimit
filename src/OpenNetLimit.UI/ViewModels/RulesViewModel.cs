@@ -3,11 +3,13 @@ using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using OpenNetLimit.Core;
 using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
+using OpenNetLimit.Core.Security;
 using OpenNetLimit.UI.Services;
 
 namespace OpenNetLimit.UI.ViewModels;
@@ -35,6 +37,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     private List<BandwidthRule> _rules = [];
     private List<BandwidthAlertRule> _alerts = [];
     private Dictionary<Guid, QuotaUsage> _quotas = [];
+    private HashSet<Guid> _missing = [];
     private Func<Task>? _undo;
     private bool _loaded;
     private bool _alertsLoaded;
@@ -53,6 +56,17 @@ public sealed class RulesViewModel : INotifyPropertyChanged
 
     public ObservableCollection<RuleRow> Rules { get; } = [];
     public ObservableCollection<AlertRow> Alerts { get; } = [];
+
+    /// <summary>Looks on the disk for the program a rule is on. Tests set it.</summary>
+    internal Func<BandwidthRule, bool> IsProgramGone { get; init; } = MissingPrograms.IsGone;
+
+    /// <summary>Some rules are on a program that isn't on this PC any more.</summary>
+    public bool HasMissingPrograms => _missing.Count > 0;
+
+    /// <summary>How many rules those are, for the line above the list.</summary>
+    public string MissingProgramsText => LocalizationManager.Format("Rules_MissingFound", _missing.Count);
+
+    public string RemoveMissingHint => EditHint ?? LocalizationManager.Text("Rules_RemoveMissingHint");
 
     /// <summary>Which columns a rule fills. The grid leaves out the ones no rule uses.</summary>
     public RuleColumns UsedColumns { get; private set; }
@@ -182,6 +196,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
             if (!SetField(ref _editHint, value)) return;
             OnPropertyChanged(nameof(RuleActionHint));
             OnPropertyChanged(nameof(AlertActionHint));
+            OnPropertyChanged(nameof(RemoveMissingHint));
         }
     }
 
@@ -227,6 +242,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         _rules = [];
         _alerts = [];
         _quotas = [];
+        _missing = [];
         _undo = null;
         _loaded = _alertsLoaded = false;
         _rulesFailed = _alertsFailed = new FailedLoad(Reply: null);
@@ -249,12 +265,14 @@ public sealed class RulesViewModel : INotifyPropertyChanged
             OnEmptyListsChanged();
             return ErrorOf(rulesReply) ?? LocalizationManager.Text("Rules_NoService");
         }
+        var missing = await FindMissingAsync(rules);
         var quotasReply = await _send("QUOTAS");
         var quotas = ReadList<QuotaUsage>(quotasReply);
         var alertsReply = await _send("ALERT_RULES");
         var alerts = ReadList<BandwidthAlertRule>(alertsReply);
 
         _rules = rules;
+        _missing = missing;
         if (quotas is not null)
             SetQuotas(quotas);
         if (alerts is not null)
@@ -269,6 +287,13 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         if (alerts is null)
             return ErrorOf(alertsReply) ?? LocalizationManager.Text("Rules_NoService");
         return null;
+    }
+
+    /// <summary>The rules whose program is gone. Off the window's thread: it reads the disk once a rule.</summary>
+    private async Task<HashSet<Guid>> FindMissingAsync(List<BandwidthRule> rules)
+    {
+        var onAFile = rules.Where(rule => rule.OnlyProgramFile() is not null).ToList();
+        return onAFile.Count == 0 ? [] : await Task.Run(() => onAFile.Where(IsProgramGone).Select(rule => rule.Id).ToHashSet());
     }
 
     /// <summary>
@@ -418,6 +443,70 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         await ReloadAfterChangeAsync(LocalizationManager.Format("Rules_Deleted", row.Target), reply, offerUndo: true);
     }
 
+    /// <summary>
+    /// Deletes every rule whose program is gone, as one change that one undo takes back. It looks
+    /// again first, so a program that's back since the list loaded keeps its rule.
+    /// </summary>
+    public async Task RemoveMissingAsync()
+    {
+        if (await ReloadAsync() is { } reloadError)
+        {
+            ShowError(reloadError);
+            return;
+        }
+        // As many as one request holds, which is over 1,700. The line above the list stays for the rest.
+        var removed = _rules.Where(rule => _missing.Contains(rule.Id)).Take((MaxRequestLength - "REMOVE_RULE".Length) / 37)
+            .Select(rule => rule.Clone()).ToList();
+        if (removed.Count == 0)
+        {
+            ShowInfo(LocalizationManager.Text("Rules_NoneMissing"));
+            return;
+        }
+        var reply = await _send($"REMOVE_RULE {string.Join(' ', removed.Select(rule => rule.Id))}");
+        if (WriteErrorOf(reply) is { } error)
+        {
+            ShowError(error);
+            return;
+        }
+        var only = removed.Count == 1 ? RuleRow.TargetOf(removed[0]) : null;
+        SetUndo(async () =>
+        {
+            // Each request saves the whole list, so the last answer says whether it all was saved.
+            string? undone = null;
+            foreach (var command in ImportsOf(removed))
+            {
+                undone = await _send(command);
+                if (WriteErrorOf(undone) is { } undoError)
+                {
+                    ShowError(undoError);
+                    return;
+                }
+            }
+            await ReloadAfterChangeAsync(only is null
+                ? LocalizationManager.Format("Rules_RestoredMany", removed.Count) : LocalizationManager.Format("Rules_Restored", only), undone);
+        });
+        await ReloadAfterChangeAsync(only is null
+            ? LocalizationManager.Format("Rules_DeletedMissing", removed.Count) : LocalizationManager.Format("Rules_Deleted", only), reply, offerUndo: true);
+    }
+
+    /// <summary>The requests that add <paramref name="rules"/> back with their ids, as few as fit the service's limit.</summary>
+    private static IEnumerable<string> ImportsOf(List<BandwidthRule> rules)
+    {
+        const string verb = "IMPORT_RULES ";
+        var list = new StringBuilder(verb);
+        foreach (var rule in rules)
+        {
+            var json = JsonSerializer.Serialize(rule, JsonOptions);
+            if (list.Length > verb.Length && list.Length + json.Length + 2 > MaxRequestLength)
+            {
+                yield return list.Append(']').ToString();
+                list.Clear().Append(verb);
+            }
+            list.Append(list.Length == verb.Length ? '[' : ',').Append(json);
+        }
+        yield return list.Append(']').ToString();
+    }
+
     public async Task<string?> SaveAlertAsync(BandwidthAlertRule alert, bool isNew)
     {
         var json = JsonSerializer.Serialize(alert, JsonOptions);
@@ -550,7 +639,13 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         var states = new Dictionary<Guid, string>(_rules.Count);
         var usedUp = _quotas.Values.Where(q => q.IsExceeded).Select(q => q.RuleId).ToHashSet();
         foreach (var standing in RuleStandings.Of(_rules, new RuleMoment(DateTime.UtcNow, Network, _activeProfile, usedUp)))
-            states[standing.Rule.Id] = RuleRow.StateOf(standing, _rules.Find(r => r.Id == standing.OverriddenBy));
+        {
+            var state = RuleRow.StateOf(standing, _rules.Find(r => r.Id == standing.OverriddenBy));
+            states[standing.Rule.Id] = !_missing.Contains(standing.Rule.Id) ? state
+                // One that's off says so too, since that's what the Turn on button goes by.
+                : standing.State is RuleState.Off or RuleState.Expired ? LocalizationManager.Format("Rules_StateProgramMissing", state)
+                : LocalizationManager.Text("Rules_ProgramMissing");
+        }
         return states;
     }
 
@@ -586,6 +681,9 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         UsedColumns = RuleColumns.In(_rules);
         OnPropertyChanged(nameof(UsedColumns));
         OnPropertyChanged(nameof(CanExport));
+        OnPropertyChanged(nameof(HasMissingPrograms));
+        OnPropertyChanged(nameof(MissingProgramsText));
+        OnPropertyChanged(nameof(RemoveMissingHint));
         OnEmptyListsChanged();
     }
 

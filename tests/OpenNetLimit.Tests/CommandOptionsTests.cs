@@ -30,6 +30,7 @@ public sealed class CommandOptionsTests
     [InlineData("pc-limit off --download", "--download")]
     [InlineData("rules export --group Games", "--group")]
     [InlineData("rules list chrome", "chrome")]
+    [InlineData("rules missing chrome", "chrome")]
     [InlineData("connections log --pid 4", "--pid")]
     [InlineData("status --json", "--json")]
     [InlineData("resume --stay-paused", "--stay-paused")]

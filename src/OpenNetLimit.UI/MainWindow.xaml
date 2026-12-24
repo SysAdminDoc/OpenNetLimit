@@ -812,6 +812,7 @@
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
                             <Grid Grid.Row="0" Margin="16,12,8,10">
@@ -843,7 +844,16 @@
                                 </StackPanel>
                             </Grid>
 
-                            <DataGrid Grid.Row="1" x:Name="RulesGrid" ItemsSource="{Binding Rules}"
+                            <DockPanel Grid.Row="1" x:Name="MissingProgramsRow" Margin="16,0,8,10"
+                                       Visibility="{Binding HasMissingPrograms, Converter={StaticResource BoolToVisibility}}">
+                                <Button DockPanel.Dock="Right" x:Name="RemoveMissingButton" Content="{loc:Loc Rules_RemoveMissing}"
+                                        Style="{StaticResource ToolbarButton}" Click="OnRemoveMissingRules"
+                                        IsEnabled="{Binding CanEdit}" ToolTip="{Binding RemoveMissingHint}"/>
+                                <TextBlock x:Name="MissingProgramsText" Text="{Binding MissingProgramsText}" VerticalAlignment="Center"
+                                           Margin="0,0,12,0" TextTrimming="CharacterEllipsis" loc:TrimmedText.ShowInFullOnHover="True"/>
+                            </DockPanel>
+
+                            <DataGrid Grid.Row="2" x:Name="RulesGrid" ItemsSource="{Binding Rules}"
                                       SelectedItem="{Binding SelectedRule, Mode=TwoWay}"
                                       loc:DataGridRightClick.SelectRowOnRightClick="True"
                                       MouseDoubleClick="OnRuleDoubleClick"
@@ -879,12 +889,12 @@
                                     <DataGridTextColumn x:Name="RuleGroupColumn" Header="{loc:Loc Column_Group}" Binding="{Binding GroupDisplay}" Width="0.65*" ElementStyle="{StaticResource CellText}"/>
                                     <DataGridTextColumn x:Name="RuleProfileColumn" Header="{loc:Loc Column_Profile}" Binding="{Binding ProfileDisplay}" Width="0.8*" MinWidth="92" ElementStyle="{StaticResource CellText}"/>
                                     <DataGridTextColumn x:Name="RuleQuotaColumn" Header="{loc:Loc Column_Quota}" Binding="{Binding QuotaDisplay}" Width="1.5*" ElementStyle="{StaticResource CellText}"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_State}" Binding="{Binding StateDisplay}" Width="Auto" MinWidth="72" MaxWidth="190" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn x:Name="RuleStateColumn" Header="{loc:Loc Column_State}" Binding="{Binding StateDisplay}" Width="Auto" MinWidth="72" MaxWidth="190" ElementStyle="{StaticResource CellText}"/>
                                 </DataGrid.Columns>
                             </DataGrid>
-                            <TextBlock Grid.Row="1" Text="{Binding RulesEmptyText}" Style="{StaticResource EmptyListText}"
+                            <TextBlock Grid.Row="2" Text="{Binding RulesEmptyText}" Style="{StaticResource EmptyListText}"
                                        loc:Announce.Text="{Binding RulesEmptyText}"/>
-                            <Label Grid.Row="1" Style="{StaticResource LoadingRows}" AutomationProperties.Name="{loc:Loc Loading_Automation}"
+                            <Label Grid.Row="2" Style="{StaticResource LoadingRows}" AutomationProperties.Name="{loc:Loc Loading_Automation}"
                                    Visibility="{Binding IsLoadingRules, Converter={StaticResource BoolToVisibility}}"/>
                         </Grid>
                     </Border>

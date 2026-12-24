@@ -860,6 +860,23 @@ public class PipeServerTests
     }
 
     [Fact]
+    public async Task RemoveRule_TakesSeveralIds_AndRemovesAllOfThemOrNone()
+    {
+        var rules = new RuleEngine();
+        foreach (var name in new[] { "a", "b", "c" })
+            rules.AddRule(new BandwidthRule { ProcessName = name });
+        var ids = rules.GetAllRules().Select(r => r.Id).ToList();
+        var send = ServeRules(rules);
+
+        Assert.Contains("invalid guid", await send($"REMOVE_RULE {ids[0]} nonsense {ids[1]}"));
+        Assert.Contains("invalid guid", await send("REMOVE_RULE  "));
+        Assert.Equal(3, rules.GetAllRules().Count);
+
+        Assert.Contains("\"ok\":true", await send($"REMOVE_RULE {ids[0]} {ids[2]}"));
+        Assert.Equal("b", Assert.Single(rules.GetAllRules()).ProcessName);
+    }
+
+    [Fact]
     public async Task ReadLineBoundedAsync_RejectsOversizedInputWithoutBufferingEverything()
     {
         using var reader = new StringReader(new string('A', 200) + "\n");

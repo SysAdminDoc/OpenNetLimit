@@ -956,6 +956,11 @@ public partial class MainWindow : Window
             await Rules.DeleteRuleAsync(row);
     }
 
+    private async void OnRemoveMissingRules(object sender, RoutedEventArgs e)
+    {
+        if (Rules.CanEdit)
+            await Rules.RemoveMissingAsync();
+    }
 
     private async void OnRefreshRules(object sender, RoutedEventArgs e) => await Rules.RefreshAsync();
 

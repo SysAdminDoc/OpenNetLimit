@@ -142,6 +142,60 @@ public sealed class DialogLayoutTests
         Assert.True(right <= dialog.ResetDayRow.ActualWidth + 0.5, $"The text ends at {right} in a row {dialog.ResetDayRow.ActualWidth} wide.");
     });
 
+    [Theory]
+    [InlineData("en")]
+    [InlineData("es")]
+    [InlineData("zh-Hans")]
+    public void TheLineAboutMissingPrograms_ShowsOnlyWhenThereAreSome_AndFitsTheNarrowestWindow(string language) => InLanguage(language, () =>
+    {
+        var gone = true;
+        var rules = new RulesViewModel(command => Task.FromResult<string?>(command == "RULES" ? """[{"processPath":"C:\\Old\\chat.exe"}]""" : "[]"))
+        {
+            CanEdit = true, IsProgramGone = _ => gone
+        };
+        var window = new MainWindow();
+        try
+        {
+            window.MissingProgramsRow.DataContext = rules;
+            Refresh();
+            Assert.Equal(Visibility.Visible, window.MissingProgramsRow.Visibility);
+            Assert.Contains("1", window.MissingProgramsText.Text);
+            Assert.True(window.RemoveMissingButton.IsEnabled);
+            window.MissingProgramsRow.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Assert.InRange(window.MissingProgramsRow.DesiredSize.Width, 100, window.MinWidth - 60);
+
+            // The rows say it too, in a column that only gets so wide. A cell keeps 10 free on each side.
+            foreach (var state in new[] { "Rules_Off", "Rules_Expired" })
+            {
+                var cell = new TextBlock
+                {
+                    Text = LocalizationManager.Format("Rules_StateProgramMissing", LocalizationManager.Text(state)),
+                    Style = (Style)Application.Current.FindResource(typeof(TextBlock))
+                };
+                cell.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                Assert.InRange(cell.DesiredSize.Width, 40, window.RuleStateColumn.MaxWidth - 20);
+            }
+
+            gone = false;
+            Refresh();
+            Assert.Equal(Visibility.Collapsed, window.MissingProgramsRow.Visibility);
+        }
+        finally
+        {
+            window.RequestForceClose();
+            window.Close();
+        }
+
+        void Refresh()
+        {
+            // It looks on the disk on another thread and comes back to this one, so this one keeps going.
+            var running = new System.Windows.Threading.DispatcherFrame();
+            rules.RefreshAsync().ContinueWith(_ => running.Continue = false, TaskScheduler.FromCurrentSynchronizationContext());
+            System.Windows.Threading.Dispatcher.PushFrame(running);
+            System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+    });
+
     [Fact]
     public void ALimitOnAService_NamesTheOnePicked() => InEnglish(() =>
     {

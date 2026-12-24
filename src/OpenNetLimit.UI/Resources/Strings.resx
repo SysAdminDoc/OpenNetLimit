@@ -633,4 +633,12 @@
   <data name="RuleEditor_ResetDayShortMonth" xml:space="preserve"><value>or the last day of a shorter month</value></data>
   <data name="RuleEditor_ResetDaySummary" xml:space="preserve"><value>resets on day {0}</value></data>
   <data name="Rules_QuotaSince" xml:space="preserve"><value>{0} of {1} since {2}</value></data>
+  <data name="Rules_ProgramMissing" xml:space="preserve"><value>Program not found</value></data>
+  <data name="Rules_StateProgramMissing" xml:space="preserve"><value>{0} (program not found)</value></data>
+  <data name="Rules_MissingFound" xml:space="preserve"><value>Rules whose program isn't on this PC any more: {0}</value></data>
+  <data name="Rules_RemoveMissing" xml:space="preserve"><value>Remove missing</value></data>
+  <data name="Rules_RemoveMissingHint" xml:space="preserve"><value>Deletes them all at once. Undo brings them back.</value></data>
+  <data name="Rules_DeletedMissing" xml:space="preserve"><value>Deleted {0} rules whose program wasn't found.</value></data>
+  <data name="Rules_RestoredMany" xml:space="preserve"><value>Restored {0} rules.</value></data>
+  <data name="Rules_NoneMissing" xml:space="preserve"><value>Every rule's program is there now, so nothing was deleted.</value></data>
 </root>

@@ -30,7 +30,8 @@ public class RuleEngine : IRuleEngine
     /// The places of rules removed lately, and when each went. Adding one back with its id (the
     /// Rules tab's undo, or importing an export) puts it where it was among the rules of equal
     /// priority, however those moved or changed priority since. Once it's full only the oldest
-    /// removal is forgotten. Clearing it all lost the deletes made just before. The rule as it
+    /// removal is forgotten, with every rule that went in it: rules removed together share one
+    /// <c>RemovedAt</c>. Clearing it all lost the deletes made just before. The rule as it
     /// was is kept too, so an undo of a rule saved before a check existed passes that check.
     /// <c>RemovedUtc</c> is when it went by the clock, which <see cref="SaveRules"/> keeps beside
     /// the rules so a restart doesn't lose them (<see cref="RemovedKeptAcrossRestart"/>).
@@ -120,24 +121,40 @@ public class RuleEngine : IRuleEngine
         OnRulesChanged?.Invoke();
     }
 
-    public void RemoveRule(Guid ruleId)
+    public void RemoveRule(Guid ruleId) => RemoveRules([ruleId]);
+
+    public void RemoveRules(IReadOnlyCollection<Guid> ruleIds)
     {
-        bool removed;
+        var ids = ruleIds.ToHashSet();
         lock (_lock)
         {
-            if (_order.Remove(ruleId, out var place) && _rules.Find(r => r.Id == ruleId) is { } gone)
+            var going = _rules.Where(r => ids.Contains(r.Id)).ToList();
+            // Rules that weren't there (a second window deleting them again) change nothing to save.
+            if (going.Count == 0)
+                return;
+            ForgetOldestRemovalWhenFull();
+            long removal = _removals++;
+            var now = UtcNow();
+            foreach (var rule in going)
             {
-                if (_removedOrder.Count >= MaxRemembered)
-                    _removedOrder.Remove(_removedOrder.MinBy(p => p.Value.RemovedAt).Key);
-                _removedOrder[ruleId] = (place, _removals++, gone.Clone(), UtcNow());
+                if (_order.Remove(rule.Id, out var place))
+                    _removedOrder[rule.Id] = (place, removal, rule.Clone(), now);
             }
-            removed = _rules.RemoveAll(r => r.Id == ruleId) > 0;
-            if (removed)
-                RebuildSnapshotLocked();
+            _rules.RemoveAll(r => ids.Contains(r.Id));
+            RebuildSnapshotLocked();
         }
-        // A rule that wasn't there (a second window deleting it again) changed nothing to save.
-        if (removed)
-            OnRulesChanged?.Invoke();
+        OnRulesChanged?.Invoke();
+    }
+
+    /// <summary>Makes room for one more removal. Caller holds the lock.</summary>
+    private void ForgetOldestRemovalWhenFull()
+    {
+        var removals = _removedOrder.Values.Select(r => r.RemovedAt).ToHashSet();
+        if (removals.Count < MaxRemembered)
+            return;
+        long oldest = removals.Min();
+        foreach (var id in _removedOrder.Where(r => r.Value.RemovedAt == oldest).Select(r => r.Key).ToList())
+            _removedOrder.Remove(id);
     }
 
     /// <summary>
@@ -468,13 +485,18 @@ public class RuleEngine : IRuleEngine
     private void RememberRemoved(List<RemovedRule> removedLately)
     {
         var now = UtcNow();
-        foreach (var removed in removedLately)
+        // Rules that went together have the same time.
+        foreach (var removal in removedLately.GroupBy(r => r.RemovedAt).TakeLast(MaxRemembered))
         {
-            // A clock set back since counts the same as one gone forward.
-            if (removed.Rule is not { } rule || rule.Id == Guid.Empty || _order.ContainsKey(rule.Id)
-                || (now - removed.RemovedAt).Duration() > RemovedKeptAcrossRestart || _removedOrder.Count >= MaxRemembered)
-                continue;
-            _removedOrder[rule.Id] = (_nextOrder++, _removals++, rule, removed.RemovedAt);
+            long number = _removals++;
+            foreach (var removed in removal)
+            {
+                // A clock set back since counts the same as one gone forward.
+                if (removed.Rule is not { } rule || rule.Id == Guid.Empty || _order.ContainsKey(rule.Id)
+                    || (now - removed.RemovedAt).Duration() > RemovedKeptAcrossRestart)
+                    continue;
+                _removedOrder[rule.Id] = (_nextOrder++, number, rule, removed.RemovedAt);
+            }
         }
     }
 

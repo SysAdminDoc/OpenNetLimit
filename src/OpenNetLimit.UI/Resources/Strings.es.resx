@@ -633,4 +633,12 @@
   <data name="RuleEditor_ResetDayShortMonth" xml:space="preserve"><value>o el último día de un mes más corto</value></data>
   <data name="RuleEditor_ResetDaySummary" xml:space="preserve"><value>se reinicia el día {0}</value></data>
   <data name="Rules_QuotaSince" xml:space="preserve"><value>{0} de {1} desde el {2}</value></data>
+  <data name="Rules_ProgramMissing" xml:space="preserve"><value>Programa no encontrado</value></data>
+  <data name="Rules_StateProgramMissing" xml:space="preserve"><value>{0} (sin programa)</value></data>
+  <data name="Rules_MissingFound" xml:space="preserve"><value>Reglas cuyo programa ya no está en este equipo: {0}</value></data>
+  <data name="Rules_RemoveMissing" xml:space="preserve"><value>Quitar no encontradas</value></data>
+  <data name="Rules_RemoveMissingHint" xml:space="preserve"><value>Las elimina todas a la vez. Deshacer las recupera.</value></data>
+  <data name="Rules_DeletedMissing" xml:space="preserve"><value>Se eliminaron {0} reglas cuyo programa no se encontró.</value></data>
+  <data name="Rules_RestoredMany" xml:space="preserve"><value>Se restauraron {0} reglas.</value></data>
+  <data name="Rules_NoneMissing" xml:space="preserve"><value>Ahora se encuentra el programa de cada regla, así que no se eliminó nada.</value></data>
 </root>

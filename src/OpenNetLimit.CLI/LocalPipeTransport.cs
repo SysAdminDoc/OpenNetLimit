@@ -46,10 +46,13 @@ internal static class LocalPipeTransport
             return false;
         if (!string.IsNullOrWhiteSpace(apiKey))
             return false;
-        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri))
-            return false;
-        return uri.IsLoopback || uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase);
+        return IsThisPc(baseUrl);
     }
+
+    /// <summary>The service's address is on this PC, so its rules are about the programs here.</summary>
+    internal static bool IsThisPc(string baseUrl) =>
+        Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri)
+        && (uri.IsLoopback || uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// The REST API turned the request down for want of a key: 401 when the service has one and

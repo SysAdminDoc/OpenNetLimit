@@ -709,6 +709,36 @@ public class RuleEngineTests
     }
 
     [Fact]
+    public void RulesRemovedTogether_AreOneChange_AndAllGoBackWhereTheyWere()
+    {
+        // More of them than the removals that are remembered, since they count as one.
+        var engine = new RuleEngine();
+        for (int i = 0; i < 100; i++)
+        {
+            engine.AddRule(new BandwidthRule { Name = $"gone{i}", ProcessName = "app" });
+            engine.AddRule(new BandwidthRule { Name = $"kept{i}", ProcessName = "app" });
+        }
+        var before = engine.GetAllRules().Select(r => r.Name).ToList();
+        var going = engine.GetAllRules().Where(r => r.Name.StartsWith("gone")).Select(r => r.Clone()).ToList();
+        int changes = 0;
+        engine.OnRulesChanged += () => changes++;
+
+        engine.RemoveRules(going.Select(r => r.Id).ToList());
+
+        Assert.Equal(1, changes);
+        Assert.Equal(100, engine.GetAllRules().Count);
+        Assert.All(engine.GetAllRules(), r => Assert.StartsWith("kept", r.Name));
+
+        going.Reverse();
+        going.ForEach(engine.AddRule);
+        Assert.Equal(before, engine.GetAllRules().Select(r => r.Name));
+
+        engine.RemoveRules([Guid.NewGuid()]);
+        engine.RemoveRules([]);
+        Assert.Equal(101, changes);
+    }
+
+    [Fact]
     public void RemovingARuleThatIsntThere_HasNothingToSave()
     {
         var engine = new RuleEngine();

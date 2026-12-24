@@ -7,6 +7,9 @@ public interface IRuleEngine
 {
     void AddRule(BandwidthRule rule);
     void RemoveRule(Guid ruleId);
+
+    /// <summary>Removes several rules as one change: saved once, and remembered together for an undo.</summary>
+    void RemoveRules(IReadOnlyCollection<Guid> ruleIds);
     void UpdateRule(BandwidthRule rule);
 
     /// <summary>

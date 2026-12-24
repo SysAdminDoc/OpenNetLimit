@@ -69,6 +69,24 @@ public sealed class RuleUndoAcrossRestartTests : IDisposable
     }
 
     [Fact]
+    public void ManyOldRulesDeletedTogetherBeforeARestart_CanAllStillBeUndone()
+    {
+        var rules = string.Join(',', Enumerable.Range(0, 100).Select(i => $$"""{"id":"{{Guid.NewGuid()}}","serviceName":"SharedAccess","name":"r{{i}}"}"""));
+        File.WriteAllText(RulesPath, $$"""{"version":1,"rules":[{{rules}}]}""");
+        var engine = new RuleEngine();
+        engine.LoadRules(RulesPath);
+        var removed = engine.GetAllRules().Select(r => r.Clone()).ToList();
+        engine.RemoveRules(removed.Select(r => r.Id).ToList());
+        engine.SaveRules(RulesPath);
+
+        var restarted = new RuleEngine();
+        restarted.LoadRules(RulesPath);
+        removed.ForEach(restarted.AddRule);
+
+        Assert.Equal(removed.Select(r => r.Id), restarted.GetAllRules().Select(r => r.Id));
+    }
+
+    [Fact]
     public void AnUnreadableListOfRemovedRules_StillLetsTheRulesLoad()
     {
         var id = Guid.NewGuid();

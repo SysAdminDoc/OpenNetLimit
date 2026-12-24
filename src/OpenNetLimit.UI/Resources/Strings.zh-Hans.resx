@@ -634,4 +634,12 @@
   <data name="RuleEditor_ResetDayShortMonth" xml:space="preserve"><value>当月没有这一天时，在最后一天重置</value></data>
   <data name="RuleEditor_ResetDaySummary" xml:space="preserve"><value>每月 {0} 日重置</value></data>
   <data name="Rules_QuotaSince" xml:space="preserve"><value>自 {2}起 {0} / {1}</value></data>
+  <data name="Rules_ProgramMissing" xml:space="preserve"><value>找不到程序</value></data>
+  <data name="Rules_StateProgramMissing" xml:space="preserve"><value>{0}（找不到程序）</value></data>
+  <data name="Rules_MissingFound" xml:space="preserve"><value>程序已不在这台电脑上的规则：{0} 条</value></data>
+  <data name="Rules_RemoveMissing" xml:space="preserve"><value>删除失效规则</value></data>
+  <data name="Rules_RemoveMissingHint" xml:space="preserve"><value>一次全部删除，可用「撤销」恢复。</value></data>
+  <data name="Rules_DeletedMissing" xml:space="preserve"><value>已删除 {0} 条找不到程序的规则。</value></data>
+  <data name="Rules_RestoredMany" xml:space="preserve"><value>已恢复 {0} 条规则。</value></data>
+  <data name="Rules_NoneMissing" xml:space="preserve"><value>现在每条规则的程序都能找到，因此没有删除任何规则。</value></data>
 </root>

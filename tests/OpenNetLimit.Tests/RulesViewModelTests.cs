@@ -732,6 +732,139 @@ public sealed class RulesViewModelTests : IDisposable
         Assert.Equal(id, Assert.Single(engine.GetAllRules()).Id);
     }
 
+    private static (RuleEngine Engine, RulesViewModel Tab) WithPrograms(ISet<string> gone, params BandwidthRule[] rules)
+    {
+        var engine = new RuleEngine();
+        foreach (var rule in rules)
+            engine.AddRule(rule);
+        var serve = PipeServerTests.ServeRules(engine);
+        return (engine, new RulesViewModel(command =>
+        {
+            // The service hangs up on a longer one.
+            Assert.InRange(command.Length, 1, RulesViewModel.MaxRequestLength);
+            return serve(command);
+        })
+        {
+            CanEdit = true, IsProgramGone = rule => gone.Contains(rule.ProcessPath!)
+        });
+    }
+
+    [Fact]
+    public async Task ARuleWhoseProgramIsGone_SaysSo_AndAnOffOneStillSaysOff()
+    {
+        var gone = new HashSet<string> { @"C:\Old\chat.exe", @"C:\Old\game.exe" };
+        var (_, vm) = WithPrograms(gone,
+            new BandwidthRule { ProcessPath = @"C:\Old\chat.exe" },
+            new BandwidthRule { ProcessPath = @"C:\Old\game.exe", Enabled = false },
+            new BandwidthRule { ProcessPath = @"C:\There\app.exe" },
+            new BandwidthRule { ProcessName = "steam" });
+
+        await vm.RefreshAsync();
+
+        Assert.Equal(
+            [LocalizationManager.Text("Rules_ProgramMissing"), LocalizationManager.Format("Rules_StateProgramMissing", LocalizationManager.Text("Rules_Off")),
+                LocalizationManager.Text("Rules_On"), LocalizationManager.Text("Rules_On")],
+            vm.Rules.Select(row => row.StateDisplay));
+        Assert.True(vm.HasMissingPrograms);
+        Assert.Equal(LocalizationManager.Format("Rules_MissingFound", 2), vm.MissingProgramsText);
+
+        // The poll compares what's shown with what it would say, so the rows stay the same ones.
+        var rows = vm.Rules.ToList();
+        vm.ShowRulesThatRanOut();
+        Assert.Equal(rows, vm.Rules);
+
+        gone.Clear();
+        await vm.RefreshAsync();
+        Assert.False(vm.HasMissingPrograms);
+        Assert.Equal(LocalizationManager.Text("Rules_On"), vm.Rules[0].StateDisplay);
+    }
+
+    [Fact]
+    public async Task RemoveMissing_DeletesThemTogether_AndOneUndoBringsThemAllBack()
+    {
+        // Enough of them that adding them back takes more than one request.
+        var rules = Enumerable.Range(0, 300).Select(i => new BandwidthRule
+        {
+            Name = $"rule {i}", ProcessPath = i % 3 == 0 ? @"C:\There\app.exe" : @"C:\Old\chat.exe", DownloadBytesPerSecond = 1024 + i
+        }).ToArray();
+        var (engine, vm) = WithPrograms(new HashSet<string> { @"C:\Old\chat.exe" }, rules);
+        var before = engine.GetAllRules().Select(r => (r.Id, r.Name, r.DownloadBytesPerSecond)).ToList();
+        var notices = new List<Notice>();
+        vm.NoticeRaised += notices.Add;
+        await vm.RefreshAsync();
+        int changes = 0;
+        engine.OnRulesChanged += () => changes++;
+
+        await vm.RemoveMissingAsync();
+
+        Assert.Equal(1, changes);
+        Assert.Equal(100, engine.GetAllRules().Count);
+        Assert.All(engine.GetAllRules(), rule => Assert.Equal(@"C:\There\app.exe", rule.ProcessPath));
+        Assert.False(vm.HasMissingPrograms);
+        Assert.Equal(LocalizationManager.Format("Rules_DeletedMissing", 200), Assert.Single(notices).Text);
+        Assert.Equal(LocalizationManager.Text("Rules_Undo"), notices[0].ActionText);
+
+        await vm.UndoAsync();
+
+        Assert.Equal(before, engine.GetAllRules().Select(r => (r.Id, r.Name, r.DownloadBytesPerSecond)));
+        Assert.Equal(LocalizationManager.Format("Rules_RestoredMany", 200), vm.Message);
+        Assert.False(vm.MessageIsError);
+        Assert.True(vm.HasMissingPrograms);
+        Assert.False(vm.CanUndo);
+    }
+
+    [Fact]
+    public async Task RemoveMissing_KeepsARuleWhoseProgramIsBack_OrWasPointedAtAnotherOne()
+    {
+        var gone = new HashSet<string> { @"C:\Old\chat.exe", @"C:\Old\game.exe", @"C:\Old\tool.exe" };
+        var (engine, vm) = WithPrograms(gone,
+            new BandwidthRule { ProcessPath = @"C:\Old\chat.exe" }, new BandwidthRule { ProcessPath = @"C:\Old\game.exe" },
+            new BandwidthRule { ProcessPath = @"C:\Old\tool.exe" });
+        await vm.RefreshAsync();
+
+        // Since the tab loaded, one was installed again and the command line moved another.
+        gone.Remove(@"C:\Old\chat.exe");
+        var moved = engine.GetAllRules()[1].Clone();
+        moved.ProcessPath = @"C:\New\game.exe";
+        engine.UpdateRule(moved);
+        await vm.RemoveMissingAsync();
+
+        Assert.Equal([@"C:\Old\chat.exe", @"C:\New\game.exe"], engine.GetAllRules().Select(r => r.ProcessPath));
+        Assert.Equal(LocalizationManager.Format("Rules_Deleted", @"C:\Old\tool.exe"), vm.Message);
+        await vm.UndoAsync();
+        Assert.Equal(LocalizationManager.Format("Rules_Restored", @"C:\Old\tool.exe"), vm.Message);
+
+        gone.Clear();
+        await vm.RemoveMissingAsync();
+        Assert.Equal(3, engine.GetAllRules().Count);
+        Assert.Equal(LocalizationManager.Text("Rules_NoneMissing"), vm.Message);
+        Assert.False(vm.MessageIsError);
+    }
+
+    [Fact]
+    public async Task RemoveMissing_ThatTheServiceRefuses_DeletesNothingAndSaysWhy()
+    {
+        _replies["RULES"] = $$"""[{"id":"{{Guid.NewGuid()}}","processPath":"C:\\Old\\chat.exe"}]""";
+        _replies["REMOVE_RULE"] = """{"error":"access denied"}""";
+        var vm = new RulesViewModel(command => Task.FromResult(_replies.TryGetValue(command.Split(' ')[0], out var reply) ? reply : """{"ok":true}"""))
+        {
+            CanEdit = true, IsProgramGone = _ => true
+        };
+        await vm.RefreshAsync();
+
+        await vm.RemoveMissingAsync();
+
+        Assert.True(vm.MessageIsError);
+        Assert.Contains("access denied", vm.Message);
+        Assert.False(vm.CanUndo);
+        Assert.Single(vm.Rules);
+
+        vm.EditHint = "Run as administrator";
+        Assert.Equal("Run as administrator", vm.RemoveMissingHint);
+        vm.ServiceLost();
+        Assert.False(vm.HasMissingPrograms);
+    }
+
     // These services are kept out of every rule now, and only dev builds ever saved a rule on one.
     [Theory]
     [InlineData("SharedAccess")]

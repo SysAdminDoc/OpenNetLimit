@@ -73,6 +73,16 @@ public class BandwidthRule
         && !path.Split('\\').Any(folder => folder is "." or "..");
 
     /// <summary>
+    /// The one file the rule is on, as written. Null for a rule by name, on a service or with a
+    /// publisher, for a wildcard path, which covers whatever fits it, and for a path written in a
+    /// way no running program's ever is.
+    /// </summary>
+    public string? OnlyProgramFile() =>
+        ServiceName is null && string.IsNullOrWhiteSpace(PublisherFilter)
+        && ProcessPath is { Length: > 0 } path && path.IndexOfAny(['*', '?']) < 0 && CouldBeAProgramsPath(path)
+            ? path : null;
+
+    /// <summary>
     /// Windows' own svchost: one by that name with no path to go on, or one in Windows' folders.
     /// A copy anywhere else is some other program under its name, which rules reach like any other.
     /// </summary>

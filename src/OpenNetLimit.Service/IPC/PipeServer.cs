@@ -1046,10 +1046,18 @@ public class PipeServer
 
     private string RemoveRule(string payload)
     {
-        if (!Guid.TryParse(payload.Trim(), out var id))
+        // Several ids, with spaces between them, are one change: all of those rules go, or none do.
+        var ids = new List<Guid>();
+        foreach (var word in payload.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!Guid.TryParse(word, out var id))
+                return ErrorResponse("invalid guid");
+            ids.Add(id);
+        }
+        if (ids.Count == 0)
             return ErrorResponse("invalid guid");
 
-        _ruleEngine.RemoveRule(id);
+        _ruleEngine.RemoveRules(ids);
         return JsonSerializer.Serialize(new { ok = true }, JsonOptions);
     }
 

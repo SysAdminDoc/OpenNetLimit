@@ -95,7 +95,7 @@ public static class Program
         return (args[0].ToLowerInvariant(), second) switch
         {
             ("status" or "snapshot" or "processes" or "quotas" or "alerts" or "health" or "resume", _) => 1,
-            ("rules", "list" or "export") => 2,
+            ("rules", "list" or "export" or "missing") => 2,
             ("groups", "list") => 2,
             ("connections", "log") => 2,
             ("ask", "status" or "on" or "off") => 2,
@@ -603,6 +603,7 @@ public static class Program
             "add" => await AddRule(args[1..]),
             "remove" or "delete" => await RemoveRule(args[1..]),
             "list" or "export" => await GetJson("/api/v1/rules"),
+            "missing" => await MissingRules.ListAsync(LocalPipeTransport.IsThisPc(BaseUrl), SendWithPipeFallbackAsync, PrintFormatted, Console.Error),
             "import" => await ImportRules(args[1..]),
             "explain" => await ExplainRules(args[1..]),
             _ => NoSuchCommand($"rules {args[0]}")
@@ -904,14 +905,19 @@ public static class Program
 
     private static async Task<int> RemoveRule(string[] args)
     {
-        if (args.Length == 0)
+        if (CommandOptions.Parse(args, Console.Error, switches: ["--missing"], maxArguments: 1) is not { } options)
+            return 1;
+        var id = options.Arguments.FirstOrDefault();
+        if (options.Has("--missing") == (id is not null))
         {
-            Console.Error.WriteLine("Error: rule ID is required");
+            Console.Error.WriteLine(id is null
+                ? "Error: give a rule ID, or --missing for every rule whose program is gone"
+                : "Error: give a rule ID or --missing, not both");
             return 1;
         }
-        if (CommandOptions.Parse(args, Console.Error, maxArguments: 1) is null)
-            return 1;
-        return await DeleteJson($"/api/v1/rules/{Uri.EscapeDataString(args[0])}");
+        return id is null
+            ? await MissingRules.RemoveAsync(LocalPipeTransport.IsThisPc(BaseUrl), SendWithPipeFallbackAsync, Console.Out, Console.Error)
+            : await DeleteJson($"/api/v1/rules/{Uri.EscapeDataString(id)}");
     }
 
     private static async Task<int> ImportRules(string[] args)
@@ -1134,6 +1140,9 @@ public static class Program
                                               each other one doesn't apply. Takes a full
                                               path too, for one copy of the program
               rules remove <id>               Remove a rule by ID
+              rules missing                   List the rules whose program isn't on this PC
+                                              any more
+              rules remove --missing          Remove all of those
               rules export                    Export rules as JSON
               rules import <file> [--replace] Import rules from a JSON file, or piped in
 
