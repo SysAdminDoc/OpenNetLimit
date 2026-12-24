@@ -143,20 +143,15 @@ public partial class RuleEditorDialog : Window
     /// <summary>"= ↓ 67.1 Mbps  ↑ 8.4 Mbps" under the boxes, and no "KB/s" beside a speed that says its own unit.</summary>
     private void ShowSpeedsInOtherUnit()
     {
-        var down = Show(DownloadBox, DownloadUnitText);
-        var up = Show(UploadBox, UploadUnitText);
-        Show(ThrottleBox, ThrottleUnitText);
-        var speeds = string.Join("  ", new[] { down.Length > 0 ? $"↓ {down}" : down, up.Length > 0 ? $"↑ {up}" : up }.Where(s => s.Length > 0));
-        SpeedOtherText.Text = speeds.Length == 0 ? string.Empty : $"= {speeds}";
-
-        string Show(System.Windows.Controls.TextBox box, System.Windows.Controls.TextBlock unit)
-        {
-            var other = DisplayUnits.InOtherUnit(box.Text, _rateUnit);
-            // Hidden rather than collapsed, so the box after it stays where it is.
+        SpeedOtherText.Text = EditorChoices.InOtherUnit(DownloadBox, UploadBox, _rateUnit);
+        // Hidden rather than collapsed, so the box after it stays where it is.
+        foreach (var (box, unit) in new[] { (DownloadBox, DownloadUnitText), (UploadBox, UploadUnitText), (ThrottleBox, ThrottleUnitText) })
             unit.Visibility = DisplayUnits.SaysItsUnit(box.Text, _rateUnit) ? Visibility.Hidden : Visibility.Visible;
-            AutomationProperties.SetHelpText(box, other.Length == 0 ? string.Empty : $"= {other}");
-            return other;
-        }
+
+        ThrottleOtherText.Text = EditorChoices.InOtherUnit(ThrottleBox, _rateUnit);
+        ThrottleOtherText.Visibility = ThrottleOtherText.Text.Length > 0 && ThrottlePanel.Visibility == Visibility.Visible
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     private void AddDayChecks()
@@ -342,6 +337,7 @@ public partial class RuleEditorDialog : Window
         ThrottlePanel.Visibility = EditorChoices.Selected(QuotaActionCombo, QuotaAction.Throttle) == QuotaAction.Throttle
             ? Visibility.Visible
             : Visibility.Collapsed;
+        ShowSpeedsInOtherUnit();
     }
 
     /// <summary>Adds the networks the PC is on, as the service last read them, to the list.</summary>
@@ -428,10 +424,31 @@ internal static class EditorChoices
     /// </summary>
     public static void ShowOtherUnit(WpfTextBox box, TextBlock label, TextBlock other, RateDisplayUnit unit)
     {
-        var text = DisplayUnits.InOtherUnit(box.Text, unit);
         label.Visibility = DisplayUnits.SaysItsUnit(box.Text, unit) ? Visibility.Collapsed : Visibility.Visible;
-        other.Text = text.Length == 0 ? string.Empty : $"= {text}";
-        AutomationProperties.SetHelpText(box, other.Text);
+        other.Text = InOtherUnit(box, unit);
+    }
+
+    /// <summary>
+    /// What a speed box holds in the other unit, "= 2.4 MB/s", or nothing when it holds no speed.
+    /// A screen reader reads it with the box.
+    /// </summary>
+    public static string InOtherUnit(WpfTextBox box, RateDisplayUnit unit)
+    {
+        var speed = DisplayUnits.InOtherUnit(box.Text, unit);
+        var text = speed.Length == 0 ? string.Empty : $"= {speed}";
+        AutomationProperties.SetHelpText(box, text);
+        return text;
+    }
+
+    /// <summary>The same for a download and an upload box, on one line: "= ↓ 67.1 Mbps  ↑ 8.4 Mbps".</summary>
+    public static string InOtherUnit(WpfTextBox download, WpfTextBox upload, RateDisplayUnit unit)
+    {
+        var speeds = new List<string>(2);
+        if (InOtherUnit(download, unit) is { Length: > 0 } down)
+            speeds.Add($"↓ {down[2..]}");
+        if (InOtherUnit(upload, unit) is { Length: > 0 } up)
+            speeds.Add($"↑ {up[2..]}");
+        return speeds.Count == 0 ? string.Empty : $"= {string.Join("  ", speeds)}";
     }
 
     /// <summary>

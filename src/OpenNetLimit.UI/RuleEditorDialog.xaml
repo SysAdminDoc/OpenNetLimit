@@ -190,6 +190,7 @@
                                         </StackPanel>
                                     </StackPanel>
                                 </DockPanel>
+                                <TextBlock x:Name="ThrottleOtherText" Style="{StaticResource RowHint}" Visibility="Collapsed"/>
                             </StackPanel>
                         </Expander>
                         <Border Height="1" Background="{DynamicResource BorderBrush}"/>

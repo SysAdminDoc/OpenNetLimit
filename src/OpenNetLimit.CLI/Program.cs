@@ -548,14 +548,22 @@ public static class Program
         var value = options.Value(flag);
         if (value is null)
             return true;
-        if (SpeedText.TryParse(value, RateDisplayUnit.BytesPerSecond, out var speed) && (allowZero || speed.BytesPerSecond > 0))
+        if (!SpeedText.TryParse(value, RateDisplayUnit.BytesPerSecond, out var speed) || (!allowZero && speed.BytesPerSecond == 0))
         {
-            bytesPerSecond = speed.BytesPerSecond;
-            return true;
+            error.WriteLine($"Error: {flag} value '{value}' is not a speed{(allowZero ? "" : " above 0")}. "
+                + "Use a whole number of KB/s, like 1500, or say the unit, like 20Mbps or 2.5MB/s");
+            return false;
         }
-        error.WriteLine($"Error: {flag} value '{value}' is not a speed{(allowZero ? "" : " above 0")}. "
-            + "Use a whole number of KB/s, or say the unit, like 20Mbps or 2.5MB/s");
-        return false;
+        // The app shows the speed back in both units while it's typed. Nothing does here, and a
+        // guess that's wrong is a limit eight times off.
+        if (speed.EitherUnit)
+        {
+            error.WriteLine($"Error: {flag} value '{value}' could mean bits or bytes. "
+                + "Write 20Mbps for megabits or 2.5MB/s for megabytes");
+            return false;
+        }
+        bytesPerSecond = speed.BytesPerSecond;
+        return true;
     }
 
     private static async Task<int> HandleRules(string[] args)

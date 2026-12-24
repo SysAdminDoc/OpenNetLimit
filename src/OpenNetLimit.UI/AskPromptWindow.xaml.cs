@@ -49,6 +49,8 @@ public partial class AskPromptWindow : Window
             DisplayUnits.UnitChanged -= OnDisplayUnitChanged;
         };
         SizeChanged += (_, _) => PlaceInCorner();
+        DownloadBox.TextChanged += (_, _) => ShowSpeedsInOtherUnit();
+        UploadBox.TextChanged += (_, _) => ShowSpeedsInOtherUnit();
         Left = SystemParameters.WorkArea.Right - Width - 16;
         Top = SystemParameters.WorkArea.Bottom - 340;
         UpdateRateUnitUi();
@@ -101,6 +103,13 @@ public partial class AskPromptWindow : Window
         bool useBits = unit == RateDisplayUnit.BitsPerSecond;
         AutomationProperties.SetName(DownloadBox, LocalizationManager.Text(useBits ? "Inline_DownloadAutomationBits" : "Inline_DownloadAutomation"));
         AutomationProperties.SetName(UploadBox, LocalizationManager.Text(useBits ? "Inline_UploadAutomationBits" : "Inline_UploadAutomation"));
+        ShowSpeedsInOtherUnit();
+    }
+
+    private void ShowSpeedsInOtherUnit()
+    {
+        SpeedOtherText.Text = EditorChoices.InOtherUnit(DownloadBox, UploadBox, DisplayUnits.RateUnit);
+        SpeedOtherText.Visibility = SpeedOtherText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private DateTime? SelectedActiveUntil() =>

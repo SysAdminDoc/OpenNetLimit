@@ -42,7 +42,7 @@ The release ZIP includes `onl.exe`.
 ./onl.exe api-key clear
 ```
 
-`--download` and `--upload` take a whole number of KB/s, or a speed that says its unit, like `20Mbps`, `2.5MB/s` or `800kbps`. A capital `B` means bytes and a small `b` means bits. The REST API takes bytes per second. Rule actions accept `Limit`, `Block`, or `Allow`. A process name works with or without `.exe`, so `steam` and `steam.exe` are the same rule.
+`--download` and `--upload` take a whole number of KB/s, or a speed that says its unit, like `20Mbps`, `2.5MB/s` or `800kbps`. A capital `B` means bytes and a small `b` means bits. `20mb` and `20MBPS` could mean either, so they're refused with an error that says how to write it. Thousands separators are refused too: write `1500`, not `1,500`. The REST API takes bytes per second. Rule actions accept `Limit`, `Block`, or `Allow`. A process name works with or without `.exe`, so `steam` and `steam.exe` are the same rule.
 
 `onl` uses everything you type or does nothing. An option a command doesn't have, one with no value after it, one given twice (only `--network` repeats) or a stray word ends in an error and exit code 1, so a mistyped `--port` can't leave you with a rule on all of an app's traffic. Put quotes around a value with spaces in it.
 

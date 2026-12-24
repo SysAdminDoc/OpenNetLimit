@@ -84,6 +84,7 @@
                         <Button x:Name="LimitButton" Content="{loc:Loc Ask_AllowWithLimit}" Click="OnAllowWithLimit"
                                 Margin="0,0,0,6" ToolTipService.ShowOnDisabled="True"/>
                     </WrapPanel>
+                    <TextBlock x:Name="SpeedOtherText" Style="{StaticResource FieldHint}" Margin="0,0,0,6" Visibility="Collapsed"/>
                 </StackPanel>
             </Border>
 
