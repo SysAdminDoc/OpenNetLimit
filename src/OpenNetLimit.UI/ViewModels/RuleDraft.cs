@@ -224,15 +224,14 @@ public sealed class RuleDraft
         var publisherText = PublisherFilter.Trim();
         rule.PublisherFilter = publisherText.Length == 0 ? null : publisherText;
 
-        var speedUnit = DisplayUnits.InputUnitBytes(RateUnit);
         if (Action == RuleAction.Limit)
         {
             var originalDown = original is { Direction: not RuleDirection.Upload } ? original.DownloadBytesPerSecond : 0;
             var originalUp = original is { Direction: not RuleDirection.Download } ? original.UploadBytesPerSecond : 0;
-            if (!TryBytes(DownloadKbps, speedUnit, originalDown, out var down))
-                return Fail("RuleEditor_BadNumber", DraftField.Download);
-            if (!TryBytes(UploadKbps, speedUnit, originalUp, out var up))
-                return Fail("RuleEditor_BadNumber", DraftField.Upload);
+            if (!TrySpeed(DownloadKbps, RateUnit, originalDown, out var down))
+                return Fail("RuleEditor_BadSpeed", DraftField.Download);
+            if (!TrySpeed(UploadKbps, RateUnit, originalUp, out var up))
+                return Fail("RuleEditor_BadSpeed", DraftField.Upload);
             // With a data cap, no speed limit is fine: the rule only acts once the cap runs out.
             if (down == 0 && up == 0 && !HasQuota)
                 return Fail("RuleEditor_NeedLimit", DraftField.Download);
@@ -268,7 +267,7 @@ public sealed class RuleDraft
         var originalThrottle = oldQuota?.ThrottleBytesPerSecond ?? 0;
         var throttle = oldQuota?.ThrottleBytesPerSecond ?? DefaultThrottleBytesPerSecond;
         if (QuotaAction == QuotaAction.Throttle &&
-            (!TryBytes(ThrottleKbps, speedUnit, originalThrottle, out throttle) || throttle == 0))
+            (!TrySpeed(ThrottleKbps, RateUnit, originalThrottle, out throttle) || throttle == 0))
             return Fail(RateUnit == RateDisplayUnit.BitsPerSecond ? "RuleEditor_NeedThrottleBits" : "RuleEditor_NeedThrottle", DraftField.Throttle);
         rule.Quota = new QuotaConfig
         {
@@ -336,6 +335,28 @@ public sealed class RuleDraft
     }
 
     /// <summary>
+    /// Reads a speed: a whole number of <paramref name="unit"/>'s KB/s or Kbps, or one that says
+    /// its own unit. Text that still reads as <paramref name="originalBytes"/> keeps that exact
+    /// value, and an empty box is 0.
+    /// </summary>
+    internal static bool TrySpeed(string text, RateDisplayUnit unit, long originalBytes, out long bytes)
+    {
+        bytes = 0;
+        var trimmed = text.Trim();
+        if (trimmed.Length == 0)
+            return true;
+        if (originalBytes > 0 && trimmed == Units(originalBytes, DisplayUnits.InputUnitBytes(unit)))
+        {
+            bytes = originalBytes;
+            return true;
+        }
+        if (!SpeedText.TryParse(trimmed, unit, out var speed))
+            return false;
+        bytes = speed.BytesPerSecond;
+        return true;
+    }
+
+    /// <summary>
     /// Reads a time, or none from an empty field. Text that still reads as
     /// <paramref name="original"/> keeps it exactly.
     /// </summary>
@@ -392,8 +413,7 @@ public sealed class AlertDraft
 
     public AlertDraftResult Build(BandwidthAlertRule? original)
     {
-        var speedUnit = DisplayUnits.InputUnitBytes(RateUnit);
-        if (!RuleDraft.TryBytes(ThresholdKbps, speedUnit, original?.ThresholdBytesPerSecond ?? 0, out var threshold) ||
+        if (!RuleDraft.TrySpeed(ThresholdKbps, RateUnit, original?.ThresholdBytesPerSecond ?? 0, out var threshold) ||
             threshold == 0)
             return new AlertDraftResult(null, RateUnit == RateDisplayUnit.BitsPerSecond ? "AlertEditor_NeedThresholdBits" : "AlertEditor_NeedThreshold");
         if (!RuleDraft.TryBytes(CooldownMinutes, 60, original?.CooldownSeconds ?? 0, out var cooldown) || cooldown > int.MaxValue)

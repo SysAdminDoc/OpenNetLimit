@@ -90,7 +90,10 @@
                                     <TextBlock x:Name="UploadUnitText" Text="{loc:Loc RateUnit_Kbps}" Style="{StaticResource InlineText}"/>
                                 </StackPanel>
                             </DockPanel>
-                            <TextBlock Text="{loc:Loc RuleEditor_ZeroHint}" Style="{StaticResource RowHint}"/>
+                            <DockPanel Margin="142,-5,0,12">
+                                <TextBlock x:Name="SpeedOtherText" DockPanel.Dock="Right" Style="{StaticResource FieldHint}"/>
+                                <TextBlock Text="{loc:Loc RuleEditor_ZeroHint}" Style="{StaticResource FieldHint}"/>
+                            </DockPanel>
                             <CheckBox x:Name="EachProcessCheck" Margin="142,0,0,10" HorizontalAlignment="Left"
                                       Content="{loc:Loc RuleEditor_EachProcess}"
                                       ToolTip="{loc:Loc RuleEditor_EachProcessHint}"

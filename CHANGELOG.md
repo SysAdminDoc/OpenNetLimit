@@ -7,6 +7,7 @@
 - The live chart always covers a full minute with the newest second at the right edge, and both charts step in round numbers. An empty chart or list says what goes there, and one that's loading shows it's loading
 - The rule form is short until you need more of it. Schedule, networks, data cap, connections and grouping are sections that say what's set in them while they're closed, and saving with a mistake in one opens it
 - The Rules tab says why a rule that's turned on isn't doing anything right now. It's waiting for its hours, it's for another network, or another rule decides first. `onl rules explain --process <name>` answers the same for one program
+- Every box for a speed takes `20 Mbps` or `2.5 MB/s` as well as a plain number, and so do `--download` and `--upload` in `onl`. While you type, the dialogs show the speed in the other unit, so megabits don't get mistaken for megabytes
 - Boxes for a speed take Kbps when Settings shows speeds in bits per second, and a limit you leave alone keeps its exact value
 
 ### Changed

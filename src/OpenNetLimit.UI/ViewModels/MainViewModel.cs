@@ -1452,9 +1452,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
         var unit = DisplayUnits.RateUnit;
-        var unitBytes = DisplayUnits.InputUnitBytes(unit);
-        if (!RuleDraft.TryBytes(row.DownloadLimitText, unitBytes, row.DownloadLimitBytes, out var down)
-            || !RuleDraft.TryBytes(row.UploadLimitText, unitBytes, row.UploadLimitBytes, out var up))
+        if (!RuleDraft.TrySpeed(row.DownloadLimitText, unit, row.DownloadLimitBytes, out var down)
+            || !RuleDraft.TrySpeed(row.UploadLimitText, unit, row.UploadLimitBytes, out var up))
         {
             ShowLimitOutcome(new LimitOutcome(
                 LocalizationManager.Text(unit == RateDisplayUnit.BitsPerSecond ? "Inline_BadNumberBits" : "Inline_BadNumber"),

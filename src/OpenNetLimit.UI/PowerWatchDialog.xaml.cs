@@ -11,7 +11,6 @@ public partial class PowerWatchDialog : Window
     private readonly string _processName;
     private readonly RateDisplayUnit _rateUnit;
     private readonly long? _existingThresholdBytes;
-    private readonly long _initialThresholdUnits;
 
     public TransferPowerWatchConfig? ResultConfig { get; private set; }
 
@@ -24,6 +23,7 @@ public partial class PowerWatchDialog : Window
         _rateUnit = DisplayUnits.RateUnit;
         _existingThresholdBytes = existing?.ThresholdBytesPerSecond;
         ThresholdUnitText.Text = DisplayUnits.InputUnitLabel(_rateUnit);
+        ThresholdBox.TextChanged += (_, _) => EditorChoices.ShowOtherUnit(ThresholdBox, ThresholdUnitText, ThresholdOtherText, _rateUnit);
         ProcessSubtitle.Text = LocalizationManager.Format("PowerWatch_DialogSubtitle", _processName);
         if (existing is not null)
             StartButton.Content = LocalizationManager.Text("Action_Save");
@@ -40,7 +40,6 @@ public partial class PowerWatchDialog : Window
             : (_rateUnit == RateDisplayUnit.BitsPerSecond
                 ? TransferPowerWatchConfig.DefaultThresholdKilobits
                 : TransferPowerWatchConfig.DefaultThresholdKbps);
-        _initialThresholdUnits = initialUnits;
         int initialMinutes = existing is not null
             ? Math.Max(1, (int)Math.Round(existing.QuietDuration.TotalMinutes))
             : TransferPowerWatchConfig.DefaultQuietMinutes;
@@ -72,7 +71,7 @@ public partial class PowerWatchDialog : Window
     {
         config = null;
         focusMinutes = false;
-        if (!long.TryParse(ThresholdBox.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var units))
+        if (!RuleDraft.TrySpeed(ThresholdBox.Text, _rateUnit, _existingThresholdBytes ?? 0, out var thresholdBytes))
         {
             errorKey = _rateUnit == RateDisplayUnit.BitsPerSecond
                 ? "PowerWatch_BadThresholdBits"
@@ -85,17 +84,14 @@ public partial class PowerWatchDialog : Window
             focusMinutes = true;
             return false;
         }
-        bool keepingExistingThreshold = _existingThresholdBytes is not null && units == _initialThresholdUnits;
-        if (!TransferPowerWatchConfig.TryValidate(keepingExistingThreshold ? 1 : units, minutes, _rateUnit, out errorKey))
+        long units = RuleDraft.UnitsValue(thresholdBytes, DisplayUnits.InputUnitBytes(_rateUnit));
+        if (!TransferPowerWatchConfig.TryValidate(thresholdBytes == _existingThresholdBytes ? 1 : units, minutes, _rateUnit, out errorKey))
         {
             focusMinutes = errorKey == "PowerWatch_BadMinutes";
             return false;
         }
 
         var action = EditorChoices.Selected(ActionCombo, PowerWatchAction.Sleep);
-        long thresholdBytes = keepingExistingThreshold
-            ? _existingThresholdBytes!.Value
-            : units * DisplayUnits.InputUnitBytes(_rateUnit);
         config = new TransferPowerWatchConfig(
             _processName,
             action,

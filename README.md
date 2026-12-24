@@ -99,7 +99,7 @@ OpenNetLimit loads the signed WinDivert kernel driver, so Windows requires admin
 ### Limit an application
 
 1. Find the app in the **Applications** list on the **Real-time** tab.
-2. Type a download or upload limit in KB/s into its row and press Enter. Leave a box empty for no limit in that direction.
+2. Type a download or upload limit into its row and press Enter. A plain number is in KB/s, and `20 Mbps` or `2.5 MB/s` works too. Leave a box empty for no limit in that direction.
 
 The rule applies right away and keeps applying after the app restarts. Clearing both boxes takes the limit off.
 
@@ -111,7 +111,7 @@ Windows Update, Delivery Optimization and other Windows services run inside `svc
 
 ### Limit the whole PC
 
-The **Whole-PC limit** card on the **Real-time** tab caps every app's traffic added together. Select **Change**, enter the download and upload speeds in KB/s, and select **OK**. A 0 leaves that direction uncapped, and 0 in both turns the limit off.
+The **Whole-PC limit** card on the **Real-time** tab caps every app's traffic added together. Select **Change**, enter the download and upload speeds, and select **OK**. The dialog shows each speed in megabits and megabytes, so you can compare it with what your provider sells you. A 0 leaves that direction uncapped, and 0 in both turns the limit off.
 
 It only counts internet traffic by default, so copying files to a NAS or another PC at home still runs at full speed. Check **Count local network traffic too** if you want that capped as well. Traffic between programs on the PC itself is never counted, and traffic through a VPN counts once, not again inside the tunnel. Windows Update and other Windows services count toward it too, even the ones that have no limit of their own. Apps and services with their own limit stay under both. Changing it needs the app running as administrator.
 
@@ -164,7 +164,7 @@ To skip the clicking, open **Settings** and list your games under **Pause while 
 ./onl.exe api-key set --generate
 ```
 
-`selftest` limits the CLI itself for a few seconds and tells you whether the limit held. `pause` exits with code 2 when another program keeps the driver loaded, and says which one. Over REST they're `POST /api/v1/engine/pause?stay=true` and `POST /api/v1/engine/resume`. `pc-limit set` takes KB/s like `rules add`, `--include-lan` counts the local network too, and `pc-limit off` turns it off. Plain `ask` lists the apps waiting in Ask mode, and `ask answer <id> allow` (or `once`, `block`, `limit --download 512`) answers one. `--csv` prints hourly or daily stats as CSV for a spreadsheet. `diagnose` saves a zip to attach to a bug report, with keys, secrets, user names, email addresses and remote addresses taken out. `--metered-only` and `--network "Home WiFi"` (repeat it for more) keep a rule to a metered connection or to the networks you name. In a prompt run as administrator, changes work without setting up an API key. `api-key set` keeps a key for your scripts where only the service can read it. Add `--generate` and it makes one and shows it once. `api-key clear` removes it.
+`selftest` limits the CLI itself for a few seconds and tells you whether the limit held. `pause` exits with code 2 when another program keeps the driver loaded, and says which one. Over REST they're `POST /api/v1/engine/pause?stay=true` and `POST /api/v1/engine/resume`. `--download` and `--upload` take KB/s, or a speed with its unit like `20Mbps` or `2.5MB/s`. With `pc-limit set`, `--include-lan` counts the local network too, and `pc-limit off` turns it off. Plain `ask` lists the apps waiting in Ask mode, and `ask answer <id> allow` (or `once`, `block`, `limit --download 512`) answers one. `--csv` prints hourly or daily stats as CSV for a spreadsheet. `diagnose` saves a zip to attach to a bug report, with keys, secrets, user names, email addresses and remote addresses taken out. `--metered-only` and `--network "Home WiFi"` (repeat it for more) keep a rule to a metered connection or to the networks you name. In a prompt run as administrator, changes work without setting up an API key. `api-key set` keeps a key for your scripts where only the service can read it. Add `--generate` and it makes one and shows it once. `api-key clear` removes it.
 
 See the [CLI and REST API guide](docs/automation-api.md) for authentication, remote access, and the complete endpoint list.
 

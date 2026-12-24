@@ -56,7 +56,8 @@
                         <TextBlock Text="{loc:Loc AlertEditor_ThresholdLabel}" Style="{StaticResource RowLabel}"/>
                         <StackPanel Orientation="Horizontal">
                             <TextBox x:Name="ThresholdBox" Width="110" AutomationProperties.Name="{loc:Loc AlertEditor_ThresholdLabel}"/>
-                            <TextBlock x:Name="ThresholdUnitText" Text="{loc:Loc RateUnit_Kbps}" Style="{StaticResource InlineText}"/>
+                            <TextBlock x:Name="ThresholdUnitText" Text="{loc:Loc RateUnit_Kbps}" Style="{StaticResource InlineText}" Margin="8,0,0,0"/>
+                            <TextBlock x:Name="ThresholdOtherText" Style="{StaticResource InlineText}"/>
                         </StackPanel>
                     </DockPanel>
                     <DockPanel Style="{StaticResource FormRow}">

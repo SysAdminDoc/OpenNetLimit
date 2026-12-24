@@ -73,7 +73,7 @@
   <data name="ServiceStatus_Automation" xml:space="preserve"><value>服务状态</value></data>
   <data name="SetLimit_DownloadAutomation" xml:space="preserve"><value>下载限速（KB/s）</value></data>
   <data name="SetLimit_DownloadLabel" xml:space="preserve"><value>下载</value></data>
-  <data name="SetLimit_InvalidMessage" xml:space="preserve"><value>请输入 0 或更大的整数。</value></data>
+  <data name="SetLimit_InvalidMessage" xml:space="preserve"><value>请输入 0 或更大的速度。只填数字时使用所示单位，也可以写 20 Mbps 或 2.5 MB/s。</value></data>
   <data name="SetLimit_ProcessLabel" xml:space="preserve"><value>{0} 的最高速度。</value></data>
   <data name="SetLimit_ServiceLabel" xml:space="preserve"><value>{0} 服务的最高速度。</value></data>
   <data name="SetLimit_ServiceAutomation" xml:space="preserve"><value>要限速的服务</value></data>
@@ -302,6 +302,7 @@
   <data name="RuleEditor_SlowTo" xml:space="preserve"><value>降速到</value></data>
   <data name="RuleEditor_NeedTarget" xml:space="preserve"><value>请输入程序名、完整路径或服务名。</value></data>
   <data name="RuleEditor_BadNumber" xml:space="preserve"><value>请使用整数，如 512。</value></data>
+  <data name="RuleEditor_BadSpeed" xml:space="preserve"><value>请输入速度，如 512、20 Mbps 或 2.5 MB/s。</value></data>
   <data name="RuleEditor_NeedLimit" xml:space="preserve"><value>请设置大于 0 的下载/上传限速、添加流量上限，或选择其它动作。</value></data>
   <data name="RuleEditor_BadTime" xml:space="preserve"><value>两个时间都要按「时:分」填写，如 09:00 和 17:30。</value></data>
   <data name="RuleEditor_NeedQuota" xml:space="preserve"><value>请输入大于 0 MB 的流量上限。</value></data>
@@ -349,10 +350,10 @@
   <data name="Inline_Unblock" xml:space="preserve"><value>解除封禁</value></data>
   <data name="Inline_BlockHint" xml:space="preserve"><value>断开此应用的网络。解除封禁后，原来的限速仍然保留。</value></data>
   <data name="Inline_UnblockHint" xml:space="preserve"><value>允许此应用重新联网。</value></data>
-  <data name="Inline_LimitHint" xml:space="preserve"><value>单位 KB/s，上下行分别填写。留空表示不限速，然后按 Enter。</value></data>
+  <data name="Inline_LimitHint" xml:space="preserve"><value>单位 KB/s，上下行分别填写，也可以写明单位，如 20 Mbps。留空表示不限速，然后按 Enter。</value></data>
   <data name="Inline_BlockedHint" xml:space="preserve"><value>解除封禁后才能更改它的限速或优先级。</value></data>
   <data name="Inline_ServiceHost" xml:space="preserve"><value>Windows 在这个进程里运行多个服务。请右键它并选择「设置限速…」，再选要限速的服务。</value></data>
-  <data name="Inline_BadNumber" xml:space="preserve"><value>请输入以 KB/s 为单位的整数，或留空表示不限速。</value></data>
+  <data name="Inline_BadNumber" xml:space="preserve"><value>请输入以 KB/s 为单位的数字，或 20 Mbps 这样的速度。留空表示不限速。</value></data>
   <data name="Inline_DownloadAutomation" xml:space="preserve"><value>下载限速（KB/s）</value></data>
   <data name="Inline_UploadAutomation" xml:space="preserve"><value>上传限速（KB/s）</value></data>
   <data name="AppLimit_Blocked" xml:space="preserve"><value>已封禁 {0}。解除封禁后，原来的限速仍然保留。</value></data>
@@ -527,7 +528,7 @@
   <data name="PowerWatch_MinutesUnit" xml:space="preserve"><value>分钟</value></data>
   <data name="PowerWatch_Hint" xml:space="preserve"><value>先等应用速率超过该值才开始；如果传输恢复，会重新计时。最后 60 秒会重新显示窗口，方便你取消。</value></data>
   <data name="PowerWatch_StartButton" xml:space="preserve"><value>开始等待</value></data>
-  <data name="PowerWatch_BadThreshold" xml:space="preserve"><value>请输入 1 到 1,048,576 之间的整数。</value></data>
+  <data name="PowerWatch_BadThreshold" xml:space="preserve"><value>请输入 1 到 1,048,576 KB/s 之间的速度。</value></data>
   <data name="PowerWatch_BadMinutes" xml:space="preserve"><value>请输入 1 到 240 之间的整数分钟。</value></data>
   <data name="PowerWatch_BannerWaiting" xml:space="preserve"><value>{0} 传输完成后{2}。先等它的速率高于 {1}。</value></data>
   <data name="PowerWatch_BannerArmed" xml:space="preserve"><value>{0} 传输完成后{1}：速率低于 {3} 持续 {2} 分钟即执行。</value></data>
@@ -567,15 +568,15 @@
   <data name="History_ChartEmpty" xml:space="preserve"><value>此时间段内还没有流量记录。</value></data>
   <data name="RateUnit_KilobitsPerSecond" xml:space="preserve"><value>Kbps</value></data>
   <data name="Column_LimitKilobits" xml:space="preserve"><value>限速 (Kbps)</value></data>
-  <data name="Inline_LimitHintBits" xml:space="preserve"><value>单位 Kbps，上下行分别填写。留空表示不限速，然后按 Enter。</value></data>
-  <data name="Inline_BadNumberBits" xml:space="preserve"><value>请输入以 Kbps 为单位的整数，或留空表示不限速。</value></data>
+  <data name="Inline_LimitHintBits" xml:space="preserve"><value>单位 Kbps，上下行分别填写，也可以写明单位，如 2.5 MB/s。留空表示不限速，然后按 Enter。</value></data>
+  <data name="Inline_BadNumberBits" xml:space="preserve"><value>请输入以 Kbps 为单位的数字，或 2.5 MB/s 这样的速度。留空表示不限速。</value></data>
   <data name="Inline_DownloadAutomationBits" xml:space="preserve"><value>下载限速（Kbps）</value></data>
   <data name="Inline_UploadAutomationBits" xml:space="preserve"><value>上传限速（Kbps）</value></data>
   <data name="SetLimit_DownloadAutomationBits" xml:space="preserve"><value>下载限速（Kbps）</value></data>
   <data name="SetLimit_UploadAutomationBits" xml:space="preserve"><value>上传限速（Kbps）</value></data>
   <data name="RuleEditor_NeedThrottleBits" xml:space="preserve"><value>请输入降速目标速度（大于 0 Kbps）。</value></data>
   <data name="AlertEditor_NeedThresholdBits" xml:space="preserve"><value>请输入大于 0 Kbps 的速度。</value></data>
-  <data name="PowerWatch_BadThresholdBits" xml:space="preserve"><value>请输入 1 到 8,589,934 之间的整数。</value></data>
+  <data name="PowerWatch_BadThresholdBits" xml:space="preserve"><value>请输入 1 到 8,589,934 Kbps 之间的速度。</value></data>
   <data name="Empty_NotConnected" xml:space="preserve"><value>尚未连接到 OpenNetLimit 服务，暂无内容可显示。服务恢复后会自动填充。</value></data>
   <data name="Edit_NotConnected" xml:space="preserve"><value>连接到 OpenNetLimit 服务后才能更改。</value></data>
   <data name="Metric_Waiting" xml:space="preserve"><value>正在等待服务</value></data>

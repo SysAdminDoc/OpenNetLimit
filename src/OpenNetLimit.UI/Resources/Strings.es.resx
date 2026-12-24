@@ -72,7 +72,7 @@
   <data name="ServiceStatus_Automation" xml:space="preserve"><value>Estado del servicio</value></data>
   <data name="SetLimit_DownloadAutomation" xml:space="preserve"><value>Límite de descarga en KB/s</value></data>
   <data name="SetLimit_DownloadLabel" xml:space="preserve"><value>Descarga</value></data>
-  <data name="SetLimit_InvalidMessage" xml:space="preserve"><value>Escribe números enteros, de 0 en adelante.</value></data>
+  <data name="SetLimit_InvalidMessage" xml:space="preserve"><value>Escribe una velocidad, de 0 en adelante. Un número solo va en la unidad indicada, y también valen 20 Mbps o 2,5 MB/s.</value></data>
   <data name="SetLimit_ProcessLabel" xml:space="preserve"><value>La velocidad máxima de {0}.</value></data>
   <data name="SetLimit_ServiceLabel" xml:space="preserve"><value>La velocidad máxima del servicio {0}.</value></data>
   <data name="SetLimit_ServiceAutomation" xml:space="preserve"><value>Servicio que se limita</value></data>
@@ -312,6 +312,7 @@
   <data name="RuleEditor_SlowTo" xml:space="preserve"><value>Reducir a</value></data>
   <data name="RuleEditor_NeedTarget" xml:space="preserve"><value>Escribe un nombre de programa, una ruta completa o un servicio.</value></data>
   <data name="RuleEditor_BadNumber" xml:space="preserve"><value>Usa números enteros, como 512.</value></data>
+  <data name="RuleEditor_BadSpeed" xml:space="preserve"><value>Escribe una velocidad, como 512, 20 Mbps o 2,5 MB/s.</value></data>
   <data name="RuleEditor_NeedLimit" xml:space="preserve"><value>Pon un límite de descarga o de subida mayor que 0, agrega un límite de datos o elige otra acción.</value></data>
   <data name="RuleEditor_BadTime" xml:space="preserve"><value>Escribe las dos horas con horas y minutos, como 09:00 y 17:30.</value></data>
   <data name="RuleEditor_NeedQuota" xml:space="preserve"><value>Escribe un límite de datos mayor que 0 MB.</value></data>
@@ -348,10 +349,10 @@
   <data name="Inline_Unblock" xml:space="preserve"><value>Desbloquear</value></data>
   <data name="Inline_BlockHint" xml:space="preserve"><value>Corta la conexión de esta app. Su límite se guarda para cuando la desbloquees.</value></data>
   <data name="Inline_UnblockHint" xml:space="preserve"><value>Deja que esta app vuelva a conectarse.</value></data>
-  <data name="Inline_LimitHint" xml:space="preserve"><value>KB/s en cada sentido. Deja la casilla vacía para no limitar y pulsa Intro.</value></data>
+  <data name="Inline_LimitHint" xml:space="preserve"><value>KB/s en cada sentido, o indica la unidad, como 20 Mbps. Deja la casilla vacía para no limitar y pulsa Intro.</value></data>
   <data name="Inline_BlockedHint" xml:space="preserve"><value>Desbloquea la app para cambiar su límite o su prioridad.</value></data>
   <data name="Inline_ServiceHost" xml:space="preserve"><value>Windows ejecuta varios servicios en este proceso. Haz clic derecho y elige Establecer límite para escoger cuál limitar.</value></data>
-  <data name="Inline_BadNumber" xml:space="preserve"><value>Escribe un número entero de KB/s, o deja la casilla vacía para no limitar.</value></data>
+  <data name="Inline_BadNumber" xml:space="preserve"><value>Escribe un número de KB/s, o una velocidad como 20 Mbps. Deja la casilla vacía para no limitar.</value></data>
   <data name="Inline_DownloadAutomation" xml:space="preserve"><value>Límite de descarga en KB/s</value></data>
   <data name="Inline_UploadAutomation" xml:space="preserve"><value>Límite de subida en KB/s</value></data>
   <data name="AppLimit_Blocked" xml:space="preserve"><value>Se bloqueó {0}. Su límite se guarda para cuando la desbloquees.</value></data>
@@ -526,7 +527,7 @@
   <data name="PowerWatch_MinutesUnit" xml:space="preserve"><value>minutos</value></data>
   <data name="PowerWatch_Hint" xml:space="preserve"><value>Primero espera a que la aplicación supere esa velocidad, y vuelve a empezar si la transferencia se reanuda. En los últimos 60 segundos la ventana reaparece para que puedas cancelar.</value></data>
   <data name="PowerWatch_StartButton" xml:space="preserve"><value>Empezar a esperar</value></data>
-  <data name="PowerWatch_BadThreshold" xml:space="preserve"><value>Escribe un número entero entre 1 y 1.048.576 KB/s.</value></data>
+  <data name="PowerWatch_BadThreshold" xml:space="preserve"><value>Escribe una velocidad entre 1 y 1.048.576 KB/s.</value></data>
   <data name="PowerWatch_BadMinutes" xml:space="preserve"><value>Escribe un número entero de minutos entre 1 y 240.</value></data>
   <data name="PowerWatch_BannerWaiting" xml:space="preserve"><value>{2} cuando termine {0}. Primero tiene que superar {1}.</value></data>
   <data name="PowerWatch_BannerArmed" xml:space="preserve"><value>{1} cuando termine {0}, tras {2} min por debajo de {3}.</value></data>
@@ -566,15 +567,15 @@
   <data name="History_ChartEmpty" xml:space="preserve"><value>Todavía no hay tráfico registrado en este período.</value></data>
   <data name="RateUnit_KilobitsPerSecond" xml:space="preserve"><value>Kbps</value></data>
   <data name="Column_LimitKilobits" xml:space="preserve"><value>Límite (Kbps)</value></data>
-  <data name="Inline_LimitHintBits" xml:space="preserve"><value>Kbps en cada sentido. Deja la casilla vacía para no limitar y pulsa Intro.</value></data>
-  <data name="Inline_BadNumberBits" xml:space="preserve"><value>Escribe un número entero de Kbps, o deja la casilla vacía para no limitar.</value></data>
+  <data name="Inline_LimitHintBits" xml:space="preserve"><value>Kbps en cada sentido, o indica la unidad, como 2,5 MB/s. Deja la casilla vacía para no limitar y pulsa Intro.</value></data>
+  <data name="Inline_BadNumberBits" xml:space="preserve"><value>Escribe un número de Kbps, o una velocidad como 2,5 MB/s. Deja la casilla vacía para no limitar.</value></data>
   <data name="Inline_DownloadAutomationBits" xml:space="preserve"><value>Límite de descarga en Kbps</value></data>
   <data name="Inline_UploadAutomationBits" xml:space="preserve"><value>Límite de subida en Kbps</value></data>
   <data name="SetLimit_DownloadAutomationBits" xml:space="preserve"><value>Límite de descarga en Kbps</value></data>
   <data name="SetLimit_UploadAutomationBits" xml:space="preserve"><value>Límite de subida en Kbps</value></data>
   <data name="RuleEditor_NeedThrottleBits" xml:space="preserve"><value>Escribe la velocidad a la que reducirla, mayor que 0 Kbps.</value></data>
   <data name="AlertEditor_NeedThresholdBits" xml:space="preserve"><value>Escribe una velocidad mayor que 0 Kbps.</value></data>
-  <data name="PowerWatch_BadThresholdBits" xml:space="preserve"><value>Escribe un número entero entre 1 y 8.589.934 Kbps.</value></data>
+  <data name="PowerWatch_BadThresholdBits" xml:space="preserve"><value>Escribe una velocidad entre 1 y 8.589.934 Kbps.</value></data>
   <data name="Empty_NotConnected" xml:space="preserve"><value>No hay conexión con el servicio de OpenNetLimit, así que todavía no hay nada que mostrar. Se llenará en cuanto vuelva.</value></data>
   <data name="Edit_NotConnected" xml:space="preserve"><value>No se puede cambiar nada hasta que el servicio de OpenNetLimit esté conectado.</value></data>
   <data name="Metric_Waiting" xml:space="preserve"><value>Esperando al servicio</value></data>

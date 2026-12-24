@@ -426,9 +426,6 @@ public sealed class SettingsAndUnitsTests
         Assert.Equal(50_000, askAnswer.UploadBytesPerSecond);
 
         Assert.Equal(8000, PcLimitText.InputUnits(1_000_000, RateDisplayUnit.BitsPerSecond));
-        var pcChange = PcLimitText.FromDialog(8000, 1000, includeLan: false, RateDisplayUnit.BitsPerSecond);
-        Assert.Equal(1_000_000, pcChange.DownloadBytesPerSecond);
-        Assert.Equal(125_000, pcChange.UploadBytesPerSecond);
 
         // TransferPowerWatchConfig validation in Kbps
         Assert.True(TransferPowerWatchConfig.TryValidate(TransferPowerWatchConfig.MaxThresholdKilobits, 5, RateDisplayUnit.BitsPerSecond, out _));
@@ -517,6 +514,10 @@ public sealed class SettingsAndUnitsTests
                     Assert.Equal("8000", pcLimit.DownloadBox.Text);
                     Assert.Equal("1000", pcLimit.UploadBox.Text);
                     Assert.Equal("Kbps", pcLimit.DownloadUnitText.Text);
+                    pcLimit.DownloadBox.Text = "9000";
+                    Assert.True(pcLimit.ReadRates());
+                    Assert.Equal(1_125_000, pcLimit.DownloadBytesPerSecond);
+                    Assert.Equal(125_000, pcLimit.UploadBytesPerSecond);
                 }
                 finally { pcLimit.Close(); }
 

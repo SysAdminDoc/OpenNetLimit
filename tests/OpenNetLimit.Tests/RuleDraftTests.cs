@@ -39,9 +39,9 @@ public sealed class RuleDraftTests
     [Theory]
     [InlineData("", "", "RuleEditor_NeedTarget")]
     [InlineData("chrome", "0", "RuleEditor_NeedLimit")]
-    [InlineData("chrome", "12a", "RuleEditor_BadNumber")]
-    [InlineData("chrome", "-5", "RuleEditor_BadNumber")]
-    [InlineData("chrome", "99999999999999999999", "RuleEditor_BadNumber")]
+    [InlineData("chrome", "12a", "RuleEditor_BadSpeed")]
+    [InlineData("chrome", "-5", "RuleEditor_BadSpeed")]
+    [InlineData("chrome", "99999999999999999999", "RuleEditor_BadSpeed")]
     public void BadFields_SayWhatToFix(string program, string download, string errorKey)
     {
         var result = new RuleDraft { ProcessName = program, DownloadKbps = download, UploadKbps = "" }.Build(null);
@@ -109,7 +109,7 @@ public sealed class RuleDraftTests
     {
         var result = new RuleDraft { ProcessName = "chrome", DownloadKbps = "100", UploadKbps = "12a" }.Build(null);
 
-        Assert.Equal("RuleEditor_BadNumber", result.ErrorKey);
+        Assert.Equal("RuleEditor_BadSpeed", result.ErrorKey);
         Assert.Equal(DraftField.Upload, result.Field);
     }
 

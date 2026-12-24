@@ -900,36 +900,13 @@ public sealed class WholePcLimitTests
         Assert.Equal(kilobytes, PcLimitText.Kilobytes(bytesPerSecond));
     }
 
-    [Theory]
-    // Left alone, a rate set in bytes elsewhere stays exact.
-    [InlineData(null, 1_000_000, 1_000_000)]
-    [InlineData(null, 500, 500)]
-    [InlineData(null, 0, 0)]
-    // Typed in, it's what was typed.
-    [InlineData(977L, 1_000_000, 1_000_448)]
-    [InlineData(2L, 500, 2048)]
-    [InlineData(0L, 1_000_000, 0)]
-    [InlineData(64L, 0, 65_536)]
-    // Even the number it showed. Matching what it showed used to keep the old rate, so these
-    // two rates couldn't be set over these limits at all.
-    [InlineData(976L, 1_000_000, 999_424)]
-    [InlineData(1L, 500, 1024)]
-    public void Dialog_KeepsTheExactRateUnlessItWasTypedIn(long? kilobytes, long now, long bytes)
-    {
-        var limit = PcLimitText.FromDialog(kilobytes, kilobytes, includeLan: null)
-            .ApplyTo(new WholePcLimit { DownloadBytesPerSecond = now, UploadBytesPerSecond = now });
-
-        Assert.Equal(bytes, limit.DownloadBytesPerSecond);
-        Assert.Equal(bytes, limit.UploadBytesPerSecond);
-    }
-
     [Fact]
     public void Dialog_LeftAlone_SendsOnlyWhatWasTypedIn()
     {
         // The dialog showed 1 MB/s, then the CLI set 2 MB/s and counted the local network. OK
         // after typing only an upload rate sent the 1 MB/s the dialog last read, which put the
         // old download rate back whenever the app hadn't polled since.
-        var sent = PcLimitText.FromDialog(downloadKBps: null, uploadKBps: 512, includeLan: null);
+        var sent = PcLimitText.FromDialog(downloadBytes: null, uploadBytes: 512 * 1024, includeLan: null);
 
         Assert.Equal("""{"uploadBytesPerSecond":524288}""", JsonSerializer.Serialize(sent, CamelCase));
         Assert.Equal(new WholePcLimit { DownloadBytesPerSecond = 2_097_152, UploadBytesPerSecond = 524_288, IncludeLan = true },
@@ -943,7 +920,7 @@ public sealed class WholePcLimitTests
     [Fact]
     public void Change_ReadsWhatTheAppSends()
     {
-        var change = PcLimitText.FromDialog(1, null, includeLan: true);
+        var change = PcLimitText.FromDialog(1024, null, includeLan: true);
 
         var read = WholePcLimitChange.Parse(JsonSerializer.Serialize(change, CamelCase), out var problem);
 
@@ -964,6 +941,46 @@ public sealed class WholePcLimitTests
 [Collection(CultureSwitchingCollection.Name)]
 public sealed class PcLimitTextTests
 {
+    [Theory]
+    // Left alone, a rate set in bytes elsewhere stays exact.
+    [InlineData(null, 1_000_000, 1_000_000)]
+    [InlineData(null, 500, 500)]
+    [InlineData(null, 0, 0)]
+    // Typed in, it's what was typed.
+    [InlineData("977", 1_000_000, 1_000_448)]
+    [InlineData("2", 500, 2048)]
+    [InlineData("0", 1_000_000, 0)]
+    [InlineData("64", 0, 65_536)]
+    [InlineData("20 Mbps", 1_000_000, 2_500_000)]
+    // Even the number it showed. Matching what it showed used to keep the old rate, so these
+    // two rates couldn't be set over these limits at all.
+    [InlineData("976", 1_000_000, 999_424)]
+    [InlineData("1", 500, 1024)]
+    public void Dialog_KeepsTheExactRateUnlessItWasTypedIn(string? typed, long now, long bytes) => WpfApp.Run(() =>
+    {
+        var current = new WholePcLimit { DownloadBytesPerSecond = now, UploadBytesPerSecond = now };
+        var dialog = SetLimitDialog.ForWholePc(current);
+        try
+        {
+            if (typed is not null)
+            {
+                // Cleared first, the way retyping the number that's there goes.
+                dialog.DownloadBox.Text = dialog.UploadBox.Text = "";
+                dialog.DownloadBox.Text = dialog.UploadBox.Text = typed;
+            }
+            Assert.True(dialog.ReadRates());
+
+            var limit = PcLimitText.FromDialog(
+                dialog.DownloadEdited ? dialog.DownloadBytesPerSecond : null,
+                dialog.UploadEdited ? dialog.UploadBytesPerSecond : null,
+                includeLan: null).ApplyTo(current);
+
+            Assert.Equal(bytes, limit.DownloadBytesPerSecond);
+            Assert.Equal(bytes, limit.UploadBytesPerSecond);
+        }
+        finally { dialog.Close(); }
+    });
+
     [Fact]
     public void Off_SaysSo()
     {

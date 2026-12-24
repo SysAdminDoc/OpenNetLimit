@@ -33,9 +33,8 @@ public static class AskPromptText
     public static (AskAnswer? Answer, string? ErrorKey) LimitAnswer(Guid id, string downloadKbps, string uploadKbps,
         DateTime? activeUntil = null, RateDisplayUnit rateUnit = RateDisplayUnit.BytesPerSecond)
     {
-        var unitBytes = DisplayUnits.InputUnitBytes(rateUnit);
-        if (!RuleDraft.TryBytes(downloadKbps, unitBytes, 0, out var down)
-            || !RuleDraft.TryBytes(uploadKbps, unitBytes, 0, out var up))
+        if (!RuleDraft.TrySpeed(downloadKbps, rateUnit, 0, out var down)
+            || !RuleDraft.TrySpeed(uploadKbps, rateUnit, 0, out var up))
             return (null, rateUnit == RateDisplayUnit.BitsPerSecond ? "Inline_BadNumberBits" : "Inline_BadNumber");
         if (down == 0 && up == 0)
             return (null, "Ask_PromptNeedLimit");

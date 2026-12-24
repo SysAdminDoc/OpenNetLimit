@@ -44,17 +44,10 @@ internal static class PcLimitText
     /// over, and a change made from the CLI while the dialog was open isn't undone, even one the
     /// app hasn't read yet. A box typed in is what it says, even when that's the number it showed.
     /// </summary>
-    public static WholePcLimitChange FromDialog(long? downloadKBps, long? uploadKBps, bool? includeLan) =>
-        FromDialog(downloadKBps, uploadKBps, includeLan, RateDisplayUnit.BytesPerSecond);
-
-    public static WholePcLimitChange FromDialog(long? downloadUnits, long? uploadUnits, bool? includeLan, RateDisplayUnit unit)
+    public static WholePcLimitChange FromDialog(long? downloadBytes, long? uploadBytes, bool? includeLan) => new()
     {
-        var unitBytes = DisplayUnits.InputUnitBytes(unit);
-        return new WholePcLimitChange
-        {
-            DownloadBytesPerSecond = downloadUnits * unitBytes,
-            UploadBytesPerSecond = uploadUnits * unitBytes,
-            IncludeLan = includeLan
-        };
-    }
+        DownloadBytesPerSecond = downloadBytes,
+        UploadBytesPerSecond = uploadBytes,
+        IncludeLan = includeLan
+    };
 }

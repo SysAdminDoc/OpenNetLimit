@@ -38,10 +38,13 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
     private readonly RateDisplayUnit _rateUnit;
 
     public RateDisplayUnit RateUnit => _rateUnit;
-    public long DownloadUnits { get; private set; }
-    public long UploadUnits { get; private set; }
-    public long DownloadBytesPerSecond => BytesOf(DownloadUnits, _shownDownload);
-    public long UploadBytesPerSecond => BytesOf(UploadUnits, _shownUpload);
+
+    /// <summary>The speed in the box. A number left as it was shown means the exact rate it stood for.</summary>
+    public long DownloadBytesPerSecond { get; private set; }
+
+    /// <inheritdoc cref="DownloadBytesPerSecond"/>
+    public long UploadBytesPerSecond { get; private set; }
+
     public RuleDurationPreset DurationPreset => EditorChoices.Selected(DurationCombo, RuleDurationPreset.Forever);
     public DateTime? ComputeActiveUntil(DateTime? utcNow = null) =>
         RuleDurationPresets.ResolveActiveUntil(DurationPreset, _shownUntil, utcNow);
@@ -51,13 +54,6 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
     private long _shownUpload;
     private DateTime? _shownUntil;
     private RuleDurationPreset _shownDuration;
-
-    /// <summary>A number left as it was shown means the exact rate it stood for, which can be a part of a KB.</summary>
-    private long BytesOf(long units, long shown)
-    {
-        var unitBytes = DisplayUnits.InputUnitBytes(_rateUnit);
-        return shown > 0 && units == UnitsShown(shown) ? shown : units * unitBytes;
-    }
 
     /// <summary>Rounded up, as the app list and the rule editor show it.</summary>
     private long UnitsShown(long bytes) => RuleDraft.UnitsValue(bytes, DisplayUnits.InputUnitBytes(_rateUnit));
@@ -175,17 +171,16 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
         OnPropertyChanged(nameof(ProcessLabel));
     }
 
-    /// <summary>A whole number of input units (KB/s or Kbps), 0 or more, that still fits once converted to bytes/s.</summary>
-    internal static bool TryParseRate(string text, RateDisplayUnit unit, out long value)
+    /// <summary>A speed of 0 or more, in bytes a second. An empty box isn't one here.</summary>
+    internal static bool TryParseRate(string text, RateDisplayUnit unit, out long bytesPerSecond, long shown = 0)
     {
-        var unitBytes = DisplayUnits.InputUnitBytes(unit);
-        return long.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out value)
-            && value <= long.MaxValue / unitBytes;
+        bytesPerSecond = 0;
+        return !string.IsNullOrWhiteSpace(text) && RuleDraft.TrySpeed(text, unit, shown, out bytesPerSecond);
     }
 
-    /// <summary>A whole number of KB/s, 0 or more, that still fits once it's turned into bytes.</summary>
-    internal static bool TryParseKBps(string text, out long kilobytes) =>
-        TryParseRate(text, RateDisplayUnit.BytesPerSecond, out kilobytes);
+    /// <summary>A speed of 0 or more, with a bare number in KB/s.</summary>
+    internal static bool TryParseKBps(string text, out long bytesPerSecond) =>
+        TryParseRate(text, RateDisplayUnit.BytesPerSecond, out bytesPerSecond);
 
     public SetLimitDialog()
     {
@@ -220,6 +215,12 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
             DownloadEdited = true;
         else if (_trackEdits && ReferenceEquals(box, UploadBox))
             UploadEdited = true;
+        // The boxes get their first text while the window is still being put together.
+        if (UploadOtherText is not null)
+        {
+            EditorChoices.ShowOtherUnit(DownloadBox, DownloadUnitText, DownloadOtherText, _rateUnit);
+            EditorChoices.ShowOtherUnit(UploadBox, UploadUnitText, UploadOtherText, _rateUnit);
+        }
 
         if (TryParseRate(box.Text, _rateUnit, out _))
         {
@@ -237,10 +238,11 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
     /// <summary>Takes the speeds from the boxes. False, with nothing taken, when one of them isn't a speed.</summary>
     internal bool ReadRates()
     {
-        if (!TryParseRate(DownloadBox.Text, _rateUnit, out var down) || !TryParseRate(UploadBox.Text, _rateUnit, out var up))
+        if (!TryParseRate(DownloadBox.Text, _rateUnit, out var down, _shownDownload)
+            || !TryParseRate(UploadBox.Text, _rateUnit, out var up, _shownUpload))
             return false;
-        DownloadUnits = down;
-        UploadUnits = up;
+        DownloadBytesPerSecond = down;
+        UploadBytesPerSecond = up;
         return true;
     }
 

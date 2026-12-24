@@ -566,10 +566,9 @@ public partial class MainWindow : Window
             return;
         // Only what was typed in. The service keeps the rest as it is when the change arrives.
         await _viewModel.ChangePcLimitAsync(PcLimitText.FromDialog(
-            dialog.DownloadEdited ? dialog.DownloadUnits : null,
-            dialog.UploadEdited ? dialog.UploadUnits : null,
-            dialog.IncludeLanChanged ? dialog.IncludeLan : null,
-            dialog.RateUnit));
+            dialog.DownloadEdited ? dialog.DownloadBytesPerSecond : null,
+            dialog.UploadEdited ? dialog.UploadBytesPerSecond : null,
+            dialog.IncludeLanChanged ? dialog.IncludeLan : null));
     }
 
     private async void OnRemoveLimit(object sender, RoutedEventArgs e) => await _viewModel.RemoveSelectedLimitsAsync();

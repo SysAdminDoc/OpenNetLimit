@@ -60,6 +60,23 @@ public static class DisplayUnits
 
     public static string InputUnitLabel() => InputUnitLabel(_rateUnit);
 
+    /// <summary>
+    /// What a box for a speed holds, in bits when it was typed in bytes and the other way round, so
+    /// a mix-up of the two shows before it's saved. Empty for 0 and for text that isn't a speed.
+    /// </summary>
+    public static string InOtherUnit(string typed, RateDisplayUnit unit)
+    {
+        if (!SpeedText.TryParse(typed, unit, out var speed) || speed.BytesPerSecond == 0)
+            return string.Empty;
+        return ByteFormatting.FormatRate(speed.BytesPerSecond, speed.Unit == RateDisplayUnit.BitsPerSecond
+            ? RateDisplayUnit.BytesPerSecond
+            : RateDisplayUnit.BitsPerSecond);
+    }
+
+    /// <summary>The text in a box for a speed says its own unit, so the label beside the box doesn't apply.</summary>
+    public static bool SaysItsUnit(string typed, RateDisplayUnit unit) =>
+        SpeedText.TryParse(typed, unit, out var speed) && speed.HasUnit;
+
     public static string FormatRate(long bytesPerSecond) =>
         ByteFormatting.FormatRate(bytesPerSecond, _rateUnit);
 

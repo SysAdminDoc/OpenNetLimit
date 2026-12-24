@@ -40,7 +40,8 @@
                         <StackPanel Orientation="Horizontal">
                             <TextBox x:Name="DownloadBox" Text="0" Width="110" TextChanged="OnInputChanged"
                                      AutomationProperties.Name="{loc:Loc SetLimit_DownloadAutomation}"/>
-                            <TextBlock x:Name="DownloadUnitText" Text="{loc:Loc RateUnit_Kbps}" Style="{StaticResource InlineText}"/>
+                            <TextBlock x:Name="DownloadUnitText" Text="{loc:Loc RateUnit_Kbps}" Style="{StaticResource InlineText}" Margin="8,0,0,0"/>
+                            <TextBlock x:Name="DownloadOtherText" Style="{StaticResource InlineText}"/>
                         </StackPanel>
                     </DockPanel>
                     <DockPanel Style="{StaticResource FormRow}">
@@ -48,7 +49,8 @@
                         <StackPanel Orientation="Horizontal">
                             <TextBox x:Name="UploadBox" Text="0" Width="110" TextChanged="OnInputChanged"
                                      AutomationProperties.Name="{loc:Loc SetLimit_UploadAutomation}"/>
-                            <TextBlock x:Name="UploadUnitText" Text="{loc:Loc RateUnit_Kbps}" Style="{StaticResource InlineText}"/>
+                            <TextBlock x:Name="UploadUnitText" Text="{loc:Loc RateUnit_Kbps}" Style="{StaticResource InlineText}" Margin="8,0,0,0"/>
+                            <TextBlock x:Name="UploadOtherText" Style="{StaticResource InlineText}"/>
                         </StackPanel>
                     </DockPanel>
                     <TextBlock x:Name="ZeroHintText" Text="{loc:Loc SetLimit_ZeroHint}" Style="{StaticResource RowHint}" Margin="142,-5,0,0"/>

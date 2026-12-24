@@ -158,13 +158,8 @@ public static class Program
     {
         if (CommandOptions.Parse(args, Console.Error, valued: ["--limit"]) is not { } options)
             return 1;
-        var limit = options.Value("--limit") ?? "256";
-        if (!long.TryParse(limit, NumberStyles.None, CultureInfo.InvariantCulture, out var limitKb)
-            || limitKb <= 0 || limitKb > long.MaxValue / 1024)
-        {
-            Console.Error.WriteLine($"Error: --limit value '{limit}' is not a whole number of KB/s above 0");
+        if (!TrySpeed(options, "--limit", Console.Error, out var limit))
             return 1;
-        }
 
         // Ctrl+C cancels the test instead of killing the process, so the test rule still gets removed.
         using var cancel = new CancellationTokenSource();
@@ -187,7 +182,7 @@ public static class Program
                 // onl diagnose and the app's bundle pick it up from there.
                 ResultFile = DiagnoseBundle.LastSelfTestPath
             };
-            return await test.RunAsync(limitKb * 1024, cancel.Token);
+            return await test.RunAsync(limit ?? 256 * 1024, cancel.Token);
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
@@ -419,7 +414,7 @@ public static class Program
 
     /// <summary>
     /// The answer <c>ask answer &lt;id&gt; allow|once|block|limit</c> sends, with the limit's
-    /// rates from KB/s. Null, with why on <paramref name="error"/>, when the arguments don't make one.
+    /// speeds in bytes a second. Null, with why on <paramref name="error"/>, when the arguments don't make one.
     /// </summary>
     internal static Dictionary<string, object>? AskAnswerBody(string[] args, TextWriter error)
     {
@@ -451,16 +446,16 @@ public static class Program
             error.WriteLine("Error: --download and --upload only go with the limit answer.");
             return null;
         }
-        if (!TryKilobytes(options, "--download", error, out long download)
-            || !TryKilobytes(options, "--upload", error, out long upload))
+        if (!TrySpeed(options, "--download", error, out var download)
+            || !TrySpeed(options, "--upload", error, out var upload))
             return null;
-        if (download == 0 && upload == 0)
+        if (download is null && upload is null)
         {
-            error.WriteLine("Error: a limit needs --download, --upload or both, in KB/s.");
+            error.WriteLine("Error: a limit needs --download, --upload or both.");
             return null;
         }
-        body["downloadBytesPerSecond"] = download * 1024;
-        body["uploadBytesPerSecond"] = upload * 1024;
+        body["downloadBytesPerSecond"] = download ?? 0;
+        body["uploadBytesPerSecond"] = upload ?? 0;
         return body;
     }
 
@@ -521,39 +516,45 @@ public static class Program
     }
 
     /// <summary>
-    /// The whole-PC limit that <c>pc-limit set</c> asks for, from KB/s on the command line. A
-    /// direction left out has no limit. Null, with why on <paramref name="error"/>, when the
+    /// The whole-PC limit that <c>pc-limit set</c> asks for, in bytes a second. A direction left out has no limit. Null, with why on <paramref name="error"/>, when the
     /// arguments don't make a limit.
     /// </summary>
     internal static Dictionary<string, object>? PcLimitBody(string[] args, TextWriter error)
     {
         if (CommandOptions.Parse(args, error, valued: ["--download", "--upload"], switches: ["--include-lan"]) is not { } options
-            || !TryKilobytes(options, "--download", error, out long download)
-            || !TryKilobytes(options, "--upload", error, out long upload))
+            || !TrySpeed(options, "--download", error, out var download)
+            || !TrySpeed(options, "--upload", error, out var upload))
             return null;
-        if (download == 0 && upload == 0)
+        if (download is null && upload is null)
         {
             error.WriteLine("Error: give --download, --upload or both. To turn the limit off, run `onl pc-limit off`.");
             return null;
         }
         return new Dictionary<string, object>
         {
-            ["downloadBytesPerSecond"] = download * 1024,
-            ["uploadBytesPerSecond"] = upload * 1024,
+            ["downloadBytesPerSecond"] = download ?? 0,
+            ["uploadBytesPerSecond"] = upload ?? 0,
             ["includeLan"] = options.Has("--include-lan")
         };
     }
 
-    private static bool TryKilobytes(CommandOptions options, string flag, TextWriter error, out long kilobytes)
+    /// <summary>
+    /// Reads a speed option into bytes a second, or null when it isn't there. A bare number is in
+    /// KB/s. False, with why on <paramref name="error"/>, when it isn't a speed.
+    /// </summary>
+    private static bool TrySpeed(CommandOptions options, string flag, TextWriter error, out long? bytesPerSecond, bool allowZero = false)
     {
-        kilobytes = 0;
+        bytesPerSecond = null;
         var value = options.Value(flag);
         if (value is null)
             return true;
-        if (long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out kilobytes)
-            && kilobytes > 0 && kilobytes <= long.MaxValue / 1024)
+        if (SpeedText.TryParse(value, RateDisplayUnit.BytesPerSecond, out var speed) && (allowZero || speed.BytesPerSecond > 0))
+        {
+            bytesPerSecond = speed.BytesPerSecond;
             return true;
-        error.WriteLine($"Error: {flag} value '{value}' is not a whole number of KB/s above 0");
+        }
+        error.WriteLine($"Error: {flag} value '{value}' is not a speed{(allowZero ? "" : " above 0")}. "
+            + "Use a whole number of KB/s, or say the unit, like 20Mbps or 2.5MB/s");
         return false;
     }
 
@@ -753,29 +754,13 @@ public static class Program
         if (body is null)
             return null;
 
-        var download = options.Value("--download");
-        if (download is not null)
-        {
-            if (!long.TryParse(download, NumberStyles.None, CultureInfo.InvariantCulture, out var dlValue)
-                || dlValue > long.MaxValue / 1024)
-            {
-                error.WriteLine($"Error: --download value '{download}' is not a valid number of KB/s");
-                return null;
-            }
-            body["downloadBytesPerSecond"] = dlValue * 1024;
-        }
-
-        var upload = options.Value("--upload");
-        if (upload is not null)
-        {
-            if (!long.TryParse(upload, NumberStyles.None, CultureInfo.InvariantCulture, out var ulValue)
-                || ulValue > long.MaxValue / 1024)
-            {
-                error.WriteLine($"Error: --upload value '{upload}' is not a valid number of KB/s");
-                return null;
-            }
-            body["uploadBytesPerSecond"] = ulValue * 1024;
-        }
+        if (!TrySpeed(options, "--download", error, out var download, allowZero: true)
+            || !TrySpeed(options, "--upload", error, out var upload, allowZero: true))
+            return null;
+        if (download is { } downloadBytes)
+            body["downloadBytesPerSecond"] = downloadBytes;
+        if (upload is { } uploadBytes)
+            body["uploadBytesPerSecond"] = uploadBytes;
 
         body["action"] = options.Value("--action") ?? "Limit";
         if (options.Has("--each-process"))
@@ -1044,7 +1029,7 @@ public static class Program
               snapshot                        Current per-process traffic snapshot
               processes                       Tracked processes
               health                          Liveness check
-              selftest [--limit <KB/s>]       Limit this client, measure loopback traffic,
+              selftest [--limit <speed>]      Limit this client, measure loopback traffic,
                                               then remove the limit (default 256 KB/s)
               diagnose [--output <file.zip>]  Create a redacted diagnostics zip for bug reports
                 [--include-apps]              (API keys and remote IPs are redacted; pass
@@ -1064,16 +1049,16 @@ public static class Program
 
               pc-limit                        Show the whole-PC limit
               pc-limit set                    Cap the whole PC's internet traffic, shared
-                [--download <KB/s>]             by every app. A direction left out has no
-                [--upload <KB/s>]               cap. Apps with their own limit stay under it
+                [--download <speed>]            by every app. A direction left out has no
+                [--upload <speed>]              cap. Apps with their own limit stay under it
                 [--include-lan]                 Count the local network too
               pc-limit off                    Turn the whole-PC limit off
 
               rules list                      List all bandwidth rules
               rules add --process <name>      Add a bandwidth rule
                 | --service <name>              or one on a Windows service (DoSvc, BITS)
-                [--download <KB/s>]             Download limit in KB/s
-                [--upload <KB/s>]               Upload limit in KB/s
+                [--download <speed>]            Download limit: KB/s, or say the unit, like
+                [--upload <speed>]              20Mbps or 2.5MB/s. Upload limit the same way
                 [--each-process]                Give each process the whole limit. Without it
                                                 all processes of the program share one
                 [--action Limit|Block|Allow]     Rule action (default: Limit)
@@ -1114,7 +1099,7 @@ public static class Program
               ask                             Ask mode: on or off, and what's waiting
               ask on | ask off                Hold programs no rule names off the network
                                               until they're answered
-              ask answer <id> allow|once|block|limit [--download <KB/s>] [--upload <KB/s>]
+              ask answer <id> allow|once|block|limit [--download <speed>] [--upload <speed>]
                                               Answer one: allow, block or limit adds a rule;
                                               once lets it through until it exits
               alerts                          Recent alert events

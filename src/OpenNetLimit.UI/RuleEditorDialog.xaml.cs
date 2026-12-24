@@ -104,7 +104,11 @@ public partial class RuleEditorDialog : Window
     private void WatchSections()
     {
         RoutedEventHandler update = (_, _) => UpdateSections();
-        AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, _) => UpdateSections()));
+        AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, _) =>
+        {
+            UpdateSections();
+            ShowSpeedsInOtherUnit();
+        }));
         AddHandler(Selector.SelectionChangedEvent, new SelectionChangedEventHandler((_, _) => UpdateSections()));
         AddHandler(ToggleButton.CheckedEvent, update);
         AddHandler(ToggleButton.UncheckedEvent, update);
@@ -133,6 +137,25 @@ public partial class RuleEditorDialog : Window
         {
             section.Tag = summary;
             AutomationProperties.SetHelpText(section, summary);
+        }
+    }
+
+    /// <summary>"= ↓ 67.1 Mbps  ↑ 8.4 Mbps" under the boxes, and no "KB/s" beside a speed that says its own unit.</summary>
+    private void ShowSpeedsInOtherUnit()
+    {
+        var down = Show(DownloadBox, DownloadUnitText);
+        var up = Show(UploadBox, UploadUnitText);
+        Show(ThrottleBox, ThrottleUnitText);
+        var speeds = string.Join("  ", new[] { down.Length > 0 ? $"↓ {down}" : down, up.Length > 0 ? $"↑ {up}" : up }.Where(s => s.Length > 0));
+        SpeedOtherText.Text = speeds.Length == 0 ? string.Empty : $"= {speeds}";
+
+        string Show(System.Windows.Controls.TextBox box, System.Windows.Controls.TextBlock unit)
+        {
+            var other = DisplayUnits.InOtherUnit(box.Text, _rateUnit);
+            // Hidden rather than collapsed, so the box after it stays where it is.
+            unit.Visibility = DisplayUnits.SaysItsUnit(box.Text, _rateUnit) ? Visibility.Hidden : Visibility.Visible;
+            AutomationProperties.SetHelpText(box, other.Length == 0 ? string.Empty : $"= {other}");
+            return other;
         }
     }
 
@@ -396,9 +419,21 @@ public partial class RuleEditorDialog : Window
     }
 }
 
-/// <summary>Helpers the rule and alert editors share.</summary>
+/// <summary>Helpers the dialogs share.</summary>
 internal static class EditorChoices
 {
+    /// <summary>
+    /// Shows what a speed box holds in the other unit: "8192 KB/s = 67.1 Mbps". The label beside
+    /// the box goes while the text says its own unit: "20 Mbps = 2.4 MB/s".
+    /// </summary>
+    public static void ShowOtherUnit(WpfTextBox box, TextBlock label, TextBlock other, RateDisplayUnit unit)
+    {
+        var text = DisplayUnits.InOtherUnit(box.Text, unit);
+        label.Visibility = DisplayUnits.SaysItsUnit(box.Text, unit) ? Visibility.Collapsed : Visibility.Visible;
+        other.Text = text.Length == 0 ? string.Empty : $"= {text}";
+        AutomationProperties.SetHelpText(box, other.Text);
+    }
+
     /// <summary>
     /// Fills a combo box in code because the app's ComboBox template has no editable mode or
     /// item template, so each item carries its enum value in <c>Tag</c> and its label as content.
