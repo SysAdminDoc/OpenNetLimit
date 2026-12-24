@@ -201,8 +201,12 @@ public class BandwidthRule
     {
         if (!HasNetworkCondition)
             return true;
-        if (network is null || (MeteredOnly && !network.Metered))
-            return false;
+        return network is not null && (!MeteredOnly || network.Metered) && IsOnItsNetwork(network);
+    }
+
+    /// <summary>The PC is on one of the rule's networks, or it names none.</summary>
+    private bool IsOnItsNetwork(NetworkState network)
+    {
         if (NetworkNames is not { Length: > 0 } names)
             return true;
         // A loop, not LINQ: the packet loop asks this for every packet a rule could match.
@@ -611,7 +615,79 @@ public class BandwidthRule
     /// and it applies under <paramref name="activeProfile"/>.
     /// </summary>
     public bool IsActiveNow(NetworkState? network, string? activeProfile) =>
-        IsActiveNow() && AppliesOn(network) && AppliesInProfile(activeProfile);
+        StateAt(DateTime.UtcNow, network, activeProfile) == RuleState.Applies;
+
+    /// <summary>
+    /// The first thing in the rule itself that keeps it from applying, or <see cref="RuleState.Applies"/>.
+    /// It can't see what other rules do. The packet loop asks this, so it makes no garbage.
+    /// </summary>
+    public RuleState StateAt(DateTime utcNow, NetworkState? network, string? activeProfile)
+    {
+        if (!Enabled)
+            return RuleState.Off;
+        if (IsExpired(utcNow))
+            return RuleState.Expired;
+        if (!AppliesInProfile(activeProfile))
+            return RuleState.OtherProfile;
+        if (!IsInHoursAt(utcNow))
+            return RuleState.Waiting;
+        if (AppliesOn(network))
+            return RuleState.Applies;
+        if (network is null)
+            return RuleState.NetworkUnknown;
+        return IsOnItsNetwork(network) ? RuleState.NotMetered : RuleState.OtherNetwork;
+    }
+
+    /// <summary>Past its first day and inside its schedule. Its last day is <see cref="IsExpired"/>.</summary>
+    private bool IsInHoursAt(DateTime utcNow) =>
+        !(ActiveFrom > utcNow) && Schedule?.IsActiveAt(utcNow) != false;
+
+    /// <summary>
+    /// When the rule's dates and hours next let it apply, in local time, or null when it runs out
+    /// before that.
+    /// </summary>
+    public DateTime? NextStart(DateTime utcNow)
+    {
+        var from = ActiveFrom is { } first && first > utcNow ? first : utcNow;
+        var next = Schedule is null || Schedule.IsActiveAt(from)
+            ? from.ToLocalTime()
+            : Schedule.NextStart(from.ToLocalTime());
+        return ActiveUntil is { } until && next?.ToUniversalTime() > until ? null : next;
+    }
+
+    /// <summary>
+    /// Whether this rule reaches every program <paramref name="rule"/> can, going by what the two
+    /// say. False when that can't be told without a program to look at, as with two different patterns.
+    /// </summary>
+    internal bool CoversProgramsOf(BandwidthRule rule)
+    {
+        if (!Includes(string.IsNullOrWhiteSpace(PublisherFilter) ? null : PublisherFilter, rule.PublisherFilter))
+            return false;
+        if (ServiceName is not null || rule.ServiceName is not null)
+            return string.Equals(ServiceName, rule.ServiceName, StringComparison.OrdinalIgnoreCase);
+        if (rule.ProcessPath is not { } path)
+            return ProcessPath is null && ProcessName is not null
+                && string.Equals(ProcessName, rule.ProcessName, StringComparison.OrdinalIgnoreCase);
+        return path.IndexOfAny(['*', '?']) >= 0
+            ? string.Equals(ProcessPath, path, StringComparison.OrdinalIgnoreCase)
+            : MatchesProcessIgnoringPublisher(ProcessNames.Normalize(Path.GetFileName(path)) ?? string.Empty, path);
+    }
+
+    /// <summary>
+    /// Whether this rule takes in every connection <paramref name="rule"/> does, for a program both
+    /// reach: each filter here is left out, or the same as there.
+    /// </summary>
+    internal bool CoversConnectionsOf(BandwidthRule rule) =>
+        Includes(RemoteAddressFilter, rule.RemoteAddressFilter)
+        && (RemotePortFilter is null || RemotePortFilter == rule.RemotePortFilter)
+        && Includes(ProtocolFilter, rule.ProtocolFilter)
+        && Includes(DnsDomainFilter, rule.DnsDomainFilter)
+        && (CountryFilter is not { Length: > 0 } countries
+            || rule.CountryFilter is { Length: > 0 } others
+                && others.All(code => countries.Contains(code, StringComparer.OrdinalIgnoreCase)));
+
+    private static bool Includes(string? filter, string? other) =>
+        filter is null || string.Equals(filter.Trim(), other?.Trim(), StringComparison.OrdinalIgnoreCase);
 }
 
 public enum QuotaPeriod
@@ -660,6 +736,22 @@ public class RuleSchedule
         if (timeNow >= start)
             return IsActiveDay(localNow.DayOfWeek);
         return timeNow <= end && IsActiveDay(localNow.AddDays(-1).DayOfWeek);
+    }
+
+    /// <summary>
+    /// The next time the hours begin after <paramref name="localNow"/>, in local time, or null when
+    /// they never do. With days and no hours that's the start of the next such day.
+    /// </summary>
+    public DateTime? NextStart(DateTime localNow)
+    {
+        var start = EndTime is null ? TimeOnly.MinValue : StartTime ?? TimeOnly.MinValue;
+        for (int day = 0; day <= 7; day++)
+        {
+            var begins = localNow.Date.AddDays(day).Add(start.ToTimeSpan());
+            if (begins > localNow && IsActiveDay(begins.DayOfWeek))
+                return begins;
+        }
+        return null;
     }
 
     private bool IsActiveDay(DayOfWeek day) => ActiveDays is not { Length: > 0 } || ActiveDays.Contains(day);

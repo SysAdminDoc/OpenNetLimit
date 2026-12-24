@@ -553,6 +553,13 @@
   <data name="Settings_InvalidServiceResponse" xml:space="preserve"><value>服务返回了 OpenNetLimit 无法读取的内容。</value></data>
   <data name="Settings_StartupWriteFailed" xml:space="preserve"><value>无法更新 Windows 登录自启动设置。</value></data>
   <data name="Rules_InactiveProfile" xml:space="preserve"><value>其他配置</value></data>
+  <data name="Rules_WaitingFor" xml:space="preserve"><value>等待至 {0}</value></data>
+  <data name="Rules_OutsideHours" xml:space="preserve"><value>不在生效时段</value></data>
+  <data name="Rules_OtherNetwork" xml:space="preserve"><value>其他网络</value></data>
+  <data name="Rules_NetworkUnknown" xml:space="preserve"><value>网络未知</value></data>
+  <data name="Rules_NotMetered" xml:space="preserve"><value>非按流量计费</value></data>
+  <data name="Rules_NeedsServiceName" xml:space="preserve"><value>需填写服务名</value></data>
+  <data name="Rules_OverriddenBy" xml:space="preserve"><value>已被 {0} 取代</value></data>
   <data name="Rules_SelectRowHint" xml:space="preserve"><value>请先选择一条规则。</value></data>
   <data name="Alerts_SelectRowHint" xml:space="preserve"><value>请先选择一条告警。</value></data>
   <data name="ConnLog_CopyHint" xml:space="preserve"><value>复制已选行；未选择时复制所有可见行</value></data>

@@ -35,6 +35,11 @@ public interface IRuleEngine
     bool HasRuleFor(string processName, string? processPath, IReadOnlyList<string>? services = null) =>
         GetAllRules().Any(r => r.Enabled && !r.IsExpired() && r.AppliesInProfile(ActiveProfile) && r.MatchesProcess(processName, processPath, services));
 
+    /// <summary>Which rule decides what happens to a program right now, and why each other one doesn't.</summary>
+    RuleExplanation Explain(string processName, string? processPath, IReadOnlyList<string>? services = null, bool isProtected = false) =>
+        RuleStandings.Explain(GetAllRules(), new RuleMoment(DateTime.UtcNow, Network, ActiveProfile),
+            processName, processPath, services, isProtected, PublisherResolver);
+
     /// <summary>
     /// The network the PC is on as the service last read it, which rules that follow the network
     /// apply by. Null while it isn't known, when only rules without such a condition apply.

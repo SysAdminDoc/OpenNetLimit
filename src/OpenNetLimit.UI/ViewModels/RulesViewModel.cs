@@ -115,6 +115,12 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>
+    /// The network the service last said the PC is on, or null while it isn't known. The rows
+    /// follow it on the next <see cref="ShowRulesThatRanOut"/>.
+    /// </summary>
+    public NetworkState? Network { get; set; }
+
     private RuleRow? _selectedRule;
     public RuleRow? SelectedRule
     {
@@ -513,11 +519,24 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         await ReloadAfterChangeAsync(LocalizationManager.Format("Rules_Imported", rules.Count, Path.GetFileName(path)));
     }
 
-    /// <summary>Shows a rule that ran out while it was on screen as expired. Called on every poll.</summary>
+    /// <summary>
+    /// Shows what the clock or the network changed while the rules were on screen: one ran out, its
+    /// hours began, or another one took over. Called on every poll.
+    /// </summary>
     internal void ShowRulesThatRanOut()
     {
-        if (Rules.Any(row => !row.IsExpired && row.Rule.IsExpired()))
+        var states = StatesNow();
+        if (Rules.Any(row => row.StateDisplay != states[row.Rule.Id]))
             Rebuild();
+    }
+
+    /// <summary>The State column's words for each rule right now.</summary>
+    private Dictionary<Guid, string> StatesNow()
+    {
+        var states = new Dictionary<Guid, string>(_rules.Count);
+        foreach (var standing in RuleStandings.Of(_rules, new RuleMoment(DateTime.UtcNow, Network, _activeProfile)))
+            states[standing.Rule.Id] = RuleRow.StateOf(standing, _rules.Find(r => r.Id == standing.OverriddenBy));
+        return states;
     }
 
     /// <summary>Rebuilds the rows in the current language.</summary>
@@ -537,10 +556,11 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         var selectedAlertId = SelectedAlert?.Alert.Id;
 
         Rules.Clear();
+        var states = StatesNow();
         foreach (var rule in _rules
                      .OrderBy(r => RuleRow.TargetOf(r), StringComparer.CurrentCultureIgnoreCase)
                      .ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase))
-            Rules.Add(new RuleRow(rule, _quotas.GetValueOrDefault(rule.Id), _activeProfile));
+            Rules.Add(new RuleRow(rule, states[rule.Id], _quotas.GetValueOrDefault(rule.Id)));
 
         Alerts.Clear();
         foreach (var alert in _alerts.OrderBy(AlertRow.NameOf, StringComparer.CurrentCultureIgnoreCase))
@@ -748,7 +768,14 @@ public readonly record struct RuleColumns(bool Name, bool Network, bool Group, b
 /// <summary>One line of the rules list, worded in the language the row was built in.</summary>
 public sealed class RuleRow
 {
+    /// <summary>A row for a rule with no others beside it.</summary>
     internal RuleRow(BandwidthRule rule, RulesViewModel.QuotaUsage? quota, string? activeProfile = null)
+        : this(rule, StateOf(RuleStandings.Of([rule],
+            new RuleMoment(DateTime.UtcNow, null, activeProfile ?? ProfilesState.DefaultProfileName))[0], overriddenBy: null), quota)
+    {
+    }
+
+    internal RuleRow(BandwidthRule rule, string state, RulesViewModel.QuotaUsage? quota)
     {
         Rule = rule;
         Target = TargetOf(rule);
@@ -768,12 +795,7 @@ public sealed class RuleRow
             : ProfileText.NameOf(rule.ProfileName);
         QuotaDisplay = QuotaOf(rule.Quota, quota);
         IsExpired = rule.IsExpired();
-        StateDisplay = !rule.Enabled
-            ? LocalizationManager.Text("Rules_Off")
-            : IsExpired ? LocalizationManager.Text("Rules_Expired")
-            : !rule.AppliesInProfile(activeProfile ?? ProfilesState.DefaultProfileName)
-                ? LocalizationManager.Text("Rules_InactiveProfile")
-                : LocalizationManager.Text("Rules_On");
+        StateDisplay = state;
         NetworkDisplay = NetworkOf(rule);
     }
 
@@ -793,6 +815,26 @@ public sealed class RuleRow
     public string ProfileDisplay { get; }
     public string QuotaDisplay { get; }
     public string StateDisplay { get; }
+
+    /// <summary>The State column: On, or the first thing that keeps the rule from applying.</summary>
+    internal static string StateOf(RuleStanding standing, BandwidthRule? overriddenBy) => standing.State switch
+    {
+        RuleState.Applies => LocalizationManager.Text("Rules_On"),
+        RuleState.Off => LocalizationManager.Text("Rules_Off"),
+        RuleState.Expired => LocalizationManager.Text("Rules_Expired"),
+        RuleState.OtherProfile => LocalizationManager.Text("Rules_InactiveProfile"),
+        RuleState.Waiting when standing.StartsAt is { } start => LocalizationManager.Format("Rules_WaitingFor",
+            RuleStandings.WhenText(start, DateTime.Now, CultureInfo.CurrentCulture)),
+        RuleState.Waiting => LocalizationManager.Text("Rules_OutsideHours"),
+        RuleState.NetworkUnknown => LocalizationManager.Text("Rules_NetworkUnknown"),
+        RuleState.OtherNetwork => LocalizationManager.Text("Rules_OtherNetwork"),
+        RuleState.NotMetered => LocalizationManager.Text("Rules_NotMetered"),
+        RuleState.NeedsServiceName => LocalizationManager.Text("Rules_NeedsServiceName"),
+        RuleState.Overridden => LocalizationManager.Format("Rules_OverriddenBy", overriddenBy is null ? string.Empty
+            : overriddenBy.Name.Length > 0 ? overriddenBy.Name : RulesViewModel.ShortTarget(TargetOf(overriddenBy))),
+        // The other two need a program to look at, and a row has none.
+        _ => throw new ArgumentOutOfRangeException(nameof(standing), standing.State, null)
+    };
 
     internal static string TargetOf(BandwidthRule rule) =>
         rule.ServiceName is { } service ? LocalizationManager.Format("Rules_ServiceTarget", service)

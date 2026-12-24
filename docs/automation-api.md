@@ -18,6 +18,7 @@ The release ZIP includes `onl.exe`.
 ./onl.exe rules add --process onedrive --upload 256 --network "Home WiFi" --network "Network 2"
 ./onl.exe rules add --process game --action Block --protocol Udp --port 3478 --duration 2h
 ./onl.exe rules add --process chat --upload 128 --domain "*.example.com" --publisher "Chat Inc."
+./onl.exe rules explain --process steam
 ./onl.exe rules remove <rule-id>
 ./onl.exe rules export > rules.json
 ./onl.exe rules import rules.json --replace
@@ -66,6 +67,8 @@ Profiles are named sets of rules you switch between. A rule with a profile appli
 `--priority Low|Normal|High` sets how an app shares the whole-PC limit once traffic fills it. Apps that want more than the limit allows split it by weight: High gets four times what Normal gets, and Normal four times what Low gets. An app alone, or one using less than its share, gets what it asks for, and with no whole-PC limit set priority changes nothing. It works on Limit and Allow rules, so an Allow rule with a priority sets the share without limiting the app. In the API the field is `trafficPriority` (`"High"` or `1`, `"Normal"` or `0`, `"Low"` or `-1`). It's a different thing from `priority`, which is the order rules are tried in.
 
 All the processes of a program share its limit, and a used-up data cap's slowdown. A rule on a folder gives each program in it the limit once. `--each-process` gives every process the whole limit to itself, and a share of its own of the whole-PC limit. In the API that's `"limitEachProcess": true`, which is `false` when you leave it out. A rule with a connection filter (`--ip`, `--port`, `--domain` and so on) has one limit for everything it matches, with or without it.
+
+`rules explain --process steam` says which rule decides for a program right now, and why each other one doesn't: it's off, it's waiting for its hours, it's for another network, or an earlier rule covers everything it would. A program that runs from two folders gets an answer for each. Give a full path to ask about one of them.
 
 `--metered-only` and `--network <name>` make a rule follow the network. With `--metered-only` it applies only while Windows counts the PC's connection as metered, which is "Metered connection" turned on for that network in Settings, a data plan with a cost, or roaming. `--network` takes a network's name as Settings shows it (a Wi-Fi name, or `Network 2` for a wired network nobody renamed), and the rule applies only while the PC is connected to it. Give `--network` once per network and put a name with spaces in quotes. A name is taken whole, so one with a comma in it works. Case doesn't matter. With both, the connection has to be metered and on one of those networks. Off its network the rule stays turned on but does nothing, the same as outside its schedule, and it takes effect within about 5 seconds of joining and lets go within about 5 seconds of leaving. A data cap on such a rule counts only what the app used while the rule applied. Until the service has read the network once, these rules wait. `onl status` shows what it read under `network`: `metered` and `networkNames`. The service gets both from Windows' network list, which isn't behind location access, so this works with location turned off.
 
@@ -207,6 +210,7 @@ While that runs, `onl` on the other PC reaches the service at its default `http:
 | `GET /api/v1/processes` | Local read or keyed remote | Tracked processes |
 | `GET /api/v1/rules` | Local read or keyed remote | List rules |
 | `GET /api/v1/rules/{id}` | Local read or keyed remote | Read one rule |
+| `GET /api/v1/rules/explain?process=steam` | Local read or keyed remote | Which rule decides for a program, and why each other one does not apply |
 | `POST /api/v1/rules` | Key required | Add a rule |
 | `PUT /api/v1/rules/{id}` | Key required | Update a rule |
 | `DELETE /api/v1/rules/{id}` | Key required | Remove a rule |

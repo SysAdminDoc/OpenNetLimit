@@ -156,6 +156,12 @@ internal static class LocalPipeTransport
                 return "PROCESSES";
             if (path.Equals("/api/v1/rules", StringComparison.OrdinalIgnoreCase))
                 return "RULES";
+            if (path.Equals("/api/v1/rules/explain", StringComparison.OrdinalIgnoreCase))
+            {
+                return query.TryGetValue("process", out var program) && !string.IsNullOrWhiteSpace(program)
+                    ? $"EXPLAIN_RULES {program}"
+                    : null;
+            }
             if (path.Equals("/api/v1/quotas", StringComparison.OrdinalIgnoreCase))
                 return "QUOTAS";
             if (path.Equals("/api/v1/alerts/events", StringComparison.OrdinalIgnoreCase))

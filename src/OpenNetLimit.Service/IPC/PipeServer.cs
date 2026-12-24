@@ -584,6 +584,7 @@ public class PipeServer
         {
             "SNAPSHOT" => Task.FromResult(JsonSerializer.Serialize(_trafficMonitor.TakeSnapshot(), JsonOptions)),
             "RULES" => Task.FromResult(JsonSerializer.Serialize(_ruleEngine.GetAllRules(), JsonOptions)),
+            "EXPLAIN_RULES" => Task.FromResult(ExplainRules(payload)),
             "PROCESSES" => Task.FromResult(JsonSerializer.Serialize(_trafficMonitor.GetAllProcesses(), JsonOptions)),
             "STATUS" => Task.FromResult(GetStatusResponse()),
             "CONNECTION_LOG" => Task.FromResult(GetConnectionLog()),
@@ -706,6 +707,11 @@ public class PipeServer
     }
 
     private sealed record ApiKeyRequest(string? Key);
+
+    private string ExplainRules(string program) =>
+        string.IsNullOrWhiteSpace(program)
+            ? ErrorResponse("name a program")
+            : JsonSerializer.Serialize(ProgramRules.Explain(_ruleEngine, _trafficMonitor, program), JsonOptions);
 
     /// <summary>One process's connections when the payload is its ID, every process's when it's empty.</summary>
     private string GetOpenConnections(string payload)

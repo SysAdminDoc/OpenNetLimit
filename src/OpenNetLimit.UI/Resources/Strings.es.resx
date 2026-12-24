@@ -552,6 +552,13 @@
   <data name="Settings_InvalidServiceResponse" xml:space="preserve"><value>El servicio respondió algo que OpenNetLimit no pudo leer.</value></data>
   <data name="Settings_StartupWriteFailed" xml:space="preserve"><value>No se pudo cambiar si OpenNetLimit se inicia al iniciar sesión.</value></data>
   <data name="Rules_InactiveProfile" xml:space="preserve"><value>Otro perfil</value></data>
+  <data name="Rules_WaitingFor" xml:space="preserve"><value>En espera hasta: {0}</value></data>
+  <data name="Rules_OutsideHours" xml:space="preserve"><value>Fuera de su horario</value></data>
+  <data name="Rules_OtherNetwork" xml:space="preserve"><value>Otra red</value></data>
+  <data name="Rules_NetworkUnknown" xml:space="preserve"><value>Red desconocida</value></data>
+  <data name="Rules_NotMetered" xml:space="preserve"><value>No es de uso medido</value></data>
+  <data name="Rules_NeedsServiceName" xml:space="preserve"><value>Falta el nombre del servicio</value></data>
+  <data name="Rules_OverriddenBy" xml:space="preserve"><value>Anulada por {0}</value></data>
   <data name="Rules_SelectRowHint" xml:space="preserve"><value>Selecciona primero una regla.</value></data>
   <data name="Alerts_SelectRowHint" xml:space="preserve"><value>Selecciona primero una alerta.</value></data>
   <data name="ConnLog_CopyHint" xml:space="preserve"><value>Copia las filas seleccionadas, o todas las visibles si no hay ninguna</value></data>

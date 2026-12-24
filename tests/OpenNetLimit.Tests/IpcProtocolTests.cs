@@ -8,6 +8,7 @@ public class IpcProtocolTests
     [Theory]
     [InlineData("SNAPSHOT")]
     [InlineData("RULES")]
+    [InlineData("EXPLAIN_RULES")]
     [InlineData("PROCESSES")]
     [InlineData("STATUS")]
     [InlineData("ALERT_RULES")]

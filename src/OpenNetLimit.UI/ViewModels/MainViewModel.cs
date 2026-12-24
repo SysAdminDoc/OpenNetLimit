@@ -710,6 +710,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         var previous = _engineStatus;
         _engineStatus = status;
+        RulesViewModel.Network = status?.Network;
 
         if (announceUnload && status is not null && EnginePause.AfterPoll(previous, status) is { } notice)
             TrayNoticeRaised?.Invoke(notice);

@@ -198,6 +198,9 @@ public sealed class LocalPipeTransportTests
         Assert.Equal("STATUS", LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Get, "/api/v1/status"));
         Assert.Equal("SNAPSHOT", LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Get, "/api/v1/snapshot"));
         Assert.Equal("RULES", LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Get, "/api/v1/rules"));
+        Assert.Equal(@"EXPLAIN_RULES C:\Apps\My App.exe",
+            LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Get, "/api/v1/rules/explain?process=C%3A%5CApps%5CMy%20App.exe"));
+        Assert.Null(LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Get, "/api/v1/rules/explain?process=a%0APAUSE"));
         Assert.Equal("CONNECTIONS 1234", LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Get, "/api/v1/connections/open?pid=1234"));
         Assert.Equal("CONNECTIONS", LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Get, "/api/v1/connections/open"));
         Assert.Equal("GROUP_RULES My Group", LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Get, "/api/v1/groups/My%20Group"));

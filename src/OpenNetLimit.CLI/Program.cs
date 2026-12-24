@@ -568,8 +568,31 @@ public static class Program
             "remove" or "delete" => await RemoveRule(args[1..]),
             "list" or "export" => await GetJson("/api/v1/rules"),
             "import" => await ImportRules(args[1..]),
+            "explain" => await ExplainRules(args[1..]),
             _ => NoSuchCommand($"rules {args[0]}")
         };
+    }
+
+    /// <summary>Says which rule decides for a program and why each other one doesn't, in words.</summary>
+    private static async Task<int> ExplainRules(string[] args)
+    {
+        if (CommandOptions.Parse(args, Console.Error, valued: ["--process"]) is not { } options)
+            return 1;
+        if (options.Value("--process") is not { } program)
+        {
+            Console.Error.WriteLine("Error: say which program: onl rules explain --process <name>");
+            return 1;
+        }
+
+        var (succeeded, body) = await SendWithPipeFallbackAsync(
+            HttpMethod.Get, $"/api/v1/rules/explain?process={Uri.EscapeDataString(program)}", null);
+        if (!succeeded)
+        {
+            PrintFormatted(body);
+            return 1;
+        }
+        Console.Write(RuleExplanationText.OfReply(body));
+        return 0;
     }
 
     private static async Task<int> HandleStats(string[] args)
@@ -1070,6 +1093,9 @@ public static class Program
                 [--metered-only]                Apply only while the connection is metered
                 [--network <name>]              Apply only on this network, by the name
                                                 Windows shows. Repeat for more networks
+              rules explain --process <name>  Say which rule decides for a program, and why
+                                              each other one doesn't apply. Takes a full
+                                              path too, for one copy of the program
               rules remove <id>               Remove a rule by ID
               rules export                    Export rules as JSON
               rules import <file> [--replace] Import rules from a JSON file, or piped in
