@@ -84,8 +84,8 @@ begin
     Abort;
 end;
 
-{ onl does it, since it checks the folder and can ask the service for the API key, which Windows
-  keeps where only the service gets at it. So this comes before the service is stopped and removed. }
+{ onl does it, since it checks the folder and can ask the service for the saved keys, which Windows
+  keeps where only the service gets at them. So this comes before the service is stopped and removed. }
 <event('CurUninstallStepChanged')>
 procedure RemoveDataFirst(CurUninstallStep: TUninstallStep);
 var

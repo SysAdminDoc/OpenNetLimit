@@ -137,9 +137,9 @@ The service keeps it in the same Windows Credential Manager store, which only th
 ./onl.exe data remove
 ```
 
-This stops the service and deletes `%ProgramData%\OpenNetLimit`, with your rules, traffic history, settings and saved keys in it, and has the service remove its saved API key. It doesn't ask first, and it needs an Administrator terminal. The uninstaller runs the same command when you check **Also remove my rules, history and saved keys**. If the folder is a link to another one, the command refuses and deletes nothing. A link inside the folder is removed, and what it points at stays.
+This stops the service and deletes `%ProgramData%\OpenNetLimit`, with your rules, traffic history, settings and saved keys in it, and has the service remove the API key and VirusTotal key it saved. It doesn't ask first, and it needs an Administrator terminal. The uninstaller runs the same command when you check **Also remove my rules, history and saved keys**. If the folder is a link to another one, the command refuses and deletes nothing. A link inside the folder is removed, and what it points at stays.
 
-It exits 0 when everything is gone and 1 when it refused or couldn't delete something, with the reason. Exit code 2 means the folder is gone but a saved API key may not be. Windows keeps that key for the service's account, so only a running service can remove it. Start the service and run the command again.
+It exits 0 when everything is gone and 1 when it refused or couldn't delete something, with the reason. Exit code 2 means the folder is gone but a saved API key or VirusTotal key may not be. Windows keeps those keys for the service's account, so only a running service can remove them. Start the service and run the command again.
 
 The app's own settings for each Windows user, like its theme and language, are in `%LOCALAPPDATA%\OpenNetLimit` and stay.
 

@@ -84,7 +84,7 @@ english.DataWhere=Your rules, traffic history and settings are in %1. If you ins
 english.DataRemove=Also remove my rules, history and saved keys
 english.DataUninstall=Uninstall
 english.DataLeft=Your rules and history couldn't be removed, or not all of them. What's left is in %1. You can delete that folder yourself.
-english.DataKeyLeft=Your rules and history are gone. If you saved an API key with onl api-key set, it may still be on this PC. Only the service can remove it, and only while it runs. No other account can read it.
+english.DataKeyLeft=Your rules and history are gone. If you saved an API key with onl api-key set or a VirusTotal key with onl virustotal-key set, it may still be on this PC. Only the service can remove it, and only while it runs. No other account can read it.
 spanish.TaskGroupAdditional=Opciones adicionales:
 spanish.TaskAddToPath=Agregar la CLI onl al PATH del sistema
 spanish.TaskStartMinimized=Iniciar OpenNetLimit minimizado al iniciar sesión
@@ -96,7 +96,7 @@ spanish.DataWhere=Tus reglas, el historial de tráfico y la configuración está
 spanish.DataRemove=Eliminar también mis reglas, el historial y las claves guardadas
 spanish.DataUninstall=Desinstalar
 spanish.DataLeft=No se pudieron eliminar tus reglas y tu historial, o no del todo. Lo que queda está en %1. Puedes eliminar esa carpeta tú mismo.
-spanish.DataKeyLeft=Tus reglas y tu historial se eliminaron. Si guardaste una clave de API con onl api-key set, puede que siga en este PC. Solo el servicio puede eliminarla, y solo mientras se ejecuta. Ninguna otra cuenta puede leerla.
+spanish.DataKeyLeft=Tus reglas y tu historial se eliminaron. Si guardaste una clave de API con onl api-key set o una clave de VirusTotal con onl virustotal-key set, puede que siga en este PC. Solo el servicio puede eliminarla, y solo mientras se ejecuta. Ninguna otra cuenta puede leerla.
 chinesesimplified.TaskGroupAdditional=其他选项：
 chinesesimplified.TaskAddToPath=将 onl 命令行工具添加到系统 PATH
 chinesesimplified.TaskStartMinimized=登录时在托盘中最小化启动 OpenNetLimit
@@ -108,7 +108,7 @@ chinesesimplified.DataWhere=你的规则、流量历史和设置保存在 %1。�
 chinesesimplified.DataRemove=同时删除我的规则、历史和已保存的密钥
 chinesesimplified.DataUninstall=卸载
 chinesesimplified.DataLeft=你的规则和历史未能删除，或未能全部删除。剩余内容在 %1，你可以自行删除这个文件夹。
-chinesesimplified.DataKeyLeft=你的规则和历史已删除。如果你用 onl api-key set 保存过 API 密钥，它可能仍在本机上。只有服务能删除它，而且要在服务运行时。其他账户都无法读取它。
+chinesesimplified.DataKeyLeft=你的规则和历史已删除。如果你用 onl api-key set 保存过 API 密钥，或用 onl virustotal-key set 保存过 VirusTotal 密钥，它可能仍在本机上。只有服务能删除它，而且要在服务运行时。其他账户都无法读取它。
 
 ; The last thing the uninstaller says, with where to find what it kept.
 [Messages]

@@ -38,7 +38,7 @@ internal static class DataCommand
     }
 
     /// <summary>
-    /// 0 when everything is gone, 2 when the folder is but a saved API key may not be (why goes to
+    /// 0 when everything is gone, 2 when the folder is but a saved key may not be (why goes to
     /// stderr), 1 when it was refused or didn't work.
     /// </summary>
     internal static async Task<int> RunAsync(string[] args, Target target, TextWriter output, TextWriter error,
@@ -61,10 +61,10 @@ internal static class DataCommand
             return 1;
         }
 
-        // Windows keeps the API key for the service's account and shows it to no other, so only the
-        // service can remove it, and only while it runs.
+        // Windows keeps the saved keys for the service's account and shows them to no other, so only
+        // the service can remove them, and only while it runs.
         bool wasRunning = target.ServiceIsRunning();
-        bool keyIsGone = wasRunning && await ClearKeyAsync(sendPipe, ct);
+        var kept = wasRunning ? await ClearKeysAsync(sendPipe, ct) : SavedKeys;
         if (wasRunning)
         {
             target.StopService();
@@ -87,13 +87,14 @@ internal static class DataCommand
         output.WriteLine(existed ? $"Removed the rules and history in {folder}." : $"There are no rules or history to remove: {folder} doesn't exist.");
         if (wasRunning)
             output.WriteLine("The service is stopped. It starts with nothing saved when Windows restarts, or now with `sc.exe start OpenNetLimit`.");
-        if (keyIsGone)
+        if (kept.Count == 0)
         {
-            output.WriteLine("The service holds no API key anymore.");
+            output.WriteLine("The service holds no saved keys anymore.");
             return 0;
         }
-        error.WriteLine("Note: if you saved an API key with `onl api-key set`, it's still there. Only the service can remove it, "
-            + (wasRunning ? "and it didn't." : "and it isn't running.") + " Start the service and run this again to remove the key too.");
+        var which = string.Join(" or ", kept.Select(key => $"{key.Name} with `{key.SetCommand}`"));
+        error.WriteLine($"Note: if you saved {which}, it's still there. Only the service can remove it, "
+            + (wasRunning ? "and it didn't." : "and it isn't running.") + " Start the service and run this again to remove it too.");
         return 2;
     }
 
@@ -110,17 +111,31 @@ internal static class DataCommand
             : null;
     }
 
-    private static async Task<bool> ClearKeyAsync(
+    /// <summary>The keys the service saves in its own Credential Manager store.</summary>
+    private static readonly IReadOnlyList<(string Clear, string Name, string SetCommand)> SavedKeys =
+    [
+        ("CLEAR_API_KEY", "an API key", "onl api-key set"),
+        ("CLEAR_VIRUSTOTAL_KEY", "a VirusTotal key", "onl virustotal-key set")
+    ];
+
+    /// <summary>Has the service remove each saved key, and returns the ones it may still hold.</summary>
+    private static async Task<IReadOnlyList<(string Clear, string Name, string SetCommand)>> ClearKeysAsync(
         Func<string, CancellationToken, Task<(bool Succeeded, string Body)>> sendPipe, CancellationToken ct)
     {
-        try
+        var kept = new List<(string Clear, string Name, string SetCommand)>();
+        foreach (var key in SavedKeys)
         {
-            return (await sendPipe("CLEAR_API_KEY", ct)).Succeeded;
+            try
+            {
+                if (!(await sendPipe(key.Clear, ct)).Succeeded)
+                    kept.Add(key);
+            }
+            catch (Exception ex) when (LocalPipeTransport.IsUnreachable(ex))
+            {
+                kept.Add(key);
+            }
         }
-        catch (Exception ex) when (LocalPipeTransport.IsUnreachable(ex))
-        {
-            return false;
-        }
+        return kept;
     }
 
     /// <summary>Tries until it's true, for as long as <paramref name="patience"/>. Tries at least once.</summary>
