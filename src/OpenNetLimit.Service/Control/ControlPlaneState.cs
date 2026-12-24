@@ -20,6 +20,9 @@ public sealed class ControlPlaneState
     /// </summary>
     public string? ChangesRefused { get; set; }
 
+    /// <summary>What couldn't be saved, for the replies to changes and for the status.</summary>
+    public SaveProblems SaveProblems { get; } = new();
+
     /// <summary>
     /// Whether a file in the data folder was written by the service or an administrator. Another
     /// account's file can stay there when it's held open while the folder gets locked.

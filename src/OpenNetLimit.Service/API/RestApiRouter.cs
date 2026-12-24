@@ -76,6 +76,14 @@ public sealed class RestApiRouter
              path.StartsWith("/api/v1/profiles", StringComparison.OrdinalIgnoreCase)))
             return RestApiResponse.Error(503, refused, JsonOptions);
 
+        var saves = _controlPlane.SaveProblems.Track();
+        var response = await RouteAsync(request, method, path, query, ct);
+        return response with { Body = saves.AddTo(response.Body, JsonOptions) };
+    }
+
+    private async Task<RestApiResponse> RouteAsync(RestApiRequest request, string method, string path,
+        IReadOnlyDictionary<string, string> query, CancellationToken ct)
+    {
         return path switch
         {
             "/api/v1/status" when method == "GET" =>

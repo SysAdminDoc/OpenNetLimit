@@ -1,4 +1,5 @@
 using OpenNetLimit.Core.Interfaces;
+using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Engine.Rules;
 using OpenNetLimit.Service.Control;
 using OpenNetLimit.Service.Storage;
@@ -85,6 +86,7 @@ internal sealed class PeriodicMaintenanceRunner
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to initialize stats database; statistics will be unavailable");
+            HistoryFailed(ex);
         }
 
         _loops.Add(RunPeriodicAsync(FlowPurgeInterval, PurgeStaleFlows, _logger, ct));
@@ -326,13 +328,20 @@ internal sealed class PeriodicMaintenanceRunner
             {
                 var usage = _trafficMonitor.TakeUsage();
                 _statsDb.RecordUsage(usage);
+                // With nothing to write it works on a database that can't be written too.
+                if (usage.Processes.Any(app => app.BytesReceived != 0 || app.BytesSent != 0))
+                    _controlPlane.SaveProblems.Saved("history");
             }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Failed to record traffic statistics");
+                HistoryFailed(ex);
             }
         }
     }
+
+    private void HistoryFailed(Exception ex) =>
+        _controlPlane.SaveProblems.Failed("history", ServiceProblem.Of(ServiceProblemKinds.History, _statsDbPath, ex.Message));
 
     private void PurgeOldStats()
     {

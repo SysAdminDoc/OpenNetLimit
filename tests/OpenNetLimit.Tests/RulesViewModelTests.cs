@@ -234,6 +234,62 @@ public sealed class RulesViewModelTests : IDisposable
         Assert.Equal(LocalizationManager.Format("Rules_Restored", "steam"), vm.Message);
     }
 
+    private const string NotSaved = """
+        {"ok":true,"notSaved":{"kind":"change","file":"C:\\ProgramData\\OpenNetLimit\\rules.json","reason":"Access to the path is denied.","message":"m"}}
+        """;
+
+    /// <summary>It said "Added a rule for chrome", and the rule was gone after the next restart.</summary>
+    [Theory]
+    [InlineData("add")]
+    [InlineData("edit")]
+    [InlineData("toggle")]
+    [InlineData("delete")]
+    [InlineData("import")]
+    [InlineData("add alert")]
+    [InlineData("delete alert")]
+    public async Task AChangeTheServiceCouldntSave_SaysSoWhereTheConfirmationGoes(string change)
+    {
+        _replies["RULES"] = $$"""[{"id":"{{Guid.NewGuid()}}","processName":"steam"}]""";
+        _replies["ALERT_RULES"] = """[{"name":"Big download","thresholdBytesPerSecond":1024}]""";
+        foreach (var verb in new[] { "ADD_RULE", "UPDATE_RULE", "REMOVE_RULE", "IMPORT_RULES", "ADD_ALERT_RULE", "REMOVE_ALERT_RULE" })
+            _replies[verb] = NotSaved;
+        var vm = Create();
+        vm.CanEdit = true;
+        await vm.RefreshAsync();
+        var notices = new List<Notice>();
+        vm.NoticeRaised += notices.Add;
+        var file = Path.Combine(_folder, "import.json");
+        File.WriteAllText(file, """[{"processName":"zoom"}]""");
+        async Task Change()
+        {
+            switch (change)
+            {
+                case "add": Assert.Null(await vm.SaveRuleAsync(new BandwidthRule { ProcessName = "chrome" }, isNew: true)); break;
+                case "edit": Assert.Null(await vm.SaveRuleAsync(vm.Rules[0].Rule, isNew: false)); break;
+                case "toggle": await vm.SetEnabledAsync(vm.Rules[0], enabled: false); break;
+                case "delete": await vm.DeleteRuleAsync(vm.Rules[0]); break;
+                case "import": await vm.ImportFromAsync(file); break;
+                case "add alert": Assert.Null(await vm.SaveAlertAsync(new BandwidthAlertRule { Name = "a", ThresholdBytesPerSecond = 1 }, isNew: true)); break;
+                case "delete alert": await vm.DeleteAlertAsync(vm.Alerts[0]); break;
+            }
+        }
+
+        await Change();
+        var notice = Assert.Single(notices);
+        foreach (var verb in _replies.Keys.Where(v => _replies[v] == NotSaved).ToList())
+            _replies[verb] = """{"ok":true}""";
+        await Change();
+
+        Assert.True(notice.IsError);
+        Assert.True(notice.NotSaved);
+        Assert.Equal(LocalizationManager.Format("Problem_NotSaved", @"C:\ProgramData\OpenNetLimit\rules.json", "Access to the path is denied."),
+            notice.Text);
+        // The rule is gone from the list either way, so it can still be put back.
+        Assert.Equal(change.StartsWith("delete", StringComparison.Ordinal), notice.Action is not null);
+        Assert.False(notices[^1].IsError);
+        Assert.False(notices[^1].NotSaved);
+    }
+
     [Fact]
     public async Task ARuleThatRanOut_SaysSo_AndTurningItOnClearsItsEnd()
     {

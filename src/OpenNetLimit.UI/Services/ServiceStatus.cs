@@ -16,11 +16,20 @@ public sealed record ServiceStatusView(
     string? Text = null,
     string? DetailKey = null,
     string? Detail = null,
-    bool Paused = false)
+    bool Paused = false,
+    ServiceProblem? Problem = null)
 {
     public string ResolveText() => Text ?? LocalizationManager.Text(TextKey);
 
-    public string? ResolveDetail() => Detail ?? (DetailKey is null ? null : LocalizationManager.Text(DetailKey));
+    /// <summary>What's wrong with the engine, then what else the service ran into.</summary>
+    public string? ResolveDetail()
+    {
+        var detail = Detail ?? (DetailKey is null ? null : LocalizationManager.Text(DetailKey));
+        if (Problem is null)
+            return detail;
+        var problem = ServiceProblemText.Of(Problem);
+        return detail is null ? problem : $"{detail}{Environment.NewLine}{problem}";
+    }
 }
 
 public enum ServiceInstallState
@@ -77,19 +86,21 @@ public sealed class ServiceStatusTracker
         {
             // Why a resume failed or was refused, and whatever still holds the driver.
             Set(new ServiceStatusView(ConnectionState.Connected, "Status_Paused",
-                DetailKey: "Status_Paused_Detail", Detail: EnginePause.PausedDetail(diagnostics), Paused: true));
+                DetailKey: "Status_Paused_Detail", Detail: EnginePause.PausedDetail(diagnostics), Paused: true,
+                Problem: diagnostics.Problem));
             return;
         }
 
         if (diagnostics is null || diagnostics.Running)
         {
-            Set(new ServiceStatusView(ConnectionState.Connected, "Status_Connected"));
+            Set(new ServiceStatusView(ConnectionState.Connected, "Status_Connected", Problem: diagnostics?.Problem));
             return;
         }
 
         Set(new ServiceStatusView(ConnectionState.Error, "Status_EngineFailed",
             DetailKey: "Status_EngineFailed_Detail",
-            Detail: string.IsNullOrWhiteSpace(diagnostics.EngineError) ? null : diagnostics.EngineError));
+            Detail: string.IsNullOrWhiteSpace(diagnostics.EngineError) ? null : diagnostics.EngineError,
+            Problem: diagnostics.Problem));
     }
 
     public void Disconnected() =>

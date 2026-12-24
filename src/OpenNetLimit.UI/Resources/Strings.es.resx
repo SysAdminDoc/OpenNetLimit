@@ -615,4 +615,8 @@
   <data name="Chart_LiveEmpty" xml:space="preserve"><value>Aquí aparece el tráfico del último minuto.</value></data>
   <data name="Rules_CapBlocks" xml:space="preserve"><value>Sin conexión, límite de datos agotado</value></data>
   <data name="Rules_CapSlows" xml:space="preserve"><value>Como máximo {0}, límite de datos agotado</value></data>
+  <data name="Problem_NotSaved" xml:space="preserve"><value>Lo que cambiaste ya se aplica, pero no se pudo guardar en {0}, así que se perderá al reiniciar: {1}</value></data>
+  <data name="Problem_QuotaUse" xml:space="preserve"><value>No se pudo guardar en {0} cuánto se ha usado de cada límite de datos, así que un reinicio volvería a una cuenta anterior: {1}</value></data>
+  <data name="Problem_History" xml:space="preserve"><value>No se pudo escribir en {0} lo que usaron las aplicaciones, así que falta en el Historial: {1}</value></data>
+  <data name="Problem_RoutedTraffic" xml:space="preserve"><value>El tráfico que este PC reenvía para otros dispositivos no cuenta para el límite de todo el PC, porque OpenNetLimit no puede verlo: {0}</value></data>
 </root>

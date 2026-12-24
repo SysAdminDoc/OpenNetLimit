@@ -28,6 +28,12 @@ public class DiagnosticInfo
     /// </summary>
     public string? ChangesRefused { get; set; }
 
+    /// <summary>
+    /// The newest thing that went wrong beside the engine, such as a change that couldn't be saved.
+    /// It stays until a later save works. Null when there's nothing.
+    /// </summary>
+    public ServiceProblem? Problem { get; set; }
+
     public int ActiveFlows { get; set; }
 
     /// <summary>The rules in force now: turned on, inside their schedule, on their network, and in the active profile.</summary>

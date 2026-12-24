@@ -298,6 +298,69 @@ public sealed class AppLimitActionsTests
         Assert.Equal(LocalizationManager.Format("AppLimit_Blocked", "steam"), outcome.Message);
     }
 
+    private const string NotSaved = """
+        {"ok":true,"notSaved":{"kind":"change","file":"C:\\ProgramData\\OpenNetLimit\\rules.json","reason":"The disk is full.","message":"m"}}
+        """;
+
+    private static string NotSavedText =>
+        LocalizationManager.Format("Problem_NotSaved", @"C:\ProgramData\OpenNetLimit\rules.json", "The disk is full.");
+
+    /// <summary>The change is made, so the row keeps what was typed. What's said is that it won't last.</summary>
+    [Theory]
+    [InlineData("set")]
+    [InlineData("clear")]
+    [InlineData("block")]
+    [InlineData("unblock")]
+    [InlineData("priority")]
+    [InlineData("remove")]
+    public async Task AChangeThatCouldntBeSaved_IsDoneAndSaysItWontLast(string change)
+    {
+        var action = change == "unblock" ? 1 : 0;
+        _rules = change is "set" or "block"
+            ? "[]"
+            : $$"""[{"id":"{{Guid.NewGuid()}}","processName":"steam","action":{{action}},"downloadBytesPerSecond":4096}]""";
+        Task<LimitOutcome> Change(AppLimitActions limits) => change switch
+        {
+            "set" => limits.SetAsync("steam", 1024, 1024),
+            "clear" => limits.ClearLimitAsync("steam", null),
+            "block" => limits.BlockAsync("steam", null),
+            "unblock" => limits.UnblockAsync("steam", null, askMode: false),
+            "priority" => limits.SetPriorityAsync("steam", null, TrafficPriority.Low),
+            _ => limits.RemoveAsync("steam")
+        };
+
+        var unsaved = await Change(Create(_ => NotSaved));
+        var saved = await Change(Create());
+
+        Assert.False(unsaved.IsError);
+        var notice = Notice.ForChange(unsaved.Message, unsaved.LastWrite, unsaved.IsError);
+        Assert.Equal(NotSavedText, notice.Text);
+        Assert.True(notice.IsError);
+        Assert.Equal(new Notice(saved.Message), Notice.ForChange(saved.Message, saved.LastWrite, saved.IsError));
+    }
+
+    // Each save writes every rule, so how the last one went is what counts.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SelectedApps_GoByTheLastSave(bool lastOneSaved)
+    {
+        var changes = 0;
+        var limits = Create(_ => ++changes == 2 == lastOneSaved ? Ok : NotSaved);
+
+        var outcome = await AppLimitActions.ForEachAsync(
+        [
+            new AppChange("steam", null, () => limits.SetAsync("steam", 1024, 1024)),
+            new AppChange("chrome", null, () => limits.SetAsync("chrome", 1024, 1024)),
+            new AppChange("svchost", "It's part of Windows.", () => throw new InvalidOperationException())
+        ], "AppLimit_Set", "AppLimit_SetSome", LimitText(1024, 1024));
+        var notice = Notice.ForChange(outcome.Message, outcome.LastWrite, outcome.IsError);
+
+        Assert.Equal(2, changes);
+        Assert.Equal(!lastOneSaved, notice.NotSaved);
+        Assert.Equal(lastOneSaved ? outcome.Message : $"{outcome.Message} {NotSavedText}", notice.Text);
+    }
+
     [Fact]
     public async Task SelectedApps_AllRefused_ShowJustTheReason()
     {

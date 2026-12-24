@@ -576,10 +576,16 @@ public class PipeServer
         "SET_PC_LIMIT", "CHANGE_PC_LIMIT", "SET_AUTO_PAUSE", "ADD_PROFILE", "USE_PROFILE", "DELETE_PROFILE"
     };
 
-    internal Task<string> ProcessCommandAsync(string action, string payload, CancellationToken ct)
+    internal async Task<string> ProcessCommandAsync(string action, string payload, CancellationToken ct)
     {
         if (_controlPlane.ChangesRefused is { } refused && RuleChanges.Contains(action))
-            return Task.FromResult(ErrorResponse(refused));
+            return ErrorResponse(refused);
+        var saves = _controlPlane.SaveProblems.Track();
+        return saves.AddTo(await RunCommandAsync(action, payload, ct), JsonOptions);
+    }
+
+    private Task<string> RunCommandAsync(string action, string payload, CancellationToken ct)
+    {
         return action switch
         {
             "SNAPSHOT" => Task.FromResult(JsonSerializer.Serialize(_trafficMonitor.TakeSnapshot(), JsonOptions)),

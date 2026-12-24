@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using OpenNetLimit.Core.Interfaces;
+using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.Engine.Rules;
 using OpenNetLimit.Service.Control;
@@ -160,8 +161,9 @@ internal sealed class StateFileStore
                 if (!file.CopyKept && !(file.CopyKept = KeepUnreadable(file.Path)))
                 {
                     _logger.LogError("The {What} weren't saved: {Path} didn't load and no copy of it could be kept", what, file.Path);
-                    RecordLastError(file.ErrorKey,
-                        $"Changes to the {what} are in effect but weren't saved, so a restart will lose them: {file.Path} didn't load and no copy of it could be kept.");
+                    SaveFailed(file.ErrorKey, file.Path,
+                        $"Changes to the {what} are in effect but weren't saved, so a restart will lose them",
+                        $"{file.Path} didn't load and no copy of it could be kept.");
                     return;
                 }
             }
@@ -169,16 +171,32 @@ internal sealed class StateFileStore
             {
                 save(file.Path);
                 file.LoadFailed = false;
-                ClearLastError(file.ErrorKey);
+                SaveWorked(file.ErrorKey);
                 _logger.LogInformation("Saved {What} to {Path}", what, file.Path);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to save {What} to {Path}", what, file.Path);
-                RecordLastError(file.ErrorKey,
-                    $"Changes to the {what} are in effect but weren't saved, so a restart will lose them: {ex.Message}");
+                SaveFailed(file.ErrorKey, file.Path,
+                    $"Changes to the {what} are in effect but weren't saved, so a restart will lose them", ex.Message);
             }
         }
+    }
+
+    /// <summary>
+    /// A change is in force but its file couldn't be written. That goes in last-error.txt, in the
+    /// status, and in the reply to the change when a client is waiting for one.
+    /// </summary>
+    private void SaveFailed(string source, string path, string what, string reason)
+    {
+        RecordLastError(source, $"{what}: {reason}");
+        _controlPlane.SaveProblems.Failed(source, ServiceProblem.Of(ServiceProblemKinds.Change, path, reason));
+    }
+
+    private void SaveWorked(string source)
+    {
+        ClearLastError(source);
+        _controlPlane.SaveProblems.Saved(source);
     }
 
     public WholePcLimit LoadPcLimit()
@@ -214,13 +232,13 @@ internal sealed class StateFileStore
             {
                 File.WriteAllText(temp, JsonSerializer.Serialize(limit, PcLimitJson));
                 File.Move(temp, PcLimitPath, overwrite: true);
-                ClearLastError("pc-limit");
+                SaveWorked("pc-limit");
                 _logger.LogInformation("Saved the whole-PC limit to {Path}", PcLimitPath);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 _logger.LogError(ex, "Failed to save the whole-PC limit to {Path}", PcLimitPath);
-                RecordLastError("pc-limit", $"The whole-PC limit is in effect but wasn't saved, so a restart will lose it: {ex.Message}");
+                SaveFailed("pc-limit", PcLimitPath, "The whole-PC limit is in effect but wasn't saved, so a restart will lose it", ex.Message);
             }
             return limit;
         }
@@ -281,13 +299,13 @@ internal sealed class StateFileStore
             {
                 File.WriteAllText(temp, JsonSerializer.Serialize(new AskModeFile(enabled), PcLimitJson));
                 File.Move(temp, AskModePath, overwrite: true);
-                ClearLastError("ask-mode");
+                SaveWorked("ask-mode");
                 _logger.LogInformation("Ask mode turned {State}", enabled ? "on" : "off");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 _logger.LogError(ex, "Failed to save Ask mode to {Path}", AskModePath);
-                RecordLastError("ask-mode", $"Ask mode is {(enabled ? "on" : "off")} but that wasn't saved, so a restart will lose it: {ex.Message}");
+                SaveFailed("ask-mode", AskModePath, $"Ask mode is {(enabled ? "on" : "off")} but that wasn't saved, so a restart will lose it", ex.Message);
             }
         }
         return gate.Status();
@@ -325,14 +343,14 @@ internal sealed class StateFileStore
             {
                 File.WriteAllText(temp, JsonSerializer.Serialize(normalized, PcLimitJson));
                 File.Move(temp, AutoPausePath, overwrite: true);
-                ClearLastError("auto-pause");
+                SaveWorked("auto-pause");
                 _logger.LogInformation("Saved auto-pause watchlist ({Count} processes, enabled={Enabled}) to {Path}",
                     normalized.Processes.Count, normalized.Enabled, AutoPausePath);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 _logger.LogError(ex, "Failed to save auto-pause watchlist to {Path}", AutoPausePath);
-                RecordLastError("auto-pause", $"Auto-pause watchlist is active but wasn't saved, so a restart will lose it: {ex.Message}");
+                SaveFailed("auto-pause", AutoPausePath, "Auto-pause watchlist is active but wasn't saved, so a restart will lose it", ex.Message);
             }
         }
         return normalized;
@@ -370,14 +388,14 @@ internal sealed class StateFileStore
             {
                 File.WriteAllText(temp, JsonSerializer.Serialize(normalized, PcLimitJson));
                 File.Move(temp, ProfilesPath, overwrite: true);
-                ClearLastError("profiles");
+                SaveWorked("profiles");
                 _logger.LogInformation("Saved {Count} profiles (active: {Active}) to {Path}",
                     normalized.Profiles.Count, normalized.ActiveProfile, ProfilesPath);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 _logger.LogError(ex, "Failed to save profiles to {Path}", ProfilesPath);
-                RecordLastError("profiles", $"Profile changes are active but weren't saved, so a restart will lose them: {ex.Message}");
+                SaveFailed("profiles", ProfilesPath, "Profile changes are active but weren't saved, so a restart will lose them", ex.Message);
             }
         }
         return normalized;
@@ -428,10 +446,12 @@ internal sealed class StateFileStore
                 }
                 _lastQuotaSaveMs = now;
                 _lastSavedUsedUp = usedUp;
+                _controlPlane.SaveProblems.Saved("quotas");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 _logger.LogWarning(ex, "Failed to save quota use to {Path}", QuotasPath);
+                _controlPlane.SaveProblems.Failed("quotas", ServiceProblem.Of(ServiceProblemKinds.QuotaUse, QuotasPath, ex.Message));
             }
         }
     }

@@ -9,6 +9,7 @@ using OpenNetLimit.Engine.Monitoring;
 using OpenNetLimit.Engine.RateLimiting;
 using OpenNetLimit.Engine.Rules;
 using OpenNetLimit.Service;
+using OpenNetLimit.Service.API;
 using OpenNetLimit.Service.Control;
 using OpenNetLimit.Service.IPC;
 using OpenNetLimit.Service.Plugins;
@@ -296,6 +297,154 @@ public sealed class EngineWorkerTests : IDisposable
         Assert.Contains("restart will lose them", whenTheSaveFailed);
         Assert.Empty(onceSaved);
         Assert.Contains("no copy of it could be kept", LastError());
+    }
+
+    private RestApiRouter CreateRest() => new(
+        _monitor,
+        _rules,
+        _alerts,
+        _controlPlane,
+        new RestApiOptions { ApiKey = "secret" },
+        new RestApiRouterTests.StubVerifier(),
+        new RestApiRouterTests.StubGeoIpResolver(),
+        new PluginManager(new PluginOptions { Enabled = false, PluginDirectory = Path.Combine(_dataDir, "plugins") },
+            NullLogger<PluginManager>.Instance));
+
+    /// <summary>
+    /// The rule works until the next restart and then it's gone, and the client got a plain ok.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARuleChange_WithRulesJsonReadOnly_SaysItWontLast(bool overRest)
+    {
+        using var worker = CreateWorker(new FakeInterceptor(), isAdmin: true);
+        await StartAndWaitForBootAsync(worker);
+        var pipe = CreatePipe();
+        var rest = CreateRest();
+        var rule = new BandwidthRule { ProcessName = "chrome", DownloadBytesPerSecond = 1024 };
+        var json = JsonSerializer.Serialize(rule, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+        async Task<string> Send(string command, string method, string path, string body)
+        {
+            if (!overRest)
+                return await pipe.ProcessCommandAsync(command, command == "REMOVE_RULE" ? rule.Id.ToString() : body, CancellationToken.None);
+            var response = await rest.HandleAsync(new RestApiRequest(method, path, string.Empty, body, IsLoopback: true, ApiKey: "secret"));
+            Assert.InRange(response.StatusCode, 200, 201);
+            return response.Body;
+        }
+        Task<string> Add() => Send("ADD_RULE", "POST", "/api/v1/rules", json);
+        Task<string> Update() => Send("UPDATE_RULE", "PUT", $"/api/v1/rules/{rule.Id}", json);
+        Task<string> Remove() => Send("REMOVE_RULE", "DELETE", $"/api/v1/rules/{rule.Id}", string.Empty);
+
+        var saved = await Add();
+        await Remove();
+        File.SetAttributes(RulesPath, FileAttributes.ReadOnly);
+        string[] unsaved;
+        DiagnosticInfo status;
+        try
+        {
+            unsaved = [await Add(), await Update(), await Remove()];
+            status = worker.GetDiagnosticInfo();
+        }
+        finally
+        {
+            File.SetAttributes(RulesPath, FileAttributes.Normal);
+        }
+        var savedAgain = await Add();
+        var statusAfter = worker.GetDiagnosticInfo();
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.Null(ServiceProblem.NotSavedIn(saved));
+        Assert.All(unsaved, reply =>
+        {
+            Assert.Contains("\"ok\":true", reply);
+            var problem = ServiceProblem.NotSavedIn(reply);
+            Assert.Equal(RulesPath, problem?.File);
+            Assert.NotEmpty(problem!.Reason);
+            Assert.Contains(RulesPath, problem.Message);
+            Assert.Contains("a restart will lose it", problem.Message);
+            Assert.Contains(problem.Reason, problem.Message);
+        });
+        Assert.Equal(RulesPath, status.Problem?.File);
+        Assert.Equal(ServiceProblemKinds.Change, status.Problem?.Kind);
+        Assert.Null(ServiceProblem.NotSavedIn(savedAgain));
+        Assert.Null(statusAfter.Problem);
+        Assert.Contains("chrome", File.ReadAllText(RulesPath));
+    }
+
+    /// <summary>Every file a change is saved to, not only the rules.</summary>
+    [Theory]
+    [InlineData("rules.json", "ADD_RULE", """{"processName":"chrome"}""", """{"processName":"steam"}""")]
+    [InlineData("rules.json", "IMPORT_RULES", """[{"processName":"chrome"}]""", """[{"processName":"steam"}]""")]
+    [InlineData("alerts.json", "ADD_ALERT_RULE", """{"name":"a","thresholdBytesPerSecond":1024}""", """{"name":"b","thresholdBytesPerSecond":1024}""")]
+    [InlineData("pc-limit.json", "SET_PC_LIMIT", """{"downloadBytesPerSecond":1048576}""", """{"downloadBytesPerSecond":2097152}""")]
+    [InlineData("pc-limit.json", "CHANGE_PC_LIMIT", """{"uploadBytesPerSecond":1048576}""", """{"uploadBytesPerSecond":2097152}""")]
+    [InlineData("ask-mode.json", "SET_ASK_MODE", """{"enabled":true}""", """{"enabled":false}""")]
+    [InlineData("auto-pause.json", "SET_AUTO_PAUSE", """{"enabled":false,"processes":["game"]}""", """{"enabled":false,"processes":[]}""")]
+    [InlineData("profiles.json", "ADD_PROFILE", """{"name":"Gaming"}""", """{"name":"Work"}""")]
+    public async Task AChangeWhoseFileCantBeWritten_SaysItWontLast(string file, string command, string payload, string later)
+    {
+        var path = Path.Combine(_dataDir, file);
+        using var worker = CreateWorker(new FakeInterceptor(), () => true, askGate: new AskGate());
+        await StartAndWaitForBootAsync(worker);
+        var pipe = CreatePipe();
+        // A folder by that name, so no save can put the file there.
+        Directory.CreateDirectory(path);
+
+        var unsaved = await pipe.ProcessCommandAsync(command, payload, CancellationToken.None);
+        var status = worker.GetDiagnosticInfo();
+        Directory.Delete(path);
+        var saved = await pipe.ProcessCommandAsync(command, later, CancellationToken.None);
+        var statusAfter = worker.GetDiagnosticInfo();
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.DoesNotContain("\"error\"", unsaved);
+        Assert.Equal(path, ServiceProblem.NotSavedIn(unsaved)?.File);
+        Assert.Equal(path, status.Problem?.File);
+        Assert.DoesNotContain("\"error\"", saved);
+        Assert.Null(ServiceProblem.NotSavedIn(saved));
+        Assert.Null(statusAfter.Problem);
+    }
+
+    // The rule itself is safe, so its reply says nothing. The count would go back after a restart.
+    [Fact]
+    public async Task QuotaUseThatCantBeWritten_IsInTheStatusAndNotInTheReply()
+    {
+        using var worker = CreateWorker(new FakeInterceptor(), isAdmin: true);
+        await StartAndWaitForBootAsync(worker);
+        Directory.CreateDirectory(QuotasPath);
+
+        var reply = await CreatePipe().ProcessCommandAsync("ADD_RULE",
+            """{"processName":"chrome","quota":{"limitBytes":1048576,"period":0}}""", CancellationToken.None);
+        var status = worker.GetDiagnosticInfo();
+        Directory.Delete(QuotasPath);
+        _rules.AddRule(new BandwidthRule { ProcessName = "steam", DownloadBytesPerSecond = 1024 });
+        var statusAfter = worker.GetDiagnosticInfo();
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.Contains("\"ok\":true", reply);
+        Assert.Null(ServiceProblem.NotSavedIn(reply));
+        Assert.Equal(ServiceProblemKinds.QuotaUse, status.Problem?.Kind);
+        Assert.Equal(QuotasPath, status.Problem?.File);
+        Assert.Null(statusAfter.Problem);
+    }
+
+    // Only a trace line said so. Without a whole-PC limit nothing counts routed traffic anyway.
+    [Fact]
+    public async Task ForwardLayerThatDidntOpen_IsInTheStatusWhileThereIsAWholePcLimit()
+    {
+        var interceptor = new FakeInterceptor { ForwardLayerError = "The parameter is incorrect." };
+        using var worker = CreateWorker(interceptor, isAdmin: true);
+        await StartAndWaitForBootAsync(worker);
+
+        var withoutALimit = worker.GetDiagnosticInfo();
+        _controlPlane.PcLimitHandler!(new WholePcLimit { DownloadBytesPerSecond = 1_048_576 });
+        var withALimit = worker.GetDiagnosticInfo();
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.Null(withoutALimit.Problem);
+        Assert.Equal(ServiceProblemKinds.RoutedTraffic, withALimit.Problem?.Kind);
+        Assert.Contains("The parameter is incorrect.", withALimit.Problem?.Message);
     }
 
     [Fact]
@@ -2086,6 +2235,7 @@ public sealed class EngineWorkerTests : IDisposable
         public FakeInterceptor(Exception? startFailure = null) => StartFailure = startFailure;
 
         public Exception? StartFailure { get; set; }
+        public string? ForwardLayerError { get; init; }
         public bool StartCalled => StartCount > 0;
         public int StartCount { get; private set; }
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);

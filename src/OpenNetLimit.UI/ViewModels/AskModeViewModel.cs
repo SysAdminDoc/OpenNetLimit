@@ -54,6 +54,9 @@ public sealed class AskModeViewModel : INotifyPropertyChanged
     /// <summary>A program that wasn't waiting before is waiting for an answer now.</summary>
     public event Action? AskPromptsArrived;
 
+    /// <summary>An answer went through, but there's more to say about it than the prompt closing does.</summary>
+    public event Action<Notice>? NoticeRaised;
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public AskModeViewModel(
@@ -116,7 +119,7 @@ public sealed class AskModeViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(AskModeEnabled));
         return error is not null
             ? new LimitOutcome(error, IsError: true)
-            : new LimitOutcome(LocalizationManager.Text(AskModeEnabled ? "Ask_TurnedOn" : "Ask_TurnedOff"), IsError: false);
+            : new LimitOutcome(LocalizationManager.Text(AskModeEnabled ? "Ask_TurnedOn" : "Ask_TurnedOff"), IsError: false, reply);
     }
 
     /// <summary>Sends an answer for a waiting program. Returns why it didn't go through, or null.</summary>
@@ -128,6 +131,9 @@ public sealed class AskModeViewModel : INotifyPropertyChanged
         if (RulesViewModel.ErrorOf(reply) is { } error)
             return error;
         ApplyStatusReply(reply);
+        // The answer went through, so the prompt goes. That its rule won't last is said in the app.
+        if (Notice.ForChange(string.Empty, reply) is { NotSaved: true } notSaved)
+            NoticeRaised?.Invoke(notSaved);
         return null;
     }
 

@@ -68,6 +68,13 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public void ShowError(string text) => Notice.Show(new Notice(text, IsError: true));
 
+    /// <summary>Says so when the service made a change it couldn't save, for a change that shows by itself.</summary>
+    private void ShowIfNotSaved(string? reply)
+    {
+        if (ViewModels.Notice.ForChange(string.Empty, reply) is { NotSaved: true } notSaved)
+            Notice.Show(notSaved);
+    }
+
     private string _processSearchText = string.Empty;
     public string ProcessSearchText
     {
@@ -385,6 +392,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             : null;
         _pcLimitCard.Answered(reply, change.ApplyTo(_pcLimitCard.Limit));
         OnPcLimitChanged();
+        ShowIfNotSaved(reply);
     }
 
     private DiagnosticInfo? _engineStatus;
@@ -408,9 +416,10 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             return LocalizationManager.Text("Engine_ConnectionLost");
         if (RulesViewModel.ErrorOf(reply) is { } err)
             return err;
-        return AutoPauseConfig.TryParseJson(reply, out _, out var parseError)
-            ? null
-            : parseError ?? LocalizationManager.Text("Settings_InvalidServiceResponse");
+        if (!AutoPauseConfig.TryParseJson(reply, out _, out var parseError))
+            return parseError ?? LocalizationManager.Text("Settings_InvalidServiceResponse");
+        ShowIfNotSaved(reply);
+        return null;
     }
 
     public ObservableCollection<string> Profiles { get; } = [ProfilesState.DefaultProfileName];
@@ -498,28 +507,39 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         return true;
     }
 
-    public Task<string?> CreateProfileAsync(string name) =>
-        SendProfileCommandAsync($"ADD_PROFILE {JsonSerializer.Serialize(new { name }, JsonOptions)}");
+    /// <summary>
+    /// Switches from the tray, which shows what comes back in a balloon: why it didn't switch, or
+    /// that the switch couldn't be saved. Null when there's nothing to say.
+    /// </summary>
+    public async Task<string?> SwitchProfileAsync(string name)
+    {
+        var (error, reply) = await UseProfileAsync(name);
+        return error ?? (ServiceProblem.NotSavedIn(reply) is { } problem ? ServiceProblemText.Of(problem) : null);
+    }
 
-    public Task<string?> SwitchProfileAsync(string name) =>
+    private Task<(string? Error, string? Reply)> UseProfileAsync(string name) =>
         SendProfileCommandAsync($"USE_PROFILE {JsonSerializer.Serialize(new { name }, JsonOptions)}");
 
-    public Task<string?> DeleteProfileAsync(string name) =>
-        SendProfileCommandAsync($"DELETE_PROFILE {JsonSerializer.Serialize(new { name }, JsonOptions)}");
-
     /// <summary>Makes the profile and switches to it, so its first rule can go in right away.</summary>
+    private async Task<(string? Error, string? Reply)> CreateAndUseProfileAsync(string name)
+    {
+        var created = await SendProfileCommandAsync($"ADD_PROFILE {JsonSerializer.Serialize(new { name }, JsonOptions)}");
+        return created.Error is null ? await UseProfileAsync(name) : created;
+    }
+
     public async Task AddProfileAsync(string name)
     {
-        if ((await CreateProfileAsync(name) ?? await SwitchProfileAsync(name)) is { } error)
-            ShowError(error);
-        else
-            Notice.Show(new Notice(LocalizationManager.Format("Profile_Created", name)));
+        var (error, reply) = await CreateAndUseProfileAsync(name);
+        Notice.Show(ViewModels.Notice.ForChange(error ?? LocalizationManager.Format("Profile_Created", name), reply, isError: error is not null));
     }
 
     public async Task PickProfileAsync(string name)
     {
-        if (await SwitchProfileAsync(name) is { } error)
+        var (error, reply) = await UseProfileAsync(name);
+        if (error is not null)
             ShowError(error);
+        else
+            ShowIfNotSaved(reply);
     }
 
     /// <summary>
@@ -531,27 +551,30 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         if (!CanDeleteActiveProfile)
             return;
         var name = ActiveProfile;
-        if (await DeleteProfileAsync(name) is { } error)
+        var (error, reply) = await SendProfileCommandAsync($"DELETE_PROFILE {JsonSerializer.Serialize(new { name }, JsonOptions)}");
+        if (error is not null)
         {
             ShowError(error);
             return;
         }
-        Notice.Show(new Notice(LocalizationManager.Format("Profile_Deleted", name),
-            ActionText: LocalizationManager.Text("Rules_Undo"), Action: () => RestoreProfileAsync(name)));
+        Notice.Show(ViewModels.Notice.ForChange(LocalizationManager.Format("Profile_Deleted", name), reply) with
+        {
+            ActionText = LocalizationManager.Text("Rules_Undo"),
+            Action = () => RestoreProfileAsync(name)
+        });
     }
 
     private async Task RestoreProfileAsync(string name)
     {
-        if ((await CreateProfileAsync(name) ?? await SwitchProfileAsync(name)) is { } error)
-            ShowError(error);
-        else
-            Notice.Show(new Notice(LocalizationManager.Format("Profile_Restored", name)));
+        var (error, reply) = await CreateAndUseProfileAsync(name);
+        Notice.Show(ViewModels.Notice.ForChange(error ?? LocalizationManager.Format("Profile_Restored", name), reply, isError: error is not null));
     }
 
-    private async Task<string?> SendProfileCommandAsync(string command)
+    /// <summary>Why it didn't go through, or null and the service's reply.</summary>
+    private async Task<(string? Error, string? Reply)> SendProfileCommandAsync(string command)
     {
         if (!CanManageProfiles)
-            return ProfileHint ?? LocalizationManager.Text("Engine_ConnectionLost");
+            return (ProfileHint ?? LocalizationManager.Text("Engine_ConnectionLost"), null);
 
         _profileCommandRunning = true;
         OnProfilesAccessChanged();
@@ -561,13 +584,13 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             if (reply is null)
             {
                 OnDisconnected();
-                return LocalizationManager.Text("Engine_ConnectionLost");
+                return (LocalizationManager.Text("Engine_ConnectionLost"), null);
             }
             if (RulesViewModel.ErrorOf(reply) is { } err)
-                return err;
+                return (err, null);
             ApplyProfilesReply(reply);
             _ = RulesViewModel.RefreshAsync();
-            return null;
+            return (null, reply);
         }
         finally
         {
@@ -711,6 +734,10 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         var previous = _engineStatus;
         _engineStatus = status;
         RulesViewModel.Network = status?.Network;
+        // What couldn't be saved has been since, from here or from onl.
+        if (previous?.Problem?.Kind == ServiceProblemKinds.Change && status is not null
+            && status.Problem?.Kind != ServiceProblemKinds.Change)
+            Notice.DismissNotSaved();
 
         if (announceUnload && status is not null && EnginePause.AfterPoll(previous, status) is { } notice)
             TrayNoticeRaised?.Invoke(notice);
@@ -839,6 +866,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             () => _client.State == ConnectionState.Connected,
             () => EditHint);
         AskMode.PropertyChanged += OnAskModePropertyChanged;
+        AskMode.NoticeRaised += Notice.Show;
 
         _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _pollTimer.Tick += async (_, _) => await PollServiceAsync();
@@ -1505,7 +1533,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             });
     }
 
-    private void ShowLimitOutcome(LimitOutcome outcome) => Notice.Show(new Notice(outcome.Message, outcome.IsError));
+    private void ShowLimitOutcome(LimitOutcome outcome) =>
+        Notice.Show(ViewModels.Notice.ForChange(outcome.Message, outcome.LastWrite, outcome.IsError));
 
     public void ToggleTheme() => ThemeManager.ToggleTheme();
 
@@ -1618,7 +1647,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             ? ThemeManager.GetBrush("WarningBrush")
             : status.State switch
             {
-                ConnectionState.Connected => ThemeManager.GetBrush("SuccessBrush"),
+                ConnectionState.Connected => ThemeManager.GetBrush(status.Problem is null ? "SuccessBrush" : "WarningBrush"),
                 ConnectionState.Connecting => ThemeManager.GetBrush("WarningBrush"),
                 ConnectionState.Error => ThemeManager.GetBrush("DangerBrush"),
                 _ => ThemeManager.GetBrush("MutedTextBrush")

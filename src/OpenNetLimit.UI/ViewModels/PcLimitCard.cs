@@ -1,3 +1,4 @@
+using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
 
 namespace OpenNetLimit.UI.ViewModels;
@@ -69,5 +70,5 @@ internal sealed class PcLimitCard
     /// pass, with what it lacked read as 0, so {"ok":true} showed the limit as off.
     /// </summary>
     private static WholePcLimit? Parse(string? json) =>
-        json is null ? null : WholePcLimit.Parse(json, out _);
+        json is null ? null : WholePcLimit.Parse(ServiceProblem.WithoutNotSaved(json), out _);
 }

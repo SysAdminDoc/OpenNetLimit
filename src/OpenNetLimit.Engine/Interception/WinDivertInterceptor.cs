@@ -102,6 +102,9 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     private volatile bool _isRunning;
     public bool IsRunning => _isRunning;
 
+    /// <inheritdoc/>
+    public string? ForwardLayerError { get; private set; }
+
     /// <summary>
     /// From a start until the stop that closes the handles. The packet loops clear
     /// <see cref="_isRunning"/> when they give up after repeated errors, but the handles stay
@@ -293,9 +296,10 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     /// translates back to the network layer instead, where no process owns it. A PC that can't
     /// open this layer still limits everything else, so a failure costs only routed traffic.
     /// </summary>
-    private static WinDivert? TryOpenForwardHandle()
+    private WinDivert? TryOpenForwardHandle()
     {
         WinDivert? handle = null;
+        ForwardLayerError = null;
         try
         {
             handle = OpenHandle(WinDivert.Layer.NetworkForward, ForwardLayerFlags);
@@ -306,6 +310,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         catch (Exception ex) when (ex is WinDivertOpenException or WinDivertException)
         {
             handle?.Dispose();
+            ForwardLayerError = ex is WinDivertOpenException open ? open.Reason : ex.Message;
             Trace.TraceWarning($"Opening WinDivert's forward layer failed, so routed traffic won't count toward the whole-PC limit: {ex.Message}");
             return null;
         }

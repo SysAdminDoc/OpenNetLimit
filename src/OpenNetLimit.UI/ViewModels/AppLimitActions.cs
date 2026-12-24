@@ -7,7 +7,11 @@ using OpenNetLimit.UI.Services;
 namespace OpenNetLimit.UI.ViewModels;
 
 /// <summary>What a change from the app list did, worded for the Applications card.</summary>
-internal sealed record LimitOutcome(string Message, bool IsError);
+/// <param name="LastWrite">
+/// The service's reply to the last change it made, null when nothing was sent. It says whether the
+/// change was saved, and a save has the changes before it in it too.
+/// </param>
+internal sealed record LimitOutcome(string Message, bool IsError, string? LastWrite = null);
 
 /// <summary>
 /// One app a change from the right-click menu goes to: its name for the message, why it's left
@@ -133,7 +137,7 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
             return RuleGone;
         if (RulesViewModel.WriteErrorOf(reply) is { } error)
             return Failed(error);
-        return Done(hadLimit ? "AppLimit_Changed" : "AppLimit_Set", RuleRow.TargetOf(rule), RuleRow.LimitOf(rule));
+        return Done(hadLimit ? "AppLimit_Changed" : "AppLimit_Set", RuleRow.TargetOf(rule), RuleRow.LimitOf(rule)) with { LastWrite = reply };
     }
 
     /// <summary>
@@ -195,7 +199,7 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
             return RuleGone;
         if (RulesViewModel.WriteErrorOf(reply) is { } error)
             return Failed(error);
-        return Done("AppLimit_Removed", own is null ? processName : RuleRow.TargetOf(own));
+        return Done("AppLimit_Removed", own is null ? processName : RuleRow.TargetOf(own)) with { LastWrite = reply };
     }
 
     /// <summary>
@@ -212,9 +216,10 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
 
         var block = LimitMenu.NewOwn(processName, processPath, RuleAction.Block);
         block.Priority = LimitMenu.OrderAbove(rules, processName, processPath);
-        if (RulesViewModel.WriteErrorOf(await send("ADD_RULE " + JsonSerializer.Serialize(block, JsonOptions))) is { } error)
+        var reply = await send("ADD_RULE " + JsonSerializer.Serialize(block, JsonOptions));
+        if (RulesViewModel.WriteErrorOf(reply) is { } error)
             return Failed(error);
-        return Done("AppLimit_Blocked", RuleRow.TargetOf(block));
+        return Done("AppLimit_Blocked", RuleRow.TargetOf(block)) with { LastWrite = reply };
     }
 
     /// <summary>
@@ -277,16 +282,17 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
         }
         commands.AddRange(ownBlocks.Select(r => $"REMOVE_RULE {r.Id}"));
 
+        string? reply = null;
         foreach (var command in commands)
         {
             // An update comes first, so a rule deleted elsewhere is found before anything changed.
-            var reply = await send(command);
+            reply = await send(command);
             if (command.StartsWith("UPDATE_RULE ", StringComparison.Ordinal) && RulesViewModel.IsRuleGone(reply))
                 return RuleGone;
             if (RulesViewModel.WriteErrorOf(reply) is { } error)
                 return Failed(error);
         }
-        return Done("AppLimit_Unblocked", processName);
+        return Done("AppLimit_Unblocked", processName) with { LastWrite = reply };
     }
 
     /// <summary>
@@ -356,7 +362,7 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
             return RuleGone;
         if (RulesViewModel.WriteErrorOf(reply) is { } error)
             return Failed(error);
-        return Done("AppLimit_Priority", processName, PriorityName(priority));
+        return Done("AppLimit_Priority", processName, PriorityName(priority)) with { LastWrite = reply };
     }
 
     /// <summary>
@@ -399,26 +405,29 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
         var removed = new List<BandwidthRule>();
         var refused = new List<BandwidthRule>();
         string? firstError = null;
+        string? lastWrite = null;
         foreach (var rule in targets)
         {
-            if (RulesViewModel.WriteErrorOf(await send($"REMOVE_RULE {rule.Id}")) is { } error)
+            var reply = await send($"REMOVE_RULE {rule.Id}");
+            if (RulesViewModel.WriteErrorOf(reply) is { } error)
             {
                 firstError ??= error;
                 refused.Add(rule);
             }
             else
             {
+                lastWrite = reply;
                 removed.Add(rule);
             }
         }
 
         if (firstError is null)
-            return Done(removed.Count == 1 ? "AppLimit_Removed" : "AppLimit_RemovedMany", Names(removed));
+            return Done(removed.Count == 1 ? "AppLimit_Removed" : "AppLimit_RemovedMany", Names(removed)) with { LastWrite = lastWrite };
         if (removed.Count == 0)
             return Failed(firstError);
         return new LimitOutcome(
             LocalizationManager.Format("AppLimit_RemovedSome", Names(removed), Names(refused), firstError),
-            IsError: true);
+            IsError: true, lastWrite);
     }
 
     /// <summary>
@@ -437,9 +446,11 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
         var changed = new List<string>();
         var unchanged = new List<string>();
         string? firstError = null;
+        string? lastWrite = null;
         foreach (var app in apps)
         {
             var outcome = app.LeftAlone is { } reason ? Failed(reason) : await app.Change();
+            lastWrite = outcome.LastWrite ?? lastWrite;
             if (outcome.IsError)
             {
                 firstError ??= outcome.Message;
@@ -452,10 +463,10 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
         }
 
         if (firstError is null)
-            return new LimitOutcome(LocalizationManager.Format(manyKey, Names(changed), detail ?? string.Empty), IsError: false);
+            return new LimitOutcome(LocalizationManager.Format(manyKey, Names(changed), detail ?? string.Empty), IsError: false, lastWrite);
         if (changed.Count == 0)
-            return Failed(firstError);
-        return new LimitOutcome(LocalizationManager.Format(someKey, Names(changed), Names(unchanged), firstError), IsError: true);
+            return Failed(firstError) with { LastWrite = lastWrite };
+        return new LimitOutcome(LocalizationManager.Format(someKey, Names(changed), Names(unchanged), firstError), IsError: true, lastWrite);
     }
 
     /// <summary>The rules the service has, or why they couldn't be read.</summary>

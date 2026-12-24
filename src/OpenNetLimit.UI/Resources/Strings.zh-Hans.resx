@@ -616,4 +616,8 @@
   <data name="Chart_LiveEmpty" xml:space="preserve"><value>这里显示最近一分钟的流量。</value></data>
   <data name="Rules_CapBlocks" xml:space="preserve"><value>已封禁，流量上限已用完</value></data>
   <data name="Rules_CapSlows" xml:space="preserve"><value>最高 {0}，流量上限已用完</value></data>
+  <data name="Problem_NotSaved" xml:space="preserve"><value>所做的更改已生效，但无法保存到 {0}，重启后会丢失：{1}</value></data>
+  <data name="Problem_QuotaUse" xml:space="preserve"><value>无法将各流量上限的已用量保存到 {0}，重启后会恢复为较早的数值：{1}</value></data>
+  <data name="Problem_History" xml:space="preserve"><value>无法将应用的流量用量写入 {0}，「历史」中会缺少这部分：{1}</value></data>
+  <data name="Problem_RoutedTraffic" xml:space="preserve"><value>此电脑为其他设备转发的流量未计入全机限速，因为 OpenNetLimit 无法监视它：{0}</value></data>
 </root>

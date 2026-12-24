@@ -76,6 +76,31 @@ public sealed class CliEngineControlTests
         Assert.Contains("didn't start. Close wireguard.exe.", _error.ToString());
     }
 
+    private const string NotSaved = """
+        {"ok":true,"id":"6a0c0d0e-0000-0000-0000-000000000000","notSaved":{"kind":"change","file":"C:\\ProgramData\\OpenNetLimit\\rules.json",
+         "reason":"Access to the path is denied.","message":"What you changed is in force but couldn't be saved to C:\\ProgramData\\OpenNetLimit\\rules.json, so a restart will lose it: Access to the path is denied."}}
+        """;
+
+    [Fact]
+    public void AChangeThatCouldntBeSaved_ExitsTwoAndSaysWhy()
+    {
+        var code = Cli.ChangeOutcome(succeeded: true, NotSaved, _error);
+
+        Assert.Equal(2, code);
+        Assert.Equal(@"Warning: What you changed is in force but couldn't be saved to C:\ProgramData\OpenNetLimit\rules.json, "
+            + "so a restart will lose it: Access to the path is denied.", _error.ToString().TrimEnd());
+    }
+
+    [Theory]
+    [InlineData(true, """{"ok":true}""", 0)]
+    [InlineData(true, "OK", 0)]
+    [InlineData(false, """{"error":"rule not found"}""", 1)]
+    public void AChangeThatWasSavedOrTurnedDown_ExitsAsItDid(bool succeeded, string body, int expected)
+    {
+        Assert.Equal(expected, Cli.ChangeOutcome(succeeded, body, _error));
+        Assert.Empty(_error.ToString());
+    }
+
     [Theory]
     [InlineData("not json")]
     [InlineData("[1,2]")]

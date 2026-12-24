@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Threading;
+using OpenNetLimit.Core.IPC;
+using OpenNetLimit.UI.Services;
 
 namespace OpenNetLimit.UI.ViewModels;
 
@@ -9,6 +11,7 @@ namespace OpenNetLimit.UI.ViewModels;
 /// <param name="ActionText">What the button beside it says, such as Undo.</param>
 /// <param name="Stays">Work still going on, so it's up until the outcome takes its place.</param>
 /// <param name="StillStands">Whether the button still has something to do. With it, the notice comes back after another covered it.</param>
+/// <param name="NotSaved">It says a change couldn't be saved, which stops being so once a later save works.</param>
 public sealed record Notice(
     string Text,
     bool IsError = false,
@@ -16,7 +19,23 @@ public sealed record Notice(
     string? ActionText = null,
     Func<Task>? Action = null,
     bool Stays = false,
-    Func<bool>? StillStands = null);
+    Func<bool>? StillStands = null,
+    bool NotSaved = false)
+{
+    /// <summary>
+    /// How a change went that the service made: <paramref name="done"/>, or, when the service's
+    /// <paramref name="reply"/> says it couldn't save it, that a restart will lose it. That takes
+    /// the place of the word that it's done, which would leave the user thinking it's for good.
+    /// </summary>
+    /// <param name="isError">Part of it didn't go through, so <paramref name="done"/> says which and stays.</param>
+    internal static Notice ForChange(string done, string? reply, bool isError = false)
+    {
+        if (ServiceProblem.NotSavedIn(reply) is not { } problem)
+            return new Notice(done, isError);
+        var text = ServiceProblemText.Of(problem);
+        return new Notice(isError ? $"{done} {text}" : text, IsError: true, NotSaved: true);
+    }
+}
 
 /// <summary>
 /// The one line beside the tabs that says how things turned out, for every tab. The latest takes
@@ -84,6 +103,16 @@ public sealed class NoticeViewModel : INotifyPropertyChanged
     public void DismissError()
     {
         if (IsError)
+            Dismiss();
+    }
+
+    /// <summary>
+    /// A later save worked, and it has the earlier changes in it, so nothing is lost anymore. One
+    /// with an Undo stays for that.
+    /// </summary>
+    public void DismissNotSaved()
+    {
+        if (_current is { NotSaved: true, Action: null })
             Dismiss();
     }
 

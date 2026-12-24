@@ -13,6 +13,9 @@ public interface IPacketInterceptor : IDisposable
     long TotalSent { get; }
     IReadOnlyList<object> GetRecentConnectionLog(int maxCount);
 
+    /// <summary>Why the traffic the PC routes for others can't be read, or null when it can.</summary>
+    string? ForwardLayerError => null;
+
     /// <summary>The open connections of one process, or of every process when it's null.</summary>
     IReadOnlyList<OpenConnection> GetOpenConnections(uint? processId) => [];
 }

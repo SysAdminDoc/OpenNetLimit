@@ -615,4 +615,8 @@
   <data name="Chart_LiveEmpty" xml:space="preserve"><value>The last minute of traffic shows up here.</value></data>
   <data name="Rules_CapBlocks" xml:space="preserve"><value>Blocked, data cap used up</value></data>
   <data name="Rules_CapSlows" xml:space="preserve"><value>At most {0}, data cap used up</value></data>
+  <data name="Problem_NotSaved" xml:space="preserve"><value>What you changed is in force but couldn't be saved to {0}, so a restart will lose it: {1}</value></data>
+  <data name="Problem_QuotaUse" xml:space="preserve"><value>How much of each data cap is used couldn't be saved to {0}, so a restart would bring back an older count: {1}</value></data>
+  <data name="Problem_History" xml:space="preserve"><value>What apps used couldn't be written to {0}, so History leaves it out: {1}</value></data>
+  <data name="Problem_RoutedTraffic" xml:space="preserve"><value>Traffic this PC passes on for other devices doesn't count toward the whole-PC limit, because OpenNetLimit can't watch it: {0}</value></data>
 </root>

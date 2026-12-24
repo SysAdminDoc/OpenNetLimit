@@ -275,11 +275,15 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     /// Reloads after a change and says it's done. When the reload fails, both show: the change
     /// went through, and the list may be out of date.
     /// </summary>
+    /// <param name="reply">The service's answer to the change. When it couldn't save it, that shows instead.</param>
     /// <param name="offerUndo">Puts Undo beside the message, for a delete.</param>
-    private async Task ReloadAfterChangeAsync(string done, bool offerUndo = false)
+    private async Task ReloadAfterChangeAsync(string done, string? reply, bool offerUndo = false)
     {
+        var outcome = Notice.ForChange(done, reply);
         if (await ReloadAsync() is { } error)
-            ShowError($"{done} {error}", offerUndo);
+            ShowError($"{outcome.Text} {error}", offerUndo, notSaved: outcome.NotSaved);
+        else if (outcome.NotSaved)
+            ShowError(outcome.Text, offerUndo, notSaved: true);
         else
             ShowInfo(done, offerUndo);
     }
@@ -331,7 +335,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         if (error is not null)
             return error;
         _undo = null;
-        await ReloadAfterChangeAsync(LocalizationManager.Format(isNew ? "Rules_Added" : "Rules_Saved", RuleRow.TargetOf(rule)));
+        await ReloadAfterChangeAsync(LocalizationManager.Format(isNew ? "Rules_Added" : "Rules_Saved", RuleRow.TargetOf(rule)), reply);
         return null;
     }
 
@@ -355,7 +359,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
             return;
         }
         _undo = null;
-        await ReloadAfterChangeAsync(LocalizationManager.Format(enabled ? "Rules_TurnedOn" : "Rules_TurnedOff", row.Target));
+        await ReloadAfterChangeAsync(LocalizationManager.Format(enabled ? "Rules_TurnedOn" : "Rules_TurnedOff", row.Target), reply);
     }
 
     /// <summary>Whether the service answered an update with <see cref="IpcProtocol.RuleNotFound"/>.</summary>
@@ -394,8 +398,8 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     /// <summary>Deletes right away. The notice offers to put it back.</summary>
     public async Task DeleteRuleAsync(RuleRow row)
     {
-        var error = await SendWriteAsync($"REMOVE_RULE {row.Rule.Id}");
-        if (error is not null)
+        var reply = await _send($"REMOVE_RULE {row.Rule.Id}");
+        if (WriteErrorOf(reply) is { } error)
         {
             ShowError(error);
             return;
@@ -403,15 +407,15 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         var removed = row.Rule.Clone();
         SetUndo(async () =>
         {
-            var undoError = await SendWriteAsync($"ADD_RULE {JsonSerializer.Serialize(removed, JsonOptions)}");
-            if (undoError is not null)
+            var undone = await _send($"ADD_RULE {JsonSerializer.Serialize(removed, JsonOptions)}");
+            if (WriteErrorOf(undone) is { } undoError)
             {
                 ShowError(undoError);
                 return;
             }
-            await ReloadAfterChangeAsync(LocalizationManager.Format("Rules_Restored", row.Target));
+            await ReloadAfterChangeAsync(LocalizationManager.Format("Rules_Restored", row.Target), undone);
         });
-        await ReloadAfterChangeAsync(LocalizationManager.Format("Rules_Deleted", row.Target), offerUndo: true);
+        await ReloadAfterChangeAsync(LocalizationManager.Format("Rules_Deleted", row.Target), reply, offerUndo: true);
     }
 
     public async Task<string?> SaveAlertAsync(BandwidthAlertRule alert, bool isNew)
@@ -424,14 +428,14 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         if (error is not null)
             return error;
         _undo = null;
-        await ReloadAfterChangeAsync(LocalizationManager.Format(isNew ? "Alerts_Added" : "Alerts_Saved", AlertRow.NameOf(alert)));
+        await ReloadAfterChangeAsync(LocalizationManager.Format(isNew ? "Alerts_Added" : "Alerts_Saved", AlertRow.NameOf(alert)), reply);
         return null;
     }
 
     public async Task DeleteAlertAsync(AlertRow row)
     {
-        var error = await SendWriteAsync($"REMOVE_ALERT_RULE {row.Alert.Id}");
-        if (error is not null)
+        var reply = await _send($"REMOVE_ALERT_RULE {row.Alert.Id}");
+        if (WriteErrorOf(reply) is { } error)
         {
             ShowError(error);
             return;
@@ -439,15 +443,15 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         var removed = row.Alert;
         SetUndo(async () =>
         {
-            var undoError = await SendWriteAsync($"ADD_ALERT_RULE {JsonSerializer.Serialize(removed, JsonOptions)}");
-            if (undoError is not null)
+            var undone = await _send($"ADD_ALERT_RULE {JsonSerializer.Serialize(removed, JsonOptions)}");
+            if (WriteErrorOf(undone) is { } undoError)
             {
                 ShowError(undoError);
                 return;
             }
-            await ReloadAfterChangeAsync(LocalizationManager.Format("Alerts_Restored", row.Name));
+            await ReloadAfterChangeAsync(LocalizationManager.Format("Alerts_Restored", row.Name), undone);
         });
-        await ReloadAfterChangeAsync(LocalizationManager.Format("Alerts_Deleted", row.Name), offerUndo: true);
+        await ReloadAfterChangeAsync(LocalizationManager.Format("Alerts_Deleted", row.Name), reply, offerUndo: true);
     }
 
     public async Task UndoAsync()
@@ -509,14 +513,14 @@ public sealed class RulesViewModel : INotifyPropertyChanged
             ShowError(LocalizationManager.Text("Rules_ImportTooBig"));
             return;
         }
-        var error = await SendWriteAsync(command);
-        if (error is not null)
+        var reply = await _send(command);
+        if (WriteErrorOf(reply) is { } error)
         {
             ShowError(error);
             return;
         }
         _undo = null;
-        await ReloadAfterChangeAsync(LocalizationManager.Format("Rules_Imported", rules.Count, Path.GetFileName(path)));
+        await ReloadAfterChangeAsync(LocalizationManager.Format("Rules_Imported", rules.Count, Path.GetFileName(path)), reply);
     }
 
     /// <summary>Takes in a QUOTAS reply that came while the rules were on screen. The rows follow on the next <see cref="ShowRulesThatRanOut"/>.</summary>
@@ -585,9 +589,6 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         OnEmptyListsChanged();
     }
 
-    /// <summary>Sends a change. Returns what went wrong, or null when the service said ok.</summary>
-    private async Task<string?> SendWriteAsync(string command) => WriteErrorOf(await _send(command));
-
     /// <summary>
     /// What went wrong with a change, from the service's reply to it, or null when it said ok.
     /// A reply that's neither ok nor an error counts as the change not going through.
@@ -612,25 +613,25 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         RaiseNotice(offerUndo, detail);
     }
 
-    private void ShowError(string text, bool offerUndo = false, bool notice = true)
+    private void ShowError(string text, bool offerUndo = false, bool notice = true, bool notSaved = false)
     {
         MessageIsError = true;
         Message = text;
         OnPropertyChanged(nameof(CanUndo));
         if (notice)
-            RaiseNotice(offerUndo, detail: null);
+            RaiseNotice(offerUndo, detail: null, notSaved);
     }
 
-    private void RaiseNotice(bool offerUndo, string? detail)
+    private void RaiseNotice(bool offerUndo, string? detail, bool notSaved = false)
     {
         if (!offerUndo || !CanUndo)
         {
-            NoticeRaised?.Invoke(new Notice(Message, MessageIsError, detail));
+            NoticeRaised?.Invoke(new Notice(Message, MessageIsError, detail, NotSaved: notSaved));
             return;
         }
         var undo = _undo;
         NoticeRaised?.Invoke(new Notice(Message, MessageIsError, detail, LocalizationManager.Text("Rules_Undo"), UndoAsync,
-            StillStands: () => CanUndo && ReferenceEquals(_undo, undo)));
+            StillStands: () => CanUndo && ReferenceEquals(_undo, undo), NotSaved: notSaved));
     }
 
     /// <summary>

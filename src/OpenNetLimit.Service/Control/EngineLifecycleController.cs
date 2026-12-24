@@ -449,6 +449,7 @@ internal sealed class EngineLifecycleController
             AutoPausedByProcess = paused ? _autoPausedByProcess : null,
             DriverLoadedReason = paused ? driverLoadedReason : null,
             ChangesRefused = _controlPlane.ChangesRefused,
+            Problem = _controlPlane.SaveProblems.Newest ?? RoutedTrafficProblem(running),
             ActiveFlows = running ? _flowTracker.GetActiveConnections().Count : 0,
             ActiveRules = _ruleEngine.GetAllRules().Count(rule => rule.IsActiveNow(network, activeProfile)),
             ActiveProfile = activeProfile,
@@ -460,6 +461,15 @@ internal sealed class EngineLifecycleController
             PacketsBlocked = _interceptor.TotalBlocked
         };
     }
+
+    /// <summary>
+    /// Only the whole-PC limit counts traffic the PC routes for others, so without one there's
+    /// nothing wrong to report.
+    /// </summary>
+    private ServiceProblem? RoutedTrafficProblem(bool running) =>
+        running && _interceptor.ForwardLayerError is { } reason && !_controlPlane.GetPcLimit().IsOff
+            ? ServiceProblem.Of(ServiceProblemKinds.RoutedTraffic, file: null, reason)
+            : null;
 
     public static string DescribeStartFailure(Exception ex) => ex switch
     {

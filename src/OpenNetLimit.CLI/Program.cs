@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using OpenNetLimit.Core;
 using OpenNetLimit.Core.Diagnostics;
+using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
 
 namespace OpenNetLimit.CLI;
@@ -948,7 +949,7 @@ public static class Program
         var json = body is string s ? s : JsonSerializer.Serialize(body, JsonOptions);
         var (succeeded, responseBody) = await SendWithPipeFallbackAsync(HttpMethod.Post, path, json);
         PrintFormatted(responseBody);
-        return succeeded ? 0 : 1;
+        return ChangeOutcome(succeeded, responseBody, Console.Error);
     }
 
     private static async Task<int> PutJson(string path, object body)
@@ -956,7 +957,7 @@ public static class Program
         var json = JsonSerializer.Serialize(body, JsonOptions);
         var (succeeded, responseBody) = await SendWithPipeFallbackAsync(HttpMethod.Put, path, json);
         PrintFormatted(responseBody);
-        return succeeded ? 0 : 1;
+        return ChangeOutcome(succeeded, responseBody, Console.Error);
     }
 
     private static Task<(bool Succeeded, string Body)> PostEmpty(string path) =>
@@ -966,7 +967,21 @@ public static class Program
     {
         var (succeeded, body) = await SendWithPipeFallbackAsync(HttpMethod.Delete, path, null);
         PrintFormatted(body);
-        return succeeded ? 0 : 1;
+        return ChangeOutcome(succeeded, body, Console.Error);
+    }
+
+    /// <summary>
+    /// 0 when a change is made and saved, 1 when it was turned down, and 2 when it's in force but
+    /// the service couldn't save it. Why goes to stderr, with the file.
+    /// </summary>
+    internal static int ChangeOutcome(bool succeeded, string body, TextWriter error)
+    {
+        if (!succeeded)
+            return 1;
+        if (ServiceProblem.NotSavedIn(body) is not { } problem)
+            return 0;
+        error.WriteLine($"Warning: {problem.Message}");
+        return 2;
     }
 
     /// <summary>
@@ -1120,6 +1135,8 @@ public static class Program
                                               prompt. Needs an Administrator terminal
               api-key set --generate          Make a random key, save it and print it once
               api-key clear                   Remove the saved key
+
+            A change that's in force but couldn't be saved exits 2 and says why. A restart loses it.
 
             Environment:
               OPENNETLIMIT_API_URL            REST API base URL (default: http://127.0.0.1:47719)

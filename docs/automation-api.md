@@ -46,6 +46,8 @@ The release ZIP includes `onl.exe`.
 
 `onl` uses everything you type or does nothing. An option a command doesn't have, one with no value after it, one given twice (only `--network` repeats) or a stray word ends in an error and exit code 1, so a mistyped `--port` can't leave you with a rule on all of an app's traffic. Put quotes around a value with spaces in it.
 
+A change that's in force but couldn't be saved ends in a warning on stderr that names the file, and exit code 2. A restart loses that change. The app shows the same in place of its usual confirmation, and keeps it above the tabs until a later save works.
+
 `--service` takes a Windows service's short name (the one `sc query` and Task Manager's Services tab show, like `BITS`, `DoSvc` or `wuauserv`) in place of `--process`. Give one of them, never both. The rule follows the service into whichever `svchost.exe` Windows runs it in. When the svchost holding it also runs a service Windows needs to stay online (DNS, DHCP, RPC, the firewall and the like), the rule is kept but nothing in that svchost is limited. A rule on `svchost` by name, or on one of those networking services, is refused with the reason.
 
 A rule covers all of an app's traffic unless you narrow it:
@@ -123,6 +125,14 @@ Each caller gets a burst of 100 requests, then 50 a second. Every program on the
 The service keeps track of up to 4,096 callers. Once that many are tracked and none of them has been quiet for 10 minutes, a new remote caller gets `429` with `Retry-After: 60`, while programs on this PC always get in. A request whose headers or body don't arrive within 30 seconds is cut off, and one that runs out of time inside the service gets `504`.
 
 A service that couldn't load its rules (it isn't running as administrator) answers changes to `/api/v1/rules`, `/api/v1/alerts/rules` and `/api/v1/pc-limit` with `503` and the reason in `error`. Reads still work.
+
+A change that's in force but couldn't be saved still gets `200` or `201`, with a `notSaved` object beside the usual fields. A restart loses that change. `file` is the file that couldn't be written, `reason` is why, and `message` says both in a sentence:
+
+```json
+{"ok":true,"id":"6a0c0d0e-...","notSaved":{"kind":"change","file":"C:\\ProgramData\\OpenNetLimit\\rules.json","reason":"Access to the path is denied.","message":"What you changed is in force but couldn't be saved to C:\\ProgramData\\OpenNetLimit\\rules.json, so a restart will lose it: Access to the path is denied."}}
+```
+
+Every change can answer that way: rules, alert rules, the whole-PC limit, Ask mode, auto-pause and profiles. The field isn't there when the change was saved. Each save writes the whole file, so the next one that works keeps the earlier changes too. `GET /api/v1/status` has the newest problem that's still open as `problem`, in the same form, or `null`. Its `kind` is `change`, `quotaUse` (how much of the data caps is used couldn't be saved), `history` (traffic history couldn't be written) or `routedTraffic` (traffic the PC routes for others isn't counted toward the whole-PC limit, and `file` is `null`).
 
 `PUT /api/v1/pc-limit` takes `{"downloadBytesPerSecond": 1048576, "uploadBytesPerSecond": 0, "includeLan": false}` and answers with the limit now in effect. Rates are bytes per second, and 0 leaves that direction uncapped. Field names can be in any case. A negative rate, a field it doesn't know, a field given twice (in any mix of cases), a body with no rate in it (`{}` included) or one that isn't a limit at all gets `400` with the reason in `error`, and the limit already set stays.
 

@@ -1045,6 +1045,22 @@ public sealed class PcLimitCardTests
         Assert.Equal(PcLimitText.Scope(card.Limit), card.Hint);
     }
 
+    // A reply with a field it doesn't know isn't a limit, so the one sent showed instead. Someone
+    // else's change can be in the reply too.
+    [Fact]
+    public void AChangeThatCouldntBeSaved_StillShowsWhatTheServiceSaysItSet()
+    {
+        var card = new PcLimitCard();
+
+        card.Answered("""
+            {"downloadBytesPerSecond":1000000,"uploadBytesPerSecond":0,"includeLan":true,
+             "notSaved":{"kind":"change","file":"pc-limit.json","reason":"The disk is full.","message":"m"}}
+            """, OneMeg);
+
+        Assert.Null(card.Error);
+        Assert.Equal(new WholePcLimit { DownloadBytesPerSecond = 1_000_000, IncludeLan = true }, card.Limit);
+    }
+
     [Theory]
     [InlineData("OK")]
     // Any JSON object read as a limit, with what it lacked as 0, so these showed it as off.

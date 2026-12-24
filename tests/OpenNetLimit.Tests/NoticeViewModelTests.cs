@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.UI;
 using OpenNetLimit.UI.Services;
@@ -33,6 +34,101 @@ public sealed class NoticeViewModelTests
         Assert.False(notice.IsLeaving);
         notice.Dismiss();
     });
+
+    private static readonly ServiceProblem RulesNotSaved =
+        ServiceProblem.Of(ServiceProblemKinds.Change, @"C:\ProgramData\OpenNetLimit\rules.json", "The disk is full.");
+
+    [Fact]
+    public void AChangeThatCouldntBeSaved_StaysUntilALaterSaveWorks() => WpfApp.Run(() =>
+    {
+        using var vm = new MainViewModel();
+        void Polled(ServiceProblem? problem) =>
+            vm.ApplyEngineStatus(new DiagnosticInfo { Running = true, Problem = problem }, announceUnload: true);
+        var notSaved = new Notice("Not saved", IsError: true, NotSaved: true);
+
+        // The poll after the change can have been answered before it.
+        vm.Notice.Show(notSaved);
+        Polled(null);
+        Assert.False(vm.Notice.IsLeaving);
+        Polled(RulesNotSaved);
+        Assert.Equal("Not saved", vm.Notice.Text);
+        Polled(null);
+        Assert.False(vm.Notice.IsVisible);
+
+        // Undo is the only way back to a deleted rule, and another error isn't answered by a save.
+        foreach (var other in new[] { notSaved with { ActionText = "Undo", Action = Nothing }, new Notice("No service", IsError: true) })
+        {
+            vm.Notice.Show(other);
+            Polled(RulesNotSaved);
+            Polled(null);
+            Assert.Equal(other.Text, vm.Notice.Text);
+        }
+        vm.Notice.Clear();
+    });
+
+    [Fact]
+    public void TheStatusStrip_KeepsTheNewestProblemUntilItsGone()
+    {
+        var tracker = new ServiceStatusTracker();
+        var alertsNotSaved = RulesNotSaved with { File = "alerts.json" };
+        string? Strip(DiagnosticInfo status)
+        {
+            tracker.StatusReceived(status);
+            return tracker.Current.ResolveDetail();
+        }
+
+        Assert.Equal(ServiceProblemText.Of(RulesNotSaved), Strip(new DiagnosticInfo { Running = true, Problem = RulesNotSaved }));
+        Assert.Contains(RulesNotSaved.File!, tracker.Current.ResolveDetail());
+        Assert.Equal(ServiceProblemText.Of(alertsNotSaved), Strip(new DiagnosticInfo { Running = true, Problem = alertsNotSaved }));
+        // What's wrong with the engine comes first, and the change still isn't saved.
+        Assert.Equal($"Close wireguard.exe.{Environment.NewLine}{ServiceProblemText.Of(RulesNotSaved)}",
+            Strip(new DiagnosticInfo { Running = false, EngineError = "Close wireguard.exe.", Problem = RulesNotSaved }));
+        Assert.EndsWith(ServiceProblemText.Of(RulesNotSaved), Strip(new DiagnosticInfo { Paused = true, Problem = RulesNotSaved }));
+        Assert.Null(Strip(new DiagnosticInfo { Running = true }));
+    }
+
+    [Fact]
+    public void AServiceProblem_IsWordedInEveryLanguage()
+    {
+        var kinds = new[] { ServiceProblemKinds.Change, ServiceProblemKinds.QuotaUse, ServiceProblemKinds.History, ServiceProblemKinds.RoutedTraffic };
+        var before = LocalizationManager.CurrentCultureCode;
+        try
+        {
+            foreach (var language in new[] { "en", "es", "zh-Hans" })
+            {
+                LocalizationManager.SetCulture(language, save: false);
+                var texts = kinds.Select(kind => ServiceProblemText.Of(ServiceProblem.Of(kind, "the-file", "the reason"))).ToList();
+                Assert.Equal(kinds.Length, texts.Distinct().Count());
+                Assert.All(texts, text => Assert.Contains("the reason", text));
+                Assert.All(texts.SkipLast(1), text => Assert.Contains("the-file", text));
+                // One a newer service sends reads in the service's words.
+                Assert.Equal("Something new.", ServiceProblemText.Of(new ServiceProblem { Kind = "new", Message = "Something new." }));
+            }
+        }
+        finally
+        {
+            LocalizationManager.SetCulture(before, save: false);
+        }
+    }
+
+    [Fact]
+    public async Task AnAskModeAnswerThatCouldntBeSaved_SaysSoInTheApp()
+    {
+        var reply = """{"enabled":true,"pending":[],"notSaved":{"kind":"change","file":"rules.json","reason":"The disk is full.","message":"m"}}""";
+        var ask = new AskModeViewModel(_ => Task.FromResult<string?>(reply), () => true, () => null);
+        var notices = new List<Notice>();
+        ask.NoticeRaised += notices.Add;
+
+        var error = await ask.AnswerAskAsync(new AskAnswer { Id = Guid.NewGuid(), Choice = AskChoice.Block });
+        var turnedOn = await ask.SetAskModeAsync(true);
+
+        // The prompt goes, since the program has its answer.
+        Assert.Null(error);
+        Assert.True(Assert.Single(notices).NotSaved);
+        Assert.Contains("rules.json", notices[0].Text);
+        Assert.False(turnedOn.IsError);
+        Assert.True(Notice.ForChange(turnedOn.Message, turnedOn.LastWrite).NotSaved);
+    }
 
     [Fact]
     public void ANoticeBeingRead_StaysUntilThePointerLeaves() => WpfApp.Run(() =>
