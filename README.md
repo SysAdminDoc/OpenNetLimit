@@ -74,7 +74,7 @@ Once a day the app asks GitHub whether there's a newer release. When there is, a
 
 **Can it get me banned from a game?** Nobody has reported a ban to this project, and I haven't found one that was traced to WinDivert, the driver it uses. Game makers don't publish what their anti-cheat looks for, so I can't promise anything. Some anti-cheats do refuse to run while a packet driver is loaded. [Pause for games](#pause-for-games) takes the driver out of memory before you play, and it can do that on its own for the games you list.
 
-**Why does Windows warn me about the setup?** It isn't signed yet, so SmartScreen says "Windows protected your PC". Compare the file's checksum with the one beside the download first. If they match, select **More info**, then **Run anyway**. Smart App Control, which is on for some Windows 11 PCs, has no such button and blocks the setup. The only way around it is to turn it off for the whole PC, and I wouldn't do that for one app.
+**Why does Windows warn me about the setup?** It isn't signed, so SmartScreen says "Windows protected your PC". Compare the file's checksum with the one beside the download first. If they match, select **More info**, then **Run anyway**. Smart App Control, which is on for some Windows 11 PCs, has no such button and blocks the setup. The only way around it is to turn it off for the whole PC, and I wouldn't do that for one app.
 
 **Where's the official download?** Only at [github.com/SysAdminDoc/OpenNetLimit/releases](https://github.com/SysAdminDoc/OpenNetLimit/releases). There are copies of this repository under other names. I don't make those and can't tell you what's in them.
 
