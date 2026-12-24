@@ -66,7 +66,15 @@ public partial class SettingsDialog : Window
         var enabled = LocalizationManager.Text("Settings_StatusEnabled");
         var disabled = LocalizationManager.Text("Settings_StatusDisabled");
 
-        var vt = diagnostics.VirusTotalConfigured ? configured : notConfigured;
+        var vt = diagnostics switch
+        {
+            { VirusTotalKeySaved: true, VirusTotalConfigured: true } => LocalizationManager.Text("Settings_VirusTotalKeySaved"),
+            { VirusTotalKeySaved: true } => LocalizationManager.Text("Settings_VirusTotalKeySavedOff"),
+            { VirusTotalKeyInEnvironment: true } => LocalizationManager.Text("Settings_VirusTotalKeyInEnvironment"),
+            // A service from before keys could be saved says only that there's one.
+            { VirusTotalConfigured: true } => configured,
+            _ => LocalizationManager.Text("Settings_VirusTotalNoKey")
+        };
         var geo = diagnostics.GeoIpEnabled
             ? (string.IsNullOrWhiteSpace(diagnostics.GeoIpSource) ? enabled : $"{enabled} ({diagnostics.GeoIpSource})")
             // Only a database that was set up and wouldn't load still names a source.

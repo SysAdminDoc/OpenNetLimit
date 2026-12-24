@@ -715,8 +715,10 @@ public class PipeServer
             "GEOIP" => ResolveGeoIp(payload, ct),
             "PAUSE" => Pause(payload, ct),
             "RESUME" => Resume(ct),
-            "SET_API_KEY" => Task.FromResult(SetApiKey(payload)),
-            "CLEAR_API_KEY" => Task.FromResult(ClearApiKey()),
+            "SET_API_KEY" => Task.FromResult(SetKey(payload, "REST API key", _controlPlane.ApiKeys is { } keys ? keys.Set : null)),
+            "CLEAR_API_KEY" => Task.FromResult(ClearKey("REST API key", _controlPlane.ApiKeys is { } keys ? keys.Clear : null)),
+            "SET_VIRUSTOTAL_KEY" => Task.FromResult(SetKey(payload, "VirusTotal key", _controlPlane.VirusTotalKeys is { } keys ? keys.Set : null)),
+            "CLEAR_VIRUSTOTAL_KEY" => Task.FromResult(ClearKey("VirusTotal key", _controlPlane.VirusTotalKeys is { } keys ? keys.Clear : null)),
             "PC_LIMIT" => Task.FromResult(JsonSerializer.Serialize(_controlPlane.GetPcLimit(), JsonOptions)),
             "SET_PC_LIMIT" => Task.FromResult(SetPcLimit(payload)),
             "CHANGE_PC_LIMIT" => Task.FromResult(ChangePcLimit(payload)),
@@ -762,15 +764,18 @@ public class PipeServer
 
     private sealed record PauseRequest(bool StayPaused);
 
-    /// <summary>Saves the REST API key, <c>{"key": "..."}</c>, and uses it from now on. The key itself is never logged.</summary>
-    private string SetApiKey(string payload)
+    /// <summary>
+    /// Saves a key the service keeps, <c>{"key": "..."}</c>, and uses it from now on. The key itself
+    /// is never logged or sent back.
+    /// </summary>
+    private string SetKey(string payload, string name, Func<string?, string>? set)
     {
-        if (_controlPlane.ApiKeys is not { } apiKeys)
-            return ErrorResponse("API key settings unavailable");
+        if (set is null)
+            return ErrorResponse($"{name} settings unavailable");
         string? key;
         try
         {
-            key = JsonSerializer.Deserialize<ApiKeyRequest>(payload, JsonOptions)?.Key;
+            key = JsonSerializer.Deserialize<KeyRequest>(payload, JsonOptions)?.Key;
         }
         catch (JsonException)
         {
@@ -779,8 +784,8 @@ public class PipeServer
         }
         try
         {
-            var message = apiKeys.Set(key);
-            _logger.LogInformation("The REST API key was set over the pipe");
+            var message = set(key);
+            _logger.LogInformation("The {Key} was set over the pipe", name);
             return JsonSerializer.Serialize(new { ok = true, message }, JsonOptions);
         }
         catch (ArgumentException ex)
@@ -789,29 +794,29 @@ public class PipeServer
         }
         catch (InvalidOperationException ex)
         {
-            _logger.LogWarning(ex, "Couldn't save the REST API key");
+            _logger.LogWarning(ex, "Couldn't save the {Key}", name);
             return ErrorResponse($"couldn't save the key: {ex.Message}");
         }
     }
 
-    private string ClearApiKey()
+    private string ClearKey(string name, Func<string>? clear)
     {
-        if (_controlPlane.ApiKeys is not { } apiKeys)
-            return ErrorResponse("API key settings unavailable");
+        if (clear is null)
+            return ErrorResponse($"{name} settings unavailable");
         try
         {
-            var message = apiKeys.Clear();
-            _logger.LogInformation("The saved REST API key was removed over the pipe");
+            var message = clear();
+            _logger.LogInformation("The saved {Key} was removed over the pipe", name);
             return JsonSerializer.Serialize(new { ok = true, message }, JsonOptions);
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
-            _logger.LogWarning(ex, "Couldn't remove the saved REST API key");
+            _logger.LogWarning(ex, "Couldn't remove the saved {Key}", name);
             return ErrorResponse($"couldn't remove the key: {ex.Message}");
         }
     }
 
-    private sealed record ApiKeyRequest(string? Key);
+    private sealed record KeyRequest(string? Key);
 
     private string ExplainRules(string program) =>
         string.IsNullOrWhiteSpace(program)

@@ -40,6 +40,8 @@ The release ZIP includes `onl.exe`.
 ./onl.exe diagnose
 ./onl.exe api-key set --generate
 ./onl.exe api-key clear
+./onl.exe virustotal-key set
+./onl.exe virustotal-key clear
 ```
 
 `--download` and `--upload` take a whole number of KB/s, or a speed that says its unit, like `20Mbps`, `2.5MB/s` or `800kbps`. A capital `B` means bytes and a small `b` means bits. `20mb` and `20MBPS` could mean either, so they're refused with an error that says how to write it. Thousands separators are refused too: write `1500`, not `1,500`. The REST API takes bytes per second. Rule actions accept `Limit`, `Block`, or `Allow`. A process name works with or without `.exe`, so `steam` and `steam.exe` are the same rule.
@@ -105,6 +107,23 @@ The key is never taken on the command line, where any program on the PC can read
 
 Don't put the key in `OPENNETLIMIT_API_KEY` in the service's registry `Environment` value. Every local user can read that value, and the key makes changes over the API that the named pipe takes only from administrators. A service that still finds a key there uses it only when none is saved with `onl api-key set`, and writes a warning to its log and to the Windows Application event log each time it starts, until the variable is gone.
 
+### The VirusTotal key
+
+Looking a program up on VirusTotal takes an API key from your VirusTotal account. Save it from an Administrator terminal the way you save the API key:
+
+```powershell
+# Asks for the key without showing it.
+./onl.exe virustotal-key set
+# Or pipe it in.
+'<your VirusTotal key>' | ./onl.exe virustotal-key set
+# Remove it.
+./onl.exe virustotal-key clear
+```
+
+The service keeps it in the same Windows Credential Manager store, which only the service's account can read, and uses a new key, or stops using a removed one, right away. Nothing sends the key back: the service's status and the app's Settings say only whether one is saved.
+
+`OPENNETLIMIT_VIRUSTOTAL_API_KEY` in the service's environment still works when no key is saved, and it's the less safe way, since every account on the PC can read it there. The service says so in its log and in the Windows Application event log each time it starts, and `onl diagnose` says it too, until the variable is gone.
+
 ### Without an API key
 
 On the PC itself, a prompt run as administrator doesn't need `OPENNETLIMIT_API_KEY`. When the key isn't set and `OPENNETLIMIT_API_URL` points at this PC, a change the API turns away for want of a key goes over the named pipe the desktop app uses, which takes changes from administrators. Reads go the same way when the API is off or not answering. If the pipe turns a change down too, `onl` says on stderr whether you need an administrator prompt or the key. A few requests have no pipe route and still need the API: CSV output, `rules import --replace`, and stats over a span other than the default (`--days`, `--hours` or `--limit`).
@@ -164,7 +183,8 @@ Invoke-RestMethod http://127.0.0.1:47719/api/v1/rules -Headers $headers
 | `OPENNETLIMIT_API_KEY` | Don't set it here. Every local user can read this value, so save the key with `onl api-key set` instead (see [The API key](#the-api-key)). A key saved that way wins over one here. |
 | `OPENNETLIMIT_ENABLE_REMOTE_API=1` | Permits a non-loopback listener when a key is also set. |
 | `OPENNETLIMIT_API_DISABLED=1` | Turns off the HTTP listener. |
-| `OPENNETLIMIT_VIRUSTOTAL_API_KEY` | Enables hash-only VirusTotal lookups. Files are not uploaded. |
+| `OPENNETLIMIT_VIRUSTOTAL_API_KEY` | Enables hash-only VirusTotal lookups. Files are not uploaded. Every account on the PC can read this value, so save the key with `onl virustotal-key set` instead (see [The VirusTotal key](#the-virustotal-key)). A key saved that way wins over one here. |
+| `OPENNETLIMIT_VIRUSTOTAL_DISABLED=1` | Turns VirusTotal lookups off, even with a key saved. |
 | `OPENNETLIMIT_VIRUSTOTAL_CACHE_HOURS` | VirusTotal cache duration. The default is 12 hours. |
 | `OPENNETLIMIT_GEOIP_DB` | Path to a local MaxMind DB / DB-IP Country Lite (`.mmdb`) file for offline IPv4/IPv6 country filtering with zero outbound HTTP calls. Takes precedence over `OPENNETLIMIT_GEOIP_ENABLED`. Placing `dbip-country-lite.mmdb` in `%ProgramData%\OpenNetLimit\` enables offline lookup automatically. |
 | `OPENNETLIMIT_GEOIP_ENABLED=1` | Enables online lookups for public remote IP addresses when no local MMDB database is configured. |

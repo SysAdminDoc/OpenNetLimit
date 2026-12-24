@@ -23,7 +23,9 @@ public static class IpcProtocol
         "PAUSE", "RESUME", "SET_PC_LIMIT", "CHANGE_PC_LIMIT", "SET_ASK_MODE", "ASK_ANSWER", "SET_AUTO_PAUSE",
         "ADD_PROFILE", "USE_PROFILE", "DELETE_PROFILE",
         // The REST API key lets a caller make every change above, so only administrators set it.
-        "SET_API_KEY", "CLEAR_API_KEY"
+        "SET_API_KEY", "CLEAR_API_KEY",
+        // This one is an account's own at VirusTotal, with its own daily allowance.
+        "SET_VIRUSTOTAL_KEY", "CLEAR_VIRUSTOTAL_KEY"
     };
 
     public static bool IsValidCommand(string command) =>

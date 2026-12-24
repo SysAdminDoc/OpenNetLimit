@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 using OpenNetLimit.Core.Diagnostics;
+using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Engine.Interception;
 using Xunit;
 
@@ -155,6 +156,35 @@ public sealed class DiagnoseBundleTests : IDisposable
         var text = await reader.ReadToEndAsync();
         Assert.DoesNotContain("VALORANT-Win64-Shipping", text);
         Assert.Contains("[OMITTED]", text);
+    }
+
+    [Theory]
+    [InlineData(true, false, "Save the key with `onl virustotal-key set`")]
+    [InlineData(true, true, "ignores this one, so remove the variable")]
+    [InlineData(false, true, null)]
+    [InlineData(false, false, null)]
+    public async Task AVirusTotalKeyEveryAccountCanRead_IsACaution_NotAPartLeftOut(bool inEnvironment, bool saved, string? says)
+    {
+        var zipPath = Path.Combine(_tempDir, "readable-key.zip");
+        var status = JsonSerializer.Serialize(new DiagnosticInfo { VirusTotalKeyInEnvironment = inEnvironment, VirusTotalKeySaved = saved },
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+        var result = await DiagnoseBundle.CreateAsync(zipPath, includeApps: false, Path.Combine(_tempDir, "no-data"),
+            (endpoint, _) => Task.FromResult<string?>(endpoint == "/api/v1/status" ? status : null), Quiet());
+
+        Assert.DoesNotContain(result.Warnings, warning => warning.Contains("VirusTotal"));
+        using var zip = ZipFile.OpenRead(zipPath);
+        using var manifest = JsonDocument.Parse(Read(zip, "manifest.json"));
+        var listed = manifest.RootElement.GetProperty("cautions").EnumerateArray().Select(c => c.GetString()!).ToList();
+        Assert.Equal(result.Cautions, listed);
+        if (says is null)
+        {
+            Assert.Empty(result.Cautions);
+            return;
+        }
+        var caution = Assert.Single(result.Cautions);
+        Assert.Contains("every account on this PC can read the VirusTotal key", caution);
+        Assert.Contains(says, caution);
     }
 
     [Fact]

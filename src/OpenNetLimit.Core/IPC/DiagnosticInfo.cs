@@ -62,6 +62,15 @@ public class DiagnosticInfo
 
     // Non-secret integration status indicators displayed in the UI Settings dialog.
     public bool VirusTotalConfigured { get; set; }
+
+    /// <summary>Whether the VirusTotal key in use was saved with <c>onl virustotal-key set</c>.</summary>
+    public bool VirusTotalKeySaved { get; set; }
+
+    /// <summary>
+    /// Whether the service's environment holds a VirusTotal key, in use or not. Every account on the
+    /// PC can read it there.
+    /// </summary>
+    public bool VirusTotalKeyInEnvironment { get; set; }
     public bool GeoIpEnabled { get; set; }
     public string? GeoIpSource { get; set; }
     public bool ApiKeyConfigured { get; set; }

@@ -33,17 +33,24 @@ public sealed class VirusTotalVerifier : IProcessVerifier, IDisposable
             Timeout = TimeSpan.FromSeconds(15)
         };
         _ownsHttpClient = httpClient is null;
+        // The service makes one verifier, as it starts.
+        if (options.EnvironmentKeyWarning() is { } warning)
+            _logger.LogWarning("{Warning}", warning);
     }
 
     public async Task<ProcessVerificationInfo> VerifyFileAsync(string processPath, CancellationToken ct = default)
     {
-        if (!_options.IsConfigured)
+        // Read once: `onl virustotal-key clear` can take it away while the file is hashed.
+        var apiKey = _options.ApiKey;
+        if (!_options.Enabled || string.IsNullOrWhiteSpace(apiKey))
         {
             return new ProcessVerificationInfo
             {
                 ProcessPath = processPath,
                 Status = ProcessVerificationStatus.NotConfigured,
-                Error = "OPENNETLIMIT_VIRUSTOTAL_API_KEY is not configured"
+                Error = _options.Enabled
+                    ? "no VirusTotal key is set. Save one with `onl virustotal-key set` in an Administrator terminal"
+                    : "VirusTotal lookups are turned off (OPENNETLIMIT_VIRUSTOTAL_DISABLED)"
             };
         }
 
@@ -104,7 +111,7 @@ public sealed class VirusTotalVerifier : IProcessVerifier, IDisposable
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, $"files/{sha256}");
-            request.Headers.Add("x-apikey", _options.ApiKey);
+            request.Headers.Add("x-apikey", apiKey);
 
             using var response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.NotFound)

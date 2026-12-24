@@ -59,6 +59,7 @@ public static class Program
                 "profile" or "profiles" => await HandleProfiles(args[1..]),
                 "pc-limit" => await HandlePcLimit(args[1..]),
                 "api-key" => await ApiKeyCommand.RunAsync(args[1..], ApiKeyCommand.Terminal.FromConsole(), SendPipeAsync),
+                "virustotal-key" => await ApiKeyCommand.RunAsync(ApiKeyCommand.VirusTotal, args[1..], ApiKeyCommand.Terminal.FromConsole(), SendPipeAsync),
                 "help" or "--help" or "-h" => PrintUsage(),
                 _ => NoSuchCommand(args[0])
             };
@@ -173,6 +174,8 @@ public static class Program
             : "App names/paths and rules were omitted (pass --include-apps to include them).");
         foreach (var warning in result.Warnings)
             Console.Error.WriteLine($"Note: {warning}");
+        foreach (var caution in result.Cautions)
+            Console.Error.WriteLine($"Warning: {caution}");
         return 0;
     }
 
@@ -1156,6 +1159,9 @@ public static class Program
                                               prompt. Needs an Administrator terminal
               api-key set --generate          Make a random key, save it and print it once
               api-key clear                   Remove the saved key
+              virustotal-key set              Save your VirusTotal key the same way, for looking
+                                              programs up by their hash
+              virustotal-key clear            Remove the saved VirusTotal key
 
             A change that's in force but couldn't be saved exits 2 and says why. A restart loses it.
 

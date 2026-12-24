@@ -77,10 +77,11 @@ builder.Services.AddSingleton(services =>
     return new ControlPlaneState
     {
         ApiKeys = new ApiKeySettings(rest),
+        VirusTotalKeys = new VirusTotalKeySettings(vt),
         MayLoadStateFile = dataFolder.MayLoad,
         IntegrationStatusStamper = diag =>
         {
-            diag.VirusTotalConfigured = vt.Enabled && !string.IsNullOrWhiteSpace(vt.ApiKey);
+            vt.Describe(diag);
             var geoResolver = services.GetRequiredService<IGeoIpResolver>();
             if (geoResolver is LocalMmdbGeoIpResolver mmdb)
             {

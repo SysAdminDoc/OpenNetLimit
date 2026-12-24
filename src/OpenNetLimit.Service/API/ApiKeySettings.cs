@@ -90,12 +90,19 @@ public sealed class ApiKeySettings
             return "give a key";
         if (key.Length < MinimumLength)
             return $"the key needs at least {MinimumLength} characters";
-        // It travels in a header, which carries plain printable characters and no spaces.
+        return FitsInAHeader(key) ? null : DoesntFitInAHeader;
+    }
+
+    internal const string DoesntFitInAHeader = "the key can hold letters, digits and symbols, with no spaces";
+
+    /// <summary>A key travels in a header, which carries plain printable characters and no spaces.</summary>
+    internal static bool FitsInAHeader(string key)
+    {
         foreach (var ch in key)
         {
             if (ch is < '!' or > '~')
-                return "the key can hold letters, digits and symbols, with no spaces";
+                return false;
         }
-        return null;
+        return true;
     }
 }

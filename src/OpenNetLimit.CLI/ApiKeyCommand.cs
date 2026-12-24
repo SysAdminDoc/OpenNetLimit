@@ -6,16 +6,28 @@ using OpenNetLimit.Core.IPC;
 namespace OpenNetLimit.CLI;
 
 /// <summary>
-/// <c>onl api-key set</c> and <c>onl api-key clear</c>. The key goes to the service over the
-/// local pipe, which takes it only from an administrator, and the service keeps it where only it
-/// can read it. It's never taken on the command line, where any program can read it.
+/// <c>onl api-key</c> and <c>onl virustotal-key</c>, with <c>set</c> and <c>clear</c>. The key goes
+/// to the service over the local pipe, which takes it only from an administrator, and the service
+/// keeps it where only it can read it. It's never taken on the command line, where any program can
+/// read it.
 /// </summary>
 internal static class ApiKeyCommand
 {
-    internal const string Usage = "Usage: onl api-key set [--generate] | onl api-key clear";
+    /// <summary>One of the keys the service keeps.</summary>
+    /// <param name="Command">What <c>onl</c> calls it.</param>
+    /// <param name="Name">What messages call it.</param>
+    /// <param name="PipeName">What the pipe's SET_ and CLEAR_ commands call it.</param>
+    /// <param name="CanGenerate">Whether <c>--generate</c> can make one, which it can't for another company's key.</param>
+    internal sealed record SavedKey(string Command, string Name, string PipeName, bool CanGenerate)
+    {
+        public string Usage => $"Usage: onl {Command} set{(CanGenerate ? " [--generate]" : string.Empty)} | onl {Command} clear";
 
-    internal const string AdminHint =
-        "Setting or clearing the API key needs administrator rights. Run onl from an Administrator terminal.";
+        public string AdminHint =>
+            $"Setting or clearing the {Name} needs administrator rights. Run onl from an Administrator terminal.";
+    }
+
+    internal static readonly SavedKey Rest = new("api-key", "API key", "API_KEY", CanGenerate: true);
+    internal static readonly SavedKey VirusTotal = new("virustotal-key", "VirusTotal key", "VIRUSTOTAL_KEY", CanGenerate: false);
 
     /// <summary>Where the key comes from and where the answers go. Tests fill it in.</summary>
     internal sealed class Terminal
@@ -41,26 +53,38 @@ internal static class ApiKeyCommand
         };
     }
 
-    internal static async Task<int> RunAsync(string[] args, Terminal terminal,
+    internal static Task<int> RunAsync(string[] args, Terminal terminal,
+        Func<string, CancellationToken, Task<(bool Succeeded, string Body)>> sendPipe, CancellationToken ct = default) =>
+        RunAsync(Rest, args, terminal, sendPipe, ct);
+
+    internal static async Task<int> RunAsync(SavedKey kind, string[] args, Terminal terminal,
         Func<string, CancellationToken, Task<(bool Succeeded, string Body)>> sendPipe, CancellationToken ct = default)
     {
         var verb = args.Length > 0 ? args[0].ToLowerInvariant() : string.Empty;
+        bool generate = kind.CanGenerate && verb == "set" && args is [_, var option] && option.Equals("--generate", StringComparison.OrdinalIgnoreCase);
+        if (args.Length > 1 && !generate)
+        {
+            // Not repeated back: it can be the key itself.
+            if (verb == "set")
+                terminal.Error.WriteLine("Error: a key isn't taken on the command line, where any program can read it. Pipe it in, or type it at the prompt.");
+            terminal.Error.WriteLine(kind.Usage);
+            return 1;
+        }
         string command;
         string? generated = null;
         switch (verb)
         {
             case "set":
-                bool generate = args.Contains("--generate", StringComparer.OrdinalIgnoreCase);
-                var key = generate ? generated = NewKey() : ReadKey(terminal);
+                var key = generate ? generated = NewKey() : ReadKey(kind, terminal);
                 if (key is null)
                     return 1;
-                command = "SET_API_KEY " + JsonSerializer.Serialize(new Dictionary<string, string> { ["key"] = key });
+                command = $"SET_{kind.PipeName} " + JsonSerializer.Serialize(new Dictionary<string, string> { ["key"] = key });
                 break;
             case "clear":
-                command = "CLEAR_API_KEY";
+                command = $"CLEAR_{kind.PipeName}";
                 break;
             default:
-                terminal.Error.WriteLine(Usage);
+                terminal.Error.WriteLine(kind.Usage);
                 return 1;
         }
 
@@ -83,7 +107,7 @@ internal static class ApiKeyCommand
         if (!reply.Succeeded)
         {
             terminal.Error.WriteLine(LocalPipeTransport.IsAdminRefusal(reply.Body)
-                ? AdminHint
+                ? kind.AdminHint
                 : $"Error: {Field(reply.Body, "error") ?? reply.Body}");
             return 1;
         }
@@ -105,7 +129,7 @@ internal static class ApiKeyCommand
     internal static string NewKey() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
 
     /// <summary>The key piped in, or typed twice at a prompt that doesn't show it. Null, with why on stderr, when there's none.</summary>
-    private static string? ReadKey(Terminal terminal)
+    private static string? ReadKey(SavedKey kind, Terminal terminal)
     {
         string? key;
         if (terminal.InputRedirected)
@@ -114,7 +138,7 @@ internal static class ApiKeyCommand
         }
         else
         {
-            key = terminal.ReadHidden("API key: ")?.Trim();
+            key = terminal.ReadHidden($"{kind.Name}: ")?.Trim();
             if (!string.IsNullOrEmpty(key) && terminal.ReadHidden("Type it again: ")?.Trim() != key)
             {
                 terminal.Error.WriteLine("Error: the two keys don't match. Nothing was changed.");
@@ -123,7 +147,9 @@ internal static class ApiKeyCommand
         }
         if (string.IsNullOrEmpty(key))
         {
-            terminal.Error.WriteLine("Error: no key given. Pipe one in, type one at the prompt, or use --generate.");
+            terminal.Error.WriteLine(kind.CanGenerate
+                ? "Error: no key given. Pipe one in, type one at the prompt, or use --generate."
+                : "Error: no key given. Pipe one in, or type one at the prompt.");
             return null;
         }
         return key;

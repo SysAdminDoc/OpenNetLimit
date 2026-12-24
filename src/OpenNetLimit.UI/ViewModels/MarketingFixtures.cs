@@ -21,6 +21,7 @@ internal static class MarketingFixtures
     {
         Running = true,
         VirusTotalConfigured = true,
+        VirusTotalKeySaved = true,
         GeoIpEnabled = true,
         GeoIpSource = "Local MMDB",
         ApiKeyConfigured = true,

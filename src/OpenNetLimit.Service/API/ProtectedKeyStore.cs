@@ -5,9 +5,14 @@ using OpenNetLimit.Service.Storage;
 
 namespace OpenNetLimit.Service.API;
 
+/// <summary>
+/// Keeps the REST API's key and the VirusTotal one in the Credential Manager of the account the
+/// service runs as (LocalSystem), where only that account can read them.
+/// </summary>
 public static class ProtectedKeyStore
 {
     private const string CredentialTarget = "OpenNetLimit/ApiKey";
+    private const string VirusTotalTarget = "OpenNetLimit/VirusTotalApiKey";
     private const int CRED_TYPE_GENERIC = 1;
     private const int CRED_PERSIST_LOCAL_MACHINE = 2;
     private const int ERROR_NOT_FOUND = 1168;
@@ -36,10 +41,14 @@ public static class ProtectedKeyStore
         return key;
     }
 
-    /// <summary>
-    /// Saves the key in the Credential Manager of the account the service runs as (LocalSystem),
-    /// where only that account can read it.
-    /// </summary>
+    public static string? LoadVirusTotalKey() => LoadFromCredentialManager(VirusTotalTarget);
+
+    public static void SaveVirusTotalKey(string apiKey) => SaveToCredentialManager(VirusTotalTarget, apiKey);
+
+    /// <summary>Removes the saved VirusTotal key. One that isn't there is already removed.</summary>
+    public static void DeleteVirusTotalKey() => DeleteFromCredentialManager(VirusTotalTarget);
+
+    /// <summary>Saves the REST API's key.</summary>
     public static void SaveKey(string apiKey)
     {
         SaveToCredentialManager(CredentialTarget, apiKey);

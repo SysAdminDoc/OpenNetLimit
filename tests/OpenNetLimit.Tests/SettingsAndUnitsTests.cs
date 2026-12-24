@@ -222,6 +222,29 @@ public sealed class SettingsAndUnitsTests
         });
     }
 
+    [Theory]
+    [InlineData(true, true, false, "Settings_VirusTotalKeySaved")]
+    [InlineData(true, true, true, "Settings_VirusTotalKeySaved")]
+    [InlineData(false, true, false, "Settings_VirusTotalKeySavedOff")]
+    [InlineData(true, false, true, "Settings_VirusTotalKeyInEnvironment")]
+    // With lookups turned off it's still there for every account to read.
+    [InlineData(false, false, true, "Settings_VirusTotalKeyInEnvironment")]
+    [InlineData(false, false, false, "Settings_VirusTotalNoKey")]
+    // A service from before keys could be saved.
+    [InlineData(true, false, false, "Settings_StatusConfigured")]
+    public void SettingsDialog_SaysWhetherAVirusTotalKeyIsSaved(bool configured, bool saved, bool inEnvironment, string expected)
+    {
+        var (vt, _, _, _) = SettingsDialog.FormatIntegrationStatus(new DiagnosticInfo
+        {
+            VirusTotalConfigured = configured,
+            VirusTotalKeySaved = saved,
+            VirusTotalKeyInEnvironment = inEnvironment
+        });
+
+        Assert.Equal(LocalizationManager.Text(expected), vt);
+        Assert.NotEqual(expected, vt);
+    }
+
     [Fact]
     public void AllSecondaryDialogs_InitializeCleanlyInBothThemes()
     {

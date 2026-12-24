@@ -108,6 +108,7 @@ public static partial class DiagnoseBundle
 
         var entries = new List<string>();
         var warnings = new List<string>();
+        var cautions = new List<string>();
 
         // A file already at the path is replaced, as with any other output file.
         using var archive = new ZipArchive(
@@ -176,8 +177,13 @@ public static partial class DiagnoseBundle
             WriteEntry(archive, "last-selftest.txt", RedactText(Capped(selfTest, MaxSelfTestText)), entries);
 
         // 2. Live service status & whole-PC limit
-        await TryCollectEndpointAsync(archive, "service-status.json", "/api/v1/status",
-            includeApps, fetchEndpoint, entries, warnings, ct);
+        var status = await SafeFetchAsync("/api/v1/status", fetchEndpoint, warnings, ct);
+        if (status is not null)
+        {
+            WriteEntry(archive, "service-status.json", RedactJson(status, includeApps), entries);
+            if (ReadableVirusTotalKey(status) is { } caution)
+                cautions.Add(caution);
+        }
         await TryCollectEndpointAsync(archive, "pc-limit.json", "/api/v1/pc-limit",
             includeApps, fetchEndpoint, entries, warnings, ct);
 
@@ -230,11 +236,35 @@ public static partial class DiagnoseBundle
                 "The PC's name, and account names and SIDs, in event log entries"
             },
             entries,
-            warnings
+            warnings,
+            cautions
         };
         WriteEntry(archive, "manifest.json", JsonSerializer.Serialize(manifest, IndentedJson), entries);
 
-        return new DiagnoseResult(fullOutput, entries, warnings);
+        return new DiagnoseResult(fullOutput, entries, warnings) { Cautions = cautions };
+    }
+
+    /// <summary>What to say when the service's status says its environment holds a VirusTotal key, or null.</summary>
+    private static string? ReadableVirusTotalKey(string status)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(status);
+            if (!IsTrue("virusTotalKeyInEnvironment"))
+                return null;
+            const string readable = "every account on this PC can read the VirusTotal key in OPENNETLIMIT_VIRUSTOTAL_API_KEY. ";
+            return readable + (IsTrue("virusTotalKeySaved")
+                ? "The service uses the saved key and ignores this one, so remove the variable."
+                : "Save the key with `onl virustotal-key set` in an Administrator terminal, then remove the variable and restart the service.");
+
+            bool IsTrue(string name) => doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
+        }
+        catch (JsonException)
+        {
+            // Not a status, and the entry in the bundle shows what it was.
+            return null;
+        }
     }
 
     internal static string RedactText(string input)
@@ -916,6 +946,9 @@ public sealed record DiagnoseResult(
     IReadOnlyList<string> Entries,
     IReadOnlyList<string> Warnings)
 {
+    /// <summary>What the bundle's maker should fix on this PC, unlike <see cref="Warnings"/>, which name the parts left out.</summary>
+    public IReadOnlyList<string> Cautions { get; init; } = [];
+
     /// <summary>The folder the bundle is in, for the app to open.</summary>
     public string Folder => Path.GetDirectoryName(OutputPath)!;
 }

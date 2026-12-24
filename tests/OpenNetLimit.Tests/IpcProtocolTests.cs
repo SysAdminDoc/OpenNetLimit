@@ -34,6 +34,8 @@ public class IpcProtocolTests
     [InlineData("RESUME")]
     [InlineData("SET_API_KEY")]
     [InlineData("CLEAR_API_KEY")]
+    [InlineData("SET_VIRUSTOTAL_KEY")]
+    [InlineData("CLEAR_VIRUSTOTAL_KEY")]
     public void WriteCommands_AreValid_AndRequireAdmin(string command)
     {
         Assert.True(IpcProtocol.IsValidCommand(command));

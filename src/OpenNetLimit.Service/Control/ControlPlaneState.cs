@@ -2,6 +2,7 @@ using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.Engine.Rules;
 using OpenNetLimit.Service.API;
+using OpenNetLimit.Service.Security;
 using OpenNetLimit.Service.Storage;
 
 namespace OpenNetLimit.Service.Control;
@@ -82,6 +83,9 @@ public sealed class ControlPlaneState
 
     /// <summary>Saves or removes the REST API key for <c>onl api-key</c>.</summary>
     public ApiKeySettings? ApiKeys { get; set; }
+
+    /// <summary>Saves or removes the VirusTotal key for <c>onl virustotal-key</c>.</summary>
+    public VirusTotalKeySettings? VirusTotalKeys { get; set; }
 
     /// <summary>Optional hook that stamps non-secret integration status onto <see cref="DiagnosticInfo"/>.</summary>
     public Action<DiagnosticInfo>? IntegrationStatusStamper { get; set; }
