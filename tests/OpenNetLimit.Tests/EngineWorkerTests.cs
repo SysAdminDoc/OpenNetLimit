@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using OpenNetLimit.Core.Diagnostics;
 using OpenNetLimit.Core.Interfaces;
 using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
@@ -26,6 +27,7 @@ public sealed class EngineWorkerTests : IDisposable
     private readonly TrafficMonitor _monitor = new();
     private readonly BandwidthAlertTracker _alerts;
     private readonly ControlPlaneState _controlPlane = new();
+    private IReadOnlyList<DriverBlockEvent> _driverBlocks = [];
     private readonly DriverPreflightTests.FakeDriverService _driver = new();
     private string[] _programsUsingWinDivert = [];
 
@@ -99,6 +101,24 @@ public sealed class EngineWorkerTests : IDisposable
 
         Assert.Equal(1, running);
         Assert.Equal(0, stopped);
+    }
+
+    [Fact]
+    public async Task ADriverWindowsIsGoingToBlock_ShowsInTheStatusOnceTheEngineRuns()
+    {
+        _driverBlocks = DriverBlockWatchTests.Planned();
+        using var worker = CreateWorker(new FakeInterceptor(), isAdmin: true);
+        await StartAndWaitForBootAsync(worker);
+        var pipe = CreatePipe();
+
+        var deadline = DateTime.UtcNow + Timeout;
+        while (_controlPlane.GetDiagnostics().DriverBlockWarnedAt is null && DateTime.UtcNow < deadline)
+            await Task.Delay(10);
+        var status = await pipe.ProcessCommandAsync("STATUS", string.Empty, CancellationToken.None);
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.Contains("\"driverBlockWarnedAt\":\"2026-12-20T08:00:00Z\"", status);
+        Assert.Contains("\"running\":true", status);
     }
 
     [Fact]
@@ -2167,7 +2187,8 @@ public sealed class EngineWorkerTests : IDisposable
             }),
             isRunning: holder => !_closedHolders.Contains(holder.ProcessId)),
             serviceHosts,
-            askGate);
+            askGate,
+            driverBlockWatch: DriverBlockWatchTests.Watch(() => _driverBlocks));
     }
 
     private async Task StartAndWaitForBootAsync(EngineWorker worker)

@@ -338,7 +338,7 @@ public sealed class DialogLayoutTests
 
     private static void InEnglish(Action body) => InLanguage("en", body);
 
-    private static void InLanguage(string language, Action body)
+    internal static void InLanguage(string language, Action body)
     {
         var original = LocalizationManager.CurrentCultureCode;
         try

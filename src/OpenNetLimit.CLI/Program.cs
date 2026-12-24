@@ -40,7 +40,7 @@ public static class Program
         {
             return args[0].ToLowerInvariant() switch
             {
-                "status" => await GetJson("/api/v1/status"),
+                "status" => await ShowStatus(),
                 "snapshot" => await GetJson("/api/v1/snapshot"),
                 "processes" => await GetJson("/api/v1/processes"),
                 "rules" => await HandleRules(args[1..]),
@@ -118,6 +118,27 @@ public static class Program
             return url;
         error.WriteLine($"Error: OPENNETLIMIT_API_URL is '{configured}', which isn't an address like {DefaultBaseUrl}");
         return null;
+    }
+
+    private static async Task<int> ShowStatus()
+    {
+        var (succeeded, body) = await SendWithPipeFallbackAsync(HttpMethod.Get, "/api/v1/status", null);
+        PrintFormatted(body);
+        if (!succeeded)
+            return 1;
+        NotePlannedDriverBlock(body, Console.Error);
+        return 0;
+    }
+
+    /// <summary>
+    /// Says in words what <c>driverBlockWarnedAt</c> in the status means, while the engine runs. It
+    /// goes to stderr, so a script that reads the status still gets only the JSON.
+    /// </summary>
+    internal static void NotePlannedDriverBlock(string statusJson, TextWriter error)
+    {
+        if (TryParseStatus(statusJson, TextWriter.Null, out var status) && IsTrue(status, "running")
+            && Text(status, "driverBlockWarnedAt") is not null)
+            error.WriteLine($"Note: {DriverBlockEvents.PlannedBlockText}");
     }
 
     private static async Task<int> RunDiagnose(string[] args)

@@ -92,7 +92,7 @@ From the ZIP instead: extract it to a permanent folder, run `./Install-Service.p
 
 ### Driver trust note
 
-OpenNetLimit loads the signed WinDivert kernel driver, so Windows requires administrator rights for the service. Some security products flag WinDivert because it is a dual-use network driver. Review the [driver trust and enterprise deployment notes](docs/enterprise-driver-deployment.md) before approving it on a managed PC. If antivirus quarantines `WinDivert64.sys`, the service won't start and its error names the folder the file belongs in. Restore it from quarantine, allow it, and restart the service.
+OpenNetLimit loads the signed WinDivert kernel driver, so Windows requires administrator rights for the service. Some security products flag WinDivert because it is a dual-use network driver. Review the [driver trust and enterprise deployment notes](docs/enterprise-driver-deployment.md) before approving it on a managed PC. If Windows is getting ready to block the driver, the app and `onl status` tell you while your limits still work, and [the same notes](docs/enterprise-driver-deployment.md#windows-plans-to-block-the-driver) say what to do. If antivirus quarantines `WinDivert64.sys`, the service won't start and its error names the folder the file belongs in. Restore it from quarantine, allow it, and restart the service.
 
 ## Everyday use
 

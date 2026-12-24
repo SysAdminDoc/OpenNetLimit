@@ -42,6 +42,21 @@ public static class DriverBlockEvents
     /// <summary>How far back a failed start looks.</summary>
     public static readonly TimeSpan Recent = TimeSpan.FromMinutes(2);
 
+    /// <summary>
+    /// How far back a running engine looks for a block that's still to come. Windows logs it each
+    /// time the driver loads, so an older one is about a driver or a policy that has changed since.
+    /// </summary>
+    public static readonly TimeSpan PlannedBlockWindow = TimeSpan.FromDays(30);
+
+    /// <summary>What a planned block means and what to do about it, for the command line and the logs.</summary>
+    public const string PlannedBlockText =
+        "Windows plans to block the WinDivert driver that OpenNetLimit uses. Limits work for now, but they'll stop once it does. " +
+        "Keep OpenNetLimit up to date. What to do: " + PlannedBlockGuide;
+
+    /// <summary>The driver guide's section about it.</summary>
+    public const string PlannedBlockGuide =
+        "https://github.com/SysAdminDoc/OpenNetLimit/blob/main/docs/enterprise-driver-deployment.md#windows-plans-to-block-the-driver";
+
     private const string Log = "Microsoft-Windows-CodeIntegrity/Operational";
     private const string DriverFile = "WinDivert64.sys";
 
@@ -53,13 +68,15 @@ public static class DriverBlockEvents
     /// <summary>The log is 1 MB unless someone made it bigger, which is fewer entries than this.</summary>
     private const int MostRead = 4000;
 
+    private const string DriverPolicy = "The Windows Driver Policy";
+
     // The names and IDs are in Microsoft's lists:
     // https://learn.microsoft.com/windows/security/application-security/application-control/app-control-for-business/operations/inbox-appcontrol-policies
     // https://support.microsoft.com/windows/hardware/drivers/the-windows-driver-policy
     private static readonly Dictionary<Guid, string> WindowsPolicies = new()
     {
-        [new Guid("8F9CB695-5D48-48D6-A329-7202B44607E3")] = "The Windows Driver Policy",
-        [new Guid("784C4414-79F4-4C32-A6A5-F0FB42A51D0D")] = "The Windows Driver Policy",
+        [new Guid("8F9CB695-5D48-48D6-A329-7202B44607E3")] = DriverPolicy,
+        [new Guid("784C4414-79F4-4C32-A6A5-F0FB42A51D0D")] = DriverPolicy,
         [new Guid("D2BDA982-CCF6-4344-AC5B-0B44427B6816")] = "Microsoft's vulnerable driver blocklist",
         [new Guid("0283AC0F-FFF1-49AE-ADA1-8A933130CAD6")] = "Smart App Control",
         [new Guid("1283AC0F-FFF1-49AE-ADA1-8A933130CAD6")] = "Smart App Control"
@@ -134,6 +151,21 @@ public static class DriverBlockEvents
     }
 
     /// <summary>
+    /// When the Windows Driver Policy last logged that it would have blocked our driver, or null
+    /// when it hasn't, going by <paramref name="events"/> after <see cref="Match"/>. That policy
+    /// watches for some weeks and then blocks by itself. Any other that only watches stays that
+    /// way until someone changes it, so it's no reason for a warning. Neither is one from before
+    /// Windows blocked the driver for real.
+    /// </summary>
+    public static DateTime? PlannedBlock(IReadOnlyList<DriverBlockEvent> events)
+    {
+        var ours = events.Where(e => e.Copy == DriverCopy.Ours).ToList();
+        var planned = ours.Where(e => e.EventId == Audited && KnownName(e) == DriverPolicy).Max(e => (DateTime?)e.TimeUtc);
+        var blocked = ours.Where(e => e.EventId == Blocked).Max(e => (DateTime?)e.TimeUtc);
+        return blocked >= planned ? null : planned;
+    }
+
+    /// <summary>
     /// What stopped the driver, going by <paramref name="recent"/> after <see cref="Match"/>: the
     /// policy an event names, or that there's no such event, which points at antivirus and Memory
     /// Integrity instead. Another program's file is never the reason. An event that doesn't say
@@ -177,6 +209,8 @@ public static class DriverBlockEvents
             return $"The Code Integrity log has no events {SignatureRefused}, {Audited} or {Blocked} about {DriverFile}.";
 
         var text = new StringBuilder();
+        if (PlannedBlock(events) is not null)
+            text.AppendLine(PlannedBlockText).AppendLine();
         foreach (var entry in events)
         {
             var what = entry.EventId switch

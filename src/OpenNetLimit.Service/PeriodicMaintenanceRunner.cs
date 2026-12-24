@@ -8,8 +8,9 @@ namespace OpenNetLimit.Service;
 
 /// <summary>
 /// Runs the service's periodic maintenance loops using <see cref="PeriodicTimer"/> (stats recording
-/// and purging, stale-flow purging, quota checks and resets, schedule boundary reconciliation, and
-/// bandwidth alert updates) with serialized SQLite shutdown flushing and non-overlapping execution.
+/// and purging, stale-flow purging, quota checks and resets, schedule boundary reconciliation,
+/// bandwidth alert updates, and the look for a planned driver block) with serialized SQLite shutdown
+/// flushing and non-overlapping execution.
 /// </summary>
 internal sealed class PeriodicMaintenanceRunner
 {
@@ -30,6 +31,7 @@ internal sealed class PeriodicMaintenanceRunner
     private readonly Func<QuotaTracker?> _getQuotaTracker;
     private readonly Func<RuleReconciler?> _getReconciler;
     private readonly Action<bool> _saveQuotas;
+    private readonly DriverBlockWatch _driverBlockWatch;
     private readonly Func<CancellationToken, Task>? _evaluateAutoPause;
     private readonly ILogger _logger;
 
@@ -48,6 +50,7 @@ internal sealed class PeriodicMaintenanceRunner
         Func<QuotaTracker?> getQuotaTracker,
         Func<RuleReconciler?> getReconciler,
         Action<bool> saveQuotas,
+        DriverBlockWatch driverBlockWatch,
         ILogger logger,
         Func<CancellationToken, Task>? evaluateAutoPause = null)
     {
@@ -59,6 +62,7 @@ internal sealed class PeriodicMaintenanceRunner
         _getQuotaTracker = getQuotaTracker;
         _getReconciler = getReconciler;
         _saveQuotas = saveQuotas;
+        _driverBlockWatch = driverBlockWatch;
         _evaluateAutoPause = evaluateAutoPause;
         _logger = logger;
     }
@@ -94,6 +98,7 @@ internal sealed class PeriodicMaintenanceRunner
         _loops.Add(RunScheduleLoopAsync(ct));
         _loops.Add(RunPeriodicAsync(QuotaResetInterval, CheckQuotaResets, _logger, ct));
         _loops.Add(RunPeriodicAsync(AlertInterval, UpdateAlerts, _logger, ct));
+        _loops.Add(_driverBlockWatch.RunAsync(ct));
         if (_evaluateAutoPause is not null)
             _loops.Add(RunPeriodicAsyncTask(AutoPauseInterval, _evaluateAutoPause, _logger, ct));
     }

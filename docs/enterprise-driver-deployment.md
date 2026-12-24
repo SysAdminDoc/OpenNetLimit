@@ -77,6 +77,20 @@ OpenNetLimit looks this up for you. When the driver is refused, the error in the
 
 To see for yourself, open Event Viewer and go to Applications and Services Logs > Microsoft > Windows > CodeIntegrity > Operational. Event 3077 that names `WinDivert64.sys` in OpenNetLimit's folder and policy `{8F9CB695-5D48-48D6-A329-7202B44607E3}` means it was the Windows Driver Policy. Policy `{D2BDA982-CCF6-4344-AC5B-0B44427B6816}` is the vulnerable driver blocklist. If there's no such event, look at Memory Integrity and your antivirus first.
 
+### Windows plans to block the driver
+
+The Windows Driver Policy only watches at first. The driver loads and your limits work, but Windows writes event 3076 for each driver it would have blocked, and later it starts to block without asking again.
+
+OpenNetLimit looks for that event about its own `WinDivert64.sys` a few seconds after the engine starts, and once a day. When it finds one, the app shows a strip above the tabs, `onl status` adds a note, and `driverBlockWarnedAt` in the status has the time of the newest event.
+
+What to do:
+
+- Install OpenNetLimit updates. A driver that Windows accepts can only reach you in one of them.
+- Install Windows updates. Microsoft keeps a list of older drivers the policy still lets through, and that list changes with them.
+- Don't rely on this PC's limits for anything important until the warning is gone. Once Windows blocks the driver, limits, blocks and data caps stop working. Your internet connection and your saved rules aren't touched.
+
+The warning stays until the service restarts and finds no such event from the last 30 days, so it can outlast the problem by a few weeks.
+
 ### Microsoft Defender quarantine (`Misleading:Win32/Malgent!AMTB`)
 
 Microsoft Defender occasionally quarantines `WinDivert64.sys` or the upstream `WinDivert-2.2.2-A.zip` archive as `Misleading:Win32/Malgent!AMTB` ([WinDivert #411](https://github.com/basil00/WinDivert/issues/411)). If `onl diagnose` reports `WinDivert64.sys status: missing`, check Defender Protection History, verify the file SHA-256 against the table above, and allow only the verified hash or OpenNetLimit's service directory.

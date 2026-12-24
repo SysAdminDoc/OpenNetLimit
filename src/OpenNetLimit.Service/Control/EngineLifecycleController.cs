@@ -23,6 +23,7 @@ internal sealed class EngineLifecycleController
     private readonly DriverUnloader _driverUnloader;
     private readonly ControlPlaneState _controlPlane;
     private readonly StateFileStore _stateStore;
+    private readonly DriverBlockWatch _driverBlockWatch;
     private readonly Action _startBackgroundWork;
     private readonly ILogger _logger;
     private readonly DateTime _startedAt = DateTime.UtcNow;
@@ -64,6 +65,7 @@ internal sealed class EngineLifecycleController
         DriverUnloader driverUnloader,
         ControlPlaneState controlPlane,
         StateFileStore stateStore,
+        DriverBlockWatch driverBlockWatch,
         Action startBackgroundWork,
         ILogger logger)
     {
@@ -73,6 +75,7 @@ internal sealed class EngineLifecycleController
         _driverUnloader = driverUnloader;
         _controlPlane = controlPlane;
         _stateStore = stateStore;
+        _driverBlockWatch = driverBlockWatch;
         _startBackgroundWork = startBackgroundWork;
         _logger = logger;
     }
@@ -450,6 +453,7 @@ internal sealed class EngineLifecycleController
             DriverLoadedReason = paused ? driverLoadedReason : null,
             ChangesRefused = _controlPlane.ChangesRefused,
             Problem = _controlPlane.SaveProblems.Newest ?? RoutedTrafficProblem(running),
+            DriverBlockWarnedAt = _driverBlockWatch.WarnedAt,
             ActiveFlows = running ? _flowTracker.GetActiveConnections().Count : 0,
             ActiveRules = _ruleEngine.GetAllRules().Count(rule => rule.IsActiveNow(network, activeProfile)),
             ActiveProfile = activeProfile,
@@ -529,6 +533,7 @@ internal sealed class EngineLifecycleController
                     _logger.LogWarning("ETW DNS attribution degraded: {Reason}", etwReason);
             }
             CheckWinDivertDriverSignature();
+            _driverBlockWatch.EngineStarted();
             return true;
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

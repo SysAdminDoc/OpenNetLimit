@@ -101,6 +101,28 @@ public sealed class CliEngineControlTests
         Assert.Empty(_error.ToString());
     }
 
+    [Fact]
+    public void Status_WhenWindowsPlansToBlockTheDriver_SaysWhatItMeans()
+    {
+        Cli.NotePlannedDriverBlock("""{"running":true,"driverBlockWarnedAt":"2026-12-20T08:00:00Z"}""", _error);
+
+        Assert.StartsWith("Note: Windows plans to block the WinDivert driver", _error.ToString());
+        Assert.Contains("Limits work for now", _error.ToString());
+        Assert.Contains("docs/enterprise-driver-deployment.md#", _error.ToString());
+    }
+
+    [Theory]
+    [InlineData("""{"running":true,"driverBlockWarnedAt":null}""")]
+    [InlineData("""{"running":false,"driverBlockWarnedAt":"2026-12-20T08:00:00Z"}""")]
+    [InlineData("""{"running":true}""")]
+    [InlineData("not json")]
+    public void Status_WithoutAPlannedBlock_AddsNothing(string body)
+    {
+        Cli.NotePlannedDriverBlock(body, _error);
+
+        Assert.Empty(_error.ToString());
+    }
+
     [Theory]
     [InlineData("not json")]
     [InlineData("[1,2]")]

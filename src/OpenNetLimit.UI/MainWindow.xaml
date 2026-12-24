@@ -138,6 +138,21 @@
             </DockPanel>
         </Border>
 
+        <!-- Windows is going to block the driver. It shares the row above, since only one of the two ever shows. -->
+        <Border Grid.Row="1" x:Name="DriverWarningBanner" Style="{StaticResource Banner}" Padding="14,6"
+                BorderBrush="{DynamicResource WarningBrush}"
+                Visibility="{Binding HasDriverWarning, Converter={StaticResource BoolToVisibility}}">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Left" Text="&#xE7BA;" Style="{StaticResource Glyph}"
+                           Foreground="{DynamicResource WarningBrush}" Margin="0,0,12,0"/>
+                <Button DockPanel.Dock="Right" x:Name="DriverWarningHelp" Content="{loc:Loc DriverWarning_Help}"
+                        Style="{StaticResource CompactButton}" Margin="12,0,0,0" Height="26" MinHeight="26" Padding="10,2"
+                        VerticalAlignment="Center" Click="OnOpenDriverGuide"/>
+                <TextBlock Text="{Binding DriverWarning}" TextWrapping="Wrap" VerticalAlignment="Center"
+                           loc:Announce.Text="{Binding DriverWarning}"/>
+            </DockPanel>
+        </Border>
+
         <Border Grid.Row="2"
                 x:Name="PowerWatchBanner"
                 Visibility="{Binding HasPowerWatch, Converter={StaticResource BoolToVisibility}}">

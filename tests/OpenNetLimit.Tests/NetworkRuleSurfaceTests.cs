@@ -69,6 +69,22 @@ public sealed class NetworkRuleSurfaceTests
         Assert.Contains("\"network\":{\"metered\":true,\"networkNames\":[\"Phone hotspot\"]}", response.Body);
     }
 
+    [Theory]
+    [InlineData(true, "\"driverBlockWarnedAt\":\"2026-12-20T08:00:00Z\"")]
+    [InlineData(false, "\"driverBlockWarnedAt\":null")]
+    public async Task TheStatus_SaysWhenWindowsWarnedItWillBlockTheDriver(bool warned, string expected)
+    {
+        var (_, _, router) = RestApiRouterTests.CreateRouter(configure: plane => plane.DiagnosticProvider = () => new DiagnosticInfo
+        {
+            Running = true,
+            DriverBlockWarnedAt = warned ? new DateTime(2026, 12, 20, 8, 0, 0, DateTimeKind.Utc) : null
+        });
+
+        var response = await Send(router, "GET", "/api/v1/status", string.Empty, key: null);
+
+        Assert.Contains(expected, response.Body);
+    }
+
     [Fact]
     public async Task ThePipe_CarriesTheConditionAndTheNetwork()
     {

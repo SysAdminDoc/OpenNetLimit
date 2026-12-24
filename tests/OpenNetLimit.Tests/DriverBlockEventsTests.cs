@@ -306,13 +306,62 @@ public class DriverBlockEventsTests
     }
 
     [Fact]
+    public void PlannedBlock_IsTheNewestWarningOfTheWindowsDriverPolicy_AboutOurDriver()
+    {
+        var events = Matched(
+            PolicyEvent(3076, WindowsDriverPolicyAudit, "x", time: "2026-12-20T08:00:00.0000000Z"),
+            PolicyEvent(3076, WindowsDriverPolicyAudit, "x", time: "2026-12-22T08:00:00.0000000Z"),
+            PolicyEvent(3076, WindowsDriverPolicyAudit, "x", time: "2026-12-21T08:00:00.0000000Z"));
+
+        Assert.Equal(new DateTime(2026, 12, 22, 8, 0, 0, DateTimeKind.Utc), DriverBlockEvents.PlannedBlock(events));
+        Assert.StartsWith(DriverBlockEvents.PlannedBlockText, DriverBlockEvents.Describe(events));
+    }
+
+    [Theory]
+    [InlineData("2026-12-21T08:00:00.0000000Z", false)]
+    [InlineData("2026-12-19T08:00:00.0000000Z", true)]
+    public void PlannedBlock_OnceWindowsHasBlockedTheDriver_IsNoLongerPlanned(string blockedAt, bool planned)
+    {
+        var events = Matched(
+            PolicyEvent(3076, WindowsDriverPolicyAudit, "x", time: "2026-12-20T08:00:00.0000000Z"),
+            PolicyEvent(3077, WindowsDriverPolicy, "x", time: blockedAt));
+
+        Assert.Equal(planned, DriverBlockEvents.PlannedBlock(events) is not null);
+    }
+
+    [Fact]
+    public void PlannedBlock_AnythingElse_IsNoWarning()
+    {
+        string[] others =
+        [
+            PolicyEvent(3076, WindowsDriverPolicyAudit, "x", OtherDriver),
+            PolicyEvent(3076, WindowsDriverPolicyAudit, "x", "WinDivert64.sys"),
+            PolicyEvent(3076, "{11111111-2222-3333-4444-555555555555}", "Contoso Baseline"),
+            PolicyEvent(3076, Blocklist, "Microsoft Windows Driver Policy"),
+            PolicyEvent(3077, WindowsDriverPolicy, "x"),
+            SignatureEvent()
+        ];
+
+        // One at a time, since a real block in the same list would hide the others.
+        Assert.All(others, other =>
+        {
+            var logged = Assert.Single(Matched(other));
+            Assert.Null(DriverBlockEvents.PlannedBlock([logged]));
+            Assert.DoesNotContain("plans to block", DriverBlockEvents.Describe([logged]));
+        });
+        Assert.Null(DriverBlockEvents.PlannedBlock([]));
+    }
+
+    [Fact]
     public async Task ReadAsync_AsksThisPcsLog_WithAndWithoutATimeLimit()
     {
         // What the log holds differs between PCs. The query itself has to be one Windows accepts.
         var all = await DriverBlockEvents.ReadAsync(null, TimeSpan.FromSeconds(60), CancellationToken.None);
         var recent = await DriverBlockEvents.ReadAsync(DriverBlockEvents.Recent, TimeSpan.FromSeconds(60), CancellationToken.None);
 
-        Assert.All(all, e => Assert.Contains(e.EventId, new[] { 3033, 3076, 3077 }));
+        var planned = await DriverBlockEvents.ReadAsync(DriverBlockEvents.PlannedBlockWindow, TimeSpan.FromSeconds(60), CancellationToken.None);
+
+        Assert.All(all.Concat(planned), e => Assert.Contains(e.EventId, new[] { 3033, 3076, 3077 }));
         Assert.True(recent.Count <= all.Count + 1);
     }
 

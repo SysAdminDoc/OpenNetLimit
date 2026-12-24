@@ -808,6 +808,8 @@ public partial class MainWindow : Window
         _viewModel.OpenReleasePage();
     }
 
+    private void OnOpenDriverGuide(object sender, RoutedEventArgs e) => _viewModel.OpenDriverGuide();
+
     private void OnTabChanged(object sender, SelectionChangedEventArgs e)
     {
         // Selection changes in the grids and combo boxes inside the tabs bubble up here too.

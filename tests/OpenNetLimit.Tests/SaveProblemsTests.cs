@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
+using OpenNetLimit.Core.Diagnostics;
 using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Engine.Interception;
 using OpenNetLimit.Engine.Monitoring;
@@ -120,7 +121,9 @@ public sealed class SaveProblemsTests : IDisposable
             if (bytes > 0)
                 monitor.RecordBytes(1234, "steam", bytes, isUpload: false);
             return new PeriodicMaintenanceRunner(monitor, new FlowTracker(), new BandwidthAlertTracker(monitor), state, database,
-                () => null, () => null, _ => { }, NullLogger.Instance);
+                () => null, () => null, _ => { },
+                new DriverBlockWatch(NullLogger.Instance, _ => Task.FromResult<IReadOnlyList<DriverBlockEvent>>([]), () => database),
+                NullLogger.Instance);
         }
 
         var failing = Runner(bytes: 1000);

@@ -13,6 +13,7 @@ using Brushes = System.Windows.Media.Brushes;
 using LiveChartsCore;
 using LiveChartsCore.SkiaSharpView;
 using OpenNetLimit.Core;
+using OpenNetLimit.Core.Diagnostics;
 using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.Core.Updates;
@@ -182,11 +183,30 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         set
         {
             if (SetField(ref _statusDetail, value))
+            {
                 OnPropertyChanged(nameof(HasStatusDetail));
+                OnDriverWarningChanged();
+            }
         }
     }
 
     public bool HasStatusDetail => !string.IsNullOrEmpty(StatusDetail);
+
+    /// <summary>
+    /// That Windows is going to block the driver, for as long as limits still work. A pause or an
+    /// engine that's down has the strip to itself. Null when there's nothing to warn about.
+    /// </summary>
+    public string? DriverWarning => _engineStatus?.DriverBlockWarnedAt is null || HasStatusDetail
+        ? null
+        : LocalizationManager.Text("DriverWarning_Text");
+
+    public bool HasDriverWarning => DriverWarning is not null;
+
+    private void OnDriverWarningChanged()
+    {
+        OnPropertyChanged(nameof(DriverWarning));
+        OnPropertyChanged(nameof(HasDriverWarning));
+    }
 
     /// <summary>The icon beside it: two bars for a pause, a warning sign for anything that's wrong.</summary>
     public string StatusGlyph => _statusTracker.Current.Paused ? "\uE769" : "\uE7BA";
@@ -754,6 +774,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             EngineStateChanged?.Invoke();
         }
         OnPropertyChanged(nameof(CanControlEngine));
+        if (previous?.DriverBlockWarnedAt != status?.DriverBlockWarnedAt)
+            OnDriverWarningChanged();
         if (status is not null && status.ChangesRefused != _changesRefused)
         {
             _changesRefused = status.ChangesRefused;
@@ -947,15 +969,20 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             SetAvailableUpdate(null);
     }
 
-    public void OpenReleasePage()
+    public void OpenReleasePage() => OpenPage(UpdateChecker.ReleasesPage);
+
+    /// <summary>What to do before Windows blocks the driver.</summary>
+    public void OpenDriverGuide() => OpenPage(DriverBlockEvents.PlannedBlockGuide);
+
+    private void OpenPage(string address)
     {
         try
         {
-            Process.Start(new ProcessStartInfo(UpdateChecker.ReleasesPage) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(address) { UseShellExecute = true });
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {
-            ShowError(LocalizationManager.Format("Update_OpenFailed", UpdateChecker.ReleasesPage, ex.Message));
+            ShowError(LocalizationManager.Format("Update_OpenFailed", address, ex.Message));
         }
     }
 
@@ -1557,6 +1584,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     private void RefreshLocalizedStrings()
     {
         ApplyStatus(_statusTracker.Current);
+        OnDriverWarningChanged();
         // It was worded in the language before. Making the diagnostics file says how it went when it's done.
         if (!_makingDiagnostics)
             Notice.Clear();

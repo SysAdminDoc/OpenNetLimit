@@ -34,6 +34,12 @@ public class DiagnosticInfo
     /// </summary>
     public ServiceProblem? Problem { get; set; }
 
+    /// <summary>
+    /// When Windows last logged that it's going to block the WinDivert driver (UTC). Until it does,
+    /// the driver loads and limits hold. Null when Windows hasn't said so.
+    /// </summary>
+    public DateTime? DriverBlockWarnedAt { get; set; }
+
     public int ActiveFlows { get; set; }
 
     /// <summary>The rules in force now: turned on, inside their schedule, on their network, and in the active profile.</summary>

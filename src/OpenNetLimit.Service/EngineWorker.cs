@@ -128,7 +128,8 @@ public class EngineWorker : BackgroundService
         AskGate? askGate = null,
         INetworkWatcher? network = null,
         AutoPauseWatcher? autoPauseWatcher = null,
-        AuthenticodeSignerCache? signerCache = null)
+        AuthenticodeSignerCache? signerCache = null,
+        DriverBlockWatch? driverBlockWatch = null)
     {
         _interceptor = interceptor;
         _serviceHosts = serviceHosts;
@@ -147,13 +148,14 @@ public class EngineWorker : BackgroundService
         _isAdmin = isAdmin;
         _autoPauseWatcher = autoPauseWatcher ?? new AutoPauseWatcher();
 
+        driverBlockWatch ??= new DriverBlockWatch(logger);
         _stateStore = new StateFileStore(dataDir, controlPlane, logger);
         _maintenance = new PeriodicMaintenanceRunner(
             trafficMonitor, flowTracker, alertTracker, controlPlane, _stateStore.StatsDbPath,
-            () => _quotaTracker, () => _reconciler, SaveQuotas, logger, EvaluateAutoPauseAsync);
+            () => _quotaTracker, () => _reconciler, SaveQuotas, driverBlockWatch, logger, EvaluateAutoPauseAsync);
         _lifecycle = new EngineLifecycleController(
             interceptor, ruleEngine, flowTracker, driverUnloader, controlPlane, _stateStore,
-            _maintenance.Start, logger);
+            driverBlockWatch, _maintenance.Start, logger);
         _driverReasonLock = _lifecycle.DriverReasonLock;
     }
 
