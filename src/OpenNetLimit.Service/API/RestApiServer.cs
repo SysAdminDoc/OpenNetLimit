@@ -198,6 +198,14 @@ public sealed class RestApiServer : BackgroundService
     /// Answers one request from <paramref name="client"/> within its limits. The key is checked from
     /// the headers first, so a wrong one costs its try before the request waits or sends anything
     /// more. The body is read last, and only for a change, which needs the right key to get there.
+    /// <para>
+    /// Once a client's tries are spent, one on another PC is refused with any key. This PC's programs
+    /// all count as one client, so that would let any of them keep the right key out by sending wrong
+    /// ones. Here the right key still works and only wrong ones are refused. That tells a guesser
+    /// which keys are wrong, so every answer to a key waits for its turn, the right one's too:
+    /// guesses get no further than <see cref="RestClientLimits.RequestsPerSecond"/> a second however
+    /// many are sent, hopeless against a key of <see cref="ApiKeySettings.MinimumLength"/> characters.
+    /// </para>
     /// </summary>
     internal async Task<RestApiResponse> HandleAsync(string client, RestApiRequest head,
         Func<Task<string>> readBody, CancellationToken ct)
@@ -206,13 +214,18 @@ public sealed class RestApiServer : BackgroundService
             return RestApiResponse.Error(429, "too many clients right now, try again in a minute",
                 RestApiRouter.JsonOptions) with { RetryAfterSeconds = 60 };
         var refused = _router.Authorize(head);
+        bool wrongKey = refused is { StatusCode: 401 };
         if (!string.IsNullOrWhiteSpace(head.ApiKey)
-            && !(refused is { StatusCode: 401 } ? limits.TrySpendWrongKey() : limits.CanTryAKey))
+            && !(wrongKey ? limits.TrySpendWrongKey() : limits.CanTryAKey))
         {
             var seconds = (int)Math.Max(1, Math.Ceiling(limits.UntilNextTry.TotalSeconds));
-            return RestApiResponse.Error(429,
+            var tooManyWrong = RestApiResponse.Error(429,
                 $"too many wrong api keys, try again in {seconds} seconds", RestApiRouter.JsonOptions)
                 with { RetryAfterSeconds = seconds };
+            if (!head.IsLoopback)
+                return tooManyWrong;
+            if (wrongKey)
+                refused = tooManyWrong;
         }
 
         using var turn = await limits.WaitTurnAsync(ct);

@@ -7,6 +7,7 @@ namespace OpenNetLimit.Service.API;
 /// that adds rules one at a time, and a client that runs the bucket dry waits for its turn instead
 /// of being refused. Wrong keys have a small budget of their own that comes back slowly, so a key
 /// can't be guessed at speed: once it's spent, the client's requests that carry a key are refused.
+/// For this PC's own programs, which all count as one client, only the wrong keys are.
 /// The bucket fills only through <see cref="RefillRequests"/>, which the server runs for every
 /// client from one timer. Only <see cref="HandlersAtOnce"/> of a client's requests are handled
 /// at once, and the rest wait for one to finish.

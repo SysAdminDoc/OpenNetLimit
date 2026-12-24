@@ -7,7 +7,10 @@ namespace OpenNetLimit.Service.API;
 /// </summary>
 public sealed class ApiKeySettings
 {
-    /// <summary>The shortest key it takes. A wrong key gets 10 tries a minute, so length is what keeps a key from being guessed.</summary>
+    /// <summary>
+    /// The shortest key it takes. Another PC gets 10 tries a minute and this PC's programs 50 a
+    /// second between them, so length is what keeps a key from being guessed.
+    /// </summary>
     internal const int MinimumLength = 16;
 
     private readonly RestApiOptions _options;

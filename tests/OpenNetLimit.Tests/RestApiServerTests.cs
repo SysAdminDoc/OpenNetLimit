@@ -36,8 +36,10 @@ public class RestApiServerTests
         string client = "127.0.0.1", Func<Task<string>>? readBody = null) =>
         Send(server, "POST", "/api/v1/rules", $$"""{"processName":"app{{n}}"}""", key, client, readBody);
 
-    private static Task<RestApiResponse> ReadStatus(RestApiServer server, string? key = null) =>
-        Send(server, "GET", "/api/v1/status", key: key);
+    private static Task<RestApiResponse> ReadStatus(RestApiServer server, string? key = null, string client = "127.0.0.1") =>
+        Send(server, "GET", "/api/v1/status", key: key, client: client);
+
+    private const string AnotherPC = "192.168.1.20";
 
     [Fact]
     public async Task FiftyRuleAddsInARow_AreAllTaken()
@@ -192,21 +194,84 @@ public class RestApiServerTests
     }
 
     [Fact]
-    public async Task TenWrongKeys_ShutOutEvenTheRightOne_UntilATryComesBack()
+    public async Task TenWrongKeysFromAnotherPC_ShutOutEvenTheRightOne_UntilATryComesBack()
     {
         var (rules, server) = CreateServer();
         for (int i = 0; i < RestClientLimits.WrongKeyBurst; i++)
-            Assert.Equal(401, (await AddRule(server, i, key: "guess")).StatusCode);
+            Assert.Equal(401, (await AddRule(server, i, key: "guess", client: AnotherPC)).StatusCode);
 
-        var shutOut = await AddRule(server, 100);
+        var shutOut = await AddRule(server, 100, client: AnotherPC);
         _nowMs += (long)RestClientLimits.WrongKeyRefill.TotalMilliseconds;
-        var back = await AddRule(server, 101);
+        var back = await AddRule(server, 101, client: AnotherPC);
 
         Assert.Equal(429, shutOut.StatusCode);
         Assert.Contains("wrong api keys", shutOut.Body);
         Assert.Equal(6, shutOut.RetryAfterSeconds);
         Assert.Equal(201, back.StatusCode);
         Assert.Equal("app101", Assert.Single(rules.GetAllRules()).ProcessName);
+    }
+
+    [Fact]
+    public async Task AHundredWrongKeysOnThisPC_DontKeepTheRightOneOut()
+    {
+        // Every program here counts as one client, so any of them could keep the owner's key from
+        // working by sending wrong ones. Refilled as the service does it, 50 requests a second.
+        var (rules, router, options) = CreateRouter();
+        using var server = new RestApiServer(router, options, NullLogger<RestApiServer>.Instance,
+            ManualLimits, () => _nowMs, RestClientLimits.RefillPeriod);
+        for (int i = 0; i < 100; i++)
+        {
+            var guess = await AddRule(server, i, key: "guess").WaitAsync(Timeout);
+            Assert.Equal(i < RestClientLimits.WrongKeyBurst ? 401 : 429, guess.StatusCode);
+        }
+
+        var add = await AddRule(server, 100).WaitAsync(Timeout);
+        var read = await ReadStatus(server, key: "secret").WaitAsync(Timeout);
+        var guessAfter = await AddRule(server, 101, key: "guess").WaitAsync(Timeout);
+
+        Assert.Equal(201, add.StatusCode);
+        Assert.Equal(200, read.StatusCode);
+        Assert.Equal("app100", Assert.Single(rules.GetAllRules()).ProcessName);
+        Assert.Equal(429, guessAfter.StatusCode);
+        Assert.Contains("wrong api keys", guessAfter.Body);
+        Assert.Equal(6, guessAfter.RetryAfterSeconds);
+    }
+
+    [Fact]
+    public async Task GuessesOnThisPC_AreAnsweredNoFasterThanAnyRequest_RightOrWrong()
+    {
+        // The right key gets through while wrong ones are refused, so the answer says which it was.
+        // Only as many answers go out as there are turns, and both kinds wait in the same line.
+        var (_, server) = CreateServer();
+        for (int i = 0; i < RestClientLimits.RequestBurst; i++)
+            await AddRule(server, i, key: "guess");
+
+        var wrong = AddRule(server, 100, key: "guess");
+        var right = AddRule(server, 101);
+        await Task.Delay(100);
+        Assert.False(wrong.IsCompleted);
+        Assert.False(right.IsCompleted);
+
+        await Task.Delay(150);
+        server.RefillAll();
+        Assert.Equal(429, (await wrong.WaitAsync(Timeout)).StatusCode);
+        Assert.Equal(201, (await right.WaitAsync(Timeout)).StatusCode);
+    }
+
+    [Fact]
+    public async Task GuessesPastTheWaitingLineOnThisPC_AreRefusedWithoutSayingWhichWasRight()
+    {
+        var (_, server) = CreateServer();
+        for (int i = 0; i < RestClientLimits.RequestBurst; i++)
+            await AddRule(server, i, key: "guess");
+        _ = Enumerable.Range(0, RestClientLimits.RequestsWaiting).Select(i => AddRule(server, i, key: "guess")).ToList();
+
+        var wrong = await AddRule(server, 100, key: "guess").WaitAsync(Timeout);
+        var right = await AddRule(server, 101).WaitAsync(Timeout);
+
+        Assert.Equal(429, wrong.StatusCode);
+        Assert.Contains("waiting", wrong.Body);
+        Assert.Equal(wrong, right);
     }
 
     [Fact]
@@ -269,10 +334,14 @@ public class RestApiServerTests
     {
         var (_, server) = CreateServer();
         for (int i = 0; i < RestClientLimits.WrongKeyBurst; i++)
+        {
             await AddRule(server, i, key: "guess");
+            await AddRule(server, i, key: "guess", client: AnotherPC);
+        }
 
         Assert.Equal(200, (await ReadStatus(server)).StatusCode);
-        Assert.Equal(429, (await ReadStatus(server, key: "secret")).StatusCode);
+        // The answer to a read from another PC needs the key, so its lockout covers that too.
+        Assert.Equal(429, (await ReadStatus(server, key: "secret", client: AnotherPC)).StatusCode);
     }
 
     [Fact]
