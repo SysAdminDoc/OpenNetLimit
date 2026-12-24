@@ -23,21 +23,34 @@ if ([string]::IsNullOrWhiteSpace($version)) {
     throw 'Directory.Build.props does not contain a project version.'
 }
 
+# The first compiler in the list that's new enough. Inno Setup 7.1.1 fixed two flaws in the setups
+# that older ones build.
+function Find-InnoSetup([string[]] $Candidates) {
+    $minimum = [version] '7.1.1'
+    $older = @()
+    foreach ($path in $Candidates) {
+        # The program's own version number is 0.0.0.0, so it gets a script with nothing in it to
+        # compile and prints which version it is.
+        $version = "[Setup]`nAppName=x`nAppVersion=1`nDefaultDirName=x" | & $path '/O-' '-' | Select-String -Pattern 'Inno Setup (\d+\.\d+\.\d+)' | Select-Object -First 1
+        if ($version) { $version = $version.Matches[0].Groups[1].Value }
+        if ($version -and [version] $version -ge $minimum) { return $path }
+        $older += "$path is $(if ($version) { $version } else { 'something else' })"
+    }
+    $found = if ($older) { 'is too old: ' + ($older -join ', ') } else { "wasn't found" }
+    throw "Inno Setup $found. Install Inno Setup $minimum or newer, or pass -SkipSetup to build only the ZIP."
+}
+
 # Found before anything is built, so a missing compiler fails in seconds, not after the publishes.
 $isccPath = $null
 if (-not $SkipSetup) {
-    $isccCandidates = @(
+    $isccPath = Find-InnoSetup (@(
         (Get-Command 'ISCC.exe' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source),
         (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 7\ISCC.exe'),
         (Join-Path $env:ProgramFiles 'Inno Setup 7\ISCC.exe'),
         (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 7\ISCC.exe'),
         (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'),
         (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe')
-    ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) }
-    $isccPath = $isccCandidates | Select-Object -First 1
-    if (-not $isccPath) {
-        throw 'Inno Setup (ISCC.exe) was not found. Install Inno Setup 6.3 or newer (7.x recommended), or pass -SkipSetup to build only the ZIP.'
-    }
+    ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) })
 }
 
 if (Test-Path -LiteralPath $artifactRoot) {

@@ -23,6 +23,46 @@ if (-not (Test-Path -LiteralPath (Join-Path $source 'OpenNetLimit.Service.exe') 
     exit 1
 }
 
+# Who else can change this folder or something in it, besides administrators and SYSTEM. Nothing when
+# nobody can. An owner can always give themselves the rights, so owners count as well.
+# $Administrator is the account running this script, which is one even where a folder names it alone.
+function Get-OtherWriter([string] $Folder, [string] $Administrator) {
+    $trusted = @(
+        'S-1-5-18'
+        'S-1-5-32-544'
+        'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464' # TrustedInstaller
+        $Administrator
+    )
+    # Writing, appending, both kinds of attributes, deleting, changing the rights, taking ownership,
+    # and the generic rights that include any of those.
+    $anyWrite = 0x500D0156
+    $sids = [Security.Principal.SecurityIdentifier]
+    $items = @(Get-Item -LiteralPath $Folder -Force) + @(Get-ChildItem -LiteralPath $Folder -Recurse -Force)
+    foreach ($item in $items) {
+        $security = Get-Acl -LiteralPath $item.FullName
+        $writers = @($security.GetOwner($sids))
+        # CREATOR OWNER and OWNER RIGHTS (S-1-3-0 and S-1-3-4) stand for an owner.
+        $writers += $security.GetAccessRules($true, $true, $sids) |
+            Where-Object { $_.AccessControlType -eq 'Allow' -and ([int] $_.FileSystemRights -band $anyWrite) -and $_.IdentityReference.Value -notin 'S-1-3-0', 'S-1-3-4' } |
+            ForEach-Object { $_.IdentityReference }
+        foreach ($sid in $writers) {
+            if ($trusted -contains $sid.Value) { continue }
+            $name = $sid.Value
+            try { $name = $sid.Translate([Security.Principal.NTAccount]).Value } catch { $null = $_ } # An account that's gone has no name.
+            return "$name can change $($item.FullName)"
+        }
+    }
+}
+
+# The new service would start with files that someone else could have swapped before they were copied.
+$writer = Get-OtherWriter $source $identity.User.Value
+if ($writer) {
+    Write-Error ("Nothing was installed. $writer, and the service runs with full control of this PC. " +
+        "Unpack the ZIP again into a folder only administrators can change, like $env:ProgramFiles, then run the script from there: " +
+        "Expand-Archive <the ZIP> '$env:ProgramFiles'")
+    exit 1
+}
+
 # Every WinDivert program shares one driver, and Windows runs it from the files of whichever started
 # it. It's only stopped when its file is in a folder that's about to go. Another program's would
 # refuse every new start, OpenNetLimit's too, until that program closes.
@@ -59,6 +99,13 @@ foreach ($leftover in $newFolder, $oldFolder) {
     if (Test-Path -LiteralPath $leftover) { Remove-Item -LiteralPath $leftover -Recurse -Force }
 }
 Copy-Item -LiteralPath $source -Destination $newFolder -Recurse
+$writer = Get-OtherWriter $newFolder $identity.User.Value
+if ($writer) {
+    Remove-Item -LiteralPath $newFolder -Recurse -Force
+    Write-Error ("Nothing was installed. $writer, and the service would run from there with full control of this PC. " +
+        "Take that right away in the Security tab of the properties of $env:ProgramFiles, then run this script again.")
+    exit 1
+}
 
 $existing = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
 $wasRunning = $null -ne $existing -and $existing.Status -ne 'Stopped'

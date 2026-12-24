@@ -1,6 +1,10 @@
 ﻿; Built by scripts\build-release.ps1, which passes the version from Directory.Build.props and the
 ; release package folder it assembles. Installs per machine because the service needs
 ; administrator rights to load the WinDivert driver.
+#if Ver < EncodeVer(7, 1, 1)
+#error Inno Setup 7.1.1 or newer is required. It fixed two flaws in the setups that older ones build.
+#endif
+
 #ifndef AppVersion
 #error AppVersion is required. Build with scripts\build-release.ps1, or pass /DAppVersion=X.Y.Z
 #endif
@@ -34,6 +38,8 @@ AppSupportURL=https://github.com/SysAdminDoc/OpenNetLimit/issues
 AppUpdatesURL=https://github.com/SysAdminDoc/OpenNetLimit/releases
 DefaultDirName={autopf}\OpenNetLimit
 DefaultGroupName=OpenNetLimit
+; FolderRights.iss leaves the folder page out for an update, unless the folder it's in isn't safe.
+DisableDirPage=no
 DisableProgramGroupPage=yes
 OutputDir={#OutputDir}
 OutputBaseFilename=OpenNetLimit-v{#AppVersion}-setup-{#Runtime}
@@ -70,16 +76,26 @@ Name: "chinesesimplified"; MessagesFile: "Languages\ChineseSimplified.isl"
 english.TaskGroupAdditional=Additional options:
 english.TaskAddToPath=Add onl CLI to system PATH
 english.TaskStartMinimized=Start OpenNetLimit UI minimized at sign-in
+english.FolderOpenToOthers=People who aren't administrators can change files in %1.%n%nThe service runs from there with full control of this PC, so anyone who swapped a file could take the PC over. Choose a new or empty folder, and setup locks it. Or choose one that only administrators can change.
+english.FolderNotLocked=Setup couldn't keep people who aren't administrators from changing files in %1. The service would run from there with full control of this PC.%n%nChoose another folder, on a drive formatted with NTFS.
 spanish.TaskGroupAdditional=Opciones adicionales:
 spanish.TaskAddToPath=Agregar la CLI onl al PATH del sistema
 spanish.TaskStartMinimized=Iniciar OpenNetLimit minimizado al iniciar sesión
+spanish.FolderOpenToOthers=Hay usuarios que no son administradores y pueden cambiar archivos en %1.%n%nEl servicio se ejecuta desde ahí con control total de este PC, así que quien cambiara un archivo podría apoderarse del PC. Elige una carpeta nueva o vacía y el instalador la protegerá. O elige una que solo puedan cambiar los administradores.
+spanish.FolderNotLocked=El instalador no pudo impedir que usuarios que no son administradores cambien archivos en %1. El servicio se ejecutaría desde ahí con control total de este PC.%n%nElige otra carpeta, en una unidad con formato NTFS.
 chinesesimplified.TaskGroupAdditional=其他选项：
 chinesesimplified.TaskAddToPath=将 onl 命令行工具添加到系统 PATH
 chinesesimplified.TaskStartMinimized=登录时在托盘中最小化启动 OpenNetLimit
+chinesesimplified.FolderOpenToOthers=非管理员用户可以更改 %1 中的文件。%n%n服务会从这个文件夹运行，并完全控制本机，因此替换其中文件的人可能会控制整台电脑。请选择新的或空的文件夹，安装程序会将其锁定；也可以选择只有管理员才能更改的文件夹。
+chinesesimplified.FolderNotLocked=安装程序无法阻止非管理员用户更改 %1 中的文件，而服务会从这个文件夹运行，并完全控制本机。%n%n请选择 NTFS 格式驱动器上的其他文件夹。
 
 [Tasks]
 Name: "addtopath"; Description: "{cm:TaskAddToPath}"; GroupDescription: "{cm:TaskGroupAdditional}"; Flags: unchecked
 Name: "startminimized"; Description: "{cm:TaskStartMinimized}"; GroupDescription: "{cm:TaskGroupAdditional}"; Flags: unchecked
+
+[Dirs]
+; FolderRights.iss may have made it already, and then it would stay behind when the app is removed.
+Name: "{app}"; Flags: uninsalwaysuninstall
 
 [Files]
 ; The installer registers the service itself, so the ZIP's service scripts stay out.
@@ -98,6 +114,8 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\OpenNetLimit.UI.exe"; Description: "{cm:LaunchProgram,OpenNetLimit}"; Flags: nowait postinstall skipifsilent
+
+#include "FolderRights.iss"
 
 [Code]
 const
@@ -153,6 +171,7 @@ begin
     RunHidden('sc.exe', 'stop WinDivert');
 end;
 
+{ Runs after the one in FolderRights.iss, and only when that found nothing wrong with the folder. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   StopEngine;

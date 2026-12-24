@@ -86,9 +86,11 @@ Once a day the app asks GitHub whether there's a newer release. When there is, a
 
 Changing limits and rules takes administrator rights. If the status bar says Read-only, select **Restart as administrator** next to it or at the top of the right-click menu.
 
+The service runs with full control of the PC, so only administrators may change its files. Setup sees to that: a new or empty folder you pick, like `D:\Apps\OpenNetLimit`, is locked before anything is copied into it. If the folder already has files in it that other accounts can change, setup says so and you pick another one.
+
 The service starts with Windows. Uninstall it from Settings > Apps like any other program. Your rules and traffic history in `%ProgramData%\OpenNetLimit` stay where they are.
 
-From the ZIP instead: extract it to a permanent folder, run `./Install-Service.ps1` from an Administrator PowerShell window in that folder, then launch `OpenNetLimit.UI.exe`. The script copies the service to `C:\Program Files\OpenNetLimit Service`, where only administrators can change it. `./Uninstall-Service.ps1` removes the service and that copy.
+From the ZIP instead: extract it to a permanent folder that no other account can change, run `./Install-Service.ps1` from an Administrator PowerShell window in that folder, then launch `OpenNetLimit.UI.exe`. A folder under `C:\Program Files` works, and so does one in your own user folder if you're an administrator. Windows lets everyone change a new folder straight under `C:\` or on a data drive, and the script refuses to install from there and names the account that could swap a file. It copies the service to `C:\Program Files\OpenNetLimit Service`, where only administrators can change it. `./Uninstall-Service.ps1` removes the service and that copy.
 
 ### Driver trust note
 
@@ -181,7 +183,7 @@ dotnet test OpenNetLimit.sln -c Release
 ./scripts/build-release.ps1
 ```
 
-`build-release.ps1` also builds the installer, which needs [Inno Setup](https://jrsoftware.org/isinfo.php) 6.3 or newer. Pass `-SkipSetup` to build only the ZIP.
+`build-release.ps1` also builds the installer, which needs [Inno Setup](https://jrsoftware.org/isinfo.php) 7.1.1 or newer. Pass `-SkipSetup` to build only the ZIP.
 
 To see what the engine costs on your PC, run the loopback benchmark once with the service stopped and once with it running.
 
