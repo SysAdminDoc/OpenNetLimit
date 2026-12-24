@@ -215,13 +215,14 @@
                                 <TextBlock Text="{loc:Loc RuleEditor_RemoteAddressHint}" Style="{StaticResource RowHint}"/>
                                 <DockPanel Style="{StaticResource FormRow}">
                                     <TextBlock Text="{loc:Loc RuleEditor_RemotePortLabel}" Style="{StaticResource RowLabel}"/>
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBox x:Name="RemotePortBox" Width="100"
-                                                 AutomationProperties.Name="{loc:Loc RuleEditor_RemotePortLabel}"/>
-                                        <TextBlock Text="{loc:Loc RuleEditor_ProtocolLabel}" Style="{StaticResource InlineText}" Margin="22,0,8,0"/>
-                                        <ComboBox x:Name="ProtocolCombo" MinWidth="120"
-                                                  AutomationProperties.Name="{loc:Loc RuleEditor_ProtocolLabel}"/>
-                                    </StackPanel>
+                                    <TextBox x:Name="RemotePortBox"
+                                             AutomationProperties.Name="{loc:Loc RuleEditor_RemotePortLabel}"/>
+                                </DockPanel>
+                                <TextBlock x:Name="RemotePortHintText" Text="{loc:Loc RuleEditor_RemotePortHint}" Style="{StaticResource RowHint}"/>
+                                <DockPanel Style="{StaticResource FormRow}">
+                                    <TextBlock Text="{loc:Loc RuleEditor_ProtocolLabel}" Style="{StaticResource RowLabel}"/>
+                                    <ComboBox x:Name="ProtocolCombo" MinWidth="120" HorizontalAlignment="Left"
+                                              AutomationProperties.Name="{loc:Loc RuleEditor_ProtocolLabel}"/>
                                 </DockPanel>
                                 <DockPanel Style="{StaticResource FormRow}">
                                     <TextBlock Text="{loc:Loc RuleEditor_DomainLabel}" Style="{StaticResource RowLabel}"/>

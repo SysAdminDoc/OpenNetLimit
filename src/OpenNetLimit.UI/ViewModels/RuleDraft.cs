@@ -39,8 +39,16 @@ public static class RuleDurationPresets
         };
 }
 
-/// <summary>A rule built from the editor, or the resource key that says what to fix and where.</summary>
-public sealed record RuleDraftResult(BandwidthRule? Rule, string? ErrorKey, DraftField Field = DraftField.None);
+/// <summary>
+/// A rule built from the editor, or the resource key that says what to fix and where. A key whose
+/// text has a {0} in it gets <paramref name="ErrorDetail"/> there: the part of the field that's wrong.
+/// </summary>
+public sealed record RuleDraftResult(BandwidthRule? Rule, string? ErrorKey, DraftField Field = DraftField.None, string? ErrorDetail = null)
+{
+    /// <summary>What to fix, in the current language, or null when there's a rule.</summary>
+    public string? ErrorText => ErrorKey is null ? null
+        : ErrorDetail is null ? LocalizationManager.Text(ErrorKey) : LocalizationManager.Format(ErrorKey, ErrorDetail);
+}
 
 /// <summary>
 /// The rule editor's fields as the user typed them. <see cref="Build"/> checks them and turns
@@ -135,7 +143,7 @@ public sealed class RuleDraft
             Enabled = rule.Enabled,
             Duration = rule.ActiveUntil.HasValue ? RuleDurationPreset.KeepExisting : RuleDurationPreset.Forever,
             RemoteAddressFilter = rule.RemoteAddressFilter ?? string.Empty,
-            RemotePortFilter = rule.RemotePortFilter?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+            RemotePortFilter = rule.RemotePortFilter?.Text ?? string.Empty,
             ProtocolFilter = rule.ProtocolFilter ?? string.Empty,
             DnsDomainFilter = rule.DnsDomainFilter ?? string.Empty,
             CountryFilter = rule.CountryFilter is { Length: > 0 } ? string.Join(", ", rule.CountryFilter) : string.Empty,
@@ -197,20 +205,18 @@ public sealed class RuleDraft
             return Fail("RuleEditor_BadAddress", DraftField.RemoteAddress);
         rule.RemoteAddressFilter = remoteAddress.Length == 0 ? null : remoteAddress;
 
-        var remotePortText = RemotePortFilter.Trim();
-        if (remotePortText.Length == 0)
+        var ports = RemotePortFilter.Trim() is { Length: > 0 } portText ? PortFilter.Parse(portText) : null;
+        if (ports is { Problem: not PortFilterProblem.None })
         {
-            rule.RemotePortFilter = null;
+            return new RuleDraftResult(null, ports.Problem switch
+            {
+                PortFilterProblem.Missing => "RuleEditor_PortMissing",
+                PortFilterProblem.OutOfRange => "RuleEditor_PortOutOfRange",
+                PortFilterProblem.Backwards => "RuleEditor_PortBackwards",
+                _ => "RuleEditor_BadPort"
+            }, DraftField.RemotePort, ports.WrongPart);
         }
-        else if (!int.TryParse(remotePortText, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedPort)
-                 || parsedPort < 1 || parsedPort > 65535)
-        {
-            return Fail("RuleEditor_BadPort", DraftField.RemotePort);
-        }
-        else
-        {
-            rule.RemotePortFilter = parsedPort;
-        }
+        rule.RemotePortFilter = ports;
 
         var protocolText = ProtocolFilter.Trim();
         rule.ProtocolFilter = protocolText.Length == 0 ? null : protocolText;

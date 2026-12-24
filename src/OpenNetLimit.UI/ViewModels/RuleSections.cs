@@ -36,7 +36,8 @@ public static class RuleSections
 
     public static string Connections(RuleDraft draft) => Join(LocalizationManager.Text("RuleEditor_AllConnections"),
         draft.ProtocolFilter.ToUpperInvariant(), draft.RemoteAddressFilter,
-        draft.RemotePortFilter.Trim() is { Length: > 0 } port ? LocalizationManager.Format("RuleEditor_PortSummary", port) : null,
+        draft.RemotePortFilter.Trim() is { Length: > 0 } ports
+            ? LocalizationManager.Format(ports.AsSpan().ContainsAny(',', '-') ? "RuleEditor_PortsSummary" : "RuleEditor_PortSummary", ports) : null,
         draft.DnsDomainFilter, draft.CountryFilter, draft.PublisherFilter);
 
     /// <param name="profile">The chosen profile's label, or null for every profile.</param>

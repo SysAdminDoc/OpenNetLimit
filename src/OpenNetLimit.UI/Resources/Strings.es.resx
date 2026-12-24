@@ -416,7 +416,7 @@
   <data name="RuleEditor_ConnectionFilters" xml:space="preserve"><value>Conexiones</value></data>
   <data name="RuleEditor_RemoteAddressLabel" xml:space="preserve"><value>Dirección remota</value></data>
   <data name="RuleEditor_RemoteAddressHint" xml:space="preserve"><value>Una dirección o un rango, como 192.168.0.0/16 o 2001:db8::/32.</value></data>
-  <data name="RuleEditor_RemotePortLabel" xml:space="preserve"><value>Puerto remoto</value></data>
+  <data name="RuleEditor_RemotePortLabel" xml:space="preserve"><value>Puertos remotos</value></data>
   <data name="RuleEditor_ProtocolLabel" xml:space="preserve"><value>Protocolo</value></data>
   <data name="RuleEditor_ProtocolAny" xml:space="preserve"><value>Cualquiera</value></data>
   <data name="RuleEditor_DomainLabel" xml:space="preserve"><value>Dominio</value></data>
@@ -427,7 +427,7 @@
   <data name="RuleEditor_ConnectionFiltersHint" xml:space="preserve"><value>Déjalos vacíos para abarcar todo lo que hace el programa.</value></data>
   <data name="RuleEditor_BadAddress" xml:space="preserve"><value>Escribe una dirección IP o un rango, como 192.168.0.0/16.</value></data>
   <data name="RuleEditor_BadDomain" xml:space="preserve"><value>Escribe un nombre de host como example.com, o *.example.com para incluir todos sus subdominios.</value></data>
-  <data name="RuleEditor_BadPort" xml:space="preserve"><value>Escribe un puerto entre 1 y 65535.</value></data>
+  <data name="RuleEditor_BadPort" xml:space="preserve"><value>{0} no es un puerto. Escribe uno como 443, un intervalo como 27015-27050 o una lista como 80, 443, 8000-8100.</value></data>
   <data name="RuleEditor_BadCountry" xml:space="preserve"><value>Escribe códigos de país de dos letras, como US, DE.</value></data>
   <data name="History_ProcessFilterAutomation" xml:space="preserve"><value>Mostrar el historial de una aplicación</value></data>
   <data name="History_Span24h" xml:space="preserve"><value>24 horas</value></data>
@@ -641,4 +641,9 @@
   <data name="Rules_DeletedMissing" xml:space="preserve"><value>Se eliminaron {0} reglas cuyo programa no se encontró.</value></data>
   <data name="Rules_RestoredMany" xml:space="preserve"><value>Se restauraron {0} reglas.</value></data>
   <data name="Rules_NoneMissing" xml:space="preserve"><value>Ahora se encuentra el programa de cada regla, así que no se eliminó nada.</value></data>
+  <data name="RuleEditor_RemotePortHint" xml:space="preserve"><value>Un puerto, un intervalo como 27015-27050 o una lista como 80, 443, 8000-8100.</value></data>
+  <data name="RuleEditor_PortsSummary" xml:space="preserve"><value>puertos {0}</value></data>
+  <data name="RuleEditor_PortMissing" xml:space="preserve"><value>Hay una coma sin un puerto al lado.</value></data>
+  <data name="RuleEditor_PortOutOfRange" xml:space="preserve"><value>El puerto {0} no existe. Los puertos van del 1 al 65535.</value></data>
+  <data name="RuleEditor_PortBackwards" xml:space="preserve"><value>El intervalo {0} está al revés. El puerto más bajo va primero.</value></data>
 </root>

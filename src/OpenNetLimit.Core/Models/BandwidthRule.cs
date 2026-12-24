@@ -134,7 +134,9 @@ public class BandwidthRule
             _parsedRemote = ParsedRemoteFilter.Parse(value);
         }
     }
-    public int? RemotePortFilter { get; set; }
+
+    /// <summary>The remote ports the rule covers, or null for any. A plain number converts to one port.</summary>
+    public PortFilter? RemotePortFilter { get; set; }
     private string? _protocolFilter;
     private string? _dnsDomainFilter;
 
@@ -335,7 +337,7 @@ public class BandwidthRule
             !ProtocolFilter.Equals(protocol, StringComparison.OrdinalIgnoreCase))
             return false;
 
-        if (RemotePortFilter.HasValue && remotePort.HasValue && RemotePortFilter.Value != remotePort.Value)
+        if (RemotePortFilter is not null && remotePort.HasValue && !RemotePortFilter.Contains(remotePort.Value))
             return false;
 
         if (_remoteAddressFilter is not null && remoteAddress is not null)
@@ -387,7 +389,7 @@ public class BandwidthRule
     }
 
     public bool HasConnectionFilters =>
-        RemoteAddressFilter is not null || RemotePortFilter.HasValue ||
+        RemoteAddressFilter is not null || RemotePortFilter is not null ||
         ProtocolFilter is not null || CountryFilter is { Length: > 0 } ||
         DnsDomainFilter is not null;
 
@@ -704,11 +706,11 @@ public class BandwidthRule
 
     /// <summary>
     /// Whether this rule takes in every connection <paramref name="rule"/> does, for a program both
-    /// reach: each filter here is left out, or the same as there.
+    /// reach: each filter here is left out, the same as there, or takes in more ports or countries.
     /// </summary>
     internal bool CoversConnectionsOf(BandwidthRule rule) =>
         Includes(RemoteAddressFilter, rule.RemoteAddressFilter)
-        && (RemotePortFilter is null || RemotePortFilter == rule.RemotePortFilter)
+        && (RemotePortFilter is null || rule.RemotePortFilter is { } ports && RemotePortFilter.Covers(ports))
         && Includes(ProtocolFilter, rule.ProtocolFilter)
         && Includes(DnsDomainFilter, rule.DnsDomainFilter)
         && (CountryFilter is not { Length: > 0 } countries

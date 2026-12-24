@@ -428,7 +428,7 @@
   <data name="RuleEditor_ConnectionFiltersHint" xml:space="preserve"><value>留空则适用于该程序的所有连接。</value></data>
   <data name="RuleEditor_BadAddress" xml:space="preserve"><value>请输入 IP 地址或网段，例如 192.168.0.0/16。</value></data>
   <data name="RuleEditor_BadDomain" xml:space="preserve"><value>请输入主机名，例如 example.com；要包含其所有子域名，请输入 *.example.com。</value></data>
-  <data name="RuleEditor_BadPort" xml:space="preserve"><value>请输入 1 到 65535 之间的端口。</value></data>
+  <data name="RuleEditor_BadPort" xml:space="preserve"><value>「{0}」不是端口。请输入单个端口（如 443）、范围（如 27015-27050）或列表（如 80, 443, 8000-8100）。</value></data>
   <data name="RuleEditor_BadCountry" xml:space="preserve"><value>请输入两位国家代码，例如 US, DE。</value></data>
   <data name="History_ProcessFilterAutomation" xml:space="preserve"><value>查看单个应用的历史记录</value></data>
   <data name="History_Span24h" xml:space="preserve"><value>24 小时</value></data>
@@ -642,4 +642,9 @@
   <data name="Rules_DeletedMissing" xml:space="preserve"><value>已删除 {0} 条找不到程序的规则。</value></data>
   <data name="Rules_RestoredMany" xml:space="preserve"><value>已恢复 {0} 条规则。</value></data>
   <data name="Rules_NoneMissing" xml:space="preserve"><value>现在每条规则的程序都能找到，因此没有删除任何规则。</value></data>
+  <data name="RuleEditor_RemotePortHint" xml:space="preserve"><value>可填单个端口、范围（如 27015-27050）或列表（如 80, 443, 8000-8100），用英文逗号分隔。</value></data>
+  <data name="RuleEditor_PortsSummary" xml:space="preserve"><value>端口 {0}</value></data>
+  <data name="RuleEditor_PortMissing" xml:space="preserve"><value>有一个逗号旁边缺少端口。</value></data>
+  <data name="RuleEditor_PortOutOfRange" xml:space="preserve"><value>端口 {0} 不存在。端口范围是 1 到 65535。</value></data>
+  <data name="RuleEditor_PortBackwards" xml:space="preserve"><value>范围 {0} 写反了，应先写较小的端口。</value></data>
 </root>

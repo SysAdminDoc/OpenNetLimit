@@ -691,8 +691,8 @@ public class RuleEngine : IRuleEngine
         }
         foreach (var day in rule.Schedule?.ActiveDays ?? [])
             Known(day, existing?.Schedule?.ActiveDays?.Contains(day) == true ? day : (DayOfWeek?)null, "day");
-        if (rule.RemotePortFilter is < 1 or > 65535 && rule.RemotePortFilter != existing?.RemotePortFilter)
-            throw new ArgumentException($"Port filter {rule.RemotePortFilter} must be between 1 and 65535.");
+        if (rule.RemotePortFilter is { Error: { } wrongPorts } ports && !ports.Equals(existing?.RemotePortFilter))
+            throw new ArgumentException($"{wrongPorts} Leave the filter out for any port.");
         // A filter that can't match anything, a blank one included, would leave a rule that never
         // applies, and nothing would say why.
         if (rule.RemoteAddressFilter is { } address

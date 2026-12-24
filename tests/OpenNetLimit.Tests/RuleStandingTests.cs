@@ -151,6 +151,10 @@ public sealed class RuleStandingTests
             b => { b.ProcessName = "chrome"; b.ProtocolFilter = "tcp"; b.RemotePortFilter = 443; }));
         Assert.False(Overrides(a => { a.ProcessName = "chrome"; a.RemotePortFilter = 443; },
             b => { b.ProcessName = "chrome"; b.RemotePortFilter = 80; }));
+        Assert.True(Overrides(a => { a.ProcessName = "chrome"; a.RemotePortFilter = PortFilter.Parse("80, 400-500"); },
+            b => { b.ProcessName = "chrome"; b.RemotePortFilter = PortFilter.Parse("443, 450-460"); }));
+        Assert.False(Overrides(a => { a.ProcessName = "chrome"; a.RemotePortFilter = PortFilter.Parse("80, 400-500"); },
+            b => { b.ProcessName = "chrome"; b.RemotePortFilter = PortFilter.Parse("80, 500-501"); }));
         Assert.True(Overrides(a => { a.ProcessName = "chrome"; a.CountryFilter = ["US", "DE"]; },
             b => { b.ProcessName = "chrome"; b.CountryFilter = ["de"]; }));
         Assert.False(Overrides(a => { a.ProcessName = "chrome"; a.CountryFilter = ["DE"]; },
@@ -228,7 +232,7 @@ public sealed class RuleStandingTests
                     ProfileName = Pick(null, null, null, "Gaming"),
                     MeteredOnly = random.Next(6) == 0,
                     NetworkNames = Pick(null, null, null, new[] { "Home WiFi" }),
-                    RemotePortFilter = Pick<int?>(null, null, null, null, 443),
+                    RemotePortFilter = Pick<PortFilter?>(null, null, null, 443, PortFilter.Parse("80, 400-500")),
                     ProtocolFilter = Pick(null, null, null, null, "Tcp"),
                     RemoteAddressFilter = Pick(null, null, null, null, "10.0.0.0/8"),
                     CountryFilter = Pick(null, null, null, null, new[] { "US" }),

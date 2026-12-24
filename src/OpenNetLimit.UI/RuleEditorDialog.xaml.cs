@@ -368,9 +368,9 @@ public partial class RuleEditorDialog : Window
     private async void OnSave(object sender, RoutedEventArgs e)
     {
         var result = ReadDraft().Build(_original);
-        if (result.ErrorKey is { } key)
+        if (result.ErrorText is { } wrong)
         {
-            ShowError(LocalizationManager.Text(key), FieldFor(result.Field));
+            ShowError(wrong, FieldFor(result.Field));
             return;
         }
 

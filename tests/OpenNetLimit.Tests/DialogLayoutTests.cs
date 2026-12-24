@@ -63,6 +63,9 @@ public sealed class DialogLayoutTests
 
         Assert.Equal("09:00 to 17:00", dialog.WhenExpander.Tag);
         Assert.Equal("port 443", dialog.ConnectionFiltersExpander.Tag);
+        dialog.RemotePortBox.Text = "80, 443, 8000-8100";
+        Assert.Equal("ports 80, 443, 8000-8100", dialog.ConnectionFiltersExpander.Tag);
+        dialog.RemotePortBox.Text = "443";
 
         dialog.StartBox.Text = dialog.EndBox.Text = string.Empty;
         Assert.Equal("Always", dialog.WhenExpander.Tag);

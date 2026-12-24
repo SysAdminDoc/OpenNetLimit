@@ -275,6 +275,32 @@ public class RestApiRouterTests
     }
 
     [Fact]
+    public async Task ARulesPorts_AreTakenAsANumberOrText_AndSentBackTheSameWay()
+    {
+        var (_, rules, router) = CreateRouter("secret");
+        Task<RestApiResponse> Send(string method, string ports) => router.HandleAsync(new RestApiRequest(method, "/api/v1/rules", string.Empty,
+            $$"""{"processName":"steam","remotePortFilter":{{ports}}}""", IsLoopback: true, ApiKey: "secret"));
+
+        foreach (var (ports, why) in new[]
+        {
+            ("\"8100-8000\"", "backwards"), ("\"80, 70000\"", "Port 70000 doesn't exist"), ("70000", "Port 70000 doesn't exist"),
+            ("\"http\"", "isn't a port"), ("\"\"", "is empty"), ("true", "like 443")
+        })
+        {
+            var refused = await Send("POST", ports);
+            Assert.Equal(400, refused.StatusCode);
+            Assert.Contains(why, System.Text.Json.JsonDocument.Parse(refused.Body).RootElement.GetProperty("error").GetString());
+        }
+        Assert.Empty(rules.GetAllRules());
+
+        Assert.True((await Send("POST", "443")).StatusCode is 200 or 201);
+        Assert.True((await Send("POST", "\"80,443,8000-8100\"")).StatusCode is 200 or 201);
+        using var list = System.Text.Json.JsonDocument.Parse((await Send("GET", "0")).Body);
+        Assert.Equal(["443", "\"80, 443, 8000-8100\""],
+            list.RootElement.EnumerateArray().Select(rule => rule.GetProperty("remotePortFilter").GetRawText()));
+    }
+
+    [Fact]
     public async Task PutRule_ThatDropsItsProgram_IsABadRequest_AndChangesNothing()
     {
         var (_, rules, router) = CreateRouter("secret");

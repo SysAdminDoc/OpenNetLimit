@@ -2,6 +2,7 @@ using System.IO;
 using OpenNetLimit.Core;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.Engine.Rules;
+using OpenNetLimit.UI.Services;
 using OpenNetLimit.UI.ViewModels;
 using Xunit;
 using Cli = OpenNetLimit.CLI.Program;
@@ -112,10 +113,24 @@ public sealed class RuleDurationAndFiltersTests
         Assert.Equal(DraftField.RemoteAddress, badIp.Field);
 
         draft.RemoteAddressFilter = string.Empty;
-        draft.RemotePortFilter = "70000";
-        var badPort = draft.Build(null);
-        Assert.Equal("RuleEditor_BadPort", badPort.ErrorKey);
-        Assert.Equal(DraftField.RemotePort, badPort.Field);
+        foreach (var (ports, key, wrong) in new[]
+        {
+            ("80, 70000", "RuleEditor_PortOutOfRange", "70000"), ("8100-8000", "RuleEditor_PortBackwards", "8100-8000"),
+            ("80,,443", "RuleEditor_PortMissing", ""), ("80, http", "RuleEditor_BadPort", "http")
+        })
+        {
+            draft.RemotePortFilter = ports;
+            var badPort = draft.Build(null);
+            Assert.Equal(key, badPort.ErrorKey);
+            Assert.Equal(DraftField.RemotePort, badPort.Field);
+            Assert.Equal(LocalizationManager.Format(key, wrong), badPort.ErrorText);
+            Assert.Contains(wrong, badPort.ErrorText);
+        }
+
+        draft.RemotePortFilter = " 80,443, 8000-8100 ";
+        var list = draft.Build(null).Rule!;
+        Assert.Equal("80, 443, 8000-8100", list.RemotePortFilter!.Text);
+        Assert.Equal("80, 443, 8000-8100", RuleDraft.From(list).RemotePortFilter);
 
         draft.RemotePortFilter = "443";
         draft.CountryFilter = "USA";

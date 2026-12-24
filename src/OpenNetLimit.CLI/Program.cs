@@ -859,12 +859,13 @@ public static class Program
         var port = options.Value("--port");
         if (port is not null)
         {
-            if (!int.TryParse(port, NumberStyles.None, CultureInfo.InvariantCulture, out var portValue) || portValue < 1 || portValue > 65535)
+            var ports = PortFilter.Parse(port);
+            if (ports.Error is { } wrong)
             {
-                error.WriteLine($"Error: --port value '{port}' must be a port number between 1 and 65535");
+                error.WriteLine($"Error: --port value '{port}' won't do. {wrong}");
                 return null;
             }
-            body["remotePortFilter"] = portValue;
+            body["remotePortFilter"] = ports.Number is { } single ? single : ports.Text;
         }
 
         if (options.Value("--domain") is { } domain)
@@ -1128,7 +1129,8 @@ public static class Program
                 [--name <label>]                Human-readable rule name
                 [--protocol Tcp|Udp]            Protocol filter
                 [--ip <addr or CIDR>]           Remote IP/subnet filter
-                [--port <port>]                 Remote port filter
+                [--port <ports>]                Remote port filter: 443, 27015-27050, or a
+                                                list in quotes, "80,443,8000-8100"
                 [--domain <pattern>]            DNS domain filter (e.g. *.example.com)
                 [--country <codes>]             Comma-separated 2-letter country codes (e.g. US,DE)
                 [--publisher <name>]            Require verified Authenticode publisher name

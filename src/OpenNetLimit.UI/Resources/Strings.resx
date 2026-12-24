@@ -416,7 +416,7 @@
   <data name="RuleEditor_ConnectionFilters" xml:space="preserve"><value>Connections</value></data>
   <data name="RuleEditor_RemoteAddressLabel" xml:space="preserve"><value>Remote address</value></data>
   <data name="RuleEditor_RemoteAddressHint" xml:space="preserve"><value>One address or a range, like 192.168.0.0/16 or 2001:db8::/32.</value></data>
-  <data name="RuleEditor_RemotePortLabel" xml:space="preserve"><value>Remote port</value></data>
+  <data name="RuleEditor_RemotePortLabel" xml:space="preserve"><value>Remote ports</value></data>
   <data name="RuleEditor_ProtocolLabel" xml:space="preserve"><value>Protocol</value></data>
   <data name="RuleEditor_ProtocolAny" xml:space="preserve"><value>Any</value></data>
   <data name="RuleEditor_DomainLabel" xml:space="preserve"><value>Domain</value></data>
@@ -427,7 +427,7 @@
   <data name="RuleEditor_ConnectionFiltersHint" xml:space="preserve"><value>Leave these empty to cover everything the program does.</value></data>
   <data name="RuleEditor_BadAddress" xml:space="preserve"><value>Enter an IP address or a range, like 192.168.0.0/16.</value></data>
   <data name="RuleEditor_BadDomain" xml:space="preserve"><value>Enter a host name like example.com, or *.example.com for everything under it.</value></data>
-  <data name="RuleEditor_BadPort" xml:space="preserve"><value>Enter a port from 1 to 65535.</value></data>
+  <data name="RuleEditor_BadPort" xml:space="preserve"><value>{0} isn't a port. Enter one like 443, a range like 27015-27050, or a list like 80, 443, 8000-8100.</value></data>
   <data name="RuleEditor_BadCountry" xml:space="preserve"><value>Enter two-letter country codes, like US, DE.</value></data>
   <data name="History_ProcessFilterAutomation" xml:space="preserve"><value>Show the history of one app</value></data>
   <data name="History_Span24h" xml:space="preserve"><value>24 hours</value></data>
@@ -641,4 +641,9 @@
   <data name="Rules_DeletedMissing" xml:space="preserve"><value>Deleted {0} rules whose program wasn't found.</value></data>
   <data name="Rules_RestoredMany" xml:space="preserve"><value>Restored {0} rules.</value></data>
   <data name="Rules_NoneMissing" xml:space="preserve"><value>Every rule's program is there now, so nothing was deleted.</value></data>
+  <data name="RuleEditor_RemotePortHint" xml:space="preserve"><value>One port, a range like 27015-27050, or a list like 80, 443, 8000-8100.</value></data>
+  <data name="RuleEditor_PortsSummary" xml:space="preserve"><value>ports {0}</value></data>
+  <data name="RuleEditor_PortMissing" xml:space="preserve"><value>There's a comma with no port beside it.</value></data>
+  <data name="RuleEditor_PortOutOfRange" xml:space="preserve"><value>Port {0} doesn't exist. Ports go from 1 to 65535.</value></data>
+  <data name="RuleEditor_PortBackwards" xml:space="preserve"><value>The range {0} is backwards. The lower port goes first.</value></data>
 </root>
