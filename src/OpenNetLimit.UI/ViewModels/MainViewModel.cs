@@ -1092,7 +1092,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             if (!_reconnectTimer.IsEnabled)
                 _reconnectTimer.Start();
 
-            _statusTracker.ConnectFailed(ServiceStatusTracker.DetectInstallState(), _client.LastError);
+            _statusTracker.ConnectFailed(ServiceStatusTracker.DetectInstallState(), _client.LastError, _client.Impostor);
         }
     }
 

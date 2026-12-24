@@ -4,6 +4,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using OpenNetLimit.Core.IPC;
 
 namespace OpenNetLimit.CLI;
 
@@ -108,6 +109,7 @@ internal static class LocalPipeTransport
 
         var command = pipeAllowed ? TryMapToPipeCommand(method, path, jsonBody) : null;
         bool piped = command is not null;
+        NotTheServiceException? impostor = null;
         if (command is not null)
         {
             try
@@ -119,11 +121,15 @@ internal static class LocalPipeTransport
             {
                 // The pipe isn't there either: say what REST said below.
             }
+            catch (NotTheServiceException ex)
+            {
+                impostor = ex;
+            }
         }
 
         if (restBody is not null)
-            return new FallbackReply(false, restBody, refusal is null ? null : piped ? AdminHint : KeyHint);
-        throw httpError!;
+            return new FallbackReply(false, restBody, impostor?.Message ?? (refusal is null ? null : piped ? AdminHint : KeyHint));
+        throw impostor is null ? httpError! : new HttpRequestException(impostor.Message, impostor);
     }
 
     /// <summary>
@@ -276,20 +282,24 @@ internal static class LocalPipeTransport
     /// <summary>
     /// Sends one command and reads its one-line reply. Throws <see cref="TimeoutException"/> when
     /// the pipe can't be opened in <paramref name="connectTimeoutMs"/> or the reply takes longer
-    /// than <paramref name="replyTimeout"/> (5 seconds, 30 for pausing and resuming).
+    /// than <paramref name="replyTimeout"/> (5 seconds, 30 for pausing and resuming), and
+    /// <see cref="NotTheServiceException"/>, with nothing sent, when the pipe isn't the service's.
     /// </summary>
+    /// <param name="trusts">Which owners of the pipe count as the service, the real rule when null.</param>
     public static async Task<(bool Succeeded, string Body)> SendCommandAsync(
         string command,
         string pipeName = DefaultPipeName,
         int connectTimeoutMs = 2000,
         CancellationToken ct = default,
-        TimeSpan? replyTimeout = null)
+        TimeSpan? replyTimeout = null,
+        Func<SecurityIdentifier, bool>? trusts = null)
     {
         // Identification lets the service see who's asking without being able to act as this
         // user, which a program holding the pipe name in its place could otherwise do.
         using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous,
             TokenImpersonationLevel.Identification);
         await pipe.ConnectAsync(connectTimeoutMs, ct);
+        PipeServerCheck.RequireTheService(pipe, trusts);
 
         var utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
         using var writer = new StreamWriter(pipe, utf8NoBom, leaveOpen: true) { AutoFlush = true };

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using OpenNetLimit.Core.IPC;
 
 namespace OpenNetLimit.CLI;
 
@@ -71,6 +72,11 @@ internal static class ApiKeyCommand
         catch (Exception ex) when (LocalPipeTransport.IsUnreachable(ex))
         {
             terminal.Error.WriteLine($"Error: couldn't reach the OpenNetLimit service on this PC. {ex.Message}");
+            return 1;
+        }
+        catch (NotTheServiceException ex)
+        {
+            terminal.Error.WriteLine($"Error: {ex.Message}");
             return 1;
         }
 

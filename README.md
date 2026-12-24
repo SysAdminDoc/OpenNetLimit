@@ -216,7 +216,7 @@ Pull requests for new languages are welcome.
 | `OpenNetLimit.Engine` | WinDivert interception, flow tracking, and packet scheduling |
 | `OpenNetLimit.CLI` | Scriptable access to status, rules, history, groups, and quotas |
 
-Persistent state lives in `%ProgramData%\OpenNetLimit`. The service locks that folder when it starts, so any user of the PC can read what's in it but only administrators can change it. A file another account put there gets renamed to end in `.untrusted` and isn't used, apart from a GeoIP database or a webhook manifest, which stay. The UI talks to the service over a local named pipe. Any local user can read from it, and changing rules takes administrator rights. Connections to it from other PCs are closed.
+Persistent state lives in `%ProgramData%\OpenNetLimit`. The service locks that folder when it starts, so any user of the PC can read what's in it but only administrators can change it. A file another account put there gets renamed to end in `.untrusted` and isn't used, apart from a GeoIP database or a webhook manifest, which stay. The UI talks to the service over a local named pipe. Any local user can read from it, and changing rules takes administrator rights. Connections to it from other PCs are closed. The UI and `onl` check that the pipe belongs to Windows or an administrator before they send anything, so a program that takes the pipe's name while the service is stopped gets nothing, and they say which program it is. A service you run from source has to run as administrator for them to talk to it.
 
 ## Documentation
 

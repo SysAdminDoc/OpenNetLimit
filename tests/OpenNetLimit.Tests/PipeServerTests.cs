@@ -685,6 +685,120 @@ public class PipeServerTests
         }
     }
 
+    // Another program holds the name: with one instance and no room for more, or with room.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(20)]
+    public async Task NameTakenAtStart_IsSaidOnce_AndTheServiceTakesItAsSoonAsItsFree(int squattersInstances)
+    {
+        var squatter = new PipeSquatter(squattersInstances);
+        var logger = new RecordingLogger();
+        var server = CreateServer(new RuleEngine(), logger, squatter.Name, nameTakenRetry: TimeSpan.FromMilliseconds(50));
+        var told = new ConcurrentQueue<string?>();
+        server.NameTakenChanged = told.Enqueue;
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var serving = server.StartAsync(cts.Token);
+
+        while (told.IsEmpty)
+            await Task.Delay(10, cts.Token);
+        // Several more tries, which have nothing new to say.
+        await Task.Delay(300, cts.Token);
+        Assert.False(serving.IsCompleted);
+        Assert.Contains("already uses the pipe name", Assert.Single(told));
+        Assert.Single(logger.Messages, m => m.Contains($"already uses the pipe name {squatter.Name}", StringComparison.Ordinal));
+
+        squatter.Dispose();
+        Assert.Equal("[]", await SendOnce(squatter.Name, "RULES", cts.Token));
+
+        Assert.Equal(2, told.Count);
+        Assert.Null(told.Last());
+        await cts.CancelAsync();
+        await serving;
+    }
+
+    [Fact]
+    public async Task NameTakenAtStart_DoesntHoldUpAServiceStop()
+    {
+        using var squatter = new PipeSquatter();
+        var server = CreateServer(new RuleEngine(), new RecordingLogger(), squatter.Name, nameTakenRetry: TimeSpan.FromMinutes(5));
+        var told = new TaskCompletionSource();
+        server.NameTakenChanged = _ => told.TrySetResult();
+        using var cts = new CancellationTokenSource();
+        var serving = server.StartAsync(cts.Token);
+        await told.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        await cts.CancelAsync();
+
+        await serving.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task ClientsThatHangUpAsTheyConnect_NeverLeaveTheNameFreeToTake()
+    {
+        // One program connects and hangs up in a loop while another tries to take the name. Between
+        // closing one instance and opening the next the service held none, so it could.
+        var pipeName = $"OpenNetLimit-test-{Guid.NewGuid():N}";
+        var server = CreateServer(new RuleEngine(), new RecordingLogger(), pipeName, maxClients: 0);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var serving = server.StartAsync(cts.Token);
+        using (var up = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut))
+            await up.ConnectAsync(5000, cts.Token);
+        using var done = new CancellationTokenSource();
+        int taken = 0;
+        var taker = Task.Run(() =>
+        {
+            while (!done.IsCancellationRequested)
+            {
+                try
+                {
+                    PipeServer.CreateSecurePipe(pipeName, firstInstance: true).Dispose();
+                    Interlocked.Increment(ref taken);
+                }
+                catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+                {
+                    // Still the service's.
+                }
+            }
+        }, cts.Token);
+
+        for (int i = 0; i < 500; i++)
+        {
+            using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut);
+            await client.ConnectAsync(5000, cts.Token);
+        }
+        await done.CancelAsync();
+        await taker;
+
+        Assert.Equal(0, taken);
+        await cts.CancelAsync();
+        await serving;
+    }
+
+    [Fact]
+    public async Task TheRealServer_PassesTheClientsCheck_OnlyWhenItRunsAsAnAdministrator()
+    {
+        var pipeName = $"OpenNetLimit-test-{Guid.NewGuid():N}";
+        var server = CreateServer(new RuleEngine(), new RecordingLogger(), pipeName);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var serving = server.StartAsync(cts.Token);
+
+        using (var app = new OpenNetLimit.UI.Services.PipeClient(pipeName))
+            Assert.Equal(TestAccount.IsElevated, await app.ConnectAsync(cts.Token));
+        // The other branch, with the account the server runs as standing in for the service's.
+        using (var app = new OpenNetLimit.UI.Services.PipeClient(pipeName, TestAccount.Trusts))
+        {
+            Assert.True(await app.ConnectAsync(cts.Token), app.LastError);
+            Assert.Equal("[]", await app.SendCommandAsync("RULES", TimeSpan.FromSeconds(10)));
+        }
+        var (succeeded, body) = await OpenNetLimit.CLI.LocalPipeTransport.SendCommandAsync("RULES", pipeName, ct: cts.Token,
+            trusts: TestAccount.Trusts);
+        Assert.True(succeeded);
+        Assert.Equal("[]", body);
+
+        await cts.CancelAsync();
+        await serving;
+    }
+
     /// <summary>Connects as the UI does, sends one line and reads one back. Null when the pipe closed first.</summary>
     private static async Task<string?> SendOnce(string pipeName, string line, CancellationToken ct)
     {
@@ -707,7 +821,8 @@ public class PipeServerTests
         ControlPlaneState? controlPlane = null, BandwidthAlertTracker? alerts = null,
         int maxClients = 64, TimeSpan? firstLineDeadline = null, int maxNonAdminClients = 48,
         Func<NamedPipeServerStream, bool>? clientIsElevated = null,
-        Func<NamedPipeServerStream, (string Identity, bool IsAdmin)>? identifyClient = null)
+        Func<NamedPipeServerStream, (string Identity, bool IsAdmin)>? identifyClient = null,
+        TimeSpan? nameTakenRetry = null)
     {
         var monitor = new TrafficMonitor();
         return new PipeServer(
@@ -725,7 +840,8 @@ public class PipeServerTests
             MaxNonAdminClients = maxNonAdminClients,
             FirstLineDeadline = firstLineDeadline ?? TimeSpan.FromSeconds(10),
             ClientIsElevated = clientIsElevated ?? PipeServer.IsClientElevated,
-            IdentifyClient = identifyClient ?? PipeServer.IdentifyByToken
+            IdentifyClient = identifyClient ?? PipeServer.IdentifyByToken,
+            NameTakenRetry = nameTakenRetry ?? TimeSpan.FromSeconds(5)
         };
     }
 

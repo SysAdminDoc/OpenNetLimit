@@ -63,8 +63,21 @@ public sealed class ServiceStatusTracker
         Set(new ServiceStatusView(ConnectionState.Connecting, "Status_Connecting"));
     }
 
-    public void ConnectFailed(ServiceInstallState install, string? clientError)
+    /// <param name="impostor">The program that holds the service's pipe name, when that's why. It shows
+    /// whether or not the service is installed, since closing that program comes first either way.</param>
+    public void ConnectFailed(ServiceInstallState install, string? clientError, NotTheServiceException? impostor = null)
     {
+        if (impostor is not null)
+        {
+            var program = impostor.ProgramName is { } name
+                ? LocalizationManager.Format("Status_NotTheService_Program", name, impostor.ProcessId ?? 0)
+                : LocalizationManager.Text("Status_NotTheService_Unnamed");
+            Set(new ServiceStatusView(ConnectionState.Error, "Status_NotTheService",
+                DetailKey: "Status_NotTheService_Detail",
+                Detail: LocalizationManager.Format("Status_NotTheService_Detail", program)));
+            return;
+        }
+
         if (install == ServiceInstallState.NotInstalled)
         {
             Set(new ServiceStatusView(ConnectionState.Error, "Status_ServiceNotInstalled",

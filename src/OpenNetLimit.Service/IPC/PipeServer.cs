@@ -85,6 +85,15 @@ public class PipeServer
     /// <summary>How long a new client has to send its first request before it's closed.</summary>
     internal TimeSpan FirstLineDeadline { get; init; } = TimeSpan.FromSeconds(10);
 
+    /// <summary>How long to wait between tries for the pipe's name while another program holds it.</summary>
+    internal TimeSpan NameTakenRetry { get; init; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Told why nothing can connect when another program holds the pipe's name, and null once the
+    /// name is this service's.
+    /// </summary>
+    internal Action<string?>? NameTakenChanged { get; set; }
+
     /// <summary>
     /// Serves clients until <paramref name="ct"/> is cancelled. An instance always listens: the
     /// next one opens as soon as a client connects, whether or not there's room to serve it.
@@ -93,25 +102,10 @@ public class PipeServer
     /// </summary>
     public async Task StartAsync(CancellationToken ct)
     {
-        bool isFirst = true;
-        while (!ct.IsCancellationRequested)
+        var pipe = await ClaimNameAsync(ct);
+        while (pipe is not null)
         {
-            NamedPipeServerStream pipe;
-            try
-            {
-                pipe = CreateSecurePipe(PipeName, isFirst);
-            }
-            catch (IOException ex) when (!isFirst)
-            {
-                // A later instance that wouldn't open (out of resources for a moment) is tried
-                // again, since the clients already served still hold theirs.
-                _logger.LogWarning(ex, "Couldn't open another IPC pipe instance, trying again");
-                try { await Task.Delay(TimeSpan.FromSeconds(1), ct); }
-                catch (OperationCanceledException) { break; }
-                continue;
-            }
-            isFirst = false;
-
+            bool connected = true;
             try
             {
                 await pipe.WaitForConnectionAsync(ct);
@@ -124,9 +118,8 @@ public class PipeServer
             catch (IOException ex)
             {
                 // A client that hung up as it connected. The next instance listens as usual.
-                pipe.Dispose();
+                connected = false;
                 _logger.LogDebug(ex, "IPC client left while connecting");
-                continue;
             }
             catch
             {
@@ -134,32 +127,124 @@ public class PipeServer
                 throw;
             }
 
-            if (!IsFromThisPc(pipe))
+            // Opened before this one can close. With no instance open for a moment, any program
+            // could take the name, and one that hangs up as it connects can cause that moment.
+            NamedPipeServerStream? next;
+            try
             {
-                _logger.LogWarning("Closed an IPC connection from another PC");
+                next = await OpenNextAsync(ct);
+            }
+            catch
+            {
                 pipe.Dispose();
-                continue;
+                throw;
             }
-
-            if (Interlocked.Increment(ref _clients) > MaxClients)
-            {
-                Interlocked.Decrement(ref _clients);
-                Refuse(pipe, ct);
-                continue;
-            }
-            // Who a client is shows only after its first line, so one reconnecting in a loop
-            // without ever sending one held every slot, the ones kept for administrators too.
-            // Its process says up front whether it's elevated.
-            bool countedNonAdmin = !ClientIsElevated(pipe);
-            if (countedNonAdmin && Interlocked.Increment(ref _nonAdminClients) > MaxNonAdminClients)
-            {
-                Interlocked.Decrement(ref _nonAdminClients);
-                Interlocked.Decrement(ref _clients);
-                Refuse(pipe, ct);
-                continue;
-            }
-            _ = Task.Run(() => HandleClient(pipe, countedNonAdmin, ct), CancellationToken.None);
+            if (connected)
+                Serve(pipe, ct);
+            else
+                pipe.Dispose();
+            pipe = next;
         }
+    }
+
+    /// <summary>
+    /// Opens the first instance, which makes the name this service's. Another program that holds
+    /// the name keeps every client away, so it's said once and tried again until the name is free.
+    /// Null when <paramref name="ct"/> is cancelled first.
+    /// </summary>
+    private async Task<NamedPipeServerStream?> ClaimNameAsync(CancellationToken ct)
+    {
+        bool taken = false;
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                var pipe = CreateSecurePipe(PipeName, firstInstance: true);
+                if (taken)
+                {
+                    _logger.LogInformation("The pipe name {PipeName} is free again, so the app and onl can connect", PipeName);
+                    NameTakenChanged?.Invoke(null);
+                }
+                return pipe;
+            }
+            catch (Exception ex) when (IsNameTaken(ex))
+            {
+                if (!taken)
+                {
+                    taken = true;
+                    var reason = $"Another program, or another copy of this service, already uses the pipe name {PipeName}, "
+                        + "so the app and onl can't connect to this one. Close it. This service tries again every "
+                        + $"{NameTakenRetry.TotalSeconds:0.#} seconds.";
+                    _logger.LogError("{Reason}", reason);
+                    NameTakenChanged?.Invoke(reason);
+                }
+            }
+            try { await Task.Delay(NameTakenRetry, ct); }
+            catch (OperationCanceledException) { break; }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// What Windows answers when the first instance of a pipe isn't the first: access denied, or
+    /// all instances busy when the other program allows no more than it has open.
+    /// </summary>
+    private static bool IsNameTaken(Exception ex)
+    {
+        const int ErrorPipeBusy = unchecked((int)0x800700E7);
+        return ex is UnauthorizedAccessException || ex is IOException { HResult: ErrorPipeBusy };
+    }
+
+    /// <summary>
+    /// Opens one more instance. One that won't open (out of resources for a moment) is tried again.
+    /// Null when <paramref name="ct"/> is cancelled first.
+    /// </summary>
+    private async Task<NamedPipeServerStream?> OpenNextAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                return CreateSecurePipe(PipeName, firstInstance: false);
+            }
+            catch (IOException ex)
+            {
+                _logger.LogWarning(ex, "Couldn't open another IPC pipe instance, trying again");
+            }
+            try { await Task.Delay(TimeSpan.FromSeconds(1), ct); }
+            catch (OperationCanceledException) { break; }
+        }
+        return null;
+    }
+
+    /// <summary>Answers a client that just connected on a task of its own, or turns it away when there's no room.</summary>
+    private void Serve(NamedPipeServerStream pipe, CancellationToken ct)
+    {
+        if (!IsFromThisPc(pipe))
+        {
+            _logger.LogWarning("Closed an IPC connection from another PC");
+            pipe.Dispose();
+            return;
+        }
+
+        if (Interlocked.Increment(ref _clients) > MaxClients)
+        {
+            Interlocked.Decrement(ref _clients);
+            Refuse(pipe, ct);
+            return;
+        }
+        // Who a client is shows only after its first line, so one reconnecting in a loop
+        // without ever sending one held every slot, the ones kept for administrators too.
+        // Its process says up front whether it's elevated.
+        bool countedNonAdmin = !ClientIsElevated(pipe);
+        if (countedNonAdmin && Interlocked.Increment(ref _nonAdminClients) > MaxNonAdminClients)
+        {
+            Interlocked.Decrement(ref _nonAdminClients);
+            Interlocked.Decrement(ref _clients);
+            Refuse(pipe, ct);
+            return;
+        }
+        _ = Task.Run(() => HandleClient(pipe, countedNonAdmin, ct), CancellationToken.None);
     }
 
     /// <summary>
@@ -241,26 +326,40 @@ public class PipeServer
 
     internal static PipeSecurity BuildPipeSecurity()
     {
+        using var self = WindowsIdentity.GetCurrent();
+        return BuildPipeSecurity(self.User, new WindowsPrincipal(self).IsInRole(WindowsBuiltInRole.Administrator));
+    }
+
+    /// <param name="serverAccount">The account the service runs as.</param>
+    /// <param name="elevated">Whether it runs with administrator rights, as LocalSystem does.</param>
+    internal static PipeSecurity BuildPipeSecurity(SecurityIdentifier? serverAccount, bool elevated)
+    {
+        var administrators = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
         var security = new PipeSecurity();
 
         security.AddAccessRule(new PipeAccessRule(
-            new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
+            administrators,
             PipeAccessRights.FullControl,
             AccessControlType.Allow));
 
-        // Every listening instance after the first needs CreateNewInstance on the pipe.
-        // LocalSystem gets it through Administrators, but a service started without
-        // elevation (exactly when the engine can't start and the pipe is how the UI
-        // learns why) doesn't, so each new instance failed with access denied.
-        using (var self = WindowsIdentity.GetCurrent())
+        if (elevated)
         {
-            if (self.User is { } serverAccount)
-            {
-                security.AddAccessRule(new PipeAccessRule(
-                    serverAccount,
-                    PipeAccessRights.FullControl,
-                    AccessControlType.Allow));
-            }
+            // The app and onl talk only to a pipe the system or an administrator owns (see
+            // PipeServerCheck). Administrators is the usual owner here anyway, but a Windows policy
+            // can make it the account, which the account's programs without elevation could claim too.
+            security.SetOwner(administrators);
+        }
+        else if (serverAccount is not null)
+        {
+            // Every listening instance after the first needs CreateNewInstance on the pipe. An
+            // elevated service gets it through Administrators, but one started without elevation
+            // (exactly when the engine can't start) doesn't, so each new instance failed with
+            // access denied. An elevated one doesn't get this rule: it would let the account's
+            // other programs answer on the service's own pipe.
+            security.AddAccessRule(new PipeAccessRule(
+                serverAccount,
+                PipeAccessRights.FullControl,
+                AccessControlType.Allow));
         }
 
         // Other users can talk to the service but never open instances of their own.

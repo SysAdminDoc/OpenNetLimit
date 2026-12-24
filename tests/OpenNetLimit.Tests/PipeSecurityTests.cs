@@ -1,6 +1,7 @@
 using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Service.IPC;
 using Xunit;
 
@@ -22,9 +23,30 @@ public class PipeSecurityTests
     [Fact]
     public void ServerAccount_MayCreateInstances()
     {
-        using var self = WindowsIdentity.GetCurrent();
+        Assert.True(Allows(PipeServer.BuildPipeSecurity(TestAccount.User, elevated: false), TestAccount.User,
+            PipeAccessRights.CreateNewInstance));
+    }
 
-        Assert.True(Allows(PipeServer.BuildPipeSecurity(), self.User!, PipeAccessRights.CreateNewInstance));
+    [Fact]
+    public void ElevatedServer_KeepsItsPipeFromTheAccountsOtherPrograms()
+    {
+        // An administrator who runs the service from source also runs programs without elevation,
+        // under the same account. Those could have answered on the service's own pipe.
+        var security = PipeServer.BuildPipeSecurity(TestAccount.User, elevated: true);
+
+        Assert.False(Allows(security, TestAccount.User, PipeAccessRights.CreateNewInstance));
+        Assert.True(Allows(security, new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
+            PipeAccessRights.CreateNewInstance));
+    }
+
+    [Fact]
+    public void ElevatedServer_OwnsItsPipeAsAnAdministrator_SoClientsTrustIt()
+    {
+        var owner = (SecurityIdentifier?)PipeServer.BuildPipeSecurity(TestAccount.User, elevated: true)
+            .GetOwner(typeof(SecurityIdentifier));
+
+        Assert.NotNull(owner);
+        Assert.True(PipeServerCheck.IsServiceOwner(owner));
     }
 
     [Fact]
@@ -33,7 +55,8 @@ public class PipeSecurityTests
         var users = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
         var security = PipeServer.BuildPipeSecurity();
 
-        Assert.True(Allows(security, users, PipeAccessRights.ReadWrite));
+        // ReadWrite holds ReadPermissions, which reading the pipe's owner takes.
+        Assert.True(Allows(security, users, PipeAccessRights.ReadWrite | PipeAccessRights.ReadPermissions));
         Assert.False(Allows(security, users, PipeAccessRights.CreateNewInstance));
     }
 

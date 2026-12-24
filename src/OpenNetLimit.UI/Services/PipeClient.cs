@@ -1,5 +1,6 @@
 using System.IO;
 using System.IO.Pipes;
+using System.Security.Principal;
 using System.Text;
 using OpenNetLimit.Core.IPC;
 
@@ -21,21 +22,31 @@ public sealed class PipeClient : IDisposable
     private readonly object _lock = new();
     private readonly SemaphoreSlim _sendLock = new(1, 1);
     private readonly string _pipeName;
+    private readonly Func<SecurityIdentifier, bool>? _trusts;
 
     public PipeClient() : this(IpcProtocol.PipeName)
     {
     }
 
     /// <summary>A client of another pipe than the service's. Tests stand in for the service with one.</summary>
-    internal PipeClient(string pipeName) => _pipeName = pipeName;
+    /// <param name="trusts">Which owners of the pipe count as the service, the real rule when null.</param>
+    internal PipeClient(string pipeName, Func<SecurityIdentifier, bool>? trusts = null)
+    {
+        _pipeName = pipeName;
+        _trusts = trusts;
+    }
 
     public ConnectionState State { get; private set; } = ConnectionState.Disconnected;
     public string? LastError { get; private set; }
+
+    /// <summary>Set when the last attempt found another program holding the service's pipe name, and sent it nothing.</summary>
+    public NotTheServiceException? Impostor { get; private set; }
 
     public async Task<bool> ConnectAsync(CancellationToken ct = default)
     {
         State = ConnectionState.Connecting;
         LastError = null;
+        Impostor = null;
 
         try
         {
@@ -45,8 +56,9 @@ public sealed class PipeClient : IDisposable
             // Identification lets the service see who's asking without being able to act as
             // this user, which a program holding the pipe name in its place could otherwise do.
             _pipe = new NamedPipeClientStream(".", _pipeName, PipeDirection.InOut, PipeOptions.Asynchronous,
-                System.Security.Principal.TokenImpersonationLevel.Identification);
+                TokenImpersonationLevel.Identification);
             await _pipe.ConnectAsync(2000, ct);
+            PipeServerCheck.RequireTheService(_pipe, _trusts);
 
             _reader = new StreamReader(_pipe, Encoding.UTF8);
             _writer = new StreamWriter(_pipe, Encoding.UTF8) { AutoFlush = true };
@@ -58,6 +70,14 @@ public sealed class PipeClient : IDisposable
         {
             LastError = "Service not running";
             State = ConnectionState.Disconnected;
+            return false;
+        }
+        catch (NotTheServiceException ex)
+        {
+            Disconnect();
+            Impostor = ex;
+            LastError = ex.Message;
+            State = ConnectionState.Error;
             return false;
         }
         catch (Exception ex)

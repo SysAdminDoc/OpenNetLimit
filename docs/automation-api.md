@@ -90,7 +90,7 @@ A used-up data cap counts wherever its rule is in the list. One that blocks deci
 
 ### The API key
 
-The service's API key is what a script or another PC sends to make changes over the API. Set it from an Administrator terminal with `onl api-key set`, which sends it to the service over the named pipe. The service keeps it in its own Windows Credential Manager store, which only the service's account (LocalSystem) can read.
+The service's API key is what a script or another PC sends to make changes over the API. Set it from an Administrator terminal with `onl api-key set`, which sends it to the service over the named pipe, once it has checked that the pipe is the service's and not another program's. The service keeps it in its own Windows Credential Manager store, which only the service's account (LocalSystem) can read.
 
 ```powershell
 # Make a random key, save it, and print it this once.

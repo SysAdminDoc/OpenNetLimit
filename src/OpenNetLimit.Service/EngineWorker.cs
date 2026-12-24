@@ -108,6 +108,15 @@ public class EngineWorker : BackgroundService
             alertTracker, pluginManager, controlPlane, logger, DefaultDataDir, IsRunningAsAdmin, driverUnloader,
             serviceHosts, askGate, network, signerCache: signerCache)
     {
+        // Nothing can ask the service while another program holds its pipe's name, so why goes in
+        // last-error.txt too.
+        pipeServer.NameTakenChanged = reason =>
+        {
+            if (reason is null)
+                _stateStore.ClearLastError("pipe");
+            else
+                _stateStore.RecordLastError("pipe", reason);
+        };
     }
 
     internal EngineWorker(

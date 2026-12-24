@@ -29,7 +29,7 @@ public sealed class PipeClientTests
                 // The test is done waiting.
             }
         });
-        using var client = new PipeClient(pipeName);
+        using var client = new PipeClient(pipeName, TestAccount.Trusts);
 
         Assert.True(await client.ConnectAsync());
         var reply = await client.SendCommandAsync("STATUS", TimeSpan.FromMilliseconds(300));
@@ -47,7 +47,7 @@ public sealed class PipeClientTests
         // app it impersonated. Identification lets the other end read who it is and nothing more.
         var pipeName = $"OpenNetLimit-UiTest-{Guid.NewGuid():N}";
         var serving = AnswerWithTheClientsImpersonationLevel(pipeName);
-        using var client = new PipeClient(pipeName);
+        using var client = new PipeClient(pipeName, TestAccount.Trusts);
 
         Assert.True(await client.ConnectAsync());
         var reply = await client.SendCommandAsync("STATUS", TimeSpan.FromSeconds(10));
@@ -85,6 +85,41 @@ public sealed class PipeClientTests
                 await writer.WriteLineAsync(level.ToString());
             }
         });
+    }
+
+    [Fact]
+    public async Task AProgramHoldingTheServicesPipeName_IsSentNothing_AndNamed()
+    {
+        using var squatter = new PipeSquatter();
+        using var client = new PipeClient(squatter.Name);
+
+        Assert.False(await client.ConnectAsync());
+
+        Assert.Equal(ConnectionState.Error, client.State);
+        Assert.Null(await client.SendCommandAsync("STATUS"));
+        using var self = System.Diagnostics.Process.GetCurrentProcess();
+        Assert.NotNull(client.Impostor);
+        Assert.Equal(self.ProcessName, client.Impostor.ProgramName);
+        Assert.Equal((uint)self.Id, client.Impostor.ProcessId);
+        Assert.Contains("nothing was sent to it", client.LastError);
+        // The client has hung up by now, so this is all it ever sent.
+        Assert.Empty(await squatter.Received.WaitAsync(TimeSpan.FromSeconds(10)));
+    }
+
+    [Fact]
+    public async Task OnceTheServiceHasItsNameBack_TheAppConnects()
+    {
+        var squatter = new PipeSquatter();
+        using var client = new PipeClient(squatter.Name, _ => false);
+        Assert.False(await client.ConnectAsync());
+        Assert.NotNull(client.Impostor);
+        squatter.Dispose();
+
+        // Nobody serves the name now: that's a stopped service again, not an impostor.
+        Assert.False(await client.ConnectAsync());
+
+        Assert.Null(client.Impostor);
+        Assert.Equal("Service not running", client.LastError);
     }
 
     [Fact]

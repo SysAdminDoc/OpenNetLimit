@@ -34,6 +34,35 @@ public class ServiceStatusTests
         Assert.Equal(["Status_Connecting", "Status_ServiceNotRunning"], shown.Select(s => s.TextKey));
     }
 
+    [Theory]
+    [InlineData(ServiceInstallState.Installed)]
+    [InlineData(ServiceInstallState.NotInstalled)]
+    public void AnotherProgramOnTheServicesPipe_IsNamed_WithWhatToDo(ServiceInstallState install)
+    {
+        var (tracker, _) = NewTracker();
+        var impostor = new NotTheServiceException("squatter", 4321);
+
+        tracker.ConnectFailed(install, impostor.Message, impostor);
+
+        Assert.Equal(ConnectionState.Error, tracker.Current.State);
+        Assert.Equal("Status_NotTheService", tracker.Current.TextKey);
+        Assert.Null(tracker.Current.Text);
+        Assert.Contains("squatter", tracker.Current.ResolveDetail());
+        Assert.Contains("4321", tracker.Current.ResolveDetail());
+        Assert.DoesNotContain("{0}", tracker.Current.ResolveDetail());
+    }
+
+    [Fact]
+    public void AnotherProgramOnTheServicesPipe_ThatWindowsWontName_StillGetsAReason()
+    {
+        var (tracker, _) = NewTracker();
+        var impostor = new NotTheServiceException(null, null);
+
+        tracker.ConnectFailed(ServiceInstallState.Installed, impostor.Message, impostor);
+
+        Assert.StartsWith(LocalizationManager.Text("Status_NotTheService_Unnamed"), tracker.Current.ResolveDetail());
+    }
+
     [Fact]
     public void EngineFailure_ShowsTheServicesReason()
     {

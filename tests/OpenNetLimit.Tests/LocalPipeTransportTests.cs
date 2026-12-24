@@ -2,6 +2,7 @@ using System.IO.Pipes;
 using System.Net;
 using System.Text;
 using OpenNetLimit.CLI;
+using OpenNetLimit.Core.IPC;
 using Xunit;
 
 namespace OpenNetLimit.Tests;
@@ -99,6 +100,50 @@ public sealed class LocalPipeTransportTests
     }
 
     [Fact]
+    public async Task AProgramHoldingTheServicesPipeName_NeverSeesTheKeyGivenToApiKeySet()
+    {
+        const string key = "a-key-nobody-else-may-see";
+        using var squatter = new PipeSquatter();
+        var output = new StringWriter();
+        var error = new StringWriter();
+        var terminal = new ApiKeyCommand.Terminal
+        {
+            Out = output,
+            Error = error,
+            InputRedirected = true,
+            In = new StringReader(key),
+            ReadHidden = _ => throw new InvalidOperationException("The key was piped in.")
+        };
+
+        var exit = await ApiKeyCommand.RunAsync(["set"], terminal,
+            (command, ct) => LocalPipeTransport.SendCommandAsync(command, squatter.Name, ct: ct));
+
+        Assert.Equal(1, exit);
+        Assert.Empty(await squatter.Received.WaitAsync(TimeSpan.FromSeconds(10)));
+        using var self = System.Diagnostics.Process.GetCurrentProcess();
+        Assert.Contains($"{self.ProcessName} (process {self.Id})", error.ToString());
+        Assert.Contains("nothing was sent to it", error.ToString());
+        Assert.DoesNotContain(key, error.ToString() + output);
+    }
+
+    [Fact]
+    public async Task AnImpostorOnThePipe_IsWhatTheUserHearsAbout_WhateverRestSaid()
+    {
+        var impostor = new NotTheServiceException("squatter", 4321);
+        using var refusing = new HttpClient(new StubHandler(HttpStatusCode.Forbidden, """{"error":"api key not configured"}"""));
+        using var down = new HttpClient(new StubHandler(new HttpRequestException("No connection could be made")));
+
+        var reply = await LocalPipeTransport.SendAsync(
+            refusing, LocalUrl, pipeAllowed: true, HttpMethod.Post, "/api/v1/rules", "{}", (_, _) => throw impostor);
+        var thrown = await Assert.ThrowsAsync<HttpRequestException>(() => LocalPipeTransport.SendAsync(
+            down, LocalUrl, pipeAllowed: true, HttpMethod.Get, "/api/v1/status", null, (_, _) => throw impostor));
+
+        Assert.False(reply.Succeeded);
+        Assert.Equal(impostor.Message, reply.Hint);
+        Assert.Contains("squatter (process 4321)", thrown.Message);
+    }
+
+    [Fact]
     public void TryMapToPipeCommand_LineBreakInAValue_StaysOffThePipe()
     {
         Assert.Null(LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Get, "/api/v1/groups/Games%0D%0AREMOVE_RULE%20x"));
@@ -150,7 +195,8 @@ public sealed class LocalPipeTransportTests
         });
 
         await Assert.ThrowsAsync<TimeoutException>(() =>
-            LocalPipeTransport.SendCommandAsync("STATUS", pipeName, replyTimeout: TimeSpan.FromMilliseconds(300)));
+            LocalPipeTransport.SendCommandAsync("STATUS", pipeName, replyTimeout: TimeSpan.FromMilliseconds(300),
+                trusts: TestAccount.Trusts));
 
         stop.Cancel();
         await serverTask;
@@ -239,7 +285,7 @@ public sealed class LocalPipeTransportTests
             await writer.WriteLineAsync("""{"running":true,"activeRules":3}""");
         });
 
-        var (succeeded, body) = await LocalPipeTransport.SendCommandAsync("STATUS", pipeName);
+        var (succeeded, body) = await LocalPipeTransport.SendCommandAsync("STATUS", pipeName, trusts: TestAccount.Trusts);
         await serverTask;
 
         Assert.Equal("STATUS", received);
@@ -263,7 +309,7 @@ public sealed class LocalPipeTransportTests
             await writer.WriteLineAsync("""{"error":"unauthorized: admin required"}""");
         });
 
-        var (succeeded, body) = await LocalPipeTransport.SendCommandAsync("RESUME", pipeName);
+        var (succeeded, body) = await LocalPipeTransport.SendCommandAsync("RESUME", pipeName, trusts: TestAccount.Trusts);
         await serverTask;
 
         Assert.False(succeeded);
@@ -278,7 +324,8 @@ public sealed class LocalPipeTransportTests
         var pipeName = $"OpenNetLimit-Test-Level-{Guid.NewGuid():N}";
         var serving = PipeClientTests.AnswerWithTheClientsImpersonationLevel(pipeName);
 
-        var (succeeded, body) = await LocalPipeTransport.SendCommandAsync("STATUS", pipeName, replyTimeout: TimeSpan.FromSeconds(10));
+        var (succeeded, body) = await LocalPipeTransport.SendCommandAsync("STATUS", pipeName, replyTimeout: TimeSpan.FromSeconds(10),
+            trusts: TestAccount.Trusts);
         await serving;
 
         Assert.True(succeeded);
