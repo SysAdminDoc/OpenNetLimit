@@ -169,6 +169,7 @@ public sealed class InstallerFolderTests(InstallerFolderTests.FolderSetup setup)
 
         Assert.DoesNotContain("Warning", output, StringComparison.Ordinal);
         Assert.Contains("FolderRights.iss", output, StringComparison.Ordinal);
+        Assert.Contains("UninstallData.iss", output, StringComparison.Ordinal);
     }
 
     private string LockedFolder(string name)

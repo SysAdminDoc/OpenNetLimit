@@ -78,16 +78,46 @@ english.TaskAddToPath=Add onl CLI to system PATH
 english.TaskStartMinimized=Start OpenNetLimit UI minimized at sign-in
 english.FolderOpenToOthers=People who aren't administrators can change files in %1.%n%nThe service runs from there with full control of this PC, so anyone who swapped a file could take the PC over. Choose a new or empty folder, and setup locks it. Or choose one that only administrators can change.
 english.FolderNotLocked=Setup couldn't keep people who aren't administrators from changing files in %1. The service would run from there with full control of this PC.%n%nChoose another folder, on a drive formatted with NTFS.
+english.DataTitle=Your rules and history
+english.DataDescription=They stay on this PC unless you remove them too.
+english.DataWhere=Your rules, traffic history and settings are in %1. If you install OpenNetLimit again, it goes on with them.
+english.DataRemove=Also remove my rules, history and saved keys
+english.DataUninstall=Uninstall
+english.DataLeft=Your rules and history couldn't be removed, or not all of them. What's left is in %1. You can delete that folder yourself.
+english.DataKeyLeft=Your rules and history are gone. If you saved an API key with onl api-key set, it may still be on this PC. Only the service can remove it, and only while it runs. No other account can read it.
 spanish.TaskGroupAdditional=Opciones adicionales:
 spanish.TaskAddToPath=Agregar la CLI onl al PATH del sistema
 spanish.TaskStartMinimized=Iniciar OpenNetLimit minimizado al iniciar sesión
 spanish.FolderOpenToOthers=Hay usuarios que no son administradores y pueden cambiar archivos en %1.%n%nEl servicio se ejecuta desde ahí con control total de este PC, así que quien cambiara un archivo podría apoderarse del PC. Elige una carpeta nueva o vacía y el instalador la protegerá. O elige una que solo puedan cambiar los administradores.
 spanish.FolderNotLocked=El instalador no pudo impedir que usuarios que no son administradores cambien archivos en %1. El servicio se ejecutaría desde ahí con control total de este PC.%n%nElige otra carpeta, en una unidad con formato NTFS.
+spanish.DataTitle=Tus reglas y tu historial
+spanish.DataDescription=Se quedan en este PC si no los eliminas también.
+spanish.DataWhere=Tus reglas, el historial de tráfico y la configuración están en %1. Si vuelves a instalar OpenNetLimit, seguirá con ellos.
+spanish.DataRemove=Eliminar también mis reglas, el historial y las claves guardadas
+spanish.DataUninstall=Desinstalar
+spanish.DataLeft=No se pudieron eliminar tus reglas y tu historial, o no del todo. Lo que queda está en %1. Puedes eliminar esa carpeta tú mismo.
+spanish.DataKeyLeft=Tus reglas y tu historial se eliminaron. Si guardaste una clave de API con onl api-key set, puede que siga en este PC. Solo el servicio puede eliminarla, y solo mientras se ejecuta. Ninguna otra cuenta puede leerla.
 chinesesimplified.TaskGroupAdditional=其他选项：
 chinesesimplified.TaskAddToPath=将 onl 命令行工具添加到系统 PATH
 chinesesimplified.TaskStartMinimized=登录时在托盘中最小化启动 OpenNetLimit
 chinesesimplified.FolderOpenToOthers=非管理员用户可以更改 %1 中的文件。%n%n服务会从这个文件夹运行，并完全控制本机，因此替换其中文件的人可能会控制整台电脑。请选择新的或空的文件夹，安装程序会将其锁定；也可以选择只有管理员才能更改的文件夹。
 chinesesimplified.FolderNotLocked=安装程序无法阻止非管理员用户更改 %1 中的文件，而服务会从这个文件夹运行，并完全控制本机。%n%n请选择 NTFS 格式驱动器上的其他文件夹。
+chinesesimplified.DataTitle=你的规则和历史
+chinesesimplified.DataDescription=除非你选择一并删除，否则它们会保留在本机。
+chinesesimplified.DataWhere=你的规则、流量历史和设置保存在 %1。重新安装 OpenNetLimit 后会继续使用它们。
+chinesesimplified.DataRemove=同时删除我的规则、历史和已保存的密钥
+chinesesimplified.DataUninstall=卸载
+chinesesimplified.DataLeft=你的规则和历史未能删除，或未能全部删除。剩余内容在 %1，你可以自行删除这个文件夹。
+chinesesimplified.DataKeyLeft=你的规则和历史已删除。如果你用 onl api-key set 保存过 API 密钥，它可能仍在本机上。只有服务能删除它，而且要在服务运行时。其他账户都无法读取它。
+
+; The last thing the uninstaller says, with where to find what it kept.
+[Messages]
+english.UninstalledAll=%1 was removed from this PC.%n%nAny rules and history you didn't remove are still in %%ProgramData%%\OpenNetLimit.
+english.UninstalledMost=%1 was removed from this PC, except for some files that couldn't be deleted. You can delete those yourself.%n%nAny rules and history you didn't remove are still in %%ProgramData%%\OpenNetLimit.
+spanish.UninstalledAll=%1 se desinstaló de este PC.%n%nLas reglas y el historial que no hayas eliminado siguen en %%ProgramData%%\OpenNetLimit.
+spanish.UninstalledMost=%1 se desinstaló de este PC, salvo algunos archivos que no se pudieron eliminar. Puedes eliminarlos tú mismo.%n%nLas reglas y el historial que no hayas eliminado siguen en %%ProgramData%%\OpenNetLimit.
+chinesesimplified.UninstalledAll=已从本机移除 %1。%n%n你没有删除的规则和历史仍在 %%ProgramData%%\OpenNetLimit 中。
+chinesesimplified.UninstalledMost=已从本机移除 %1，但有些文件未能删除，你可以自行删除它们。%n%n你没有删除的规则和历史仍在 %%ProgramData%%\OpenNetLimit 中。
 
 [Tasks]
 Name: "addtopath"; Description: "{cm:TaskAddToPath}"; GroupDescription: "{cm:TaskGroupAdditional}"; Flags: unchecked
@@ -116,6 +146,7 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Filename: "{app}\OpenNetLimit.UI.exe"; Description: "{cm:LaunchProgram,OpenNetLimit}"; Flags: nowait postinstall skipifsilent
 
 #include "FolderRights.iss"
+#include "UninstallData.iss"
 
 [Code]
 const
@@ -318,7 +349,8 @@ begin
   end;
 end;
 
-{ Rules and traffic history in ProgramData stay, as with Uninstall-Service.ps1. }
+{ Runs after the one in UninstallData.iss, which needs the service. Rules and history stay unless
+  that one was asked to remove them. }
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then

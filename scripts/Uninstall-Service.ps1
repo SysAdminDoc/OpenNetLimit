@@ -69,4 +69,8 @@ if (Test-Path -LiteralPath $eventLogKey) {
     Remove-Item -LiteralPath $eventLogKey -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-Write-Host 'OpenNetLimit was removed. Rules and traffic history were kept.'
+Write-Host 'OpenNetLimit was removed.'
+$dataFolder = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) $serviceName
+if (Test-Path -LiteralPath $dataFolder) {
+    Write-Host "Your rules and traffic history are still in $dataFolder. To delete them too, run .\onl.exe data remove."
+}

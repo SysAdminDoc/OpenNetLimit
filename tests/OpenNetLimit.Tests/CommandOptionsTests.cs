@@ -37,6 +37,7 @@ public sealed class CommandOptionsTests
     [InlineData("AUTO-PAUSE List all", "all")]
     [InlineData("profile list Work", "Work")]
     [InlineData("groups list Work", "Work")]
+    [InlineData("data remove rules", "rules")]
     public async Task ACommandThatTakesNothingMore_StopsAtAnExtraWordAndNamesIt(string commandLine, string named)
     {
         var error = new StringWriter();
@@ -54,6 +55,7 @@ public sealed class CommandOptionsTests
     [InlineData("status")]
     [InlineData("pc-limit off")]
     [InlineData("ask on")]
+    [InlineData("data remove")]
     public void ACommandThatTakesNothingMore_GoesAheadWithNothingMore(string commandLine)
     {
         var args = commandLine.Split(' ');

@@ -60,6 +60,7 @@ public static class Program
                 "pc-limit" => await HandlePcLimit(args[1..]),
                 "api-key" => await ApiKeyCommand.RunAsync(args[1..], ApiKeyCommand.Terminal.FromConsole(), SendPipeAsync),
                 "virustotal-key" => await ApiKeyCommand.RunAsync(ApiKeyCommand.VirusTotal, args[1..], ApiKeyCommand.Terminal.FromConsole(), SendPipeAsync),
+                "data" => await DataCommand.RunAsync(args[1..], DataCommand.Target.ThisPc(), Console.Out, Console.Error, SendPipeAsync),
                 "help" or "--help" or "-h" => PrintUsage(),
                 _ => NoSuchCommand(args[0])
             };
@@ -101,6 +102,7 @@ public static class Program
             ("auto-pause", "list" or "status") => 2,
             ("profile" or "profiles", "list") => 2,
             ("pc-limit", "show" or "off") => 2,
+            ("data", "remove") => 2,
             _ => null
         };
     }
@@ -1164,6 +1166,12 @@ public static class Program
               virustotal-key clear            Remove the saved VirusTotal key
 
             A change that's in force but couldn't be saved exits 2 and says why. A restart loses it.
+
+              data remove                     Stop the service and delete your rules, history,
+                                              settings and saved API key. Nothing asks first.
+                                              Needs an Administrator terminal. Exits 2 if an
+                                              API key may be left, since only a running
+                                              service can remove that
 
             Environment:
               OPENNETLIMIT_API_URL            REST API base URL (default: http://127.0.0.1:47719)

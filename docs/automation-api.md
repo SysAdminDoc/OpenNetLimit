@@ -124,6 +124,18 @@ The service keeps it in the same Windows Credential Manager store, which only th
 
 `OPENNETLIMIT_VIRUSTOTAL_API_KEY` in the service's environment still works when no key is saved, and it's the less safe way, since every account on the PC can read it there. The service says so in its log and in the Windows Application event log each time it starts, and `onl diagnose` says it too, until the variable is gone.
 
+### Removing your data
+
+```powershell
+./onl.exe data remove
+```
+
+This stops the service and deletes `%ProgramData%\OpenNetLimit`, with your rules, traffic history, settings and saved keys in it, and has the service remove its saved API key. It doesn't ask first, and it needs an Administrator terminal. The uninstaller runs the same command when you check **Also remove my rules, history and saved keys**. If the folder is a link to another one, the command refuses and deletes nothing. A link inside the folder is removed, and what it points at stays.
+
+It exits 0 when everything is gone and 1 when it refused or couldn't delete something, with the reason. Exit code 2 means the folder is gone but a saved API key may not be. Windows keeps that key for the service's account, so only a running service can remove it. Start the service and run the command again.
+
+The app's own settings for each Windows user, like its theme and language, are in `%LOCALAPPDATA%\OpenNetLimit` and stay.
+
 ### Without an API key
 
 On the PC itself, a prompt run as administrator doesn't need `OPENNETLIMIT_API_KEY`. When the key isn't set and `OPENNETLIMIT_API_URL` points at this PC, a change the API turns away for want of a key goes over the named pipe the desktop app uses, which takes changes from administrators. Reads go the same way when the API is off or not answering. If the pipe turns a change down too, `onl` says on stderr whether you need an administrator prompt or the key. A few requests have no pipe route and still need the API: CSV output, `rules import --replace`, and stats over a span other than the default (`--days`, `--hours` or `--limit`).
