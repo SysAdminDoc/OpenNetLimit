@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using OpenNetLimit.Core.Models;
+using OpenNetLimit.Service.Storage;
 
 namespace OpenNetLimit.Service.Plugins;
 
@@ -113,13 +114,14 @@ public sealed class PluginManager : IDisposable
         throw lastError ?? new HttpRequestException($"Failed to connect to webhook host '{host}'.");
     }
 
-    public IReadOnlyList<PluginManifest> GetPlugins()
+    /// <summary>The loaded plugins, without their webhooks' full addresses, which never leave this class.</summary>
+    public IReadOnlyList<PluginInfo> GetPlugins()
     {
         lock (_lock)
-            return _plugins.Select(Copy).ToList();
+            return _plugins.Select(Describe).ToList();
     }
 
-    public IReadOnlyList<PluginManifest> Reload()
+    public IReadOnlyList<PluginInfo> Reload()
     {
         if (!_options.Enabled)
         {
@@ -129,6 +131,7 @@ public sealed class PluginManager : IDisposable
         }
 
         Directory.CreateDirectory(_options.PluginDirectory);
+        WarnIfOthersCanRead(_options.PluginDirectory);
         var loaded = new List<PluginManifest>();
         foreach (var path in Directory.EnumerateFiles(_options.PluginDirectory, "*.json", SearchOption.TopDirectoryOnly))
         {
@@ -159,6 +162,24 @@ public sealed class PluginManager : IDisposable
         lock (_lock)
             _plugins = loaded;
         return GetPlugins();
+    }
+
+    /// <summary>
+    /// The service keeps its own plugin folder from other accounts as it starts. One picked with
+    /// OPENNETLIMIT_PLUGIN_DIR can hold other things too, so its rights are left to whoever picked it.
+    /// </summary>
+    private void WarnIfOthersCanRead(string folder)
+    {
+        try
+        {
+            if (DataFolderAccess.OthersCanReadIn(folder))
+                _logger.LogWarning("Other accounts on this PC can read {Folder} or a manifest in it, and a webhook's address "
+                    + "works like a password. Let only administrators and SYSTEM read it", folder);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            _logger.LogWarning(ex, "Couldn't check who can read {Folder}, where the webhook addresses are", folder);
+        }
     }
 
     public async Task DispatchAsync(string eventType, object payload, CancellationToken ct = default)
@@ -229,7 +250,7 @@ public sealed class PluginManager : IDisposable
         if (!Uri.TryCreate(manifest.WebhookUrl, UriKind.Absolute, out var uri) ||
             (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
         {
-            reason = "webhookUrl must be absolute http/https";
+            reason = "webhookUrl must be an https:// address";
             return false;
         }
 
@@ -239,9 +260,19 @@ public sealed class PluginManager : IDisposable
             return false;
         }
 
+        if (uri.Scheme != Uri.UriSchemeHttps)
+        {
+            reason = $"{SchemeAndHost(uri)} isn't encrypted, so anyone on the way there could read the webhook's address, "
+                + "which works like a password. Use an https:// address";
+            return false;
+        }
+
         reason = string.Empty;
         return true;
     }
+
+    /// <summary>All of a webhook's address that's shown or logged.</summary>
+    private static string SchemeAndHost(Uri webhook) => $"{webhook.Scheme}://{webhook.Host}";
 
     internal static bool IsPrivateOrLoopback(string host)
     {
@@ -331,6 +362,23 @@ public sealed class PluginManager : IDisposable
                 .ToArray(),
             WebhookUrl = manifest.WebhookUrl?.Trim()
         };
+
+    private static PluginInfo Describe(PluginManifest plugin)
+    {
+        // Only addresses IsValid took are kept.
+        var webhook = new Uri(plugin.WebhookUrl!);
+        var shown = SchemeAndHost(webhook);
+        return new PluginInfo
+        {
+            Id = plugin.Id,
+            Name = plugin.Name,
+            Version = plugin.Version,
+            Enabled = plugin.Enabled,
+            EventSubscriptions = plugin.EventSubscriptions.ToArray(),
+            WebhookUrl = shown,
+            WebhookPathHidden = webhook.AbsoluteUri.TrimEnd('/') != shown
+        };
+    }
 
     private static PluginManifest Copy(PluginManifest plugin) =>
         new()

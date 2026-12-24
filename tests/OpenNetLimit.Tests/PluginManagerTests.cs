@@ -1,7 +1,17 @@
+using System.Collections.Concurrent;
 using System.Net;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
+using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenNetLimit.Core.Models;
+using OpenNetLimit.Engine.Monitoring;
+using OpenNetLimit.Engine.Rules;
+using OpenNetLimit.Service.API;
+using OpenNetLimit.Service.Control;
+using OpenNetLimit.Service.IPC;
 using OpenNetLimit.Service.Plugins;
 using Xunit;
 
@@ -120,7 +130,127 @@ public class PluginManagerTests : IDisposable
             NullLogger<PluginManager>.Instance);
 
         var plugin = Assert.Single(manager.Reload());
-        Assert.Equal("https://hooks.example.com/opennetlimit", plugin.WebhookUrl);
+        Assert.Equal("https://hooks.example.com", plugin.WebhookUrl);
+    }
+
+    [Theory]
+    [InlineData("https://hooks.example.com/services/T0/B0/s3cret?sig=s3cret", true)]
+    [InlineData("https://hook:s3cret@hooks.example.com:8443", true)]
+    [InlineData("https://hooks.example.com/#s3cret", true)]
+    [InlineData("https://hooks.example.com/", false)]
+    [InlineData("https://hooks.example.com", false)]
+    public async Task TheRepliesShowOnlyTheSchemeAndHostOfAWebhook_AndEventsStillGoToTheWholeAddress(string address, bool hidden)
+    {
+        WriteManifest(address);
+        Uri? postedTo = null;
+        var manager = new PluginManager(
+            new PluginOptions { Enabled = true, PluginDirectory = _dir },
+            NullLogger<PluginManager>.Instance,
+            new HttpClient(new StubHandler(request =>
+            {
+                postedTo = request.RequestUri;
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            })));
+        var monitor = new TrafficMonitor();
+        var pipe = new PipeServer(monitor, new RuleEngine(), new BandwidthAlertTracker(monitor), new ControlPlaneState(),
+            new RestApiRouterTests.StubVerifier(), new RestApiRouterTests.StubGeoIpResolver(), manager, NullLogger<PipeServer>.Instance);
+        const string key = "a-key-for-the-test-0123";
+        var rest = new RestApiRouter(monitor, new RuleEngine(), new BandwidthAlertTracker(monitor), new ControlPlaneState(),
+            RestApiOptions.Create(null, apiKey: key, remoteRequested: false, disabled: false),
+            new RestApiRouterTests.StubVerifier(), new RestApiRouterTests.StubGeoIpResolver(), manager);
+
+        string[] replies =
+        [
+            await pipe.ProcessCommandAsync("RELOAD_PLUGINS", string.Empty, CancellationToken.None),
+            await pipe.ProcessCommandAsync("PLUGINS", string.Empty, CancellationToken.None),
+            (await rest.HandleAsync(new RestApiRequest("POST", "/api/v1/plugins/reload", string.Empty, string.Empty, IsLoopback: true, ApiKey: key))).Body,
+            (await rest.HandleAsync(new RestApiRequest("GET", "/api/v1/plugins", string.Empty, string.Empty, IsLoopback: true, ApiKey: null))).Body
+        ];
+        await manager.DispatchAsync("alert.triggered", new BandwidthAlertEvent { ProcessName = "chrome" });
+
+        Assert.All(replies, reply =>
+        {
+            Assert.DoesNotContain("s3cret", reply);
+            using var plugins = JsonDocument.Parse(reply);
+            var plugin = Assert.Single(plugins.RootElement.EnumerateArray());
+            Assert.Equal("https://hooks.example.com", plugin.GetProperty("webhookUrl").GetString());
+            Assert.Equal(hidden, plugin.GetProperty("webhookPathHidden").GetBoolean());
+        });
+        Assert.Equal(new Uri(address), postedTo);
+    }
+
+    [Fact]
+    public void AWebhookOnPlainHttp_IsRefused_WithAWarningThatNamesItAndNotItsSecret()
+    {
+        WriteManifest("http://hooks.example.com/services/s3cret");
+        var log = new RecordingLogger();
+        var manager = new PluginManager(new PluginOptions { Enabled = true, PluginDirectory = _dir }, log);
+
+        Assert.Empty(manager.Reload());
+
+        var warning = Assert.Single(log.Messages);
+        Assert.Contains("hook.json", warning);
+        Assert.Contains("http://hooks.example.com isn't encrypted", warning);
+        Assert.Contains("https://", warning);
+        Assert.DoesNotContain("s3cret", warning);
+    }
+
+    [Fact]
+    public void AWebhookOnThisPc_IsStillRefused_WhateverItsScheme()
+    {
+        // The service runs as SYSTEM, so it never posts to what listens only on this PC.
+        WriteManifest("http://127.0.0.1:8080/hook");
+        var log = new RecordingLogger();
+        var manager = new PluginManager(new PluginOptions { Enabled = true, PluginDirectory = _dir }, log);
+
+        Assert.Empty(manager.Reload());
+        Assert.Contains("must not target loopback", Assert.Single(log.Messages));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AFolderOtherAccountsCanRead_IsWarnedAbout(bool aManifestOnly)
+    {
+        // Only the service's own plugin folder is locked. One picked with OPENNETLIMIT_PLUGIN_DIR isn't.
+        WriteManifest("https://hooks.example.com/services/s3cret");
+        var log = new RecordingLogger();
+        var manager = new PluginManager(new PluginOptions { Enabled = true, PluginDirectory = _dir }, log);
+        manager.Reload();
+        Assert.Empty(log.Messages);
+
+        var everyone = new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null),
+            FileSystemRights.Read, AccessControlType.Allow);
+        if (aManifestOnly)
+        {
+            var file = new FileInfo(Path.Combine(_dir, "hook.json"));
+            var security = file.GetAccessControl();
+            security.AddAccessRule(everyone);
+            file.SetAccessControl(security);
+        }
+        else
+        {
+            var folder = new DirectoryInfo(_dir);
+            var security = folder.GetAccessControl();
+            security.AddAccessRule(everyone);
+            folder.SetAccessControl(security);
+        }
+
+        Assert.Single(manager.Reload());
+        var warning = Assert.Single(log.Messages);
+        Assert.Contains(_dir, warning);
+        Assert.Contains("Other accounts on this PC can read", warning);
+    }
+
+    private void WriteManifest(string address)
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(Path.Combine(_dir, "hook.json"), JsonSerializer.Serialize(new
+        {
+            id = "hook",
+            eventSubscriptions = new[] { "alert.triggered" },
+            webhookUrl = address
+        }));
     }
 
     [Theory]
@@ -262,6 +392,18 @@ public class PluginManagerTests : IDisposable
     public void Dispose()
     {
         try { Directory.Delete(_dir, recursive: true); } catch { }
+    }
+
+    private sealed class RecordingLogger : ILogger<PluginManager>
+    {
+        public ConcurrentQueue<string> Messages { get; } = new();
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => Messages.Enqueue(formatter(state, exception));
     }
 
     private sealed class StubHandler : HttpMessageHandler

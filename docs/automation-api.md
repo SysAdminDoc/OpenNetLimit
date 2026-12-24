@@ -191,7 +191,7 @@ Invoke-RestMethod http://127.0.0.1:47719/api/v1/rules -Headers $headers
 | `OPENNETLIMIT_GEOIP_ENDPOINT` | GeoIP provider base URL. |
 | `OPENNETLIMIT_GEOIP_CACHE_HOURS` | GeoIP cache duration. The default is 24 hours. |
 | `OPENNETLIMIT_PLUGINS_ENABLED=1` | Enables declarative webhook plugins. |
-| `OPENNETLIMIT_PLUGIN_DIR` | Plugin manifest directory. |
+| `OPENNETLIMIT_PLUGIN_DIR` | Plugin manifest directory. The default is `%ProgramData%\OpenNetLimit\plugins`, which only administrators and the system can read. The service leaves the rights of a folder you pick here as they are, and warns in its log when other accounts can read it. |
 
 Remote administration fails closed. OpenNetLimit ignores non-loopback listener prefixes unless both the remote flag and an API key are configured when the service starts.
 
@@ -282,7 +282,7 @@ While that runs, `onl` on the other PC reaches the service at its default `http:
 | `GET /api/v1/verification/cache` | Key required | VirusTotal answers still in the cache |
 | `GET /api/v1/geoip` | Key required | Look up a public IP address |
 | `GET /api/v1/geoip/cache` | Key required | GeoIP answers still in the cache |
-| `GET /api/v1/plugins` | Local read or keyed remote | List loaded plugins |
+| `GET /api/v1/plugins` | Local read or keyed remote | List loaded plugins, with only the scheme and host of each webhook |
 | `POST /api/v1/plugins/reload` | Key required | Reload plugin manifests |
 
 ## Webhook plugins
@@ -300,4 +300,6 @@ Plugins are JSON manifests. They send selected events to an HTTPS endpoint and n
 }
 ```
 
-Hostnames that resolve to loopback, private, or link-local addresses are rejected, and the check runs on the address the connection actually goes to. Webhooks connect directly, never through a proxy, and don't follow redirects. Webhook requests have a ten-second timeout, and one that runs out doesn't hold up the rest.
+A webhook's address works like a password: anyone who has it can post to it. So the API and the named pipe show only its scheme and host, with `webhookPathHidden` set to `true` when there's more to it, and only administrators and the system can read the manifests in `%ProgramData%\OpenNetLimit\plugins`. Edit them in an editor you run as administrator.
+
+A manifest with a plain `http://` address isn't loaded, since anyone on the way could read the address. The service says so in its log, with the manifest's path and the scheme and host, and the reason for any other manifest it turns down is there too. Hostnames that resolve to loopback, private, or link-local addresses are rejected, and the check runs on the address the connection actually goes to. Webhooks connect directly, never through a proxy, and don't follow redirects. Webhook requests have a ten-second timeout, and one that runs out doesn't hold up the rest.

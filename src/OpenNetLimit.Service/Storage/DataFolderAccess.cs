@@ -19,11 +19,13 @@ internal sealed record DataFolderState(IReadOnlyList<string> Warnings, Func<stri
 /// Locks the data folder so that only SYSTEM and administrators can add or change files in it.
 /// A folder made under ProgramData otherwise inherits the right for every user to create files,
 /// and the service trusts what it finds there: rules, profiles, the stay-paused marker, a saved
-/// API key. Everyone can still read it.
+/// API key. Everyone can still read it, apart from the plugin folder: a webhook's address works like
+/// a password, so only SYSTEM and administrators can read the manifests.
 /// </summary>
 internal sealed class DataFolderAccess
 {
     private const string SetAsideSuffix = ".untrusted";
+    private const string PluginsName = "plugins";
 
     private const FileSystemRights AnyWrite =
         FileSystemRights.WriteData | FileSystemRights.AppendData |
@@ -31,9 +33,17 @@ internal sealed class DataFolderAccess
         FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles |
         FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
 
+    /// <summary>
+    /// ReadData, and GENERIC_ALL and GENERIC_READ, which an entry for what's made in a folder later
+    /// can hold as they are.
+    /// </summary>
+    private const FileSystemRights AnyRead =
+        FileSystemRights.ReadData | (FileSystemRights)0x1000_0000 | unchecked((FileSystemRights)0x8000_0000);
+
     private static readonly SecurityIdentifier LocalSystem = new(WellKnownSidType.LocalSystemSid, null);
     private static readonly SecurityIdentifier Administrators = new(WellKnownSidType.BuiltinAdministratorsSid, null);
     private static readonly SecurityIdentifier Users = new(WellKnownSidType.BuiltinUsersSid, null);
+    private static readonly SecurityIdentifier CreatorOwner = new(WellKnownSidType.CreatorOwnerSid, null);
     private static readonly SecurityIdentifier TrustedInstaller =
         new("S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464");
 
@@ -94,6 +104,18 @@ internal sealed class DataFolderAccess
         return identity.User is { } account && new DataFolderAccess(path, account, account).IsTrustedPath(path) && !OthersCanChange(path, account);
     }
 
+    /// <summary>
+    /// Whether an account besides the service's own, SYSTEM and administrators can read
+    /// <paramref name="folder"/> or a plugin manifest in it.
+    /// </summary>
+    public static bool OthersCanReadIn(string folder)
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        var account = identity.User;
+        return OthersCanRead(new DirectoryInfo(folder).GetAccessControl(AccessControlSections.Access), account)
+            || Directory.EnumerateFiles(folder, "*.json").Any(file => OthersCanRead(file, account));
+    }
+
     internal DataFolderState Run()
     {
         // More than one try, because someone can put the folder back between two steps until it's locked.
@@ -102,7 +124,7 @@ internal sealed class DataFolderAccess
             if (!Exists(_folder))
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(_folder)!);
-                new DirectoryInfo(_folder).Create(LockedSecurity());
+                new DirectoryInfo(_folder).Create(LockedSecurity(_folder));
             }
 
             // Whoever made the folder may still have it open with the right to unlock it again, so
@@ -111,13 +133,51 @@ internal sealed class DataFolderAccess
             if (!IsTrustedPath(_folder) && (TrySetAside(_folder) || !IsPlainFolder(_folder)))
                 continue;
             if (IsLocked(_folder))
+            {
+                LockPlugins();
                 return new DataFolderState(_warnings, _ => true);
+            }
             if (LockTree(_folder, isTop: true))
-                return new DataFolderState(_warnings, _unfinished || !IsTrustedPath(_folder) ? MayLoadNow : _ => true);
+            {
+                if (_unfinished || !IsTrustedPath(_folder))
+                    return new DataFolderState(_warnings, MayLoadNow);
+                LockPlugins();
+                return new DataFolderState(_warnings, _ => true);
+            }
             TrySetAside(_folder);
         }
         _warnings.Add($"Couldn't lock {_folder}, so any user of this PC can still add files to it.");
         return new DataFolderState(_warnings, MayLoadNow);
+    }
+
+    /// <summary>
+    /// Makes the plugin folder, or takes reading it away from other accounts. That's at every start,
+    /// since the data folder may have been locked before this was done, and a manifest that's moved
+    /// in keeps the rights it had. It's made up front so a manifest is never put in a readable one.
+    /// </summary>
+    private void LockPlugins()
+    {
+        var plugins = Path.Combine(_folder, PluginsName);
+        try
+        {
+            if (!Exists(plugins))
+                new DirectoryInfo(plugins).Create(LockedSecurity(plugins));
+            // What a link points at keeps its rights. Only an administrator can have made one here.
+            else if (IsPlainFolder(plugins) && !LockTree(plugins, isTop: false))
+                _warnings.Add($"Couldn't lock {plugins}, so other accounts on this PC may be able to read the webhook addresses in it.");
+        }
+        catch (Exception ex) when (ex is Win32Exception or UnauthorizedAccessException or IOException)
+        {
+            _warnings.Add($"Couldn't lock {plugins}, so other accounts on this PC may be able to read the webhook addresses in it: {ex.Message}");
+        }
+    }
+
+    /// <summary>Whether a path is the plugin folder or something in it.</summary>
+    private bool IsInPlugins(string path)
+    {
+        var plugins = Path.Combine(_folder, PluginsName);
+        return path.Equals(plugins, StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith(plugins + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsPlainFolder(string path) =>
@@ -161,7 +221,7 @@ internal sealed class DataFolderAccess
         // With something left to do, the mark stays on the folder. The rights aren't handed down
         // then: they'd take away what shows that others could change the file left behind.
         if (!_unfinished)
-            new DirectoryInfo(folder).SetAccessControl(LockedSecurity());
+            new DirectoryInfo(folder).SetAccessControl(LockedSecurity(folder));
         return true;
     }
 
@@ -223,7 +283,7 @@ internal sealed class DataFolderAccess
             if (!LockTree(entry, isTop: false))
                 SetAside(entry);
         }
-        else if (!isTrusted)
+        else if (!isTrusted || (IsInPlugins(entry) && OthersCanRead(entry, _account)))
         {
             TakeOver(entry);
         }
@@ -234,7 +294,7 @@ internal sealed class DataFolderAccess
     /// webhook manifests. The rest is only ever written by the service.
     /// </summary>
     private static bool IsPlacedByHand(string entry, bool isFolder) => isFolder
-        ? Path.GetFileName(entry).Equals("plugins", StringComparison.OrdinalIgnoreCase)
+        ? Path.GetFileName(entry).Equals(PluginsName, StringComparison.OrdinalIgnoreCase)
         : Path.GetExtension(entry).Equals(".mmdb", StringComparison.OrdinalIgnoreCase);
 
     private string SetAside(string path)
@@ -272,7 +332,7 @@ internal sealed class DataFolderAccess
     private void LockFolderOnly(string folder)
     {
         const uint OwnerInformation = 1, DaclInformation = 4;
-        var security = LockedSecurity(unfinished: true);
+        var security = LockedSecurity(folder, unfinished: true);
         var information = DaclInformation;
         // The data folder itself keeps its owner, which is how the next start knows to replace it.
         if (!IsTrustedPath(folder) && folder != _folder)
@@ -286,8 +346,9 @@ internal sealed class DataFolderAccess
             throw new Win32Exception(Marshal.GetLastPInvokeError());
     }
 
+    /// <param name="folder">The folder they're for. Every user can read it unless it's in the plugin folder.</param>
     /// <param name="unfinished">Marks the folder as not all dealt with yet, see <see cref="Unfinished"/>.</param>
-    private DirectorySecurity LockedSecurity(bool unfinished = false)
+    private DirectorySecurity LockedSecurity(string folder, bool unfinished = false)
     {
         const InheritanceFlags Everything = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
         var security = new DirectorySecurity();
@@ -295,8 +356,9 @@ internal sealed class DataFolderAccess
         foreach (var account in new[] { LocalSystem, Administrators, _account }.Distinct())
             security.AddAccessRule(new FileSystemAccessRule(account, FileSystemRights.FullControl, Everything,
                 PropagationFlags.None, AccessControlType.Allow));
-        security.AddAccessRule(new FileSystemAccessRule(Users, FileSystemRights.ReadAndExecute, Everything,
-            PropagationFlags.None, AccessControlType.Allow));
+        if (!IsInPlugins(folder))
+            security.AddAccessRule(new FileSystemAccessRule(Users, FileSystemRights.ReadAndExecute, Everything,
+                PropagationFlags.None, AccessControlType.Allow));
         if (unfinished)
             security.AddAccessRule(new FileSystemAccessRule(Unfinished, FileSystemRights.ReadAttributes, AccessControlType.Allow));
         return security;
@@ -329,6 +391,16 @@ internal sealed class DataFolderAccess
     private static bool OthersCanChange(FileSystemSecurity security, SecurityIdentifier account) =>
         RulesOf(security).Any(rule => rule.AccessControlType == AccessControlType.Allow
             && (rule.FileSystemRights & AnyWrite) != 0
+            && !IsTrusted((SecurityIdentifier)rule.IdentityReference, account));
+
+    private static bool OthersCanRead(string file, SecurityIdentifier? account) =>
+        OthersCanRead(new FileInfo(file).GetAccessControl(AccessControlSections.Access), account);
+
+    private static bool OthersCanRead(FileSystemSecurity security, SecurityIdentifier? account) =>
+        RulesOf(security).Any(rule => rule.AccessControlType == AccessControlType.Allow
+            && (rule.FileSystemRights & AnyRead) != 0
+            // Stands for whoever makes a file there later, which gets an entry of its own then.
+            && rule.IdentityReference != CreatorOwner
             && !IsTrusted((SecurityIdentifier)rule.IdentityReference, account));
 
     private static IEnumerable<FileSystemAccessRule> RulesOf(FileSystemSecurity security) =>

@@ -28,6 +28,8 @@ public sealed class DataFolderAccessTests : IDisposable
         Assert.Empty(Secure());
 
         AssertLocked(Folder);
+        // Made up front, so a manifest put there is never in a folder everyone can read.
+        AssertPrivate(Path.Combine(Folder, "plugins"));
     }
 
     [Fact]
@@ -42,9 +44,11 @@ public sealed class DataFolderAccessTests : IDisposable
         Assert.Empty(Secure());
 
         AssertLocked(Folder);
-        AssertLocked(Path.GetDirectoryName(plugin)!);
+        AssertPrivate(Path.GetDirectoryName(plugin)!);
         Assert.False(UsersCanWrite(rules));
+        Assert.True(UsersCanRead(rules));
         Assert.False(UsersCanWrite(plugin));
+        Assert.False(UsersCanRead(plugin));
         Assert.Equal("mine", File.ReadAllText(rules));
     }
 
@@ -80,7 +84,60 @@ public sealed class DataFolderAccessTests : IDisposable
         Assert.Equal("db", File.ReadAllText(database));
         Assert.Equal("{}", File.ReadAllText(plugin));
         Assert.False(UsersCanWrite(database));
+        Assert.True(UsersCanRead(database));
         Assert.False(UsersCanWrite(plugin));
+        Assert.False(UsersCanRead(plugin));
+    }
+
+    [Fact]
+    public void APluginFolderEveryoneCanRead_IsHiddenAtTheNextStart()
+    {
+        // As a version that let everyone read the whole data folder left it, with one manifest that
+        // inherits the folder's rights and one moved in with rights of its own.
+        Assert.Empty(Secure());
+        var plugins = new DirectoryInfo(Path.Combine(Folder, "plugins"));
+        var readable = plugins.GetAccessControl();
+        readable.AddAccessRule(new FileSystemAccessRule(Users, FileSystemRights.ReadAndExecute,
+            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        plugins.SetAccessControl(readable);
+        var inherits = Write(@"plugins\hook.json", "{}");
+        var moved = Write(@"plugins\moved.json", "{ }");
+        var nested = Write(@"plugins\old\hook.json", "{  }");
+        var own = new FileInfo(moved).GetAccessControl();
+        own.SetAccessRuleProtection(isProtected: true, preserveInheritance: true);
+        own.AddAccessRule(new FileSystemAccessRule(Users, FileSystemRights.Read, AccessControlType.Allow));
+        new FileInfo(moved).SetAccessControl(own);
+        var rules = Write("rules.json", "mine");
+        Assert.All([inherits, moved, nested], file => Assert.True(UsersCanRead(file)));
+        Assert.True(DataFolderAccess.OthersCanReadIn(plugins.FullName));
+
+        Assert.Empty(Secure());
+
+        AssertPrivate(plugins.FullName);
+        Assert.All([inherits, moved, nested], file => Assert.False(UsersCanRead(file)));
+        Assert.False(DataFolderAccess.OthersCanReadIn(plugins.FullName));
+        Assert.Equal("{}", File.ReadAllText(inherits));
+        Assert.Equal("{ }", File.ReadAllText(moved));
+        // The rest of the data folder stays readable.
+        AssertLocked(Folder);
+        Assert.True(UsersCanRead(rules));
+    }
+
+    [Fact]
+    public void AnAdministratorsLinkForThePluginFolder_LeavesTheRightsOfWhatItPointsAtAlone()
+    {
+        Secure();
+        var target = Path.Combine(_root, "elsewhere");
+        Directory.CreateDirectory(target);
+        AllowWriting(target, Users);
+        Directory.Delete(Path.Combine(Folder, "plugins"));
+        CreateJunction(Path.Combine(Folder, "plugins"), target);
+
+        Assert.Empty(Secure());
+
+        Assert.True(UsersCanRead(target));
+        Assert.True(DataFolderAccess.OthersCanReadIn(target));
+        Directory.Delete(Path.Combine(Folder, "plugins"));
     }
 
     [Fact]
@@ -98,7 +155,10 @@ public sealed class DataFolderAccessTests : IDisposable
         var warnings = Secure();
 
         Assert.Single(warnings);
-        Assert.False(Directory.Exists(link));
+        // A folder of the service's own took its place.
+        Assert.False(File.GetAttributes(link).HasFlag(FileAttributes.ReparsePoint));
+        AssertPrivate(link);
+        Assert.Empty(Directory.GetFileSystemEntries(link));
         Assert.Equal("keep", File.ReadAllText(Path.Combine(target, "keep.txt")));
         Assert.True(UsersCanWrite(target));
     }
@@ -165,7 +225,7 @@ public sealed class DataFolderAccessTests : IDisposable
 
         Assert.Single(state.Warnings);
         AssertLocked(Folder);
-        Assert.Empty(Directory.GetFileSystemEntries(Folder));
+        Assert.Equal(["plugins"], Directory.GetFileSystemEntries(Folder).Select(Path.GetFileName));
         Assert.Equal("theirs", File.ReadAllText(Path.Combine(Folder + ".untrusted", "theirs.txt")));
     }
 
@@ -328,6 +388,21 @@ public sealed class DataFolderAccessTests : IDisposable
 
     private static bool UsersCanWrite(string path) => Rules(path).Any(rule =>
         rule.IdentityReference == Users && rule.FileSystemRights.HasFlag(FileSystemRights.WriteData));
+
+    private static bool UsersCanRead(string path) => Rules(path).Any(rule =>
+        rule.IdentityReference == Users && rule.FileSystemRights.HasFlag(FileSystemRights.ReadData));
+
+    /// <summary>Locked, and nobody but the service, SYSTEM and administrators has any right to it.</summary>
+    private static void AssertPrivate(string folder)
+    {
+        Assert.True(new DirectoryInfo(folder).GetAccessControl().AreAccessRulesProtected);
+        var allowed = new List<SecurityIdentifier>
+        {
+            new(WellKnownSidType.LocalSystemSid, null), new(WellKnownSidType.BuiltinAdministratorsSid, null), Me
+        };
+        Assert.Equal(allowed.Distinct().Order(),
+            Rules(folder).Select(rule => (SecurityIdentifier)rule.IdentityReference).Distinct().Order());
+    }
 
     private static void AssertLocked(string folder)
     {
