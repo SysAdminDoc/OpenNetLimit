@@ -354,8 +354,7 @@ public sealed class ConnectionTurnsTests
         var flows = new FlowTracker();
         var limiter = new ProcessRateLimiter(() => 0);
         limiter.SetLimit(App, 10_000, 0);
-        // A new bucket starts full at 64 KB.
-        Assert.True(limiter.TryReserve(App, 65_536, isUpload: false, wholePc: false, PacketScheduler.MaxDelay, out _));
+        Assert.True(limiter.TryReserve(App, TokenBucket.MinBurstBytes, isUpload: false, wholePc: false, PacketScheduler.MaxDelay, out _));
         Open(flows, port);
         using var interceptor = NewInterceptor(flows, limiter, monitor);
         var order = new ConcurrentQueue<long>();

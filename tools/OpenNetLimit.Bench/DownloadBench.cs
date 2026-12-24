@@ -21,7 +21,7 @@ internal static class DownloadBench
     private static readonly int[] DefaultLimits = [100, 1024];
     private const int DefaultSeconds = 20;
 
-    /// <summary>Left out of the spread: TCP's slow start and the bucket's first full 64 KB.</summary>
+    /// <summary>Left out of the spread: TCP's slow start.</summary>
     private static readonly TimeSpan Warmup = TimeSpan.FromSeconds(3);
 
     /// <summary>Time for the service to apply or lift the rule.</summary>

@@ -35,6 +35,7 @@
 - Changing the priority of an app under a rule for one network or profile keeps the new rule on that network or profile
 - Limiting several apps at once includes the ones that closed while the dialog was open
 - The window comes back from the tray maximized if that's how you left it
+- A limit holds from its first moment. A new one let a full second of traffic through at top speed, and so did one that sat unused for a second, so downloads jumped up and then stalled
 - A limited app whose upload is backed up doesn't lose downloads anymore
 - A download doesn't stumble when you change or remove its limit halfway. New packets could pass the ones still waiting, which made the other side send some of them again
 - Packets a limit drops aren't counted. The app sends them again, so totals and data caps ran ahead of what really went through

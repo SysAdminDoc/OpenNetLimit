@@ -28,11 +28,12 @@ public sealed class WholePcLimitTests
         var limiter = NewLimiter();
         limiter.SetPcLimit(Down(100_000));
 
-        Assert.True(limiter.TryReserve(7, 100_000, isUpload: false, wholePc: true, MaxDelay, out var first));
-        Assert.True(limiter.TryReserve(8, 50_000, isUpload: false, wholePc: true, MaxDelay, out var second));
+        // 50 ms of the limit goes at once.
+        Assert.True(limiter.TryReserve(7, 5_000, isUpload: false, wholePc: true, MaxDelay, out var first));
+        Assert.True(limiter.TryReserve(8, 2_500, isUpload: false, wholePc: true, MaxDelay, out var second));
 
         Assert.Equal(TimeSpan.Zero, first);
-        Assert.Equal(TimeSpan.FromSeconds(0.5), second);
+        Assert.Equal(TimeSpan.FromSeconds(0.025), second);
     }
 
     [Fact]
@@ -40,14 +41,14 @@ public sealed class WholePcLimitTests
     {
         var limiter = NewLimiter();
         limiter.SetPcLimit(Down(100_000));
-        limiter.TryReserve(7, 100_000, isUpload: false, wholePc: true, MaxDelay, out _);
+        limiter.TryReserve(7, 5_000, isUpload: false, wholePc: true, MaxDelay, out _);
 
-        _now += 500;
+        _now += 25;
 
-        Assert.True(limiter.TryReserve(7, 50_000, isUpload: false, wholePc: true, MaxDelay, out var halfASecondLater));
-        Assert.True(limiter.TryReserve(7, 50_000, isUpload: false, wholePc: true, MaxDelay, out var overThat));
-        Assert.Equal(TimeSpan.Zero, halfASecondLater);
-        Assert.Equal(TimeSpan.FromSeconds(0.5), overThat);
+        Assert.True(limiter.TryReserve(7, 2_500, isUpload: false, wholePc: true, MaxDelay, out var halfRefilled));
+        Assert.True(limiter.TryReserve(7, 2_500, isUpload: false, wholePc: true, MaxDelay, out var overThat));
+        Assert.Equal(TimeSpan.Zero, halfRefilled);
+        Assert.Equal(TimeSpan.FromSeconds(0.025), overThat);
     }
 
     [Fact]
@@ -71,13 +72,15 @@ public sealed class WholePcLimitTests
         limiter.SetPcLimit(Down(100_000));
         limiter.SetLimit(1, 50_000, 0);
 
-        // The app's bucket holds 64 KiB and the PC's 100,000 bytes, so the app's is the one short.
-        Assert.True(limiter.TryReserve(1, 80_000, isUpload: false, wholePc: true, MaxDelay, out var appLonger));
-        // The PC has 20,000 bytes left and this app has no limit of its own.
-        Assert.True(limiter.TryReserve(2, 70_000, isUpload: false, wholePc: true, MaxDelay, out var pcLonger));
+        limiter.TryReserve(1, TokenBucket.MinBurstBytes, isUpload: false, wholePc: true, MaxDelay, out _);
 
-        Assert.Equal(TimeSpan.FromSeconds((80_000 - 65_536) / 50_000.0), appLonger);
-        Assert.Equal(TimeSpan.FromSeconds(0.5), pcLonger);
+        // That used up the app's bucket. The PC's still has 1,972 of its 5,000 bytes.
+        Assert.True(limiter.TryReserve(1, 1_000, isUpload: false, wholePc: true, MaxDelay, out var appLonger));
+        // Now it has 972, and this app has no limit of its own.
+        Assert.True(limiter.TryReserve(2, 3_972, isUpload: false, wholePc: true, MaxDelay, out var pcLonger));
+
+        Assert.Equal(TimeSpan.FromSeconds(1_000 / 50_000.0), appLonger);
+        Assert.Equal(TimeSpan.FromSeconds(3_000 / 100_000.0), pcLonger);
     }
 
     [Fact]
@@ -86,12 +89,13 @@ public sealed class WholePcLimitTests
         var limiter = NewLimiter();
         limiter.SetPcLimit(Down(10_000));
         limiter.SetLimit(1, 50_000, 0);
-        limiter.TryReserve(1, 60_000, isUpload: false, wholePc: true, MaxDelay, out _);
+        limiter.TryReserve(1, 1_000, isUpload: false, wholePc: true, MaxDelay, out _);
+        limiter.TryReserveWholePc(2, 25_000, isUpload: false, MaxDelay, out _);
 
-        // The PC would need 5.4 s for it, past the 2 s anything may wait.
-        Assert.False(limiter.TryReserve(1, 60_000, isUpload: false, wholePc: true, MaxDelay, out var dropped));
-        // So the app still has the 5,536 bytes it had before it.
-        Assert.True(limiter.TryReserve(1, 5_536, isUpload: false, wholePc: false, MaxDelay, out var next));
+        // The PC would need 2.4 s for it, past the 2 s anything may wait.
+        Assert.False(limiter.TryReserve(1, 1_000, isUpload: false, wholePc: true, MaxDelay, out var dropped));
+        // So the app still has the 2,028 bytes it had before it.
+        Assert.True(limiter.TryReserve(1, TokenBucket.MinBurstBytes - 1_000, isUpload: false, wholePc: false, MaxDelay, out var next));
 
         Assert.Equal(TimeSpan.Zero, dropped);
         Assert.Equal(TimeSpan.Zero, next);
@@ -103,11 +107,12 @@ public sealed class WholePcLimitTests
         var limiter = NewLimiter();
         limiter.SetPcLimit(Down(1_000_000));
         limiter.SetLimit(1, 10_000, 0);
-        limiter.TryReserve(1, 65_536, isUpload: false, wholePc: true, MaxDelay, out _);
+        // Two seconds more than the app's bucket holds.
+        limiter.TryReserve(1, TokenBucket.MinBurstBytes + 20_000, isUpload: false, wholePc: true, MaxDelay, out _);
 
-        Assert.False(limiter.TryReserve(1, 65_536, isUpload: false, wholePc: true, MaxDelay, out _));
+        Assert.False(limiter.TryReserve(1, 1_000, isUpload: false, wholePc: true, MaxDelay, out _));
         // Neither the PC's limit nor the app's share of it was charged for the dropped packet.
-        Assert.True(limiter.TryReserveWholePc(1, 1_000_000 - 65_536, isUpload: false, MaxDelay, out var rest));
+        Assert.True(limiter.TryReserveWholePc(1, 50_000 - TokenBucket.MinBurstBytes - 20_000, isUpload: false, MaxDelay, out var rest));
 
         Assert.Equal(TimeSpan.Zero, rest);
     }
@@ -136,7 +141,8 @@ public sealed class WholePcLimitTests
         limiter.TryReserve(1, 1, isUpload: false, wholePc: true, MaxDelay, out var unchanged);
         limiter.SetPcLimit(Down(200_000));
         limiter.TryReserve(1, 1, isUpload: false, wholePc: true, MaxDelay, out var changed);
-        limiter.TryReserve(1, 100_000, isUpload: false, wholePc: true, MaxDelay, out var atNewRate);
+        limiter.TryReserve(1, 100_000, isUpload: false, wholePc: true, MaxDelay, out _);
+        limiter.TryReserve(1, 1, isUpload: false, wholePc: true, MaxDelay, out var atNewRate);
 
         Assert.True(unchanged > TimeSpan.Zero);
         // Changing the rate preserves the queued debt so new packets don't overtake already-queued ones,
@@ -180,7 +186,7 @@ public sealed class WholePcLimitTests
 
         bucket.Refund(150_000);
 
-        Assert.Equal(100_000, bucket.AvailableTokens);
+        Assert.Equal(bucket.CapacityBytes, bucket.AvailableTokens);
     }
 
     [Theory]
@@ -405,8 +411,7 @@ public sealed class WholePcLimitTests
     {
         var limiter = NewLimiter();
         limiter.SetPcLimit(limit);
-        // A new bucket starts full at 64 KB.
-        Assert.True(limiter.TryReserveWholePc(65_536, isUpload: false, MaxDelay, out _));
+        Assert.True(limiter.TryReserveWholePc(TokenBucket.MinBurstBytes, isUpload: false, MaxDelay, out _));
         return limiter;
     }
 
@@ -541,14 +546,13 @@ public sealed class WholePcLimitTests
         var limiter = NewLimiter();
         limiter.SetPcLimit(Down(10_000));
         limiter.SetLimit(AppPid, downloadBytesPerSecond: 1_000, uploadBytesPerSecond: 0);
-        // A new bucket starts full at 64 KB.
-        Assert.True(limiter.TryReserve(AppPid, 65_536, isUpload: false, wholePc: false, MaxDelay, out _));
+        Assert.True(limiter.TryReserve(AppPid, TokenBucket.MinBurstBytes, isUpload: false, wholePc: false, MaxDelay, out _));
 
         Assert.Equal(WinDivertInterceptor.PacketFate.Delay,
             ChargeDownload(limiter, AppPid, ProcessProtection.None, "203.0.113.9",
                 side: TunnelAdapters.Side.CountedOnItsCarrier));
-        // The whole-PC limit still has all 64 KB: the packet counts there on its way out encrypted.
-        Assert.True(limiter.TryReserveWholePc(65_536, isUpload: false, MaxDelay, out var pcDelay));
+        // The whole-PC limit's bucket is still full: the packet counts there on its way out encrypted.
+        Assert.True(limiter.TryReserveWholePc(TokenBucket.MinBurstBytes, isUpload: false, MaxDelay, out var pcDelay));
         Assert.Equal(TimeSpan.Zero, pcDelay);
     }
 
@@ -611,7 +615,7 @@ public sealed class WholePcLimitTests
         var limiter = NewLimiter();
         limiter.SetPcLimit(Down(100_000_000));
         limiter.SetLimit(AppPid, downloadBytesPerSecond: 10_000, uploadBytesPerSecond: 0);
-        Assert.True(limiter.TryReserve(AppPid, 65_536, isUpload: false, wholePc: false, MaxDelay, out _));
+        Assert.True(limiter.TryReserve(AppPid, TokenBucket.MinBurstBytes, isUpload: false, wholePc: false, MaxDelay, out _));
 
         Assert.Equal(WinDivertInterceptor.PacketFate.Delay, ChargeDownload(limiter, AppPid, ProcessProtection.None, "203.0.113.9"));
     }
@@ -707,12 +711,12 @@ public sealed class WholePcLimitTests
         limiter.SetLimit(1, downloadBytesPerSecond: 1000, uploadBytesPerSecond: 0);
         limiter.SetPcLimit(Down(100_000));
 
-        Assert.True(limiter.TryReserveWholePc(100_000, isUpload: false, MaxDelay, out var first));
-        Assert.True(limiter.TryReserveWholePc(50_000, isUpload: false, MaxDelay, out var second));
+        Assert.True(limiter.TryReserveWholePc(5_000, isUpload: false, MaxDelay, out var first));
+        Assert.True(limiter.TryReserveWholePc(2_500, isUpload: false, MaxDelay, out var second));
         Assert.True(limiter.TryReserve(1, 60_000, isUpload: false, wholePc: false, MaxDelay, out var appsOwn));
 
         Assert.Equal(TimeSpan.Zero, first);
-        Assert.Equal(TimeSpan.FromSeconds(0.5), second);
+        Assert.Equal(TimeSpan.FromSeconds(0.025), second);
         Assert.Equal(TimeSpan.Zero, appsOwn);
     }
 
@@ -720,12 +724,11 @@ public sealed class WholePcLimitTests
     public void WholePcOnly_PastTheLongestWait_IsDroppedAndChargesNothing()
     {
         var limiter = NewLimiter();
-        limiter.SetPcLimit(Down(10_000));
-        // A new bucket starts full at 64 KB.
-        limiter.TryReserveWholePc(65_536, isUpload: false, MaxDelay, out _);
+        limiter.SetPcLimit(Down(1_000));
+        limiter.TryReserveWholePc(TokenBucket.MinBurstBytes, isUpload: false, MaxDelay, out _);
 
-        Assert.False(limiter.TryReserveWholePc(1_000_000, isUpload: false, MaxDelay, out var dropped));
-        Assert.True(limiter.TryReserveWholePc(1_000, isUpload: false, MaxDelay, out var next));
+        Assert.False(limiter.TryReserveWholePc(3_000, isUpload: false, MaxDelay, out var dropped));
+        Assert.True(limiter.TryReserveWholePc(100, isUpload: false, MaxDelay, out var next));
 
         Assert.Equal(TimeSpan.Zero, dropped);
         Assert.Equal(TimeSpan.FromSeconds(0.1), next);

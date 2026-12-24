@@ -154,8 +154,8 @@ public sealed class FairShareTests
         // A second app makes 7's share 800 KB/s, less than the limit, so 7 runs up debt on its share
         // while the limit itself still has room.
         Assert.True(limiter.TryReserveWholePc(8, Packet, isUpload: false, MaxDelay, out _));
-        Assert.True(limiter.TryReserveWholePc(7, 800_000, isUpload: false, MaxDelay, out _));
-        Assert.True(limiter.TryReserveWholePc(7, 16_000, isUpload: false, MaxDelay, out var owed));
+        Assert.True(limiter.TryReserveWholePc(7, 40_000, isUpload: false, MaxDelay, out _));
+        Assert.True(limiter.TryReserveWholePc(7, 5_000, isUpload: false, MaxDelay, out var owed));
         Assert.True(owed > TimeSpan.Zero, "PID 7 should owe its share before it exits.");
 
         limiter.RemoveLimit(7);
@@ -173,7 +173,7 @@ public sealed class FairShareTests
         // packets at once, ahead of the ones it had queued.
         var limiter = NewLimiter();
         Assert.True(limiter.TryReserveWholePc(8, Packet, isUpload: false, MaxDelay, out _));
-        Assert.True(limiter.TryReserveWholePc(7, 500_000, isUpload: false, MaxDelay, out _));
+        Assert.True(limiter.TryReserveWholePc(7, 25_000, isUpload: false, MaxDelay, out _));
         Assert.True(limiter.TryReserveWholePc(7, 10_000, isUpload: false, MaxDelay, out var queued));
         Assert.True(queued > TimeSpan.Zero);
 
@@ -189,7 +189,7 @@ public sealed class FairShareTests
         var limiter = NewLimiter();
         limiter.SetLimit(9, 5_000_000, 0);
         Assert.True(limiter.TryReserveWholePc(8, Packet, isUpload: false, MaxDelay, out _));
-        Assert.True(limiter.TryReserveWholePc(7, 500_000, isUpload: false, MaxDelay, out _));
+        Assert.True(limiter.TryReserveWholePc(7, 25_000, isUpload: false, MaxDelay, out _));
         Assert.True(limiter.TryReserveWholePc(7, 10_000, isUpload: false, MaxDelay, out var queued));
 
         limiter.RemoveAll();
@@ -211,8 +211,8 @@ public sealed class FairShareTests
 
         var got = Run(limiter, new() { [1] = AsFastAsItCan, [2] = AsFastAsItCan }, seconds: 0.25, measureFrom: 0);
 
-        // Its share from the first packet on. It gets more than that for now, since the 64 KB its
-        // bucket saved while it was quiet goes out on top, so only the floor is checked here.
+        // Its share from the first packet on. It gets more than that for now, since what may wait
+        // counts too, so only the floor is checked here.
         Assert.True(got[2] >= Limit * 0.4, $"got {got[2]:N0} B/s");
 
         var settled = Run(limiter, new() { [1] = AsFastAsItCan, [2] = AsFastAsItCan }, seconds: 2);

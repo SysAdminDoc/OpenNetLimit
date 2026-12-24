@@ -43,11 +43,66 @@ public class TokenBucketTests
         Assert.True(delay > TimeSpan.Zero);
     }
 
-    [Fact]
-    public void Capacity_IsAtLeast64KB()
+    [Theory]
+    [InlineData(100, TokenBucket.MinBurstBytes)]
+    [InlineData(1_000_000, 50_000)]
+    public void Capacity_IsATwentiethOfASecond_ButNeverLessThanTwoPackets(long limit, long capacity) =>
+        Assert.Equal(capacity, new TokenBucket(limit).CapacityBytes);
+
+    [Theory]
+    [InlineData(1024 * 1024)]
+    [InlineData(10 * 1024 * 1024)]
+    public void ANewLimit_OrOneThatSatIdle_StartsAtItsOwnSpeed(long limit)
     {
-        var bucket = new TokenBucket(100);
-        Assert.True(bucket.CapacityBytes >= 65536);
+        // It used to pass a whole second's worth at once first, so the sender sped up to the full
+        // line and then lost packets.
+        const int packet = 1500;
+        long now = 0;
+        var bucket = new TokenBucket(limit, () => now);
+        var left = new List<double>();
+        void Download(int milliseconds)
+        {
+            for (long end = now + milliseconds; now < end; now++)
+            {
+                // As much as the sender can get in, half a second's worth waiting at a time.
+                while (bucket.TryReserve(packet, TimeSpan.FromMilliseconds(500), out var delay))
+                    left.Add(now + delay.TotalMilliseconds);
+            }
+        }
+
+        Download(5000);
+        double average = left.Count(at => at < 5000) * packet / 5.0;
+        now += 1500;
+        Download(1000);
+
+        Assert.InRange(average, limit * 0.95, limit * 1.05);
+        int from = 1;
+        double most = 0;
+        for (int to = 1; to < left.Count; to++)
+        {
+            while (left[to] - left[from] >= 100)
+                from++;
+            most = Math.Max(most, (to - from + 1) * packet);
+        }
+        Assert.True(most <= limit / 10 * 1.5, $"{most:F0} bytes left within 100 ms, {most / (limit / 10):P0} of the limit.");
+    }
+
+    [Fact]
+    public void AnUploadPieceBiggerThanTheBucket_GoesOnceItsFull_AndTheNextWaitsForIt()
+    {
+        long now = 0;
+        var bucket = new TokenBucket(10_000, () => now);
+        Assert.True(bucket.TryReserve(64_000, TimeSpan.FromSeconds(2), out var first));
+        Assert.Equal(TimeSpan.Zero, first);
+        Assert.False(bucket.TryReserve(1000, TimeSpan.FromSeconds(2), out _));
+
+        // 64,000 bytes at 10,000 a second, less the 3,028 the bucket started with.
+        now += 6000;
+
+        Assert.True(bucket.TryReserve(1000, TimeSpan.FromSeconds(2), out var next));
+        Assert.Equal(197.2, next.TotalMilliseconds, 3);
+        Assert.True(bucket.TryReserve(64_000, TimeSpan.FromSeconds(2), out var again));
+        Assert.Equal(500, again.TotalMilliseconds, 3);
     }
 
     [Fact]
@@ -68,7 +123,7 @@ public class TokenBucketTests
     {
         long now = 0;
         var bucket = new TokenBucket(1000, () => now);
-        Assert.True(bucket.TryReserve(65536, Plenty, out var first));
+        Assert.True(bucket.TryReserve(TokenBucket.MinBurstBytes, Plenty, out var first));
         Assert.Equal(TimeSpan.Zero, first);
 
         for (int packet = 1; packet <= 5; packet++)
@@ -83,7 +138,7 @@ public class TokenBucketTests
     {
         long now = 0;
         var bucket = new TokenBucket(1000, () => now);
-        bucket.TryReserve(65536, Plenty, out _);
+        bucket.TryReserve(TokenBucket.MinBurstBytes, Plenty, out _);
 
         Assert.False(bucket.TryReserve(3000, TimeSpan.FromSeconds(2), out _));
         Assert.True(bucket.TryReserve(1000, TimeSpan.FromSeconds(2), out var delay));
@@ -95,7 +150,7 @@ public class TokenBucketTests
     {
         long now = 0;
         var bucket = new TokenBucket(1000, () => now);
-        bucket.TryReserve(65536, Plenty, out _);
+        bucket.TryReserve(TokenBucket.MinBurstBytes, Plenty, out _);
         bucket.TryReserve(2000, Plenty, out _);
 
         now += 1000;
@@ -200,7 +255,7 @@ public class ProcessRateLimiterTests
     {
         var limiter = new ProcessRateLimiter();
         limiter.SetLimit(1, 1000, 0);
-        limiter.TryReserve(1, 65536, isUpload: false, Plenty, out _);
+        limiter.TryReserve(1, TokenBucket.MinBurstBytes, isUpload: false, Plenty, out _);
 
         limiter.TryReserve(1, 1000, isUpload: false, Plenty, out var firstDelay);
         limiter.TryReserve(1, 1000, isUpload: false, Plenty, out var secondDelay);
@@ -220,7 +275,7 @@ public class ProcessRateLimiterTests
         // let the next burst through at full speed.
         var limiter = new ProcessRateLimiter();
         limiter.SetLimit(1, 1000, 0);
-        limiter.TryReserve(1, 65536, isUpload: false, Plenty, out _);
+        limiter.TryReserve(1, TokenBucket.MinBurstBytes, isUpload: false, Plenty, out _);
 
         limiter.SetLimit(1, 1000, 0);
 
@@ -234,7 +289,7 @@ public class ProcessRateLimiterTests
         long now = 0;
         var limiter = new ProcessRateLimiter(() => now);
         limiter.SetLimit(1, 1000, 0);
-        limiter.TryReserve(1, 65536, isUpload: false, Plenty, out _);
+        limiter.TryReserve(1, TokenBucket.MinBurstBytes, isUpload: false, Plenty, out _);
         Assert.True(limiter.TryReserve(1, 1000, isUpload: false, Plenty, out var queuedDelay));
         Assert.Equal(TimeSpan.FromSeconds(1), queuedDelay);
 

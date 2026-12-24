@@ -16,11 +16,18 @@ public class TokenBucket
         return ticks / frequency * 1000 + ticks % frequency * 1000 / frequency;
     }
 
+    /// <summary>The least a bucket holds, two full Ethernet frames, so a slow limit still passes whole packets.</summary>
+    internal const int MinBurstBytes = 2 * 1514;
+
     private readonly object _lock = new();
     private readonly Func<long> _clockMs;
     private double _tokens;
     private long _lastRefillTicks;
 
+    /// <summary>
+    /// What goes out at once after a pause: 50 ms of the limit. A whole second's worth let the
+    /// sender speed up to the full line first, and then lose packets once the limit took hold.
+    /// </summary>
     public long CapacityBytes { get; }
     public long RefillBytesPerSecond { get; }
 
@@ -33,7 +40,7 @@ public class TokenBucket
     {
         _clockMs = clockMs;
         RefillBytesPerSecond = bytesPerSecond;
-        CapacityBytes = Math.Max(bytesPerSecond, 65536);
+        CapacityBytes = Math.Max(bytesPerSecond / 20, MinBurstBytes);
         _tokens = CapacityBytes;
         _lastRefillTicks = clockMs();
     }
@@ -45,16 +52,19 @@ public class TokenBucket
     /// of tokens. A packet that would wait longer than <paramref name="maxDelay"/> is not
     /// charged and returns false; the caller drops it and TCP slows down.
     /// </summary>
+    /// <remarks>
+    /// Uploads come in pieces of up to 64 KB, more than a slow limit's bucket ever holds. One that
+    /// big goes once the bucket is full, and the packets after it wait for the rest.
+    /// </remarks>
     public bool TryReserve(int byteCount, TimeSpan maxDelay, out TimeSpan delay)
     {
         lock (_lock)
         {
             Refill();
-            double balance = _tokens - byteCount;
-            delay = balance >= 0 ? TimeSpan.Zero : TimeSpan.FromSeconds(-balance / RefillBytesPerSecond);
+            delay = WaitFor(byteCount);
             if (delay > maxDelay)
                 return false;
-            _tokens = balance;
+            _tokens -= byteCount;
             return true;
         }
     }
@@ -109,12 +119,10 @@ public class TokenBucket
         lock (_lock)
         {
             Refill();
-            if (_tokens >= byteCount)
-            {
-                _tokens -= byteCount;
-                return true;
-            }
-            return false;
+            if (WaitFor(byteCount) > TimeSpan.Zero)
+                return false;
+            _tokens -= byteCount;
+            return true;
         }
     }
 
@@ -123,13 +131,14 @@ public class TokenBucket
         lock (_lock)
         {
             Refill();
-            if (_tokens >= byteCount)
-                return TimeSpan.Zero;
-
-            double deficit = byteCount - _tokens;
-            double seconds = deficit / RefillBytesPerSecond;
-            return TimeSpan.FromSeconds(seconds);
+            return WaitFor(byteCount);
         }
+    }
+
+    private TimeSpan WaitFor(int byteCount)
+    {
+        double missing = Math.Min(byteCount, CapacityBytes) - _tokens;
+        return missing <= 0 ? TimeSpan.Zero : TimeSpan.FromSeconds(missing / RefillBytesPerSecond);
     }
 
     public double AvailableTokens

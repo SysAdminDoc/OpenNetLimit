@@ -61,9 +61,8 @@ public class WinDivertInterceptorTests
             UploadBytesPerSecond = 10_000,
             IncludeLan = includeLan
         });
-        // A new bucket starts full at 64 KB.
-        Assert.True(limiter.TryReserveWholePc(65_536, isUpload: false, PacketScheduler.MaxDelay, out _));
-        Assert.True(limiter.TryReserveWholePc(65_536, isUpload: true, PacketScheduler.MaxDelay, out _));
+        Assert.True(limiter.TryReserveWholePc(TokenBucket.MinBurstBytes, isUpload: false, PacketScheduler.MaxDelay, out _));
+        Assert.True(limiter.TryReserveWholePc(TokenBucket.MinBurstBytes, isUpload: true, PacketScheduler.MaxDelay, out _));
         return limiter;
     }
 
@@ -1142,9 +1141,9 @@ public class WinDivertInterceptorTests
         var matched = rules.FindMatchingRule("chrome", null, remote, 443, "Tcp");
         Assert.NotNull(matched);
 
-        // First packet spends the initial 65,536 B bucket burst; next packet must delay.
+        // The first packet uses up what a new limit lets through at once, so the next one waits.
         var first = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
-            TransportProtocol.Tcp, 443, 65_536, closesFlow: false, isOutbound: false, remote,
+            TransportProtocol.Tcp, 443, TokenBucket.MinBurstBytes, closesFlow: false, isOutbound: false, remote,
             loopback: false, TunnelAdapters.Side.Ordinary, out var d1, matchingRule: matched);
         var second = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
             TransportProtocol.Tcp, 443, 500, closesFlow: false, isOutbound: false, remote,
@@ -1157,7 +1156,7 @@ public class WinDivertInterceptorTests
 
         // Upload packet on the same download-only rule passes without delay.
         var upload = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
-            TransportProtocol.Tcp, 443, 65_536, closesFlow: false, isOutbound: true, remote,
+            TransportProtocol.Tcp, 443, TokenBucket.MinBurstBytes, closesFlow: false, isOutbound: true, remote,
             loopback: false, TunnelAdapters.Side.Ordinary, out var dUp, matchingRule: matched);
         Assert.Equal(WinDivertInterceptor.PacketFate.Send, upload);
         Assert.Equal(TimeSpan.Zero, dUp);
@@ -1166,7 +1165,7 @@ public class WinDivertInterceptorTests
         var unmatched = rules.FindMatchingRule("chrome", null, remote, 80, "Tcp");
         Assert.Null(unmatched);
         var port80 = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
-            TransportProtocol.Tcp, 80, 65_536, closesFlow: false, isOutbound: false, remote,
+            TransportProtocol.Tcp, 80, TokenBucket.MinBurstBytes, closesFlow: false, isOutbound: false, remote,
             loopback: false, TunnelAdapters.Side.Ordinary, out var d80, matchingRule: unmatched);
         Assert.Equal(WinDivertInterceptor.PacketFate.Send, port80);
         Assert.Equal(TimeSpan.Zero, d80);
@@ -1209,9 +1208,9 @@ public class WinDivertInterceptorTests
         Assert.Equal(limitAll.Id, wanRule?.Id);
         Assert.Equal(allowLan.Id, lanRule?.Id);
 
-        // Drain the process-wide 65,536 B bucket burst on WAN traffic.
+        // Uses up what the process's limit lets through at once.
         WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
-            TransportProtocol.Tcp, 443, 65_536, closesFlow: false, isOutbound: false, wan,
+            TransportProtocol.Tcp, 443, TokenBucket.MinBurstBytes, closesFlow: false, isOutbound: false, wan,
             loopback: false, TunnelAdapters.Side.Ordinary, out _, matchingRule: wanRule);
         var wanDelayed = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
             TransportProtocol.Tcp, 443, 500, closesFlow: false, isOutbound: false, wan,
@@ -1221,7 +1220,7 @@ public class WinDivertInterceptorTests
 
         // LAN packet matches the higher-priority Allow rule and bypasses the process-wide limit.
         var lanAllowed = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
-            TransportProtocol.Tcp, 443, 65_536, closesFlow: false, isOutbound: false, lan,
+            TransportProtocol.Tcp, 443, TokenBucket.MinBurstBytes, closesFlow: false, isOutbound: false, lan,
             loopback: false, TunnelAdapters.Side.Ordinary, out var dLan, matchingRule: lanRule);
         Assert.Equal(WinDivertInterceptor.PacketFate.Send, lanAllowed);
         Assert.Equal(TimeSpan.Zero, dLan);
@@ -1256,7 +1255,7 @@ public class WinDivertInterceptorTests
         for (int i = 0; i < 4; i++)
         {
             var fate = WinDivertInterceptor.Charge(limiter, scheduler, 99, ProcessProtection.Windows,
-                TransportProtocol.Tcp, 443, 65_536, closesFlow: false, isOutbound: false, remote,
+                TransportProtocol.Tcp, 443, TokenBucket.MinBurstBytes, closesFlow: false, isOutbound: false, remote,
                 loopback: false, TunnelAdapters.Side.Ordinary, out var d, matchingRule: matched);
             Assert.Equal(WinDivertInterceptor.PacketFate.Send, fate);
             Assert.Equal(TimeSpan.Zero, d);
@@ -1265,7 +1264,7 @@ public class WinDivertInterceptorTests
         // Whole-PC limit still applies alongside a connection-filtered Limit rule on an ordinary app.
         limiter.SetPcLimit(new WholePcLimit { DownloadBytesPerSecond = 500 });
         WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
-            TransportProtocol.Tcp, 443, 65_536, closesFlow: false, isOutbound: false, remote,
+            TransportProtocol.Tcp, 443, TokenBucket.MinBurstBytes, closesFlow: false, isOutbound: false, remote,
             loopback: false, TunnelAdapters.Side.Ordinary, out _, matchingRule: matched);
         var combined = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
             TransportProtocol.Tcp, 443, 500, closesFlow: false, isOutbound: false, remote,
@@ -1333,7 +1332,7 @@ public class WinDivertInterceptorTests
         // Connection-filtered Allow rule still respects the exceeded quota throttle.
         var lan = IPAddress.Parse("192.168.1.50");
         WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
-            TransportProtocol.Tcp, 80, 65_536, closesFlow: false, isOutbound: false, lan,
+            TransportProtocol.Tcp, 80, TokenBucket.MinBurstBytes, closesFlow: false, isOutbound: false, lan,
             loopback: false, TunnelAdapters.Side.Ordinary, out _, matchingRule: allowLan);
         var lanThrottled = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
             TransportProtocol.Tcp, 80, 500, closesFlow: false, isOutbound: false, lan,
@@ -1344,7 +1343,7 @@ public class WinDivertInterceptorTests
         // Download-only fast connection-filtered Limit rule still enforces quota throttle on uploads too.
         var wan = IPAddress.Parse("93.184.216.34");
         WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
-            TransportProtocol.Tcp, 443, 65_536, closesFlow: false, isOutbound: true, wan,
+            TransportProtocol.Tcp, 443, TokenBucket.MinBurstBytes, closesFlow: false, isOutbound: true, wan,
             loopback: false, TunnelAdapters.Side.Ordinary, out _, matchingRule: fastPort);
         var upThrottled = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
             TransportProtocol.Tcp, 443, 500, closesFlow: false, isOutbound: true, wan,
@@ -1425,7 +1424,7 @@ public class WinDivertInterceptorTests
         // RuleReconciler.Reconcile() has NOT run since the rule activated.
         var remote = IPAddress.Parse("93.184.216.34");
         WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
-            TransportProtocol.Tcp, 443, 65_536, closesFlow: false, isOutbound: false, remote,
+            TransportProtocol.Tcp, 443, TokenBucket.MinBurstBytes, closesFlow: false, isOutbound: false, remote,
             loopback: false, TunnelAdapters.Side.Ordinary, out _, matchingRule: rule);
         var second = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
             TransportProtocol.Tcp, 443, 500, closesFlow: false, isOutbound: false, remote,
@@ -1518,16 +1517,17 @@ public class WinDivertInterceptorTests
         var limiter = new ProcessRateLimiter(() => now);
         var ruleId = Guid.NewGuid();
         limiter.SetRuleLimit(ruleId, 10_000, 0);
-        // Tight whole-PC limit (100 B/s, 65,536 B burst) rejects a 70,000 B packet past 1 s maxDelay.
+        // The whole-PC limit is used up, and at 100 B/s it needs 30 s for the next packet.
         limiter.SetPcLimit(new WholePcLimit { DownloadBytesPerSecond = 100 });
+        Assert.True(limiter.TryReserveWholePc(TokenBucket.MinBurstBytes, isUpload: false, TimeSpan.Zero, out _));
 
-        bool ok = limiter.TryReserveRule(ruleId, 7, 70_000, isUpload: false, wholePc: true,
+        bool ok = limiter.TryReserveRule(ruleId, 7, TokenBucket.MinBurstBytes, isUpload: false, wholePc: true,
             TimeSpan.FromSeconds(1), out var delay);
         Assert.False(ok);
         Assert.Equal(TimeSpan.Zero, delay);
 
-        // Because the rule bucket was refunded, a subsequent non-whole-PC reserve still gets the full 65,536 B burst immediately.
-        bool afterRefund = limiter.TryReserveRule(ruleId, 7, 65_536, isUpload: false, wholePc: false,
+        // The rule got its share back, so without the whole-PC limit the same packet goes at once.
+        bool afterRefund = limiter.TryReserveRule(ruleId, 7, TokenBucket.MinBurstBytes, isUpload: false, wholePc: false,
             TimeSpan.FromSeconds(1), out var d2);
         Assert.True(afterRefund);
         Assert.Equal(TimeSpan.Zero, d2);
