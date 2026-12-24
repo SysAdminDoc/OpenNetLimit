@@ -95,8 +95,7 @@ public class ProcessRateLimiter : IRateLimiter
     private TokenBucket? StartFrom(TokenBucket? bucket, long bytesPerSecond) =>
         bytesPerSecond <= 0 ? null : bucket?.WithRate(bytesPerSecond) ?? new TokenBucket(bytesPerSecond, _clockMs);
 
-    /// <summary>The number the process's share of the whole-PC limit goes by: its app's, or its own ID.</summary>
-    private long ShareOf(uint processId) => _apps.TryGetValue(processId, out var app) ? app.ShareId : processId;
+    public long ShareOf(uint processId) => _apps.TryGetValue(processId, out var app) ? app.ShareId : processId;
 
     public void SetApp(uint processId, string? app)
     {

@@ -30,6 +30,9 @@ internal static class DownloadBench
     private static readonly TimeSpan ProbeEvery = TimeSpan.FromMilliseconds(250);
     private const int IdleProbes = 10;
 
+    /// <summary>What a probe asks for: about a small page, since an empty reply never waits its turn behind the download.</summary>
+    private const string ProbeBytes = "10240";
+
     internal const string Usage =
         "Usage: onl-bench download [--limits 100,1024] [--seconds 20] [--url <url with {bytes}>] [--onl <path to onl.exe>] [--json]";
 
@@ -176,7 +179,7 @@ internal static class DownloadBench
         long bytes = limit * (long)(Warmup.TotalSeconds + options.Seconds + 15);
         var url = new Uri(options.Url.Replace("{bytes}", bytes.ToString(CultureInfo.InvariantCulture)));
         // A file with no size to ask for gets a HEAD request as its probe.
-        var probeUrl = new Uri(options.Url.Replace("{bytes}", "0"));
+        var probeUrl = new Uri(options.Url.Replace("{bytes}", ProbeBytes));
         var probeMethod = options.Url.Contains("{bytes}") ? HttpMethod.Get : HttpMethod.Head;
 
         var ruleId = await onl.AddDownloadLimitAsync(processName, kilobytes, ct);
@@ -191,7 +194,10 @@ internal static class DownloadBench
             if (loaded.Count == 0)
                 throw new IOException("No probe came back while the download ran.");
             return new DownloadResult(kilobytes, DownloadMath.SpreadOf(perSecond, limit), droppedAfter - droppedBefore,
-                new AddedDelay(loaded.Count, lost, DownloadMath.Percentile(idle, 0.50), DownloadMath.Percentile(loaded, 0.99)));
+                new AddedDelay(loaded.Count, lost, DownloadMath.Percentile(idle, 0.50), DownloadMath.Percentile(loaded, 0.99))
+                {
+                    LoadedMedianMs = DownloadMath.Percentile(loaded, 0.50)
+                });
         }
         finally
         {

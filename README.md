@@ -103,7 +103,7 @@ OpenNetLimit loads the signed WinDivert kernel driver, so Windows requires admin
 
 The rule applies right away and keeps applying after the app restarts. Clearing both boxes takes the limit off.
 
-An app's processes share its limit, so a browser held to 1 MB/s gets 1 MB/s however many it runs. If you want every process to get the full speed instead, open the rule on the **Rules** tab and turn on **Give each process the whole limit**.
+An app's processes share its limit, so a browser held to 1 MB/s gets 1 MB/s however many it runs. Its connections take turns, so a page still opens quickly while a big download fills the limit. If you want every process to get the full speed instead, open the rule on the **Rules** tab and turn on **Give each process the whole limit**.
 
 **Block** in the same row cuts the app off the network, and its limit is kept for when you unblock it. The arrow at the start of a row shows the connections the app has open right now, with where each one goes, its protocol and how fast it's moving. Right-click a row for a preset limit from 128 KB/s to 5 MB/s, Block, **Set limit** and everything else. Select several rows first to change them all at once. The tray icon's tooltip counts the limits in force, and the tray lets you know when the engine stops or a data cap runs out. OpenNetLimit won't block or limit system-critical Windows processes.
 

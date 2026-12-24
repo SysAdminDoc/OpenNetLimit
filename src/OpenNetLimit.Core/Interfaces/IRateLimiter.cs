@@ -69,6 +69,12 @@ public interface IRateLimiter
     void SetApp(uint processId, string? app) { }
 
     /// <summary>
+    /// The number a process's share goes by: one all of its app's processes have, or its own ID.
+    /// An app's number is never a process ID.
+    /// </summary>
+    long ShareOf(uint processId) => processId;
+
+    /// <summary>
     /// Drops all of the process's traffic until <see cref="SetLimit"/> or
     /// <see cref="RemoveLimit"/> replaces the block. A used-up quota with the Block action sets it.
     /// </summary>

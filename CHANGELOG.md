@@ -12,6 +12,7 @@
 - The whole app got a redesign pass, dark and light. Every dialog has the same header, rows and buttons, labels say what they do in fewer words, and speeds and sizes line up so you can compare them
 - Text and controls have more contrast in both themes. The app follows Windows contrast themes, down to the highlighted menu item, and turning off animations in Windows turns them off here too
 - An app's processes share its limit. A browser with four processes downloading could use four times its limit, get past a data cap's slowdown the same way, and take four shares of the whole-PC limit. If you want it the old way for a rule, turn on **Give each process the whole limit** in its form, or use `--each-process`
+- Connections under one limit take turns. A page opens quickly while the same browser downloads something big. It used to wait behind everything the download had lined up, for as long as two seconds. The same goes for the apps in a WSL or virtual machine under the whole-PC limit
 - The live chart stays put when a warning shows above the tabs. It used to disappear to make room (#8)
 - `onl` uses everything you type or stops with an error. A mistyped `--port`, or an `--ip` with nothing after it, used to be dropped, which left a rule on all of the app's traffic. An unknown command ends in exit code 1, and `onl help` in 0
 - A rule for certain hours that run past midnight belongs to the day it starts on. Friday from 22:00 to 06:00 now covers early Saturday, where before it covered early Friday
@@ -35,6 +36,7 @@
 - Limiting several apps at once includes the ones that closed while the dialog was open
 - The window comes back from the tray maximized if that's how you left it
 - A limited app whose upload is backed up doesn't lose downloads anymore
+- A download doesn't stumble when you change or remove its limit halfway. New packets could pass the ones still waiting, which made the other side send some of them again
 - Packets a limit drops aren't counted. The app sends them again, so totals and data caps ran ahead of what really went through
 - A rule on a domain holds for as long as the connection is in use, and still holds after a pause. It could stop applying to a long download once the name lookup got old
 - The list of open connections drops ones that have ended, and is empty when the engine stops

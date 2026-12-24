@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 using OpenNetLimit.Engine.Interception;
@@ -11,9 +12,15 @@ internal delegate void PacketBatchSender(ReadOnlySpan<byte> packets, ReadOnlySpa
 
 public sealed class PacketScheduler : IDisposable
 {
-    private readonly record struct QueueKey(uint ProcessId, Guid RuleId);
+    private readonly record struct QueueKey(long Owner, Guid RuleId);
 
-    private readonly ConcurrentDictionary<QueueKey, ProcessPacketQueue> _queues = new();
+    private readonly record struct Taken(LimitQueue Queue, int Lane, FlowLine Flow);
+
+    private readonly ConcurrentDictionary<QueueKey, LimitQueue> _queues = new();
+
+    // A connection stays in the queue its packets already wait in, even when another limit takes
+    // over meanwhile. In a second queue, its newer packets could leave first.
+    private readonly ConcurrentDictionary<(int Flow, bool IsOutbound), LimitQueue> _waitingIn = new();
     private readonly object _sendLock = new();
     private readonly object _wakeLock = new();
     private readonly SafeWaitHandle _wakeEvent;
@@ -38,22 +45,22 @@ public sealed class PacketScheduler : IDisposable
     private long _committedEpoch;
 
     // Owned by the one thread that stages (the packet loop).
-    private int _stagedCount;
+    private readonly List<(LimitQueue Queue, bool IsOutbound, FlowLine Flow)> _staged = [];
     private long _earliestStaged = long.MaxValue;
 
     // Reusable batch buffers owned exclusively under _sendLock.
     private byte[] _batchBytes = new byte[SendBatchBufferBytes];
     private readonly WinDivertAddress[] _batchAddrs = new WinDivertAddress[SendBatchMax];
-    private readonly ProcessPacketQueue?[] _batchQueues = new ProcessPacketQueue?[SendBatchMax];
-    private readonly int[] _batchLanes = new int[SendBatchMax];
+    private readonly Taken?[] _batchTaken = new Taken?[SendBatchMax];
 
     private readonly ThrottledTrace _sendFailures = new(TimeSpan.FromMinutes(1));
 
     /// <summary>
-    /// Packets a process can have waiting in one direction. Each direction has its own cap, so an
-    /// upload that fills its line doesn't get the same app's downloads dropped.
+    /// Small packets that can wait for one limit in one direction. Bigger ones fill the line sooner,
+    /// since it's capped in bytes (<see cref="LimitQueue.MaxBytes"/>). Each direction has its own
+    /// cap, so an upload that fills its line doesn't get the same app's downloads dropped.
     /// </summary>
-    public const int MaxQueuePerProcess = 512;
+    public const int MaxQueuePerProcess = LimitQueue.MaxBytes / LimitQueue.MinPacketCost;
     public static readonly TimeSpan MaxDelay = TimeSpan.FromSeconds(2);
 
     /// <summary>Maximum number of delayed packets sent in a single batched WinDivert SendEx call.</summary>
@@ -153,23 +160,35 @@ public sealed class PacketScheduler : IDisposable
         SignalWake();
     }
 
-    /// <summary>
-    /// Whether a process's queue (or a specific connection-filtered rule's) can take another packet
-    /// in one direction.
-    /// </summary>
-    internal bool HasRoom(uint processId, Guid ruleId, bool isOutbound) =>
-        !_queues.TryGetValue(new QueueKey(processId, ruleId), out var queue)
-        || queue.CountIn(ProcessPacketQueue.LaneOf(isOutbound)) < MaxQueuePerProcess;
+    /// <summary>Whether a queue can take a packet of a connection that isn't known, in one direction.</summary>
+    internal bool HasRoom(long owner, Guid ruleId, bool isOutbound) =>
+        LongestWait(new PacketLine(owner, ruleId, isOutbound, Flow: 0)) > TimeSpan.Zero;
 
     /// <summary>
-    /// Whether a process still has packets waiting, or on their way out, in one direction. A packet
-    /// that may go now has to queue behind them, or it overtakes them and TCP reads that as loss.
+    /// How long a packet may wait where it would go, or zero when there's no room for it. See
+    /// <see cref="LimitQueue.LongestWait"/>.
     /// </summary>
-    public bool HasQueued(uint processId, bool isOutbound) => HasQueued(processId, Guid.Empty, isOutbound);
+    internal TimeSpan LongestWait(in PacketLine line) =>
+        QueueOf(line) is { } queue ? queue.LongestWait(line.IsOutbound, line.Flow, MaxDelay) : MaxDelay;
 
-    internal bool HasQueued(uint processId, Guid ruleId, bool isOutbound) =>
-        _queues.TryGetValue(new QueueKey(processId, ruleId), out var queue)
-        && queue.HasUnsent(ProcessPacketQueue.LaneOf(isOutbound));
+    /// <summary>
+    /// Whether packets of no known connection still wait for a process's limit, or are on their way
+    /// out, in one direction.
+    /// </summary>
+    public bool HasQueued(uint processId, bool isOutbound) =>
+        HasQueued(new PacketLine(processId, Guid.Empty, isOutbound, Flow: 0));
+
+    /// <summary>
+    /// Whether a packet's connection still has packets waiting, or on their way out. A packet that
+    /// may go now has to queue behind them, or it overtakes them and TCP reads that as loss.
+    /// </summary>
+    internal bool HasQueued(in PacketLine line) =>
+        QueueOf(line) is { } queue && queue.HasUnsent(line.IsOutbound, line.Flow);
+
+    private LimitQueue? QueueOf(in PacketLine line) =>
+        line.Flow != 0 && _waitingIn.TryGetValue((line.Flow, line.IsOutbound), out var waitsIn) ? waitsIn
+        : _queues.TryGetValue(new QueueKey(line.Owner, line.RuleId), out var queue) ? queue
+        : null;
 
     /// <summary>Counts a packet the caller dropped instead of queueing.</summary>
     public void RecordDrop() => Interlocked.Increment(ref _totalDropped);
@@ -179,7 +198,8 @@ public sealed class PacketScheduler : IDisposable
 
     public void Enqueue(uint processId, ReadOnlySpan<byte> packetData, ReadOnlySpan<WinDivertAddress> addr, TimeSpan delay)
     {
-        if (!TryAdd(new QueueKey(processId, Guid.Empty), packetData, addr[0], delay, epoch: 0, out long sendAt))
+        if (!TryAdd(new PacketLine(processId, Guid.Empty, addr[0].Outbound, Flow: 0), packetData, addr[0], delay,
+                epoch: 0, out long sendAt, out _, out _))
             return;
 
         Interlocked.Increment(ref _enqueueSeq);
@@ -197,14 +217,39 @@ public sealed class PacketScheduler : IDisposable
     /// cleanly.
     /// </summary>
     internal void Stage(uint processId, ReadOnlySpan<byte> packetData, in WinDivertAddress addr, TimeSpan delay) =>
-        Stage(processId, Guid.Empty, packetData, addr, delay);
+        Stage(new PacketLine(processId, Guid.Empty, addr.Outbound, Flow: 0), packetData, addr, delay);
 
-    internal void Stage(uint processId, Guid ruleId, ReadOnlySpan<byte> packetData, in WinDivertAddress addr, TimeSpan delay)
+    internal void Stage(in PacketLine line, ReadOnlySpan<byte> packetData, in WinDivertAddress addr, TimeSpan delay)
     {
-        if (!TryAdd(new QueueKey(processId, ruleId), packetData, addr, delay, Volatile.Read(ref _committedEpoch) + 1, out long sendAt))
-            return;
+        if (TryAdd(line, packetData, addr, delay, Volatile.Read(ref _committedEpoch) + 1, out long sendAt,
+                out var queue, out var flow))
+            Staged(queue, line.IsOutbound, flow, sendAt);
+    }
 
-        _stagedCount++;
+    /// <summary>
+    /// Stages a packet no limit holds behind the ones its connection still has waiting, and lets
+    /// those go too: the limit they waited for is gone, or another rule took its place. False when
+    /// none of them wait, so the packet can leave with its batch.
+    /// </summary>
+    internal bool StageBehindItsOwn(in PacketLine line, ReadOnlySpan<byte> packetData, in WinDivertAddress addr)
+    {
+        if (line.Flow == 0 || !_waitingIn.TryGetValue((line.Flow, line.IsOutbound), out var queue))
+            return false;
+
+        var packet = Copy(packetData, addr, Volatile.Read(ref _committedEpoch) + 1);
+        if (!queue.TryAddReleased(packet, line.IsOutbound, line.Flow, out var flow))
+        {
+            ArrayPool<byte>.Shared.Return(packet.Data);
+            return false;
+        }
+        Interlocked.Increment(ref _totalDelayed);
+        Staged(queue, line.IsOutbound, flow!, Stopwatch.GetTimestamp());
+        return true;
+    }
+
+    private void Staged(LimitQueue queue, bool isOutbound, FlowLine flow, long sendAt)
+    {
+        _staged.Add((queue, isOutbound, flow));
         if (sendAt < _earliestStaged)
             _earliestStaged = sendAt;
     }
@@ -212,24 +257,35 @@ public sealed class PacketScheduler : IDisposable
     /// <summary>Lets the pacer send what <see cref="Stage"/> held, waking it if one is due before its next wake.</summary>
     internal void CommitStaged()
     {
-        if (_stagedCount == 0)
+        if (_staged.Count == 0)
             return;
 
         long earliest = _earliestStaged;
-        _stagedCount = 0;
         _earliestStaged = long.MaxValue;
 
         Interlocked.Increment(ref _committedEpoch);
+        foreach (var (queue, isOutbound, flow) in _staged)
+            queue.GiveTurn(isOutbound, flow);
+        _staged.Clear();
         Interlocked.Increment(ref _enqueueSeq);
 
         if (earliest < Volatile.Read(ref _nextWakeTimestamp))
             SignalWake();
     }
 
-    private bool TryAdd(QueueKey key, ReadOnlySpan<byte> packetData, in WinDivertAddress addr, TimeSpan delay,
-        long epoch, out long sendAt)
+    private static QueuedPacket Copy(ReadOnlySpan<byte> packetData, in WinDivertAddress addr, long epoch)
+    {
+        var rented = ArrayPool<byte>.Shared.Rent(packetData.Length);
+        packetData.CopyTo(rented);
+        return new QueuedPacket(rented, packetData.Length, addr, epoch);
+    }
+
+    private bool TryAdd(in PacketLine line, ReadOnlySpan<byte> packetData, in WinDivertAddress addr, TimeSpan delay,
+        long epoch, out long sendAt, [NotNullWhen(true)] out LimitQueue? queue, [NotNullWhen(true)] out FlowLine? flow)
     {
         sendAt = 0;
+        queue = null;
+        flow = null;
         if (delay > MaxDelay)
         {
             Interlocked.Increment(ref _totalDropped);
@@ -240,28 +296,29 @@ public sealed class PacketScheduler : IDisposable
         long delayTicks = delay > TimeSpan.Zero ? ToStopwatchTicks(delay) : 0;
         sendAt = now + delayTicks;
 
-        var rented = ArrayPool<byte>.Shared.Rent(packetData.Length);
-        packetData.CopyTo(rented);
-        var packet = new QueuedPacket(rented, packetData.Length, addr, sendAt, epoch);
-
+        var packet = Copy(packetData, addr, epoch);
+        var key = new QueueKey(line.Owner, line.RuleId);
+        queue = QueueOf(line);
         while (true)
         {
-            var queue = _queues.GetOrAdd(key, static _ => new ProcessPacketQueue(MaxQueuePerProcess));
+            queue ??= _queues.GetOrAdd(key, static (_, waitingIn) => new LimitQueue(waitingIn), _waitingIn);
             Volatile.Write(ref queue.LastActivityTimestamp, now);
 
-            switch (queue.TryEnqueue(packet))
+            switch (queue.TryEnqueue(packet, line.IsOutbound, line.Flow, sendAt, out var joined))
             {
                 case EnqueueResult.Added:
+                    flow = joined!;
                     Interlocked.Increment(ref _totalDelayed);
                     return true;
                 case EnqueueResult.Full:
-                    ArrayPool<byte>.Shared.Return(rented);
+                    ArrayPool<byte>.Shared.Return(packet.Data);
                     Interlocked.Increment(ref _totalDropped);
                     return false;
                 default:
                     // The pacer pruned it between the lookup and the add. Take it out of the map if
                     // the pacer hasn't yet, and the next lookup makes a new one.
-                    _queues.TryRemove(new KeyValuePair<QueueKey, ProcessPacketQueue>(key, queue));
+                    _queues.TryRemove(new KeyValuePair<QueueKey, LimitQueue>(key, queue));
+                    queue = null;
                     break;
             }
         }
@@ -333,7 +390,6 @@ public sealed class PacketScheduler : IDisposable
     private long DrainReadyLocked(PacketBatchSender sender)
     {
         long now = Stopwatch.GetTimestamp();
-        long committed = Volatile.Read(ref _committedEpoch);
         long earliestFuture = long.MaxValue;
         bool checkPrune = now - _lastPruneTimestamp >= PruneCheckIntervalTicks;
         if (checkPrune)
@@ -342,62 +398,48 @@ public sealed class PacketScheduler : IDisposable
         int batchCount = 0;
         int batchByteOffset = 0;
 
-        foreach (var (pid, queue) in _queues)
+        foreach (var (key, queue) in _queues)
         {
-            // Each direction waits in its own line, so a long wait for uploads doesn't hold up downloads.
-            for (int lane = 0; lane < ProcessPacketQueue.LaneCount; lane++)
+            // Each direction waits in its own lane, so a long wait for uploads doesn't hold up downloads.
+            for (int lane = 0; lane < LimitQueue.LaneCount; lane++)
             {
-                while (queue.TryPeek(lane, out var head))
-                {
-                    // Staged by a batch whose own packets aren't out yet. Its commit wakes the pacer.
-                    if (head.Epoch > committed)
-                        break;
-
-                    if (head.SendAtTimestamp > now)
-                    {
-                        if (head.SendAtTimestamp < earliestFuture)
-                            earliestFuture = head.SendAtTimestamp;
-                        break;
-                    }
-
-                    if (batchCount > 0 && (batchCount >= SendBatchMax || batchByteOffset + head.Length > _batchBytes.Length))
-                    {
-                        SendBatch(sender, batchCount, batchByteOffset);
-                        batchCount = 0;
-                        batchByteOffset = 0;
-                    }
-
-                    if (head.Length > _batchBytes.Length)
-                        _batchBytes = new byte[head.Length];
-
-                    if (!queue.TryDequeueForSend(lane, out var pkt))
-                        break;
-
-                    try
-                    {
-                        Buffer.BlockCopy(pkt.Data, 0, _batchBytes, batchByteOffset, pkt.Length);
-                        _batchAddrs[batchCount] = pkt.Address;
-                        _batchQueues[batchCount] = queue;
-                        _batchLanes[batchCount] = lane;
-                        batchByteOffset += pkt.Length;
-                        batchCount++;
-                    }
-                    finally
-                    {
-                        ArrayPool<byte>.Shared.Return(pkt.Data);
-                    }
-                }
+                long nextDue;
+                while (queue.TryTake(lane, now, in _committedEpoch, out var packet, out var flow, out nextDue))
+                    AddToBatch(sender, packet, new Taken(queue, lane, flow!), ref batchCount, ref batchByteOffset);
+                if (nextDue < earliestFuture)
+                    earliestFuture = nextDue;
             }
 
             // Retired under the queue's own lock, so a packet added meanwhile isn't lost with it.
             if (checkPrune && queue.TryRetireIfIdle(now, IdlePruneTicks))
-                _queues.TryRemove(new KeyValuePair<QueueKey, ProcessPacketQueue>(pid, queue));
+                _queues.TryRemove(new KeyValuePair<QueueKey, LimitQueue>(key, queue));
         }
 
         if (batchCount > 0)
             SendBatch(sender, batchCount, batchByteOffset);
 
         return earliestFuture;
+    }
+
+    /// <summary>Copies a packet into the batch, sending what's there first when it doesn't fit.</summary>
+    private void AddToBatch(PacketBatchSender sender, in QueuedPacket packet, Taken? taken, ref int batchCount,
+        ref int batchByteOffset)
+    {
+        if (batchCount > 0 && (batchCount >= SendBatchMax || batchByteOffset + packet.Length > _batchBytes.Length))
+        {
+            SendBatch(sender, batchCount, batchByteOffset);
+            batchCount = 0;
+            batchByteOffset = 0;
+        }
+        if (packet.Length > _batchBytes.Length)
+            _batchBytes = new byte[packet.Length];
+
+        Buffer.BlockCopy(packet.Data, 0, _batchBytes, batchByteOffset, packet.Length);
+        ArrayPool<byte>.Shared.Return(packet.Data);
+        _batchAddrs[batchCount] = packet.Address;
+        _batchTaken[batchCount] = taken;
+        batchByteOffset += packet.Length;
+        batchCount++;
     }
 
     /// <summary>
@@ -423,18 +465,21 @@ public sealed class PacketScheduler : IDisposable
         {
             for (int i = 0; i < count; i++)
             {
-                _batchQueues[i]?.MarkSent(_batchLanes[i]);
-                _batchQueues[i] = null;
+                _batchTaken[i]?.Queue.MarkSent(_batchTaken[i]!.Value.Lane, _batchTaken[i]!.Value.Flow);
+                _batchTaken[i] = null;
             }
         }
     }
 
-    /// <summary>Drops a process's queues (process-wide and per-rule) and the packets in them.</summary>
+    /// <summary>
+    /// Drops the queues only this process uses and the packets in them. What it had waiting for a
+    /// limit it shares with others leaves in turn.
+    /// </summary>
     public void RemoveProcess(uint processId)
     {
         foreach (var key in _queues.Keys)
         {
-            if (key.ProcessId == processId && _queues.TryRemove(key, out var removed))
+            if (key.Owner == processId && _queues.TryRemove(key, out var removed))
             {
                 int released = removed.ReleaseAll();
                 if (released > 0)
@@ -483,38 +528,14 @@ public sealed class PacketScheduler : IDisposable
         int batchCount = 0;
         int batchByteOffset = 0;
 
-        foreach (var (_, queue) in _queues)
+        foreach (var queue in _queues.Values)
         {
-            for (int lane = 0; lane < ProcessPacketQueue.LaneCount; lane++)
+            foreach (var packet in queue.TakeAll())
             {
-                while (queue.TryDequeue(lane, out var pkt))
-                {
-                    try
-                    {
-                        if (sender is null)
-                            continue;
-
-                        if (batchCount > 0 && (batchCount >= SendBatchMax || batchByteOffset + pkt.Length > _batchBytes.Length))
-                        {
-                            SendBatch(sender, batchCount, batchByteOffset);
-                            batchCount = 0;
-                            batchByteOffset = 0;
-                        }
-
-                        if (pkt.Length > _batchBytes.Length)
-                            _batchBytes = new byte[pkt.Length];
-
-                        Buffer.BlockCopy(pkt.Data, 0, _batchBytes, batchByteOffset, pkt.Length);
-                        _batchAddrs[batchCount] = pkt.Address;
-                        _batchQueues[batchCount] = null;
-                        batchByteOffset += pkt.Length;
-                        batchCount++;
-                    }
-                    finally
-                    {
-                        ArrayPool<byte>.Shared.Return(pkt.Data);
-                    }
-                }
+                if (sender is not null)
+                    AddToBatch(sender, packet, taken: null, ref batchCount, ref batchByteOffset);
+                else
+                    ArrayPool<byte>.Shared.Return(packet.Data);
             }
         }
 
@@ -618,149 +639,6 @@ public sealed class PacketScheduler : IDisposable
         IntPtr* lpHandles,
         [MarshalAs(UnmanagedType.Bool)] bool bWaitAll,
         uint dwMilliseconds);
-}
-
-internal readonly struct QueuedPacket
-{
-    public readonly byte[] Data;
-    public readonly int Length;
-    public readonly WinDivertAddress Address;
-    public readonly long SendAtTimestamp;
-
-    /// <summary>The staging epoch it was added in; 0 when it was queued directly.</summary>
-    public readonly long Epoch;
-
-    /// <summary>Which of its process's lines it waits in, by direction.</summary>
-    public readonly int Lane;
-
-    public QueuedPacket(byte[] data, int length, WinDivertAddress address, long sendAtTimestamp, long epoch)
-    {
-        Data = data;
-        Length = length;
-        Address = address;
-        SendAtTimestamp = sendAtTimestamp;
-        Epoch = epoch;
-        Lane = ProcessPacketQueue.LaneOf(address.Outbound);
-    }
-}
-
-internal enum EnqueueResult { Added, Full, Retired }
-
-/// <summary>
-/// One process's delayed packets: a first-in, first-out line per direction, each with its own cap. A
-/// packet the pacer has taken but not yet sent still counts as waiting, so nothing behind it can
-/// overtake it in that window.
-/// </summary>
-internal sealed class ProcessPacketQueue
-{
-    internal const int LaneCount = 2;
-
-    private readonly object _lock = new();
-    private readonly Queue<QueuedPacket>[] _lanes = [new Queue<QueuedPacket>(), new Queue<QueuedPacket>()];
-    private readonly int[] _inFlight = new int[LaneCount];
-    private readonly int _maxSize;
-    private bool _retired;
-    public long LastActivityTimestamp = Stopwatch.GetTimestamp();
-
-    public ProcessPacketQueue(int maxSize)
-    {
-        _maxSize = maxSize;
-    }
-
-    /// <summary>Inbound packets wait in lane 0, outbound ones in lane 1.</summary>
-    public static int LaneOf(bool isOutbound) => isOutbound ? 1 : 0;
-
-    public EnqueueResult TryEnqueue(in QueuedPacket packet)
-    {
-        lock (_lock)
-        {
-            if (_retired)
-                return EnqueueResult.Retired;
-            if (_lanes[packet.Lane].Count >= _maxSize)
-                return EnqueueResult.Full;
-            _lanes[packet.Lane].Enqueue(packet);
-            return EnqueueResult.Added;
-        }
-    }
-
-    /// <summary>Packets waiting in one direction.</summary>
-    public int CountIn(int lane)
-    {
-        lock (_lock)
-            return _lanes[lane].Count;
-    }
-
-    public bool TryPeek(int lane, out QueuedPacket packet)
-    {
-        lock (_lock)
-        {
-            return _lanes[lane].TryPeek(out packet);
-        }
-    }
-
-    /// <summary>Takes the next packet to send; it counts as waiting until <see cref="MarkSent"/>.</summary>
-    public bool TryDequeueForSend(int lane, out QueuedPacket packet)
-    {
-        lock (_lock)
-        {
-            if (!_lanes[lane].TryDequeue(out packet))
-                return false;
-            _inFlight[lane]++;
-            return true;
-        }
-    }
-
-    public bool TryDequeue(int lane, out QueuedPacket packet)
-    {
-        lock (_lock)
-        {
-            return _lanes[lane].TryDequeue(out packet);
-        }
-    }
-
-    public void MarkSent(int lane)
-    {
-        lock (_lock)
-            _inFlight[lane]--;
-    }
-
-    public bool HasUnsent(int lane)
-    {
-        lock (_lock)
-            return _lanes[lane].Count > 0 || _inFlight[lane] > 0;
-    }
-
-    /// <summary>Stops taking packets if it's empty and has been idle for <paramref name="idleTicks"/>.</summary>
-    public bool TryRetireIfIdle(long now, long idleTicks)
-    {
-        lock (_lock)
-        {
-            if (_lanes[0].Count > 0 || _lanes[1].Count > 0 || _inFlight[0] > 0 || _inFlight[1] > 0
-                || now - Volatile.Read(ref LastActivityTimestamp) <= idleTicks)
-                return false;
-            _retired = true;
-            return true;
-        }
-    }
-
-    /// <summary>Stops taking packets and returns the ones it held to the pool. Returns how many.</summary>
-    public int ReleaseAll()
-    {
-        lock (_lock)
-        {
-            _retired = true;
-            int released = 0;
-            foreach (var lane in _lanes)
-            {
-                while (lane.TryDequeue(out var pkt))
-                {
-                    ArrayPool<byte>.Shared.Return(pkt.Data);
-                    released++;
-                }
-            }
-            return released;
-        }
-    }
 }
 
 /// <summary>

@@ -11,6 +11,9 @@ internal sealed record Spread(double MeanBytesPerSecond, double MinBytesPerSecon
 /// <summary>Round trips on a second connection to the server, before the download and during it.</summary>
 internal sealed record AddedDelay(int Samples, int Lost, double IdleMedianMs, double LoadedP99Ms)
 {
+    /// <summary>The middle round trip while the download ran: how long a small request took beside it.</summary>
+    public double LoadedMedianMs { get; init; }
+
     /// <summary>What the limiter's queue added to the slowest round trip in a hundred.</summary>
     public double P99Ms => Math.Max(0, LoadedP99Ms - IdleMedianMs);
 }
@@ -24,8 +27,9 @@ internal sealed record DownloadResult(int LimitKilobytesPerSecond, Spread Spread
     public override string ToString() =>
         $"mean {Kb(Spread.MeanBytesPerSecond)}, 1 s from {Kb(Spread.MinBytesPerSecond)} to {Kb(Spread.MaxBytesPerSecond)} " +
         $"({Spread.SecondsWithin}/{Spread.Seconds} s within {DownloadMath.Tolerance:P0}, worst {Spread.WorstOffShare:P1} off), " +
-        $"{Drops} dropped, added delay p99 {Delay.P99Ms:F0} ms (idle round trip {Delay.IdleMedianMs:F0} ms" +
-        $"{(Delay.Lost > 0 ? $", {Delay.Lost} probes lost" : "")}): {(Passed ? "pass" : "FAIL")}";
+        $"{Drops} dropped, a small request took {Delay.LoadedMedianMs:F0} ms at the median ({Delay.IdleMedianMs:F0} ms with nothing else running), " +
+        $"added delay p99 {Delay.P99Ms:F0} ms" +
+        $"{(Delay.Lost > 0 ? $", {Delay.Lost} probes lost" : "")}: {(Passed ? "pass" : "FAIL")}";
 
     private static string Kb(double bytesPerSecond) => $"{bytesPerSecond / 1024:F1} KB/s";
 }
