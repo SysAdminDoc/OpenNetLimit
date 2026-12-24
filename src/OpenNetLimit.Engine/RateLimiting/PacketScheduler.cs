@@ -214,7 +214,7 @@ public sealed class PacketScheduler : IDisposable
     /// batch and commits once the packets that batch sends now are out, so a packet delayed by a
     /// few microseconds can't leave ahead of one that came before it. Only the packet loop stages,
     /// and it must commit in a finally. Packets must be whole IP packets, so a batch of them splits
-    /// cleanly.
+    /// cleanly. A packet that may wait as long as <see cref="LongestWait"/> says always gets a place.
     /// </summary>
     internal void Stage(uint processId, ReadOnlySpan<byte> packetData, in WinDivertAddress addr, TimeSpan delay) =>
         Stage(new PacketLine(processId, Guid.Empty, addr.Outbound, Flow: 0), packetData, addr, delay);

@@ -66,7 +66,10 @@ internal sealed class LimitQueue(ConcurrentDictionary<(int Flow, bool IsOutbound
 {
     internal const int LaneCount = 2;
 
-    /// <summary>What a lane holds at most. One connection gets half of it; see <see cref="LongestWait"/>.</summary>
+    /// <summary>
+    /// A lane that holds this much is full. The packet that fills it can go over by its own length.
+    /// One connection gets half of it; see <see cref="LongestWait"/>.
+    /// </summary>
     internal const int MaxBytes = 4 * 1024 * 1024;
 
     /// <summary>A packet takes at least this much room, so small ones can't pile up by the hundred thousand.</summary>
@@ -114,6 +117,7 @@ internal sealed class LimitQueue(ConcurrentDictionary<(int Flow, bool IsOutbound
     /// of the lane is its own, the less it gets: on its own it can fill half the lane, in bytes and
     /// in time, and the rest stays free for connections that come later. Without that reserve, one
     /// big download kept the queue at its limit and everything else was dropped at the door.
+    /// This is the one place a packet is turned away for want of room, before its limits are charged.
     /// </summary>
     public TimeSpan LongestWait(bool isOutbound, int flowId, TimeSpan max)
     {
@@ -129,7 +133,9 @@ internal sealed class LimitQueue(ConcurrentDictionary<(int Flow, bool IsOutbound
 
     /// <summary>
     /// Adds a packet whose bytes the limit has room for at <paramref name="sendAt"/>. A staged one
-    /// gets its turn from <see cref="GiveTurn"/>, once its batch is out.
+    /// gets its turn from <see cref="GiveTurn"/>, once its batch is out. It's never too much for
+    /// the queue: its limits were charged once <see cref="LongestWait"/> let it in, and dropped now
+    /// it would have used them up for nothing.
     /// </summary>
     public EnqueueResult TryEnqueue(in QueuedPacket packet, bool isOutbound, int flowId, long sendAt, out FlowLine? flow)
     {
@@ -139,7 +145,7 @@ internal sealed class LimitQueue(ConcurrentDictionary<(int Flow, bool IsOutbound
             if (_retired)
                 return EnqueueResult.Retired;
             var lane = _lanes[LaneOf(isOutbound)];
-            if (lane.Cost > 0 && lane.Cost + CostOf(packet.Length) > MaxBytes)
+            if (packet.Epoch == 0 && lane.Cost > 0 && lane.Cost + CostOf(packet.Length) > MaxBytes)
                 return EnqueueResult.Full;
             if (!lane.Flows.TryGetValue(flowId, out flow))
             {
