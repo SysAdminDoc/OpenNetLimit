@@ -431,8 +431,18 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         ?? (LimitMenu.HintKey(IsAdmin, Selection.Count > 0) is { } key ? LocalizationManager.Text(key) : null)
         ?? (Selection.All(row => row.ProtectedReason is not null) ? Selection[0].ProtectedReason : null);
 
+    /// <summary>
+    /// The check mark on Leave out of the whole-PC limit: every selected app is left out. With only
+    /// some of them left out it's unchecked, and picking it leaves out the rest.
+    /// </summary>
+    public bool SelectionSkipsPcLimit => Selection is { Count: > 0 } rows && rows.All(row =>
+        _lastProcesses.Any(p => p.SkipsPcLimit
+            && string.Equals(p.ProcessName, row.ProcessName, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(p.ProcessPath, row.ProcessPath, StringComparison.OrdinalIgnoreCase)));
+
     private void OnLimitMenuChanged()
     {
+        OnPropertyChanged(nameof(SelectionSkipsPcLimit));
         OnPropertyChanged(nameof(CanEditLimits));
         OnPropertyChanged(nameof(LimitMenuHint));
         OnPropertyChanged(nameof(CanStartPowerWatch));
@@ -1271,6 +1281,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     private void UpdateProcessList(IReadOnlyList<ProcessTrafficInfo> processes, long poll)
     {
         _lastProcesses = processes;
+        OnPcLimitChanged(_pcLimitCard.ReportLeftOut(processes));
+        OnPropertyChanged(nameof(SelectionSkipsPcLimit));
         // Rows hold still while one is edited or the pointer is on the list, and catch up after.
         var held = ProcessListOrder.Holds(Processes, IsPointerOnAppList);
         var existingByPid = new Dictionary<uint, ProcessViewModel>();
@@ -1509,6 +1521,23 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
                     },
                     show: false))).ToList(),
             "AppLimit_BlockedMany", "AppLimit_BlockedSome"));
+    }
+
+    /// <summary>Leaves every selected app out of the whole-PC limit, or puts them back under it.</summary>
+    public async Task LeaveSelectedOutOfPcLimitAsync(bool leaveOut)
+    {
+        var rows = Selection.ToList();
+        if (rows.Count == 0 || !CanEditLimits)
+            return;
+        ShowLimitOutcome(await AppLimitActions.ForEachAsync(
+            rows.Select(row => new AppChange(row.DisplayName, row.InlineHint,
+                () => RunRowActionAsync(row,
+                    () => _appLimits.SetSkipPcLimitAsync(row.ProcessName, row.ProcessPath, leaveOut, AskModeEnabled),
+                    show: false))).ToList(),
+            leaveOut ? "AppLimit_LeftOutMany" : "AppLimit_PutBackMany",
+            leaveOut ? "AppLimit_LeftOutSome" : "AppLimit_PutBackSome"));
+        // Picking the item flips its check mark. One that stays as it was goes back with this.
+        OnPropertyChanged(nameof(SelectionSkipsPcLimit));
     }
 
     /// <summary>Removes the rules on every selected app, and on the services in a selected svchost.</summary>

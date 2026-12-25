@@ -67,6 +67,9 @@ public class ProcessTrafficInfo
     /// <summary>How it shares the whole-PC limit, from the rule in force on it.</summary>
     public TrafficPriority TrafficPriority { get; set; } = TrafficPriority.Normal;
 
+    /// <summary>The rule in force on it leaves it out of the whole-PC limit.</summary>
+    public bool SkipsPcLimit { get; set; }
+
     public int ActiveConnectionCount { get; set; }
 
     public DateTime FirstSeenAt { get; set; } = DateTime.UtcNow;

@@ -122,6 +122,13 @@ public class BandwidthRule
     /// </summary>
     public TrafficPriority TrafficPriority { get; set; } = TrafficPriority.Normal;
 
+    /// <summary>
+    /// Leaves what the rule matches out of the whole-PC speed limit: it's never slowed by it and
+    /// takes no share of it. The rule's own rates still hold, and the traffic still counts toward
+    /// every data cap. Applies to Limit and Allow rules.
+    /// </summary>
+    public bool SkipPcLimit { get; set; }
+
     private string? _remoteAddressFilter;
     private ParsedRemoteFilter _parsedRemote;
 
@@ -550,6 +557,7 @@ public class BandwidthRule
         UploadBytesPerSecond = UploadBytesPerSecond,
         LimitEachProcess = LimitEachProcess,
         TrafficPriority = TrafficPriority,
+        SkipPcLimit = SkipPcLimit,
         RemoteAddressFilter = RemoteAddressFilter,
         RemotePortFilter = RemotePortFilter,
         ProtocolFilter = ProtocolFilter,

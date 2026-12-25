@@ -123,6 +123,8 @@ It only counts internet traffic by default, so copying files to a NAS or another
 
 When several apps want more than the limit allows, they split it by the **Priority** picked in each app's row. High gets four times the share Normal gets, and Normal four times what Low gets. An app using less than its share still gets all it asks for, and the rest goes to the others. Without a whole-PC limit, priority changes nothing.
 
+To keep one app at full speed, right-click it and select **Leave out of the whole-PC limit**. The rule editor has the same choice. Its own limit still holds if it has one, and the card says how many running apps are left out. Only the speed limit leaves it out: its traffic still shows in the list and the history, and still counts toward every data cap, even one that covers all your apps.
+
 ### Ask before new apps connect
 
 Check **Ask before new apps connect** on the Applications card, and any app that no rule names is held off the network until you decide. A small window comes up in the corner of the screen with the app's name, where it tried to go, and buttons for **Allow**, **Allow once** and **Block**, plus **Allow with limit** for a speed you type. Allow, Block and a limit each save a rule, so that app won't ask again. Allow once lets it through until it closes. **Later** puts the window away and the card keeps a count of the apps still waiting. A connection that's being opened keeps retrying for about 20 seconds, so a quick answer usually lets it through without the app noticing.

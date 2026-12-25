@@ -99,6 +99,10 @@
                                       ToolTip="{loc:Loc RuleEditor_EachProcessHint}"
                                       AutomationProperties.HelpText="{loc:Loc RuleEditor_EachProcessHint}"/>
                         </StackPanel>
+                        <CheckBox x:Name="SkipPcLimitCheck" Margin="142,0,0,10" HorizontalAlignment="Left"
+                                  Content="{loc:Loc Menu_LeaveOutOfPcLimit}"
+                                  ToolTip="{loc:Loc RuleEditor_SkipPcLimitHint}"
+                                  AutomationProperties.HelpText="{loc:Loc RuleEditor_SkipPcLimitHint}"/>
                         <CheckBox x:Name="EnabledCheck" Margin="142,0,0,0" HorizontalAlignment="Left"
                                   Content="{loc:Loc RuleEditor_Enabled}"/>
                     </StackPanel>

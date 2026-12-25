@@ -256,6 +256,7 @@ public class RuleReconciler
         {
             _rateLimiter.SetLimit(processId, policy.Download, policy.Upload, policy.SharedBy);
             _rateLimiter.SetPriority(processId, policy.Priority);
+            _rateLimiter.SetSkipsPcLimit(processId, policy.SkipsPcLimit);
             _rateLimiter.SetQuotaThrottle(processId, policy.QuotaThrottle, policy.QuotaSharedBy);
         }
     }
@@ -319,16 +320,17 @@ public class RuleReconciler
         if (rule is null || rule.Action == RuleAction.Block || !rule.IsActiveNow(network, activeProfile))
             return null;
 
-        // An Allow rule sets no rates, only how the app shares the whole-PC limit.
+        // An Allow rule sets no rates, only how the app shares the whole-PC limit, or that it's left out of it.
         bool limits = rule.Action == RuleAction.Limit;
         long download = limits && rule.Direction is RuleDirection.Both or RuleDirection.Download
             ? rule.DownloadBytesPerSecond : 0;
         long upload = limits && rule.Direction is RuleDirection.Both or RuleDirection.Upload
             ? rule.UploadBytesPerSecond : 0;
         bool eachProcess = ForEachProcess(rule, processName, processPath);
-        return download > 0 || upload > 0 || rule.TrafficPriority != TrafficPriority.Normal || rule.LimitEachProcess
+        return download > 0 || upload > 0 || rule.TrafficPriority != TrafficPriority.Normal || rule.LimitEachProcess || rule.SkipPcLimit
             ? new Policy(download, upload, Drop: false, rule.TrafficPriority, EachProcess: eachProcess,
-                SharedBy: eachProcess ? null : BudgetKey(rule, ProgramOf(processName, processPath)))
+                SharedBy: eachProcess ? null : BudgetKey(rule, ProgramOf(processName, processPath)),
+                SkipsPcLimit: rule.SkipPcLimit)
             : null;
     }
 
@@ -392,7 +394,7 @@ public class RuleReconciler
 
     private readonly record struct Policy(long Download, long Upload, bool Drop,
         TrafficPriority Priority = TrafficPriority.Normal, long QuotaThrottle = 0,
-        bool EachProcess = false, string? SharedBy = null, string? QuotaSharedBy = null)
+        bool EachProcess = false, string? SharedBy = null, string? QuotaSharedBy = null, bool SkipsPcLimit = false)
     {
         public static Policy Blocked => new(0, 0, Drop: true);
     }

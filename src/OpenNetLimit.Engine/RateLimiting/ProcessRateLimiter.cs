@@ -230,6 +230,15 @@ public class ProcessRateLimiter : IRateLimiter
             _buckets[processId] = Current(processId) with { Priority = priority };
     }
 
+    public void SetSkipsPcLimit(uint processId, bool skips)
+    {
+        lock (_changeLock)
+            _buckets[processId] = Current(processId) with { SkipsPcLimit = skips };
+    }
+
+    public bool SkipsPcLimit(uint processId) =>
+        _buckets.TryGetValue(processId, out var buckets) && buckets.SkipsPcLimit;
+
     private ProcessBuckets Current(uint processId) =>
         _buckets.TryGetValue(processId, out var buckets) ? buckets : ProcessBuckets.None;
 
@@ -275,7 +284,10 @@ public class ProcessRateLimiter : IRateLimiter
     public void Block(uint processId)
     {
         lock (_changeLock)
-            _buckets[processId] = ProcessBuckets.BlockAll with { Priority = Current(processId).Priority };
+        {
+            var current = Current(processId);
+            _buckets[processId] = ProcessBuckets.BlockAll with { Priority = current.Priority, SkipsPcLimit = current.SkipsPcLimit };
+        }
     }
 
     public bool IsBlocked(uint processId)
@@ -417,7 +429,7 @@ public class ProcessRateLimiter : IRateLimiter
     }
 
     private sealed record ProcessBuckets(Budget? Limit = null, bool Blocked = false,
-        TrafficPriority Priority = TrafficPriority.Normal, Budget? Quota = null)
+        TrafficPriority Priority = TrafficPriority.Normal, Budget? Quota = null, bool SkipsPcLimit = false)
     {
         public static readonly ProcessBuckets BlockAll = new(Blocked: true);
 

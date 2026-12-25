@@ -665,4 +665,17 @@
   <data name="ServiceStart_Failed" xml:space="preserve"><value>El servicio no se inició. Windows dice: {0}</value></data>
   <data name="ServiceStart_Stopped" xml:space="preserve"><value>El servicio se inició y volvió a detenerse sin decir por qué. Consulta C:\ProgramData\OpenNetLimit\last-error.txt.</value></data>
   <data name="ServiceStart_NoAnswer" xml:space="preserve"><value>El servicio se inició, pero todavía no responde. Si eso no cambia, consulta C:\ProgramData\OpenNetLimit\last-error.txt.</value></data>
+  <data name="Menu_LeaveOutOfPcLimit" xml:space="preserve"><value>Dejar fuera del límite de todo el PC</value></data>
+  <data name="RuleEditor_SkipPcLimitHint" xml:space="preserve"><value>El límite de todo el PC nunca frena este tráfico, y las demás apps se reparten el límite sin él. La velocidad que pongas aquí se sigue aplicando, y el tráfico sigue contando para los topes de datos.</value></data>
+  <data name="Rules_SkipPcLimitNote" xml:space="preserve"><value>fuera del límite de todo el PC</value></data>
+  <data name="PcLimit_InternetOnlyLeftOut" xml:space="preserve"><value>Solo Internet. Apps que no cuentan: {0}</value></data>
+  <data name="PcLimit_WithLanLeftOut" xml:space="preserve"><value>Todo el tráfico, también la red local. Apps que no cuentan: {0}</value></data>
+  <data name="AppLimit_LeftOut" xml:space="preserve"><value>{0} queda fuera del límite de todo el PC. Si tiene un límite propio, se sigue aplicando.</value></data>
+  <data name="AppLimit_PutBack" xml:space="preserve"><value>{0} vuelve a estar bajo el límite de todo el PC.</value></data>
+  <data name="AppLimit_LeftOutWhileBlocked" xml:space="preserve"><value>{0} está bloqueada. Desbloquéala primero y luego elige si el límite de todo el PC la incluye.</value></data>
+  <data name="AppLimit_LeftOutAskFirst" xml:space="preserve"><value>{0} espera que respondas si puede conectarse. Responde eso primero y luego déjala fuera del límite de todo el PC.</value></data>
+  <data name="AppLimit_LeftOutMany" xml:space="preserve"><value>Fuera del límite de todo el PC: {0}.</value></data>
+  <data name="AppLimit_LeftOutSome" xml:space="preserve"><value>Quedó fuera del límite de todo el PC {0}, pero no {1}. {2}</value></data>
+  <data name="AppLimit_PutBackMany" xml:space="preserve"><value>De nuevo bajo el límite de todo el PC: {0}.</value></data>
+  <data name="AppLimit_PutBackSome" xml:space="preserve"><value>Volvió bajo el límite de todo el PC {0}, pero no {1}. {2}</value></data>
 </root>

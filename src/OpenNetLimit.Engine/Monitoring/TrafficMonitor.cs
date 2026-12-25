@@ -311,6 +311,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
                     info.DownloadLimitBytesPerSecond = limited && downLimit > 0 ? downLimit : null;
                     info.UploadLimitBytesPerSecond = limited && upLimit > 0 ? upLimit : null;
                     info.TrafficPriority = _rateLimiter.PriorityOf(pid);
+                    info.SkipsPcLimit = _rateLimiter.SkipsPcLimit(pid);
                 }
                 info.IsBlocked = !info.IsProtected
                     && (_rateLimiter?.IsBlocked(pid) == true || BlockedByRule(rules, info, network));
@@ -404,6 +405,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         info.UploadLimitBytesPerSecond = null;
         info.IsBlocked = false;
         info.TrafficPriority = TrafficPriority.Normal;
+        info.SkipsPcLimit = false;
         lock (_exitedLock)
         {
             _processes.TryRemove(KeyValuePair.Create(processId, info));
@@ -565,6 +567,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         UploadLimitBytesPerSecond = info.UploadLimitBytesPerSecond,
         IsBlocked = info.IsBlocked,
         TrafficPriority = info.TrafficPriority,
+        SkipsPcLimit = info.SkipsPcLimit,
         ActiveConnectionCount = info.ActiveConnectionCount,
         FirstSeenAt = info.FirstSeenAt,
         LastActivityAt = info.LastActivityAt

@@ -1157,7 +1157,10 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         bool carriesAWindowsVpn = false, bool tunnelOnLookupPort = false, BandwidthRule? matchingRule = null,
         PacketLine? waitsIn = null)
     {
-        bool pcLimitCounts = side != TunnelAdapters.Side.CountedOnItsCarrier && !carriesAWindowsVpn
+        // A rule with a connection filter leaves out only what it matches, one on the whole app all of it.
+        bool leftOut = protection == ProcessProtection.None
+            && (matchingRule is { SkipPcLimit: true } || limiter.SkipsPcLimit(processId));
+        bool pcLimitCounts = !leftOut && side != TunnelAdapters.Side.CountedOnItsCarrier && !carriesAWindowsVpn
             && PcLimitScope.Applies(limiter.PcLimit, isOutbound, remote, loopback,
                 pastALink: side == TunnelAdapters.Side.PastALink);
         Guid? ruleLimitId = null;

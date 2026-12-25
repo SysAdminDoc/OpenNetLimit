@@ -942,6 +942,15 @@
                                                VerticalAlignment="Center"
                                                Foreground="{DynamicResource MutedTextBrush}"
                                                Visibility="Collapsed"/>
+                                    <TextBlock x:Name="CheckGlyph"
+                                               Grid.Column="1"
+                                               Text="&#xE73E;"
+                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                               FontSize="12"
+                                               Margin="14,0,0,0"
+                                               VerticalAlignment="Center"
+                                               Foreground="{TemplateBinding Foreground}"
+                                               Visibility="Collapsed"/>
                                 </Grid>
                             </Border>
                             <Popup x:Name="PART_Popup"
@@ -963,6 +972,9 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="HasItems" Value="True">
                                 <Setter TargetName="SubmenuArrow" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="CheckGlyph" Property="Visibility" Value="Visible"/>
                             </Trigger>
                             <Trigger Property="IsHighlighted" Value="True">
                                 <Setter TargetName="Root" Property="Background" Value="{DynamicResource HighlightBrush}"/>

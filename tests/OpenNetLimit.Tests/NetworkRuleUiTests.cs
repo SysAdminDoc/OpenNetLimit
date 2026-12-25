@@ -98,6 +98,25 @@ public sealed class NetworkRuleUiTests
     });
 
     [Fact]
+    public void TheEditorWindow_LeavesTheProgramOutOfTheWholePcLimit() => WpfApp.Run(() =>
+    {
+        BandwidthRule? saved = null;
+        var body = OpenNetLimit.CLI.Program.BuildAddRuleBody(["--process", "steam", "--action", "Allow", "--skip-pc-limit"], TextWriter.Null)!;
+        var rule = new BandwidthRule { ProcessName = "steam", Action = RuleAction.Allow, SkipPcLimit = Equals(body["skipPcLimit"], true) };
+        var editor = new RuleEditorDialog(rule, edited =>
+        {
+            saved = edited;
+            return Task.FromResult<string?>(null);
+        });
+
+        Assert.True(editor.SkipPcLimitCheck.IsChecked);
+        editor.SaveButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+        Assert.True(saved!.SkipPcLimit);
+        Assert.Equal(LocalizationManager.Text("Rules_SkipPcLimitNote"), RuleRow.LimitAndPriorityOf(saved));
+    });
+
+    [Fact]
     public void TheRulesList_SaysWhenEachProcessGetsTheWholeLimit()
     {
         var note = LocalizationManager.Text("Rules_EachProcessNote");

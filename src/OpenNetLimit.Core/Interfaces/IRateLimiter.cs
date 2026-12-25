@@ -45,6 +45,12 @@ public interface IRateLimiter
     /// <summary>Normal unless <see cref="SetPriority"/> said otherwise.</summary>
     TrafficPriority PriorityOf(uint processId);
 
+    /// <summary>Leaves the process out of the whole-PC limit, for as long as <see cref="SetPriority"/> lasts.</summary>
+    void SetSkipsPcLimit(uint processId, bool skips) { }
+
+    /// <summary>Whether <see cref="SetSkipsPcLimit"/> left the process out of the whole-PC limit.</summary>
+    bool SkipsPcLimit(uint processId) => false;
+
     /// <summary>The limit on the whole PC's traffic, or null when there's none.</summary>
     WholePcLimit? PcLimit { get; }
 

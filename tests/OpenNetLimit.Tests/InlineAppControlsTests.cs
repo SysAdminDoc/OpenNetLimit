@@ -275,6 +275,36 @@ public sealed class InlineAppControlsTests
     }
 
     [Fact]
+    public async Task LeaveOutOfThePcLimit_KeepsTheAppsLimitAndPriority()
+    {
+        var folder = Folder(RuleAction.Limit, 2);
+        folder.TrafficPriority = TrafficPriority.High;
+        _rules = [folder];
+
+        await Create().SetSkipPcLimitAsync("steam", SteamPath, skip: true);
+
+        Assert.Equal(["RULES", "ADD_RULE"], Verbs);
+        var own = Sent(1, "ADD_RULE");
+        Assert.True(own.SkipPcLimit);
+        Assert.Equal(TrafficPriority.High, own.TrafficPriority);
+        Assert.Equal(50_000, own.DownloadBytesPerSecond);
+
+        // Taking its limit off leaves it out of the whole PC's still, and picking it again puts it back.
+        _sent.Clear();
+        _rules = [own];
+        await Create().ClearLimitAsync("steam", SteamPath);
+        var allow = Sent(1, "UPDATE_RULE");
+        Assert.Equal(RuleAction.Allow, allow.Action);
+        Assert.True(allow.SkipPcLimit);
+
+        _sent.Clear();
+        _rules = [allow];
+        var outcome = await Create().SetSkipPcLimitAsync("steam", SteamPath, skip: false);
+        Assert.False(Sent(1, "UPDATE_RULE").SkipPcLimit);
+        Assert.Equal(LocalizationManager.Format("AppLimit_PutBack", "steam"), outcome.Message);
+    }
+
+    [Fact]
     public async Task ARuleOfItsOwn_KeepsGivingEachProcessTheWholeLimit()
     {
         var folder = Folder(RuleAction.Limit, 2);

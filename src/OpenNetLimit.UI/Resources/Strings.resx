@@ -665,4 +665,17 @@
   <data name="ServiceStart_Failed" xml:space="preserve"><value>The service didn't start. Windows says: {0}</value></data>
   <data name="ServiceStart_Stopped" xml:space="preserve"><value>The service started and stopped again without saying why. Look in C:\ProgramData\OpenNetLimit\last-error.txt.</value></data>
   <data name="ServiceStart_NoAnswer" xml:space="preserve"><value>The service started but hasn't answered yet. If that doesn't change, look in C:\ProgramData\OpenNetLimit\last-error.txt.</value></data>
+  <data name="Menu_LeaveOutOfPcLimit" xml:space="preserve"><value>Leave out of the whole-PC limit</value></data>
+  <data name="RuleEditor_SkipPcLimitHint" xml:space="preserve"><value>The whole-PC limit never slows this traffic, and other apps split the limit without it. A speed set here still holds, and the traffic still counts toward data caps.</value></data>
+  <data name="Rules_SkipPcLimitNote" xml:space="preserve"><value>left out of the whole-PC limit</value></data>
+  <data name="PcLimit_InternetOnlyLeftOut" xml:space="preserve"><value>Internet traffic. Apps left out: {0}</value></data>
+  <data name="PcLimit_WithLanLeftOut" xml:space="preserve"><value>All traffic, local network included. Apps left out: {0}</value></data>
+  <data name="AppLimit_LeftOut" xml:space="preserve"><value>{0} is left out of the whole-PC limit now. Its own limit still holds if it has one.</value></data>
+  <data name="AppLimit_PutBack" xml:space="preserve"><value>{0} is back under the whole-PC limit.</value></data>
+  <data name="AppLimit_LeftOutWhileBlocked" xml:space="preserve"><value>{0} is blocked. Unblock it first, then choose whether the whole-PC limit covers it.</value></data>
+  <data name="AppLimit_LeftOutAskFirst" xml:space="preserve"><value>{0} is waiting for you to answer whether it can connect. Answer that first, then leave it out of the whole-PC limit.</value></data>
+  <data name="AppLimit_LeftOutMany" xml:space="preserve"><value>Left out of the whole-PC limit: {0}.</value></data>
+  <data name="AppLimit_LeftOutSome" xml:space="preserve"><value>Left {0} out of the whole-PC limit, but not {1}. {2}</value></data>
+  <data name="AppLimit_PutBackMany" xml:space="preserve"><value>Back under the whole-PC limit: {0}.</value></data>
+  <data name="AppLimit_PutBackSome" xml:space="preserve"><value>Put {0} back under the whole-PC limit, but not {1}. {2}</value></data>
 </root>

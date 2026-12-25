@@ -641,6 +641,10 @@
                                         <MenuItem Header="{loc:Loc Menu_RemoveLimit}" Click="OnRemoveLimit" IsEnabled="{Binding CanEditLimits}"
                                                   ToolTipService.ShowOnDisabled="True"
                                                   ToolTip="{Binding LimitMenuHint}"/>
+                                        <MenuItem Header="{loc:Loc Menu_LeaveOutOfPcLimit}" Click="OnLeaveOutOfPcLimit" IsEnabled="{Binding CanEditLimits}"
+                                                  IsCheckable="True" IsChecked="{Binding SelectionSkipsPcLimit, Mode=OneWay}"
+                                                  ToolTipService.ShowOnDisabled="True"
+                                                  ToolTip="{Binding LimitMenuHint}"/>
                                         <Separator/>
                                         <MenuItem Header="{loc:Loc Menu_WhenTransferFinishes}" Click="OnConfigurePowerWatch"
                                                   IsEnabled="{Binding CanStartPowerWatch}"

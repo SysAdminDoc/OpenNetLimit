@@ -216,6 +216,7 @@ public partial class RuleEditorDialog : Window
         NameBox.Text = draft.Name;
         EditorChoices.Select(ActionCombo, draft.Action);
         EditorChoices.Select(PriorityCombo, draft.TrafficPriority);
+        SkipPcLimitCheck.IsChecked = draft.SkipPcLimit;
         DownloadBox.Text = draft.DownloadKbps;
         UploadBox.Text = draft.UploadKbps;
         EachProcessCheck.IsChecked = draft.LimitEachProcess;
@@ -274,6 +275,7 @@ public partial class RuleEditorDialog : Window
             Name = NameBox.Text,
             Action = EditorChoices.Selected(ActionCombo, RuleAction.Limit),
             TrafficPriority = EditorChoices.Selected(PriorityCombo, TrafficPriority.Normal),
+            SkipPcLimit = SkipPcLimitCheck.IsChecked == true,
             RateUnit = _rateUnit,
             DownloadKbps = DownloadBox.Text,
             UploadKbps = UploadBox.Text,
@@ -335,7 +337,7 @@ public partial class RuleEditorDialog : Window
         SpeedPanel.Visibility = action == RuleAction.Limit ? Visibility.Visible : Visibility.Collapsed;
         // A blocked program sends nothing to share out.
         PriorityCombo.IsEnabled = action != RuleAction.Block;
-        PriorityPanel.Visibility = action != RuleAction.Block ? Visibility.Visible : Visibility.Collapsed;
+        PriorityPanel.Visibility = SkipPcLimitCheck.Visibility = action != RuleAction.Block ? Visibility.Visible : Visibility.Collapsed;
         var quota = QuotaCheck.IsChecked == true;
         QuotaBox.IsEnabled = PeriodCombo.IsEnabled = ResetDayCombo.IsEnabled = QuotaActionCombo.IsEnabled = ThrottleBox.IsEnabled = quota;
         ResetDayRow.Visibility = EditorChoices.Selected(PeriodCombo, QuotaPeriod.Daily) == QuotaPeriod.Monthly

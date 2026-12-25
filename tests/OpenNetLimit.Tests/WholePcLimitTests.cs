@@ -5,6 +5,7 @@ using OpenNetLimit.Core.Models;
 using OpenNetLimit.Engine.Interception;
 using OpenNetLimit.Engine.Monitoring;
 using OpenNetLimit.Engine.RateLimiting;
+using OpenNetLimit.Engine.Rules;
 using OpenNetLimit.UI;
 using OpenNetLimit.UI.Services;
 using OpenNetLimit.UI.ViewModels;
@@ -413,6 +414,34 @@ public sealed class WholePcLimitTests
         limiter.SetPcLimit(limit);
         Assert.True(limiter.TryReserveWholePc(TokenBucket.MinBurstBytes, isUpload: false, MaxDelay, out _));
         return limiter;
+    }
+
+    [Fact]
+    public void Charge_AnAppLeftOut_GoesWhileOthersWaitAndItsOwnLimitStillHolds()
+    {
+        var limiter = LimiterWithItsPcLimitUsedUp(Down(50_000));
+        var flows = new FlowTracker();
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Tcp, IPAddress.Parse("192.168.1.100"), 40_001,
+            IPAddress.Parse("93.184.216.34"), 443), AppPid, "game", @"C:\Games\game.exe");
+        var rules = new RuleEngine();
+        var reconciler = new RuleReconciler(rules, limiter, flows);
+        rules.OnRulesChanged += reconciler.ReconcileAfterRuleChange;
+        var rule = new BandwidthRule { ProcessName = "game", Action = RuleAction.Allow, SkipPcLimit = true };
+
+        rules.AddRule(rule);
+
+        Assert.Equal(WinDivertInterceptor.PacketFate.Send, ChargeDownload(limiter, AppPid, ProcessProtection.None, "93.184.216.34"));
+        Assert.Equal(WinDivertInterceptor.PacketFate.Delay, ChargeDownload(limiter, ServicePid, ProcessProtection.None, "93.184.216.34"));
+
+        // The same rule with a limit of its own, used up.
+        var limited = rule.Clone();
+        limited.Action = RuleAction.Limit;
+        limited.DownloadBytesPerSecond = 50_000;
+        rules.UpdateRule(limited);
+        Assert.True(limiter.TryReserve(AppPid, TokenBucket.MinBurstBytes, isUpload: false, MaxDelay, out _));
+
+        Assert.True(limiter.SkipsPcLimit(AppPid));
+        Assert.Equal(WinDivertInterceptor.PacketFate.Delay, ChargeDownload(limiter, AppPid, ProcessProtection.None, "93.184.216.34"));
     }
 
     [Fact]
@@ -1019,6 +1048,26 @@ public sealed class PcLimitCardTests
         Assert.Equal(WholePcLimit.Off, card.Limit);
         Assert.Equal(LocalizationManager.Text("Rules_NoService"), card.Error);
         Assert.Equal(card.Error, card.Hint);
+    }
+
+    [Fact]
+    public void AppsLeftOut_AreCountedOnceEachWhileALimitIsOn()
+    {
+        var card = new PcLimitCard();
+        ProcessTrafficInfo[] apps =
+        [
+            new() { ProcessId = 1, ProcessName = "game", ProcessPath = @"C:\Games\game.exe", SkipsPcLimit = true },
+            new() { ProcessId = 2, ProcessName = "game", ProcessPath = @"C:\Games\GAME.exe", SkipsPcLimit = true },
+            new() { ProcessId = 3, ProcessName = "steam", ProcessPath = @"C:\Games\steam.exe" }
+        ];
+
+        Assert.True(card.ReportLeftOut(apps));
+        Assert.Equal(LocalizationManager.Text("PcLimit_OffHint"), card.Hint);
+
+        card.Report(OneMeg);
+
+        Assert.False(card.ReportLeftOut(apps));
+        Assert.Equal(LocalizationManager.Format("PcLimit_InternetOnlyLeftOut", 1), card.Hint);
     }
 
     [Fact]

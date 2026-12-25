@@ -99,15 +99,17 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
             {
                 rule.ActiveUntil = null;
                 rule.TrafficPriority = deciding?.TrafficPriority ?? rule.TrafficPriority;
+                rule.SkipPcLimit = deciding?.SkipPcLimit ?? rule.SkipPcLimit;
             }
         }
         var isNew = rule is null;
         if (rule is null)
         {
             rule = LimitMenu.NewLimit(processName, serviceName, down, up, processPath);
-            // Keeps the priority the rule deciding for the program gave it, and whether each
-            // process has the limit to itself.
+            // Keeps the priority the rule deciding for the program gave it, whether the whole-PC
+            // limit leaves it out, and whether each process has the limit to itself.
             rule.TrafficPriority = deciding?.TrafficPriority ?? TrafficPriority.Normal;
+            rule.SkipPcLimit = deciding?.SkipPcLimit ?? false;
             rule.LimitEachProcess = deciding?.LimitEachProcess ?? false;
         }
         else
@@ -142,9 +144,10 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
 
     /// <summary>
     /// Takes the limit off the program from the row: its own Limit rule goes, or turns into an
-    /// Allow rule when it carries a priority or a wider rule (one on its folder, say) would limit
-    /// the program once it's gone. A limit from a wider rule alone is lifted by an Allow rule of
-    /// its own ahead of it. Blocks stay; Unblock is for those.
+    /// Allow rule when it carries a priority, leaves the program out of the whole-PC limit or a
+    /// wider rule (one on its folder, say) would limit the program once it's gone. A limit from a
+    /// wider rule alone is lifted by an Allow rule of its own ahead of it. Blocks stay; Unblock is
+    /// for those.
     /// </summary>
     public async Task<LimitOutcome> ClearLimitAsync(string processName, string? processPath)
     {
@@ -169,7 +172,7 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
         var widerLimit = own is not null
             && LimitMenu.Deciding(rules.Where(r => !ReferenceEquals(r, own)).ToList(), processName, processPath, status: Status) is { Action: RuleAction.Limit };
         string command;
-        if (own is not null && (own.TrafficPriority != TrafficPriority.Normal || widerLimit))
+        if (own is not null && (own.TrafficPriority != TrafficPriority.Normal || own.SkipPcLimit || widerLimit))
         {
             own.Action = RuleAction.Allow;
             // Ahead of the wider limit it sat behind, but never ahead of a block.
@@ -186,6 +189,7 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
             var allow = LimitMenu.NewOwn(processName, processPath, RuleAction.Allow);
             allow.Priority = LimitMenu.OrderAbove(rules, processName, processPath);
             allow.TrafficPriority = deciding.TrafficPriority;
+            allow.SkipPcLimit = deciding.SkipPcLimit;
             allow.LimitEachProcess = deciding.LimitEachProcess;
             command = "ADD_RULE " + JsonSerializer.Serialize(allow, JsonOptions);
         }
@@ -295,20 +299,33 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
         return Done("AppLimit_Unblocked", processName) with { LastWrite = reply };
     }
 
+    /// <summary>Sets how the program shares the whole-PC limit.</summary>
+    public Task<LimitOutcome> SetPriorityAsync(string processName, string? processPath, TrafficPriority priority,
+        bool askMode = false) =>
+        AgainIfGoneAsync(() => ChangeShareOnceAsync(processName, processPath, askMode,
+            rule => (rule?.TrafficPriority ?? TrafficPriority.Normal) == priority, rule => rule.TrafficPriority = priority,
+            Done("AppLimit_Priority", processName, PriorityName(priority)),
+            "AppLimit_PriorityWhileBlocked", "AppLimit_PriorityAskFirst"), processName);
+
+    /// <summary>Leaves the program out of the whole-PC limit, or puts it back under it.</summary>
+    public Task<LimitOutcome> SetSkipPcLimitAsync(string processName, string? processPath, bool skip,
+        bool askMode = false) =>
+        AgainIfGoneAsync(() => ChangeShareOnceAsync(processName, processPath, askMode,
+            rule => (rule?.SkipPcLimit ?? false) == skip, rule => rule.SkipPcLimit = skip,
+            Done(skip ? "AppLimit_LeftOut" : "AppLimit_PutBack", processName),
+            "AppLimit_LeftOutWhileBlocked", "AppLimit_LeftOutAskFirst"), processName);
+
     /// <summary>
-    /// Sets how the program shares the whole-PC limit. The rule that decides for it carries the
-    /// priority: its own Limit or Allow rule changes, a wider one is copied into a rule of its own
+    /// Changes how the program shares the whole-PC limit. The rule that decides for it carries
+    /// that: its own Limit or Allow rule changes, a wider one is copied into a rule of its own
     /// ahead of it (so the other programs it covers keep theirs), and with no rule an Allow rule
     /// of its own holds it. In Ask mode a program with no rule is waiting on its prompt, and an
     /// Allow rule would answer that for the user, so the prompt comes first. A rule deleted
     /// somewhere else meanwhile means going by the rules as they are now.
     /// </summary>
-    public Task<LimitOutcome> SetPriorityAsync(string processName, string? processPath, TrafficPriority priority,
-        bool askMode = false) =>
-        AgainIfGoneAsync(() => SetPriorityOnceAsync(processName, processPath, priority, askMode), processName);
-
-    private async Task<LimitOutcome> SetPriorityOnceAsync(string processName, string? processPath, TrafficPriority priority,
-        bool askMode)
+    private async Task<LimitOutcome> ChangeShareOnceAsync(string processName, string? processPath, bool askMode,
+        Func<BandwidthRule?, bool> hasIt, Action<BandwidthRule> change, LimitOutcome done, string whileBlockedKey,
+        string askFirstKey)
     {
         var (rules, readError) = await ReadRulesAsync();
         if (rules is null)
@@ -316,20 +333,20 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
 
         var deciding = LimitMenu.Deciding(rules, processName, processPath, status: Status);
         if (deciding is { Action: RuleAction.Block })
-            return Failed(LocalizationManager.Format("AppLimit_PriorityWhileBlocked", processName));
-        if ((deciding?.TrafficPriority ?? TrafficPriority.Normal) == priority)
-            return Done("AppLimit_Priority", processName, PriorityName(priority));
+            return Failed(LocalizationManager.Format(whileBlockedKey, processName));
+        if (hasIt(deciding))
+            return done;
         if (deciding is null && askMode)
         {
             var program = ProcessNames.Normalize(processName) ?? processName;
             if (!rules.Any(r => AnswersAskMode(r, program, processPath)))
-                return Failed(LocalizationManager.Format("AppLimit_PriorityAskFirst", processName));
+                return Failed(LocalizationManager.Format(askFirstKey, processName));
         }
 
         string command;
         if (deciding is not null && LimitMenu.IsOwn(deciding, processName, processPath))
         {
-            deciding.TrafficPriority = priority;
+            change(deciding);
             command = "UPDATE_RULE " + JsonSerializer.Serialize(deciding, JsonOptions);
         }
         else
@@ -344,6 +361,8 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
                 own.DownloadBytesPerSecond = deciding.DownloadBytesPerSecond;
                 own.UploadBytesPerSecond = deciding.UploadBytesPerSecond;
                 own.LimitEachProcess = deciding.LimitEachProcess;
+                own.TrafficPriority = deciding.TrafficPriority;
+                own.SkipPcLimit = deciding.SkipPcLimit;
                 own.Schedule = deciding.Schedule;
                 own.ActiveFrom = deciding.ActiveFrom;
                 own.ActiveUntil = deciding.ActiveUntil;
@@ -352,7 +371,7 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
                 own.ProfileName = deciding.ProfileName;
                 own.Quota = deciding.Quota;
             }
-            own.TrafficPriority = priority;
+            change(own);
             own.Priority = LimitMenu.OrderAbove(rules, processName, processPath);
             command = "ADD_RULE " + JsonSerializer.Serialize(own, JsonOptions);
         }
@@ -362,7 +381,7 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
             return RuleGone;
         if (RulesViewModel.WriteErrorOf(reply) is { } error)
             return Failed(error);
-        return Done("AppLimit_Priority", processName, PriorityName(priority)) with { LastWrite = reply };
+        return done with { LastWrite = reply };
     }
 
     /// <summary>

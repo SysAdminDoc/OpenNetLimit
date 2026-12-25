@@ -666,4 +666,17 @@
   <data name="ServiceStart_Failed" xml:space="preserve"><value>服务未能启动。Windows 提示：{0}</value></data>
   <data name="ServiceStart_Stopped" xml:space="preserve"><value>服务启动后又停止了，但没有说明原因。请查看 C:\ProgramData\OpenNetLimit\last-error.txt。</value></data>
   <data name="ServiceStart_NoAnswer" xml:space="preserve"><value>服务已启动，但尚未响应。如果一直没有响应，请查看 C:\ProgramData\OpenNetLimit\last-error.txt。</value></data>
+  <data name="Menu_LeaveOutOfPcLimit" xml:space="preserve"><value>不计入全机限速</value></data>
+  <data name="RuleEditor_SkipPcLimitHint" xml:space="preserve"><value>全机限速不会减慢这部分流量，其他应用在没有它的情况下分享限速。这里设置的速度仍然有效，流量也仍计入流量上限。</value></data>
+  <data name="Rules_SkipPcLimitNote" xml:space="preserve"><value>不计入全机限速</value></data>
+  <data name="PcLimit_InternetOnlyLeftOut" xml:space="preserve"><value>仅互联网流量。不计入的应用：{0}</value></data>
+  <data name="PcLimit_WithLanLeftOut" xml:space="preserve"><value>全部流量，含局域网。不计入的应用：{0}</value></data>
+  <data name="AppLimit_LeftOut" xml:space="preserve"><value>{0} 不再计入全机限速。如果它有自己的限速，该限速仍然有效。</value></data>
+  <data name="AppLimit_PutBack" xml:space="preserve"><value>{0} 重新计入全机限速。</value></data>
+  <data name="AppLimit_LeftOutWhileBlocked" xml:space="preserve"><value>{0} 已被封禁。请先解除封禁，再选择全机限速是否包含它。</value></data>
+  <data name="AppLimit_LeftOutAskFirst" xml:space="preserve"><value>{0} 正在等你决定是否允许联网。请先回答，再设置为不计入全机限速。</value></data>
+  <data name="AppLimit_LeftOutMany" xml:space="preserve"><value>不计入全机限速：{0}。</value></data>
+  <data name="AppLimit_LeftOutSome" xml:space="preserve"><value>{0} 不再计入全机限速，但 {1} 没有更改。{2}</value></data>
+  <data name="AppLimit_PutBackMany" xml:space="preserve"><value>重新计入全机限速：{0}。</value></data>
+  <data name="AppLimit_PutBackSome" xml:space="preserve"><value>{0} 重新计入全机限速，但 {1} 没有更改。{2}</value></data>
 </root>

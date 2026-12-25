@@ -17,8 +17,22 @@ internal sealed class PcLimitCard
 
     public string Display => PcLimitText.Rates(Limit);
 
-    /// <summary>Which traffic it counts, or why the last change didn't take.</summary>
-    public string Hint => Error ?? PcLimitText.Scope(Limit);
+    /// <summary>How many apps in the list are left out of it.</summary>
+    public int LeftOut { get; private set; }
+
+    /// <summary>Which traffic it counts and how many apps it leaves out, or why the last change didn't take.</summary>
+    public string Hint => Error ?? PcLimitText.Scope(Limit, LeftOut);
+
+    /// <summary>Counts the apps left out, each once however many processes it runs. True when that changed.</summary>
+    public bool ReportLeftOut(IEnumerable<ProcessTrafficInfo> processes)
+    {
+        int count = processes.Where(p => p.SkipsPcLimit)
+            .Select(p => p.ProcessPath ?? p.ProcessName).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        if (LeftOut == count)
+            return false;
+        LeftOut = count;
+        return true;
+    }
 
     /// <summary>
     /// The service reports the limit in effect. One changed from anywhere (the CLI, REST, another

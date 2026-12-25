@@ -878,7 +878,7 @@ public static class Program
     {
         // Everything typed has to be used. A filter that was dropped for a typo or a missing value
         // would leave a rule on all of the app's traffic, and nothing would say so.
-        if (CommandOptions.Parse(args, error, valued: AddRuleOptions, repeated: ["--network"], switches: ["--metered-only", "--each-process"]) is not { } options)
+        if (CommandOptions.Parse(args, error, valued: AddRuleOptions, repeated: ["--network"], switches: ["--metered-only", "--each-process", "--skip-pc-limit"]) is not { } options)
             return null;
         var body = RuleTarget(args, error);
         if (body is null)
@@ -895,6 +895,8 @@ public static class Program
         body["action"] = options.Value("--action") ?? "Limit";
         if (options.Has("--each-process"))
             body["limitEachProcess"] = true;
+        if (options.Has("--skip-pc-limit"))
+            body["skipPcLimit"] = true;
 
         var priority = options.Value("--priority");
         if (priority is not null)
@@ -1223,6 +1225,8 @@ public static class Program
                 [--priority Low|Normal|High]    Its share of the whole-PC limit beside
                                                 other apps (High gets 4x Normal, Normal
                                                 4x Low). Allow with a priority limits nothing
+                [--skip-pc-limit]               Leave it out of the whole-PC limit. It still
+                                                counts toward data caps
                 [--group <name>]                Assign to a rule group
                 [--profile <name>]              Apply only when this rule profile is active
                 [--name <label>]                Human-readable rule name

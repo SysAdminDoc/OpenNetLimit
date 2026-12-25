@@ -75,6 +75,9 @@ public sealed class RuleDraft
 
     /// <summary>How the program shares the whole-PC limit. Not for a Block rule.</summary>
     public TrafficPriority TrafficPriority { get; set; } = TrafficPriority.Normal;
+
+    /// <summary>The whole-PC limit leaves the program out. Not for a Block rule.</summary>
+    public bool SkipPcLimit { get; set; }
     public RateDisplayUnit RateUnit { get; set; } = RateDisplayUnit.BytesPerSecond;
     public string DownloadKbps { get; set; } = "0";
     public string UploadKbps { get; set; } = "0";
@@ -129,6 +132,7 @@ public sealed class RuleDraft
             ServiceName = rule.ServiceName ?? string.Empty,
             Action = rule.Action,
             TrafficPriority = rule.TrafficPriority,
+            SkipPcLimit = rule.SkipPcLimit,
             RateUnit = rateUnit,
             // Show what the engine applies: a direction the rule leaves out isn't limited.
             DownloadKbps = Units(rule.Direction is RuleDirection.Upload ? 0 : rule.DownloadBytesPerSecond, speedUnit),
@@ -189,6 +193,7 @@ public sealed class RuleDraft
             return Fail("RuleEditor_UseService", DraftField.Service);
         rule.Action = Action;
         rule.TrafficPriority = Action == RuleAction.Block ? TrafficPriority.Normal : TrafficPriority;
+        rule.SkipPcLimit = SkipPcLimit && Action != RuleAction.Block;
         // Its box shows only for Limit. A rule added outside the app can have it with another action,
         // and keeps it as long as the action stays the same.
         rule.LimitEachProcess = LimitEachProcess && (Action == RuleAction.Limit || Action == original?.Action);
