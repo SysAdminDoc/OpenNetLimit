@@ -144,6 +144,28 @@ Copy-Item -LiteralPath (Join-Path $repoRoot 'scripts\Uninstall-Service.ps1') -De
 Copy-Item -LiteralPath (Join-Path $repoRoot 'README.md') -Destination $packageRoot
 Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination $packageRoot
 Copy-Item -LiteralPath (Join-Path $repoRoot 'THIRD-PARTY-NOTICES.txt') -Destination $packageRoot
+# The licenses that file points to. A package that carries its own gives it at the version this build
+# shipped, so the text can't fall behind the code. The rest are kept in the repository.
+$licenseRoot = Join-Path $packageRoot 'licenses'
+Copy-Item -LiteralPath (Join-Path $repoRoot 'licenses') -Destination $licenseRoot -Recurse
+$packageCache = ((dotnet nuget locals global-packages --list) -replace '^global-packages:\s*', '').Trim()
+$shipped = (Get-Content -Raw -LiteralPath (Join-Path $stagingRoot 'ui\OpenNetLimit.UI.deps.json')) +
+    (Get-Content -Raw -LiteralPath (Join-Path $serviceRoot 'OpenNetLimit.Service.deps.json'))
+foreach ($license in @(
+        @('SkiaSharp', 'LICENSE.txt', 'SkiaSharp.txt'),
+        @('SkiaSharp.NativeAssets.Win32', 'THIRD-PARTY-NOTICES.txt', 'SkiaSharp-third-party.txt'),
+        @('HarfBuzzSharp', 'LICENSE.txt', 'HarfBuzzSharp.txt'),
+        @('SourceGear.sqlite3', 'LICENSE.txt', 'SQLite.txt'),
+        @('Native.WinDivert', 'LICENSE', 'WinDivert.txt'),
+        @("runtimepack.Microsoft.NETCore.App.Runtime.$Runtime", 'LICENSE.TXT', 'dotnet.txt'),
+        @("runtimepack.Microsoft.NETCore.App.Runtime.$Runtime", 'THIRD-PARTY-NOTICES.TXT', 'dotnet-third-party.txt'),
+        @("runtimepack.Microsoft.WindowsDesktop.App.Runtime.$Runtime", 'LICENSE', 'dotnet-desktop.txt'))) {
+    if ($shipped -notmatch ('"' + [regex]::Escape($license[0]) + '/([^"]+)"')) {
+        throw "$($license[0]) isn't in this build any more. Bring THIRD-PARTY-NOTICES.txt and this list in line with what ships."
+    }
+    $source = Join-Path $packageCache ((($license[0] -replace '^runtimepack\.', '') + '\' + $Matches[1]).ToLowerInvariant() + '\' + $license[1])
+    Copy-Item -LiteralPath $source -Destination (Join-Path $licenseRoot $license[2])
+}
 Copy-Item -LiteralPath (Join-Path $repoRoot 'docs') -Destination (Join-Path $packageRoot 'docs') -Recurse
 
 function Write-Checksum([string]$path) {

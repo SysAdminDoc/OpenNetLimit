@@ -1,4 +1,5 @@
-OpenNetLimit uses the following third-party components:
+OpenNetLimit uses the following third-party components. The full text of each
+license is in the "licenses" folder next to this file.
 
 ================================================================================
 WinDivert
@@ -11,6 +12,7 @@ https://reqrypt.org/windivert.html
 Licensed under your choice of:
   - GNU Lesser General Public License v3.0 (LGPL-3.0)
   - GNU General Public License v2.0 (GPL-2.0)
+Full text: licenses/WinDivert.txt
 
 WinDivert is a user-mode packet capture/injection library for Windows.
 OpenNetLimit uses WinDivert to intercept network packets for per-process
@@ -20,18 +22,6 @@ kernel driver that must be loaded with administrator privileges.
 Note: WinDivert's signed driver may be flagged by enterprise security tools
 (EDR/AV) or blocked under Hypervisor-Protected Code Integrity (HVCI).
 See: https://www.loldrivers.io/drivers/45a31a17-f78d-48ec-beba-74f6bfc5f96e/
-
-================================================================================
-SharpDivert
-================================================================================
-
-Copyright (c) gcrtnst
-https://github.com/gcrtnst/SharpDivert
-NuGet: https://www.nuget.org/packages/SharpDivert/
-
-Licensed under the MIT License.
-
-Thin C# bindings for WinDivert 2.x.
 
 ================================================================================
 Native.WinDivert
@@ -44,3 +34,107 @@ NuGet: https://www.nuget.org/packages/Native.WinDivert/
 Licensed under the MIT License.
 
 NuGet packaging of WinDivert native binaries (WinDivert.dll, WinDivert64.sys).
+
+================================================================================
+SharpDivert
+================================================================================
+
+Copyright (c) gcrtnst
+https://github.com/gcrtnst/SharpDivert
+NuGet: https://www.nuget.org/packages/SharpDivert/
+
+Licensed under the MIT License.
+
+C# bindings for WinDivert 2.x. Versions up to 1.1.0 shipped it. OpenNetLimit
+has called WinDivert through its own bindings since, and SharpDivert is no
+longer in the download.
+
+================================================================================
+.NET
+================================================================================
+
+Copyright (c) .NET Foundation and Contributors
+https://github.com/dotnet/runtime
+https://github.com/dotnet/wpf
+https://github.com/dotnet/efcore (Microsoft.Data.Sqlite)
+
+Licensed under the MIT License.
+Full text: licenses/dotnet.txt and licenses/dotnet-desktop.txt
+Components inside .NET: licenses/dotnet-third-party.txt
+
+The .NET runtime and its desktop libraries come with OpenNetLimit, so there
+is nothing else to install. This entry also covers the Microsoft.Extensions,
+Microsoft.Data.Sqlite and System packages.
+
+================================================================================
+SkiaSharp and HarfBuzzSharp
+================================================================================
+
+Copyright (c) 2015-2016 Xamarin, Inc.
+Copyright (c) 2017-2018 Microsoft Corporation.
+https://github.com/mono/SkiaSharp
+
+Licensed under the MIT License.
+Full text: licenses/SkiaSharp.txt and licenses/HarfBuzzSharp.txt
+
+Both wrap native libraries that draw the charts and shape their text:
+
+  - Skia, Copyright (c) 2011 Google Inc., BSD 3-Clause License
+    https://github.com/google/skia
+  - HarfBuzz, "Old MIT" license
+    https://github.com/harfbuzz/harfbuzz
+
+Skia in turn builds in libpng, libjpeg-turbo, libwebp, zlib, FreeType, expat
+and others. Every one of them, with its copyright notice and license, is in
+licenses/SkiaSharp-third-party.txt.
+
+================================================================================
+LiveCharts2
+================================================================================
+
+Copyright (c) 2021 Alberto Rodriguez Orozco
+https://github.com/beto-rodriguez/LiveCharts2
+
+Licensed under the MIT License.
+Full text: licenses/LiveCharts2.txt
+
+The charts on the Real-time and History tabs.
+
+================================================================================
+OpenTK and OpenTK.GLWpfControl
+================================================================================
+
+Copyright (c) 2006 - 2014 Stefanos Apostolopoulos for the Open Toolkit library
+https://github.com/opentk/opentk
+
+Copyright (c) 2019 varon
+https://github.com/opentk/GLWpfControl
+
+Both licensed under the MIT License. OpenTK includes portions of the Mono
+class library, the Tao Framework and OpenEXR under their own licenses.
+Full text: licenses/OpenTK.txt and licenses/OpenTK.GLWpfControl.txt
+
+SkiaSharp's WPF views depend on them.
+
+================================================================================
+SQLite
+================================================================================
+
+https://sqlite.org/
+
+SQLite is in the public domain (https://sqlite.org/copyright.html).
+Full text: licenses/SQLite.txt
+
+The traffic history is kept in a SQLite database.
+
+================================================================================
+SQLitePCLRaw
+================================================================================
+
+Copyright 2014-2024 SourceGear, LLC
+https://github.com/ericsink/SQLitePCL.raw
+
+Licensed under the Apache License, Version 2.0.
+Full text: licenses/Apache-2.0.txt
+
+The bindings .NET uses to call SQLite.
