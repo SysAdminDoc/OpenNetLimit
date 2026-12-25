@@ -906,6 +906,8 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         var side = _tunnelAdapters.SideOf(addr.Network.IfIdx);
         var (matchingRule, protection, resolvedDomain) = AttributionOf(connection, remoteAddr, remotePort, protocolStr,
             addr.Loopback, side);
+        if (matchingRule is not null && protection == ProcessProtection.None && FlowTracker.IsFirstUnder(connection, matchingRule))
+            (_ruleEngine as RuleEngine)?.CountMatch(matchingRule.Id);
         bool blockedByRule = matchingRule?.Action == RuleAction.Block;
         if (matchingRule is null && _askGate is { Enabled: true } askGate)
         {

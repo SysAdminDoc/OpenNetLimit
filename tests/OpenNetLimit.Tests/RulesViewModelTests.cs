@@ -177,6 +177,26 @@ public sealed class RulesViewModelTests : IDisposable
             ], vm.Rules.Select(row => row.QuotaDisplay));
     }
 
+    [Fact]
+    public async Task EachRule_SaysHowManyConnectionsItMatched_AndWhenTheLastOneWas()
+    {
+        var on = DateTime.Today.AddDays(-3);
+        _replies["RULES"] = $$"""
+            [{"id":"{{Guid.NewGuid()}}","processName":"a","matchedConnections":1204,"lastMatchedAt":"{{on.AddHours(12).ToUniversalTime():yyyy-MM-ddTHH:mm:ssZ}}"},
+             {"id":"{{Guid.NewGuid()}}","processName":"b","matchedConnections":0,"lastMatchedAt":null}]
+            """;
+        var vm = Create();
+
+        await vm.RefreshAsync();
+
+        Assert.Equal(
+            [
+                LocalizationManager.Format("Rules_Matched", 1204.ToString("N0", CultureInfo.CurrentCulture),
+                    RuleRow.ShortDate(DateOnly.FromDateTime(on), CultureInfo.CurrentCulture)),
+                LocalizationManager.Text("Rules_NotMatched")
+            ], vm.Rules.Select(row => row.MatchedDisplay));
+    }
+
     [Theory]
     [InlineData("en-US", "Dec 15")]
     [InlineData("es-ES", "15 de dic")]

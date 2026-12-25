@@ -749,4 +749,7 @@
   <data name="PcLimit_CheckNoAnswer" xml:space="preserve"><value>{0} 没有响应。网络或防火墙可能阻止了 ping。</value></data>
   <data name="PcLimit_CheckNeverQuiet" xml:space="preserve"><value>下载一直在进行，没有空闲时刻可供测量。请停止下载后再试。</value></data>
   <data name="PcLimit_CheckNoDownload" xml:space="preserve"><value>没有进行大文件下载，因此只有线路空闲时的 {0} 毫秒。</value></data>
+  <data name="Column_Matched" xml:space="preserve"><value>匹配</value></data>
+  <data name="Rules_Matched" xml:space="preserve"><value>{0} 次 · 最近 {1}</value></data>
+  <data name="Rules_NotMatched" xml:space="preserve"><value>尚无</value></data>
 </root>

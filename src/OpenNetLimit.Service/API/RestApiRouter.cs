@@ -94,7 +94,7 @@ public sealed class RestApiRouter
             "/api/v1/processes" when method == "GET" =>
                 RestApiResponse.Json(200, _trafficMonitor.GetAllProcesses(), JsonOptions),
             "/api/v1/rules" when method == "GET" =>
-                RestApiResponse.Json(200, _ruleEngine.GetAllRules(), JsonOptions),
+                RestApiResponse.Json(200, RuleList.Of(_ruleEngine, JsonOptions), JsonOptions),
             "/api/v1/rules" when method == "POST" =>
                 AddRule(request.Body),
             "/api/v1/rules/explain" when method == "GET" =>
@@ -594,7 +594,7 @@ public sealed class RestApiRouter
         var rule = _ruleEngine.GetRule(id);
         return rule is null
             ? RestApiResponse.Error(404, IpcProtocol.RuleNotFound, JsonOptions)
-            : RestApiResponse.Json(200, rule, JsonOptions);
+            : RestApiResponse.Json(200, RuleList.Of(_ruleEngine, rule, JsonOptions), JsonOptions);
     }
 
     private RestApiResponse GetHourlyStats(IReadOnlyDictionary<string, string> query)

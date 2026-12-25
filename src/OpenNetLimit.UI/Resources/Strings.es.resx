@@ -748,4 +748,7 @@
   <data name="PcLimit_CheckNoAnswer" xml:space="preserve"><value>{0} no respondió. Puede que la red o un cortafuegos bloquee los pings.</value></data>
   <data name="PcLimit_CheckNeverQuiet" xml:space="preserve"><value>Las descargas no pararon, así que no hubo un momento de calma para medir. Detenlas y prueba otra vez.</value></data>
   <data name="PcLimit_CheckNoDownload" xml:space="preserve"><value>No hubo ninguna descarga grande, así que solo están los {0} ms con la línea en calma.</value></data>
+  <data name="Column_Matched" xml:space="preserve"><value>Coincidencias</value></data>
+  <data name="Rules_Matched" xml:space="preserve"><value>{0} · última {1}</value></data>
+  <data name="Rules_NotMatched" xml:space="preserve"><value>Ninguna aún</value></data>
 </root>

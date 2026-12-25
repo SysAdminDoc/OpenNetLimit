@@ -11,7 +11,7 @@ namespace OpenNetLimit.Service.Storage;
 
 /// <summary>
 /// Manages persistent state files under the service data directory (rules, alerts, whole-PC
-/// limit, how long history is kept, Ask mode, quota usage, stay-paused marker, and multi-source last-error.txt) with
+/// limit, how long history is kept, Ask mode, quota usage, what rules matched, stay-paused marker, and multi-source last-error.txt) with
 /// sharing-violation retries, unreadable-file preservation, and atomic saves.
 /// </summary>
 internal sealed class StateFileStore
@@ -63,6 +63,8 @@ internal sealed class StateFileStore
     private long? _lastQuotaSaveMs;
     private string? _lastQuotaJson;
     private string? _lastSavedUsedUp;
+    private long? _lastMatchSaveMs;
+    private string? _lastMatchJson;
 
     public string DataDir { get; }
     public string RulesPath { get; }
@@ -74,6 +76,7 @@ internal sealed class StateFileStore
     public string HistoryPath { get; }
     public string AskModePath { get; }
     public string QuotasPath { get; }
+    public string RuleMatchesPath { get; }
     public string AutoPausePath { get; }
     public string ProfilesPath { get; }
 
@@ -102,6 +105,7 @@ internal sealed class StateFileStore
         HistoryPath = Path.Combine(dataDir, "history.json");
         AskModePath = Path.Combine(dataDir, "ask-mode.json");
         QuotasPath = Path.Combine(dataDir, "quotas.json");
+        RuleMatchesPath = Path.Combine(dataDir, "rule-matches.json");
         AutoPausePath = Path.Combine(dataDir, "auto-pause.json");
         ProfilesPath = Path.Combine(dataDir, "profiles.json");
     }
@@ -532,6 +536,54 @@ internal sealed class StateFileStore
             {
                 _logger.LogWarning(ex, "Failed to save quota use to {Path}", QuotasPath);
                 _controlPlane.SaveProblems.Failed("quotas", ServiceProblem.Of(ServiceProblemKinds.QuotaUse, QuotasPath, ex.Message));
+            }
+        }
+    }
+
+    public void LoadRuleMatches(IRuleEngine ruleEngine)
+    {
+        if (ruleEngine is not RuleEngine engine || !File.Exists(RuleMatchesPath))
+            return;
+        try
+        {
+            engine.RestoreMatches(JsonSerializer.Deserialize<List<RuleMatches?>>(
+                ReadAllTextWithSharingRetry(RuleMatchesPath), PcLimitJson) ?? []);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            _logger.LogError(ex, "Failed to load what the rules matched from {Path}; they count from now", RuleMatchesPath);
+            RecordLastError("rule-matches", $"Failed to load how many connections each rule had matched, so they count from now: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Keeps what the rules matched, once a minute at most with <paramref name="onlyWhenDue"/>. A save
+    /// that fails is only logged: no rule goes by the count, and the next one has it all.
+    /// </summary>
+    public void SaveRuleMatches(IRuleEngine ruleEngine, bool stateLoaded, bool onlyWhenDue = false)
+    {
+        if (ruleEngine is not RuleEngine engine || !stateLoaded)
+            return;
+        lock (_quotaSaveLock)
+        {
+            long now = Environment.TickCount64;
+            if (onlyWhenDue && _lastMatchSaveMs is { } last && now - last < (long)QuotaSaveEvery.TotalMilliseconds)
+                return;
+            _lastMatchSaveMs = now;
+            var matches = engine.SaveMatches();
+            var json = JsonSerializer.Serialize(matches, PcLimitJson);
+            if (json == _lastMatchJson || (matches.Count == 0 && !File.Exists(RuleMatchesPath)))
+                return;
+            try
+            {
+                var temp = RuleMatchesPath + ".tmp";
+                File.WriteAllText(temp, json);
+                File.Move(temp, RuleMatchesPath, overwrite: true);
+                _lastMatchJson = json;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning(ex, "Failed to save what the rules matched to {Path}", RuleMatchesPath);
             }
         }
     }

@@ -206,6 +206,45 @@ public class WinDivertInterceptorTests
     }
 
     [Fact]
+    public void ARule_CountsEachConnectionItDecidesOnce()
+    {
+        var flows = new FlowTracker();
+        var rules = new RuleEngine();
+        var rule = new BandwidthRule { ProcessName = "game", Action = RuleAction.Block, RemotePortFilter = PortFilter.Parse("443") };
+        rules.AddRule(rule);
+        using var monitor = NewMonitor();
+        using var interceptor = new WinDivertInterceptor(flows, new ProcessRateLimiter(), rules, monitor,
+            new DriverPreflightTests.FakeDriverService(), new FakeServiceHosts());
+        var one = new FlowKey(TransportProtocol.Tcp, Pc, 50123, Server, 443);
+        void Send(FlowKey flow) => interceptor.ProcessNetworkPacket(Segment(flow, outbound: true, 1000, 5000, 100), Network(outbound: true));
+
+        Assert.Null(rules.MatchesOf(rule.Id));
+        foreach (var flow in new[] { one, one with { RemotePort = 8080 } })
+        {
+            flows.RegisterFlow(flow, 4242, "game", null);
+            Send(flow);
+            Send(flow);
+        }
+        Assert.Equal(1, rules.MatchesOf(rule.Id)!.Connections);
+
+        // Edited, gone quiet and back, or named again, it's the same rule and the same connection.
+        var edited = rule.Clone();
+        edited.Name = "No game";
+        rules.UpdateRule(edited);
+        Send(one);
+        flows.EndQuietFlow(one);
+        flows.RegisterFlow(one, 4242, "game", null);
+        Send(one);
+        Assert.Equal(1, rules.MatchesOf(rule.Id)!.Connections);
+
+        // Closed and opened again on the same ports, it's another one.
+        flows.UnregisterFlow(one);
+        flows.RegisterFlow(one, 4242, "game", null);
+        Send(one);
+        Assert.Equal(2, rules.MatchesOf(rule.Id)!.Connections);
+    }
+
+    [Fact]
     public void ADomainRule_HoldsForAConnectionThatOutlivesTheLookup()
     {
         long tick = 1_000;

@@ -45,10 +45,14 @@ public class FlowTracker : IFlowTracker
 
         /// <summary>Where a TCP connection has got to, null for UDP. The same one for as long as it's the same connection.</summary>
         public TcpState? Tcp { get; init; }
+
+        /// <summary>The rule the connection was last counted for; see <see cref="IsFirstUnder"/>.</summary>
+        public BandwidthRule? CountedFor { get; set; }
     }
 
     /// <summary>Whose flow it was and what was known of its names, for the flows open when the engine stopped.</summary>
-    private readonly record struct KeptFlow(uint ProcessId, IReadOnlyList<string>? RemoteNames, long NamesSettleAtMs);
+    private readonly record struct KeptFlow(uint ProcessId, IReadOnlyList<string>? RemoteNames, long NamesSettleAtMs,
+        BandwidthRule? CountedFor);
 
     /// <summary>
     /// A pause drops every flow, and one that's still open afterwards comes back looking new. A rule
@@ -93,6 +97,21 @@ public class FlowTracker : IFlowTracker
 
     /// <summary>Where the flow's TCP connection has got to, null for UDP.</summary>
     internal static TcpState? TcpOf(ConnectionInfo connection) => (connection as Tracked)?.Tcp;
+
+    /// <summary>
+    /// Whether this is the first packet of the connection that falls under the rule, so a rule
+    /// counts its connections and not their packets. The rule comes from the same list for every
+    /// packet until a rule changes, so nearly always this is one comparison.
+    /// </summary>
+    internal static bool IsFirstUnder(ConnectionInfo connection, BandwidthRule rule)
+    {
+        if (connection is not Tracked flow || ReferenceEquals(flow.CountedFor, rule))
+            return false;
+        // Edited, it's still the same rule.
+        bool first = flow.CountedFor?.Id != rule.Id;
+        flow.CountedFor = rule;
+        return first;
+    }
 
     /// <summary>
     /// <see cref="ConnectionInfo.IdentifiedAt"/> by <see cref="Environment.TickCount64"/>, for a
@@ -159,7 +178,8 @@ public class FlowTracker : IFlowTracker
             IdentifiedAtMs = namedAtMs,
             RemoteNames = kept?.RemoteNames,
             NamesSettleAtMs = settleAtMs,
-            Tcp = flowKey.Protocol == TransportProtocol.Tcp ? new TcpState() : null
+            Tcp = flowKey.Protocol == TransportProtocol.Tcp ? new TcpState() : null,
+            CountedFor = kept?.CountedFor
         };
         var stored = _flows.AddOrUpdate(flowKey, connection, (_, existing) =>
         {
@@ -189,7 +209,8 @@ public class FlowTracker : IFlowTracker
                 // Closed and opened again, it can be for another name.
                 RemoteNames = sameConnection ? earlier.RemoteNames : kept?.RemoteNames,
                 NamesSettleAtMs = sameConnection ? earlier.NamesSettleAtMs : settleAtMs,
-                Tcp = sameConnection ? earlier.Tcp : connection.Tcp
+                Tcp = sameConnection ? earlier.Tcp : connection.Tcp,
+                CountedFor = sameConnection ? earlier.CountedFor : kept?.CountedFor
             };
             updated.AddBytesSent(existing.BytesSent);
             updated.AddBytesReceived(existing.BytesReceived);
@@ -299,6 +320,7 @@ public class FlowTracker : IFlowTracker
                 RemoteNames = (existing as Tracked)?.RemoteNames,
                 NamesSettleAtMs = (existing as Tracked)?.NamesSettleAtMs ?? 0,
                 Tcp = TcpOf(existing),
+                CountedFor = (existing as Tracked)?.CountedFor,
                 EndedQuiet = quiet,
                 ClosedAt = _utcNow()
             };
@@ -450,7 +472,7 @@ public class FlowTracker : IFlowTracker
         _kept.Clear();
         foreach (var (flowKey, connection) in _flows)
             if (connection is Tracked flow && (flow.IsActive || flow.EndedQuiet))
-                _kept[flowKey] = new KeptFlow(flow.ProcessId, flow.RemoteNames, flow.NamesSettleAtMs);
+                _kept[flowKey] = new KeptFlow(flow.ProcessId, flow.RemoteNames, flow.NamesSettleAtMs, flow.CountedFor);
         Volatile.Write(ref _keptUntilMs, _kept.IsEmpty ? 0 : long.MaxValue);
         _flows.Clear();
     }

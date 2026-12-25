@@ -688,7 +688,7 @@ public class PipeServer
         return action switch
         {
             "SNAPSHOT" => Task.FromResult(JsonSerializer.Serialize(_trafficMonitor.TakeSnapshot(), JsonOptions)),
-            "RULES" => Task.FromResult(JsonSerializer.Serialize(_ruleEngine.GetAllRules(), JsonOptions)),
+            "RULES" => Task.FromResult(JsonSerializer.Serialize(RuleList.Of(_ruleEngine, JsonOptions), JsonOptions)),
             "EXPLAIN_RULES" => Task.FromResult(ExplainRules(payload)),
             "PROCESSES" => Task.FromResult(JsonSerializer.Serialize(_trafficMonitor.GetAllProcesses(), JsonOptions)),
             "STATUS" => Task.FromResult(GetStatusResponse()),

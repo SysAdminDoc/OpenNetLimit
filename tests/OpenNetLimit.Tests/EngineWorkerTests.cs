@@ -1016,6 +1016,32 @@ public sealed class EngineWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task WhatARuleMatched_CarriesOnAfterARestart_AndIsListedWithTheRule()
+    {
+        Directory.CreateDirectory(_dataDir);
+        var (matched, never) = (Guid.NewGuid(), Guid.NewGuid());
+        File.WriteAllText(RulesPath, $$"""
+            {"version":1,"rules":[{"id":"{{matched}}","processName":"chrome","action":"Block"},{"id":"{{never}}","processName":"steam","action":"Block"}]}
+            """);
+        var path = Path.Combine(_dataDir, "rule-matches.json");
+        File.WriteAllText(path, $$"""[{"ruleId":"{{matched}}","connections":41,"lastUtc":"2026-12-24T08:00:00Z"}]""");
+        using var worker = CreateWorker(new FakeInterceptor(), isAdmin: true);
+
+        await StartAndWaitForBootAsync(worker);
+        var listed = await CreatePipe().ProcessCommandAsync("RULES", string.Empty, CancellationToken.None);
+        _rules.CountMatch(matched);
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.Contains("\"matchedConnections\":41,\"lastMatchedAt\":\"2026-12-24T08:00:00Z\"", listed);
+        Assert.Contains("\"matchedConnections\":0,\"lastMatchedAt\":null", listed);
+        using var saved = JsonDocument.Parse(File.ReadAllText(path));
+        var kept = Assert.Single(saved.RootElement.EnumerateArray());
+        Assert.Equal(matched, kept.GetProperty("ruleId").GetGuid());
+        Assert.Equal(42, kept.GetProperty("connections").GetInt64());
+        Assert.DoesNotContain("matchedConnections", File.ReadAllText(RulesPath));
+    }
+
+    [Fact]
     public async Task StopWhileTheEngineIsStillStarting_IsNotAnEngineError()
     {
         var interceptor = new FakeInterceptor { StartWaitsForStop = true };

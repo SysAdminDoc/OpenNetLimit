@@ -748,4 +748,7 @@
   <data name="PcLimit_CheckNoAnswer" xml:space="preserve"><value>{0} didn't answer. The network or a firewall may block pings.</value></data>
   <data name="PcLimit_CheckNeverQuiet" xml:space="preserve"><value>Downloads kept running, so there was no quiet moment to measure. Stop them and try again.</value></data>
   <data name="PcLimit_CheckNoDownload" xml:space="preserve"><value>No big download ran, so there's only the {0} ms with the line quiet to go by.</value></data>
+  <data name="Column_Matched" xml:space="preserve"><value>Matched</value></data>
+  <data name="Rules_Matched" xml:space="preserve"><value>{0} · last {1}</value></data>
+  <data name="Rules_NotMatched" xml:space="preserve"><value>None yet</value></data>
 </root>

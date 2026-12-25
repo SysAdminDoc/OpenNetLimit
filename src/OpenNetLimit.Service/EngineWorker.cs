@@ -362,6 +362,7 @@ public class EngineWorker : BackgroundService
 
         // First, so saved quotas are in before anything can run the first quota update.
         _stateStore.LoadQuotas(_quotaTracker);
+        _stateStore.LoadRuleMatches(_ruleEngine);
         _stateStore.LoadRules(_ruleEngine);
         _stateStore.LoadAlerts(_alertTracker);
         lock (_profilesLock)
@@ -403,7 +404,12 @@ public class EngineWorker : BackgroundService
 
     private void SaveAlerts() => _stateStore.SaveTracked(_stateStore.AlertsFile, _alertTracker.SaveRules, "alert rules", atStop: false);
 
-    private void SaveQuotas(bool onlyWhenDue = false) => _stateStore.SaveQuotas(_quotaTracker, _stateLoaded, onlyWhenDue);
+    /// <summary>Keeps what the data caps used and what the rules matched.</summary>
+    private void SaveQuotas(bool onlyWhenDue = false)
+    {
+        _stateStore.SaveQuotas(_quotaTracker, _stateLoaded, onlyWhenDue);
+        _stateStore.SaveRuleMatches(_ruleEngine, _stateLoaded, onlyWhenDue);
+    }
 
     private void OnServicesChanged()
     {

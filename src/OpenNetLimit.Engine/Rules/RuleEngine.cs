@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
@@ -63,6 +64,9 @@ public class RuleEngine : IRuleEngine
     /// </summary>
     private readonly Dictionary<Guid, long> _quotaStops = [];
     private const int MaxQuotaStops = 4096;
+
+    /// <summary>What each rule matched, by its id. A removed rule keeps its count, so the Rules tab's undo gets it back.</summary>
+    private readonly ConcurrentDictionary<Guid, RuleMatches> _matches = [];
 
     public event Action? OnRulesChanged;
 
@@ -301,6 +305,30 @@ public class RuleEngine : IRuleEngine
         {
             quotaStops = new Dictionary<Guid, long>(_quotaStops);
             return _rules.Select(r => r.Clone()).ToList();
+        }
+    }
+
+    /// <summary>Counts a connection for the rule that decides it. Once a connection, never once a packet.</summary>
+    internal void CountMatch(Guid ruleId)
+    {
+        var now = UtcNow();
+        _matches.AddOrUpdate(ruleId, id => new RuleMatches(id, 1, now),
+            (_, matches) => matches with { Connections = matches.Connections + 1, LastUtc = now });
+    }
+
+    /// <summary>What the rule matched so far, or null when no connection has fallen under it yet.</summary>
+    public RuleMatches? MatchesOf(Guid ruleId) => _matches.GetValueOrDefault(ruleId);
+
+    /// <summary>What the rules in the list matched, to be kept across a restart.</summary>
+    public IReadOnlyList<RuleMatches> SaveMatches() => [.. _snapshot.Select(rule => MatchesOf(rule.Id)).OfType<RuleMatches>()];
+
+    /// <summary>Puts back what <see cref="SaveMatches"/> gave before a restart.</summary>
+    public void RestoreMatches(IEnumerable<RuleMatches?> saved)
+    {
+        foreach (var matches in saved)
+        {
+            if (matches is { Connections: > 0 })
+                _matches[matches.RuleId] = matches;
         }
     }
 

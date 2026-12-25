@@ -38,6 +38,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     private List<BandwidthRule> _rules = [];
     private List<BandwidthAlertRule> _alerts = [];
     private Dictionary<Guid, QuotaUsage> _quotas = [];
+    private Dictionary<Guid, RuleMatch> _matches = [];
     private HashSet<Guid> _missing = [];
     private Func<Task>? _undo;
     private bool _loaded;
@@ -313,6 +314,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         _rules = [];
         _alerts = [];
         _quotas = [];
+        _matches = [];
         _missing = [];
         _undo = null;
         _loaded = _alertsLoaded = false;
@@ -346,6 +348,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         _missing = missing;
         if (quotas is not null)
             SetQuotas(quotas);
+        SetMatches(rulesReply);
         if (alerts is not null)
             _alerts = alerts;
         _alertsLoaded = alerts is not null;
@@ -801,6 +804,10 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     private void SetQuotas(List<QuotaUsage> quotas) =>
         _quotas = quotas.GroupBy(q => q.RuleId).ToDictionary(g => g.Key, g => g.First());
 
+    /// <summary>The service lists what each rule matched with the rule itself.</summary>
+    private void SetMatches(string? rulesReply) =>
+        _matches = (ReadList<RuleMatch>(rulesReply) ?? []).GroupBy(m => m.Id).ToDictionary(g => g.Key, g => g.First());
+
     /// <summary>
     /// Shows what the clock, the network or a data cap changed while the rules were on screen: one
     /// ran out, its hours began, or another one took over. Called on every poll.
@@ -850,7 +857,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         foreach (var rule in _rules
                      .OrderBy(r => RuleRow.TargetOf(r), StringComparer.CurrentCultureIgnoreCase)
                      .ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase))
-            Rules.Add(new RuleRow(rule, states[rule.Id], _quotas.GetValueOrDefault(rule.Id)));
+            Rules.Add(new RuleRow(rule, states[rule.Id], _quotas.GetValueOrDefault(rule.Id), _matches.GetValueOrDefault(rule.Id)));
 
         Alerts.Clear();
         foreach (var alert in _alerts.OrderBy(AlertRow.NameOf, StringComparer.CurrentCultureIgnoreCase))
@@ -1028,6 +1035,9 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     /// <summary>The part of a QUOTAS reply the list shows.</summary>
     internal sealed record QuotaUsage(Guid RuleId, long UsedBytes, bool IsExceeded, bool? WillLast = null, DateTime? RunsOutAt = null);
 
+    /// <summary>The part of a RULES reply that says what each rule matched.</summary>
+    internal sealed record RuleMatch(Guid Id, long MatchedConnections = 0, DateTime? LastMatchedAt = null);
+
     /// <summary>A list that didn't load, with the reply as it came so the words follow the language.</summary>
     private sealed record FailedLoad(string? Reply)
     {
@@ -1069,7 +1079,7 @@ public sealed class RuleRow
     {
     }
 
-    internal RuleRow(BandwidthRule rule, string state, RulesViewModel.QuotaUsage? quota)
+    internal RuleRow(BandwidthRule rule, string state, RulesViewModel.QuotaUsage? quota, RulesViewModel.RuleMatch? match = null)
     {
         Rule = rule;
         Target = TargetOf(rule);
@@ -1088,6 +1098,8 @@ public sealed class RuleRow
             ? LocalizationManager.Text("Rules_ProfileAll")
             : ProfileText.NameOf(rule.ProfileName);
         QuotaDisplay = QuotaOf(rule.Quota, quota);
+        MatchedConnections = match?.MatchedConnections ?? 0;
+        MatchedDisplay = MatchedOf(MatchedConnections, match?.LastMatchedAt);
         IsExpired = rule.IsExpired();
         StateDisplay = state;
         NetworkDisplay = NetworkOf(rule);
@@ -1108,6 +1120,8 @@ public sealed class RuleRow
     public string GroupDisplay { get; }
     public string ProfileDisplay { get; }
     public string QuotaDisplay { get; }
+    public long MatchedConnections { get; }
+    public string MatchedDisplay { get; }
     public string StateDisplay { get; }
 
     /// <summary>The State column: On, what its used-up data cap does, or the first thing that keeps the rule from applying.</summary>
@@ -1260,14 +1274,21 @@ public sealed class RuleRow
         return usage switch
         {
             { IsExceeded: true } => $"{text} {LocalizationManager.Text("Rules_QuotaUsedUp")}",
-            { RunsOutAt: { } at } => LocalizationManager.Format("Rules_QuotaRunsOut", text, RunsOutText(at.ToLocalTime(), CultureInfo.CurrentCulture)),
+            { RunsOutAt: { } at } => LocalizationManager.Format("Rules_QuotaRunsOut", text, TimeOrDay(at.ToLocalTime(), CultureInfo.CurrentCulture)),
             { WillLast: true } => LocalizationManager.Format("Rules_QuotaLasts", text),
             _ => text
         };
     }
 
-    /// <summary>The day a data cap runs out, or the time when that's today.</summary>
-    private static string RunsOutText(DateTime at, CultureInfo culture) =>
+    /// <summary>The Matched column: how many connections the rule decided about, and when the last one came up.</summary>
+    private static string MatchedOf(long connections, DateTime? last) =>
+        connections == 0 || last is null
+            ? LocalizationManager.Text("Rules_NotMatched")
+            : LocalizationManager.Format("Rules_Matched", connections.ToString("N0", CultureInfo.CurrentCulture),
+                TimeOrDay(last.Value.ToLocalTime(), CultureInfo.CurrentCulture));
+
+    /// <summary>The time when it's today, or else the day.</summary>
+    private static string TimeOrDay(DateTime at, CultureInfo culture) =>
         at.Date == DateTime.Today ? at.ToString("t", culture) : ShortDate(DateOnly.FromDateTime(at), culture);
 }
 
