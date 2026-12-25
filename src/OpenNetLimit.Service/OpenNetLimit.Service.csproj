@@ -17,6 +17,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The Worker SDK ships every .json file in the project folder. -->
+    <Content Remove="packages.lock.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\OpenNetLimit.Core\OpenNetLimit.Core.csproj" />
     <ProjectReference Include="..\OpenNetLimit.Engine\OpenNetLimit.Engine.csproj" />
   </ItemGroup>
