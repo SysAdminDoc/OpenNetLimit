@@ -6,49 +6,49 @@
       "View": "setup",
       "File": "01-first-run.png",
       "Title": "Set up OpenNetLimit",
-      "Width": 875,
-      "Height": 613,
-      "SampledColors": 75
+      "Width": 857,
+      "Height": 604,
+      "SampledColors": 68
     },
     {
       "View": "live",
       "File": "02-live-traffic.png",
       "Title": "OpenNetLimit",
-      "Width": 1400,
-      "Height": 1075,
-      "SampledColors": 81
+      "Width": 1382,
+      "Height": 1066,
+      "SampledColors": 76
     },
     {
       "View": "history",
       "File": "03-bandwidth-history.png",
       "Title": "OpenNetLimit",
-      "Width": 1400,
-      "Height": 1075,
-      "SampledColors": 42
+      "Width": 1382,
+      "Height": 1066,
+      "SampledColors": 41
     },
     {
       "View": "limit",
       "File": "04-set-limit.png",
       "Title": "Set a limit",
-      "Width": 700,
-      "Height": 477,
-      "SampledColors": 30
+      "Width": 682,
+      "Height": 468,
+      "SampledColors": 47
     },
     {
       "View": "live-light",
       "File": "05-light-theme.png",
       "Title": "OpenNetLimit",
-      "Width": 1400,
-      "Height": 1075,
-      "SampledColors": 80
+      "Width": 1382,
+      "Height": 1066,
+      "SampledColors": 74
     },
     {
       "View": "rules",
       "File": "06-rules.png",
       "Title": "OpenNetLimit",
-      "Width": 1400,
-      "Height": 1075,
-      "SampledColors": 53
+      "Width": 1382,
+      "Height": 1066,
+      "SampledColors": 49
     }
   ]
 }
