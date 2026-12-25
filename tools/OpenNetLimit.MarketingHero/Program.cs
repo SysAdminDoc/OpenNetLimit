@@ -37,7 +37,7 @@ internal static class Program
         try
         {
             var options = ParseArguments(args);
-            var repoRoot = Path.GetFullPath(options.GetValueOrDefault("repo", FindRepoRoot()));
+            var repoRoot = Path.GetFullPath(options.TryGetValue("repo", out var repo) ? repo : FindRepoRoot());
             var archiveRoot = Path.GetFullPath(options.GetValueOrDefault(
                 "archive",
                 Path.Combine(repoRoot, "assets", "concepts", "2026-09-12-readme-hero")));
