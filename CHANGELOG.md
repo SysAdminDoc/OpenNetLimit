@@ -70,6 +70,14 @@
 - The download carries the license of every component it ships, in a `licenses` folder, and `THIRD-PARTY-NOTICES.txt` now credits all of them: .NET, SkiaSharp and HarfBuzzSharp, Skia and HarfBuzz, LiveCharts2, OpenTK, SQLite and SQLitePCLRaw, beside WinDivert
 - The **Language** button opens a menu of every language the app comes in, each by its own name, with the current one checked. It used to step to the next language on each press
 - The whole-PC limit counts each packet at its size on the wire, headers included, and a download's ACKs count against the upload limit (up to three quarters of it). Calls, games and fast downloads no longer push a slow line past the limit. App limits, data caps and the speeds shown still count the data alone
+- Settings opens on a **Display** card with the speed units, text size and small speed window together, and **Back up**, **Restore** and **Treat this network as metered** are full-size buttons now
+- Settings says "Not known" for how long traffic history is kept when the service isn't there, instead of showing two empty boxes
+- The first-run welcome page lists what OpenNetLimit can do, with an icon beside each one
+- The limit dialogs say **Set limit** on their main button, a new rule or alert says **Add rule** or **Add alert**, and opening the limit on an app that already has one is titled "Change the limit"
+- An empty limit box in the app list says "No limit" until you type in it
+- The Rules tab shows a two-way limit and a weekday schedule in full at the default window size, and the app list gives long names like `svchost (Dnscache, NlaSvc)` more room
+- **History** draws a bar beside each app's share of the traffic
+- The profile dialogs keep their fields in cards like the other dialogs, and the status bar's update notice reads as a link to the release notes, so **Update** is the one button there
 
 ### Security
 - Only administrators can change the files in `%ProgramData%\OpenNetLimit`. Any user of the PC could leave rules or an API key there before the service made its own, and the service trusted them. It now renames what another account left there to end in `.untrusted`, and never uses a file it can't rename. Webhook manifests in `plugins` and country databases (`.mmdb`) stay, since those are yours to add

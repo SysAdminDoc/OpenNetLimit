@@ -125,7 +125,7 @@ Windows Update, Delivery Optimization and other Windows services run inside `svc
 
 ### Limit the whole PC
 
-The **Whole-PC limit** card on the **Real-time** tab caps every app's traffic added together. Select **Change**, enter the download and upload speeds, and select **OK**. The dialog shows each speed in megabits and megabytes, so you can compare it with what your provider sells you. A 0 leaves that direction uncapped, and 0 in both turns the limit off.
+The **Whole-PC limit** card on the **Real-time** tab caps every app's traffic added together. Select **Change**, enter the download and upload speeds, and select **Set limit**. The dialog shows each speed in megabits and megabytes, so you can compare it with what your provider sells you. A 0 leaves that direction uncapped, and 0 in both turns the limit off.
 
 It only counts internet traffic by default, so copying files to a NAS or another PC at home still runs at full speed, also when it goes over their public IPv6 address on your home network. A VPN's network doesn't count as home. Check **Count local network traffic too** if you want that capped as well. Traffic between programs on the PC itself is never counted, and traffic through a VPN counts once, not again inside the tunnel. Windows Update and other Windows services count toward it too, even the ones that have no limit of their own. Apps and services with their own limit stay under both. Changing it needs the app running as administrator.
 
