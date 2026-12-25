@@ -130,6 +130,31 @@ public sealed class NetworkRuleUiTests
     });
 
     [Fact]
+    public void TheEditorWindow_OffersTheProgramsItStarts_ButNotForWindowsDesktopOrAService() => WpfApp.Run(() =>
+    {
+        BandwidthRule? saved = null;
+        var rule = new BandwidthRule { ProcessName = "steam", DownloadBytesPerSecond = 65_536, IncludeChildren = true };
+        var editor = new RuleEditorDialog(rule, edited =>
+        {
+            saved = edited;
+            return Task.FromResult<string?>(null);
+        });
+
+        Assert.Equal((true, Visibility.Visible), (editor.IncludeChildrenCheck.IsChecked, editor.IncludeChildrenCheck.Visibility));
+        editor.SaveButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Assert.True(saved!.IncludeChildren);
+        Assert.EndsWith(" · " + LocalizationManager.Text("Rules_IncludeChildrenNote"), RuleRow.LimitAndPriorityOf(saved));
+
+        editor.ServiceBox.Text = "BITS";
+        Assert.Equal(Visibility.Collapsed, editor.IncludeChildrenCheck.Visibility);
+        editor.ServiceBox.Text = "";
+        editor.PathBox.Text = "\"C:\\Windows\\explorer.exe\"";
+        Assert.Equal(Visibility.Collapsed, editor.IncludeChildrenCheck.Visibility);
+        editor.SaveButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Assert.False(saved.IncludeChildren);
+    });
+
+    [Fact]
     public void TheEditorWindow_LeavesTheProgramOutOfTheWholePcLimit() => WpfApp.Run(() =>
     {
         BandwidthRule? saved = null;

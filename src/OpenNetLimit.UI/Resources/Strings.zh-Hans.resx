@@ -765,4 +765,8 @@
   <data name="Profile_TriggersNetworks" xml:space="preserve"><value>网络，每行一个</value></data>
   <data name="Profile_TriggersOrderHint" xml:space="preserve"><value>如果同时有多个匹配，程序优先于网络，其次是列表中靠前的配置文件。</value></data>
   <data name="Profile_TriggersSaved" xml:space="preserve"><value>已保存配置文件的切换条件。</value></data>
+  <data name="RuleEditor_IncludeChildren" xml:space="preserve"><value>包括它启动的程序</value></data>
+  <data name="RuleEditor_IncludeChildrenHint" xml:space="preserve"><value>它启动的程序（例如启动器用来下载的辅助程序）在运行期间与它共用限速和流量上限，即使它已关闭也一样。如果它被封禁，这些程序也会被封禁。有自己规则的程序按自己的规则执行。</value></data>
+  <data name="Rules_IncludeChildrenNote" xml:space="preserve"><value>包括它启动的程序</value></data>
+  <data name="Row_StartedByHint" xml:space="preserve"><value>此应用由「{0}」启动，因此按其规则执行。要更改，请为此应用添加规则。</value></data>
 </root>

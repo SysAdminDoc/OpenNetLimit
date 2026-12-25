@@ -38,6 +38,8 @@ internal static class RuleExplanationText
         text.AppendLine();
         if (answer.IsProtected)
             text.AppendLine("  Windows needs this process, so no rule slows or blocks it.");
+        if (answer.StartedBy is { } starter)
+            text.AppendLine($"  Follows the rule for {starter}, which started it");
 
         var names = answer.Rules.ToDictionary(s => s.Rule.Id, s => NameOf(s.Rule));
         var decides = answer.Rules.FirstOrDefault(s => s.Rule.Id == answer.DecidingRule);

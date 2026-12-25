@@ -764,4 +764,8 @@
   <data name="Profile_TriggersNetworks" xml:space="preserve"><value>Networks, one per line</value></data>
   <data name="Profile_TriggersOrderHint" xml:space="preserve"><value>If several match, a program wins over a network, and then the profile higher in the list.</value></data>
   <data name="Profile_TriggersSaved" xml:space="preserve"><value>Saved when each profile turns on.</value></data>
+  <data name="RuleEditor_IncludeChildren" xml:space="preserve"><value>Include programs it starts</value></data>
+  <data name="RuleEditor_IncludeChildrenHint" xml:space="preserve"><value>The programs it starts, like a launcher's download helpers, share its limit and data cap for as long as they run, even after it closes. If it's blocked, they're blocked too. One with a rule of its own follows that rule instead.</value></data>
+  <data name="Rules_IncludeChildrenNote" xml:space="preserve"><value>with programs it starts</value></data>
+  <data name="Row_StartedByHint" xml:space="preserve"><value>Follows the rule for {0}, which started it. To change that, add a rule for this app.</value></data>
 </root>

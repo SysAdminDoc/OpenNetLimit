@@ -91,9 +91,21 @@ public sealed class RuleDraft
     /// limit for everything the rule matches, so not with one.
     /// </summary>
     internal bool AlwaysEachProcess =>
-        HostPrograms.Contains(ProcessName, ProcessPath.Trim().Trim('"').Trim() is { Length: > 0 } path ? path : null)
+        HostPrograms.Contains(ProcessName, TypedPath)
         && TrafficScope == TrafficScope.All
         && new[] { RemoteAddressFilter, RemotePortFilter, ProtocolFilter, DnsDomainFilter, CountryFilter }.All(string.IsNullOrWhiteSpace);
+
+    /// <summary>The programs it starts follow the rule with it.</summary>
+    public bool IncludeChildren { get; set; }
+
+    /// <summary>
+    /// <see cref="BandwidthRule.CanIncludeChildren"/> for what's typed so far. Its box is hidden
+    /// otherwise, and what was ticked in it counts again with another program.
+    /// </summary>
+    internal bool CanIncludeChildren =>
+        string.IsNullOrWhiteSpace(ServiceName) && !ShellPrograms.Contains(ProcessName, TypedPath);
+
+    private string? TypedPath => ProcessPath.Trim().Trim('"').Trim() is { Length: > 0 } path ? path : null;
 
     public string ScheduleStart { get; set; } = string.Empty;
     public string ScheduleEnd { get; set; } = string.Empty;
@@ -150,6 +162,7 @@ public sealed class RuleDraft
             DownloadKbps = Units(rule.Direction is RuleDirection.Upload ? 0 : rule.DownloadBytesPerSecond, speedUnit),
             UploadKbps = Units(rule.Direction is RuleDirection.Download ? 0 : rule.UploadBytesPerSecond, speedUnit),
             LimitEachProcess = rule.LimitEachProcess,
+            IncludeChildren = rule.IncludeChildren,
             ScheduleStart = rule.Schedule?.StartTime is { } start ? FormatTime(start) : string.Empty,
             ScheduleEnd = rule.Schedule?.EndTime is { } end ? FormatTime(end) : string.Empty,
             MeteredOnly = rule.MeteredOnly,
@@ -210,6 +223,7 @@ public sealed class RuleDraft
         // Its box shows only for Limit. A rule added outside the app can have it with another action,
         // and keeps it as long as the action stays the same.
         rule.LimitEachProcess = LimitEachProcess && (Action == RuleAction.Limit || Action == original?.Action);
+        rule.IncludeChildren = IncludeChildren && rule.CanIncludeChildren;
         rule.Enabled = Enabled;
         rule.GroupName = GroupName.Trim() is { Length: > 0 } group ? group : null;
         rule.ProfileName = ProfileName.Trim() is { Length: > 0 } profile ? profile : null;

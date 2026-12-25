@@ -320,6 +320,34 @@ public sealed class InlineAppControlsTests
     }
 
     [Fact]
+    public async Task ARuleOfItsOwn_KeepsTheProgramsItStarts_ButNotForWindowsDesktop()
+    {
+        var wide = Folder(RuleAction.Limit, 2);
+        wide.ProcessPath = @"C:\*";
+        wide.IncludeChildren = true;
+        _rules = [wide];
+
+        async Task<bool> Included(Func<AppLimitActions, Task> act)
+        {
+            _sent.Clear();
+            await act(Create());
+            return Sent(1, "ADD_RULE").IncludeChildren;
+        }
+        Assert.True(await Included(a => a.SetPriorityAsync("steam", SteamPath, TrafficPriority.High)));
+        Assert.True(await Included(a => a.SetAsync("steam", 65_536, null, processPath: SteamPath)));
+        Assert.True(await Included(a => a.ClearLimitAsync("steam", SteamPath)));
+        // The service turns such a rule on explorer away.
+        Assert.False(await Included(a => a.SetAsync("explorer", 65_536, null, processPath: @"C:\Windows\explorer.exe")));
+
+        // One that ran out isn't used again, or they'd be limited too without being asked for.
+        var ranOut = Own(RuleAction.Limit);
+        ranOut.ActiveUntil = DateTime.UtcNow.AddHours(-1);
+        ranOut.IncludeChildren = true;
+        _rules = [ranOut];
+        Assert.False(await Included(a => a.SetAsync("steam", 65_536, 0, processPath: SteamPath)));
+    }
+
+    [Fact]
     public async Task Unblock_InAskMode_WithARuleForAnotherProfileOnly_StillAddsAnAllow()
     {
         // That rule doesn't answer Ask mode in this profile, so the app stayed held.

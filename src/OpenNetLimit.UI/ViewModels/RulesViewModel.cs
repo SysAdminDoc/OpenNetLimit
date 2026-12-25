@@ -1155,11 +1155,11 @@ public sealed class RuleRow
     /// The Limit column: a Limit rule's rates, whether each process has them to itself, then the
     /// priority when it isn't Normal, and whether it's left out of the whole-PC limit. A blocked
     /// program has nothing to share, so a Block rule shows none of it. Any rule says when it's only
-    /// for the internet or the local network.
+    /// for the internet or the local network, and when it covers the programs its program starts.
     /// </summary>
     internal static string LimitAndPriorityOf(BandwidthRule rule)
     {
-        var parts = new List<string>(5);
+        var parts = new List<string>(6);
         if (rule.Action == RuleAction.Limit)
             parts.Add(LimitOf(rule));
         // With a connection filter the rule has one limit for all it matches.
@@ -1172,6 +1172,8 @@ public sealed class RuleRow
             parts.Add(LocalizationManager.Text("Rules_SkipPcLimitNote"));
         if (ScopeOf(rule.TrafficScope) is { } scope)
             parts.Add(scope);
+        if (rule.IncludeChildren)
+            parts.Add(LocalizationManager.Text("Rules_IncludeChildrenNote"));
         return string.Join(" · ", parts);
     }
 

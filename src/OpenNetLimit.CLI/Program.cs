@@ -1005,7 +1005,7 @@ public static class Program
     {
         // Everything typed has to be used. A filter that was dropped for a typo or a missing value
         // would leave a rule on all of the app's traffic, and nothing would say so.
-        if (CommandOptions.Parse(args, error, valued: AddRuleOptions, repeated: ["--network"], switches: ["--metered-only", "--each-process", "--skip-pc-limit"]) is not { } options)
+        if (CommandOptions.Parse(args, error, valued: AddRuleOptions, repeated: ["--network"], switches: ["--metered-only", "--each-process", "--include-children", "--skip-pc-limit"]) is not { } options)
             return null;
         var body = RuleTarget(args, error);
         if (body is null)
@@ -1022,6 +1022,8 @@ public static class Program
         body["action"] = options.Value("--action") ?? "Limit";
         if (options.Has("--each-process"))
             body["limitEachProcess"] = true;
+        if (options.Has("--include-children"))
+            body["includeChildren"] = true;
         if (options.Has("--skip-pc-limit"))
             body["skipPcLimit"] = true;
 
@@ -1403,6 +1405,8 @@ public static class Program
                                                 except under dotnet, java, node, python,
                                                 powershell and msedgewebview2, which run
                                                 other apps
+                [--include-children]            Cover the programs it starts too, like the
+                                                helpers a launcher downloads with
                 [--action Limit|Block|Allow]     Rule action (default: Limit)
                 [--priority Low|Normal|High]    Its share of the whole-PC limit beside
                                                 other apps (High gets 4x Normal, Normal

@@ -15,8 +15,9 @@ internal static class ProgramRules
     public static bool IsTooLong(string program) => program.Length > MaxNameLength;
 
     /// <summary>
-    /// One answer for each copy of the program that's running: its path and the services in it
-    /// decide which rules reach it. A program that isn't running gets one answer by what was typed.
+    /// One answer for each copy of the program that's running: its path, the services in it and the
+    /// program that started it decide which rules reach it. A program that isn't running gets one
+    /// answer by what was typed.
     /// </summary>
     /// <param name="program">A name ("steam", "steam.exe") or a full path, checked with <see cref="IsTooLong"/> first.</param>
     public static IReadOnlyList<RuleExplanation> Explain(IRuleEngine engine, ITrafficMonitor monitor,
@@ -38,8 +39,8 @@ internal static class ProgramRules
         var running = monitor.GetAllProcesses()
             .Where(p => p.ProcessName.Equals(name, StringComparison.OrdinalIgnoreCase)
                 && (path is null || path.Equals(p.ProcessPath, StringComparison.OrdinalIgnoreCase)))
-            .DistinctBy(p => (p.ProcessPath?.ToUpperInvariant(), string.Join('\n', p.Services ?? []), p.IsProtected))
-            .Select(p => RuleStandings.Explain(rules, now, p.ProcessName, p.ProcessPath, p.Services, p.IsProtected, engine.PublisherResolver))
+            .DistinctBy(p => (p.ProcessPath?.ToUpperInvariant(), string.Join('\n', p.Services ?? []), p.IsProtected, p.Head?.Name, p.Head?.Path))
+            .Select(p => RuleStandings.Explain(rules, now, p.ProcessName, p.ProcessPath, p.Services, p.IsProtected, engine.PublisherResolver, p.Head))
             .ToList();
         if (running.Count == 0)
             running.Add(RuleStandings.Explain(rules, now, name, path, publisherResolver: PublisherIfChecked));

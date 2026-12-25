@@ -62,6 +62,7 @@ internal sealed record AppTraffic(string? Path, ProcessTrafficInfo Total, IReadO
         UploadOverLimitBytesPerSecond = processes.Max(p => p.UploadOverLimitBytesPerSecond),
         TrafficPriority = processes.Select(p => p.TrafficPriority).FirstOrDefault(p => p != TrafficPriority.Normal),
         IsBlocked = processes.Any(p => p.IsBlocked),
+        StartedBy = processes.Select(p => p.StartedBy).FirstOrDefault(p => p is not null),
         Services = processes.Any(p => p.Services is not null)
             ? processes.SelectMany(p => p.Services ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
             : null

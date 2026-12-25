@@ -107,10 +107,12 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
         {
             rule = LimitMenu.NewLimit(processName, serviceName, down, up, processPath);
             // Keeps the priority the rule deciding for the program gave it, whether the whole-PC
-            // limit leaves it out, and whether each process has the limit to itself.
+            // limit leaves it out, whether each process has the limit to itself, and whether the
+            // programs it starts follow it.
             rule.TrafficPriority = deciding?.TrafficPriority ?? TrafficPriority.Normal;
             rule.SkipPcLimit = deciding?.SkipPcLimit ?? false;
             rule.LimitEachProcess = deciding?.LimitEachProcess ?? false;
+            rule.IncludeChildren = deciding is { IncludeChildren: true } && rule.CanIncludeChildren;
         }
         else
         {
@@ -191,6 +193,7 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
             allow.TrafficPriority = deciding.TrafficPriority;
             allow.SkipPcLimit = deciding.SkipPcLimit;
             allow.LimitEachProcess = deciding.LimitEachProcess;
+            allow.IncludeChildren = deciding.IncludeChildren && allow.CanIncludeChildren;
             command = "ADD_RULE " + JsonSerializer.Serialize(allow, JsonOptions);
         }
         else
@@ -361,6 +364,7 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
                 own.DownloadBytesPerSecond = deciding.DownloadBytesPerSecond;
                 own.UploadBytesPerSecond = deciding.UploadBytesPerSecond;
                 own.LimitEachProcess = deciding.LimitEachProcess;
+                own.IncludeChildren = deciding.IncludeChildren && own.CanIncludeChildren;
                 own.TrafficPriority = deciding.TrafficPriority;
                 own.SkipPcLimit = deciding.SkipPcLimit;
                 own.Schedule = deciding.Schedule;

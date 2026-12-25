@@ -223,8 +223,27 @@ public class ProcessViewModel : INotifyPropertyChanged
             ? LocalizationManager.Format("Process_CountHint", _processes.Count)
             : LocalizationManager.Format("Process_IdHint", ProcessId),
         ProcessPath,
+        StartedByHint,
         IsOverLimit ? LocalizationManager.Text("Row_OverLimitHint") : null
     }.Where(line => !string.IsNullOrEmpty(line)));
+
+    private string? _startedBy;
+
+    /// <summary>The program whose rule this one follows because that one started it, or null.</summary>
+    public string? StartedBy
+    {
+        get => _startedBy;
+        set
+        {
+            if (!SetField(ref _startedBy, value))
+                return;
+            OnPropertyChanged(nameof(NameHint));
+            OnRowControlsChanged();
+        }
+    }
+
+    /// <summary>Says whose rule it follows, since none in the list is on this program. Null when it's not another's.</summary>
+    private string? StartedByHint => StartedBy is null ? null : LocalizationManager.Format("Row_StartedByHint", StartedBy);
 
     private string? _protectedReason;
 
@@ -313,7 +332,7 @@ public class ProcessViewModel : INotifyPropertyChanged
 
     /// <summary>The tooltip on the limit boxes and the priority list.</summary>
     public string LimitHint => InlineHint
-        ?? LocalizationManager.Text(IsBlocked
+        ?? AfterStartedByHint(IsBlocked
             ? "Inline_BlockedHint"
             : DisplayUnits.UseBitsPerSecond ? "Inline_LimitHintBits" : "Inline_LimitHint");
 
@@ -324,7 +343,11 @@ public class ProcessViewModel : INotifyPropertyChanged
         DisplayUnits.UseBitsPerSecond ? "Inline_UploadAutomationBits" : "Inline_UploadAutomation");
 
     public string BlockHint => InlineHint
-        ?? LocalizationManager.Text(IsBlocked ? "Inline_UnblockHint" : "Inline_BlockHint");
+        ?? AfterStartedByHint(IsBlocked ? "Inline_UnblockHint" : "Inline_BlockHint");
+
+    private string AfterStartedByHint(string key) => StartedByHint is { } hint
+        ? hint + Environment.NewLine + LocalizationManager.Text(key)
+        : LocalizationManager.Text(key);
 
     private void OnRowControlsChanged()
     {

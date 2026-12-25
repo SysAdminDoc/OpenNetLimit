@@ -1,11 +1,14 @@
 using System.Diagnostics;
 using System.Net;
+using System.Text.Json;
+using OpenNetLimit.CLI;
 using OpenNetLimit.Core.Interfaces;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.Engine.Interception;
 using OpenNetLimit.Engine.Monitoring;
 using OpenNetLimit.Engine.RateLimiting;
 using OpenNetLimit.Engine.Rules;
+using OpenNetLimit.Service.Control;
 using Xunit;
 
 namespace OpenNetLimit.Tests;
@@ -157,6 +160,35 @@ public sealed class ProcessFamiliesTests : IDisposable
         Assert.True(_rules.GetAllRules()[0].IncludeChildren);
         Assert.Throws<ArgumentException>(() => _rules.AddRule(
             new BandwidthRule { ProcessPath = @"C:\Windows\explorer.exe", DownloadBytesPerSecond = Limit, IncludeChildren = true }));
+    }
+
+    [Fact]
+    public void RulesExplain_GoesByTheRuleOfTheProgramThatStartedIt()
+    {
+        var body = OpenNetLimit.CLI.Program.BuildAddRuleBody(
+            ["--process", "launcher", "--download", "512", "--include-children"], TextWriter.Null)!;
+        Assert.Equal(true, body["includeChildren"]);
+
+        Start(10, "launcher", by: 1);
+        Start(11, "helper", by: 10);
+        var rule = new BandwidthRule { ProcessName = "launcher", DownloadBytesPerSecond = Limit, IncludeChildren = true };
+        _rules.AddRule(rule);
+        using var monitor = new TrafficMonitor(TimeSpan.FromSeconds(1), _limiter, sampleOnTimer: false, families: _families);
+        monitor.RecordBytes(11, "helper", 1, isUpload: false, @"C:\Apps\helper.exe");
+        monitor.SampleRates();
+        string Explain() => RuleExplanationText.OfReply(JsonSerializer.Serialize(
+            ProgramRules.Explain(_rules, monitor, new ControlPlaneState(), "helper"), JsonSerializerOptions.Web));
+
+        var follows = Explain();
+        Assert.Contains("Follows the rule for launcher, which started it", follows);
+        Assert.Contains("Decided by \"launcher\" (limit)", follows);
+
+        // With a rule of its own, the launcher's is just another program's.
+        _rules.AddRule(new BandwidthRule { ProcessName = "helper", Action = RuleAction.Block });
+        monitor.SampleRates();
+        var own = Explain();
+        Assert.DoesNotContain("which started it", own);
+        Assert.Contains("Decided by \"helper\" (block)", own);
     }
 
     [Fact]

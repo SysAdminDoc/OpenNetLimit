@@ -1,6 +1,7 @@
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.Engine.Monitoring;
 using OpenNetLimit.Engine.RateLimiting;
+using OpenNetLimit.UI.Services;
 using OpenNetLimit.UI.ViewModels;
 using Xunit;
 
@@ -78,6 +79,27 @@ public sealed class AppRowsTests
             Assert.Equal(["70", ""], vm.Processes.Select(r => r.DownloadLimitText));
             Assert.Same(edge, vm.Processes[0]);
             Assert.Empty(edge.ProcessRows);
+        });
+    }
+
+    [Fact]
+    public void ARow_SaysWhenItFollowsTheRuleOfTheProgramThatStartedIt()
+    {
+        WpfApp.Run(() =>
+        {
+            using var vm = new MainViewModel();
+            var helper = Process(11, "msedge", EdgePath, 200, limit: 50 * 1024);
+            helper.StartedBy = "steam";
+            vm.UpdateProcessList([Process(10, "msedge", EdgePath, 100), helper], poll: 1);
+
+            var row = Assert.Single(vm.Processes);
+            var hint = LocalizationManager.Format("Row_StartedByHint", "steam");
+            Assert.Contains(hint, row.NameHint);
+
+            // It gets a rule of its own.
+            helper.StartedBy = null;
+            vm.UpdateProcessList([Process(10, "msedge", EdgePath, 100), helper], poll: 2);
+            Assert.DoesNotContain(hint, row.NameHint);
         });
     }
 

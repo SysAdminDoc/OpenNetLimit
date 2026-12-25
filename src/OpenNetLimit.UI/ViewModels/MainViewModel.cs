@@ -1577,6 +1577,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     private void ShowRowControls(ProcessViewModel row, ProcessTrafficInfo proc, long poll)
     {
         row.InlineHint = ProcessRowText.InlineHint(proc, EditHint);
+        row.StartedBy = proc.StartedBy;
         if (row.IsBusy || poll < row.HeldUntilPoll || DateTime.UtcNow < row.HeldUntil)
             return;
         row.IsBlocked = proc.IsBlocked;

@@ -140,6 +140,7 @@ public partial class RuleEditorDialog : Window
         Show(ConnectionFiltersExpander, RuleSections.Connections(draft));
         Show(OrganizeExpander, RuleSections.Organize(draft, draft.ProfileName.Length == 0 ? null : LabelOf(ProfileCombo)));
         ShowEachProcess(draft.AlwaysEachProcess);
+        IncludeChildrenCheck.Visibility = draft.CanIncludeChildren ? Visibility.Visible : Visibility.Collapsed;
 
         static string LabelOf(WpfComboBox combo) => (combo.SelectedItem as WpfComboBoxItem)?.Content as string ?? string.Empty;
         static void Show(WpfExpander section, string summary)
@@ -240,6 +241,7 @@ public partial class RuleEditorDialog : Window
         NameBox.Text = draft.Name;
         EditorChoices.Select(ActionCombo, draft.Action);
         EditorChoices.Select(PriorityCombo, draft.TrafficPriority);
+        IncludeChildrenCheck.IsChecked = draft.IncludeChildren;
         SkipPcLimitCheck.IsChecked = draft.SkipPcLimit;
         DownloadBox.Text = draft.DownloadKbps;
         UploadBox.Text = draft.UploadKbps;
@@ -300,6 +302,7 @@ public partial class RuleEditorDialog : Window
             Name = NameBox.Text,
             Action = EditorChoices.Selected(ActionCombo, RuleAction.Limit),
             TrafficPriority = EditorChoices.Selected(PriorityCombo, TrafficPriority.Normal),
+            IncludeChildren = IncludeChildrenCheck.IsChecked == true,
             SkipPcLimit = SkipPcLimitCheck.IsChecked == true,
             RateUnit = _rateUnit,
             DownloadKbps = DownloadBox.Text,

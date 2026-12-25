@@ -101,6 +101,10 @@
                             <TextBlock x:Name="EachProcessAlwaysText" Text="{loc:Loc RuleEditor_EachProcessAlways}" Style="{StaticResource RowHint}"
                                        AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
                         </StackPanel>
+                        <CheckBox x:Name="IncludeChildrenCheck" Margin="142,0,0,10" HorizontalAlignment="Left"
+                                  Content="{loc:Loc RuleEditor_IncludeChildren}"
+                                  ToolTip="{loc:Loc RuleEditor_IncludeChildrenHint}"
+                                  AutomationProperties.HelpText="{loc:Loc RuleEditor_IncludeChildrenHint}"/>
                         <CheckBox x:Name="SkipPcLimitCheck" Margin="142,0,0,10" HorizontalAlignment="Left"
                                   Content="{loc:Loc Menu_LeaveOutOfPcLimit}"
                                   ToolTip="{loc:Loc RuleEditor_SkipPcLimitHint}"

@@ -58,6 +58,7 @@ public sealed record RuleStanding(
 /// data cap blocks it or holds it lower both ways. Null when no rule covers all of it.
 /// </param>
 /// <param name="IsEnginePaused">The engine is paused, so nothing in <paramref name="Rules"/> is enforced until it resumes.</param>
+/// <param name="StartedBy">The program whose rule it follows because that one started it, or null.</param>
 public sealed record RuleExplanation(
     string ProcessName,
     string? ProcessPath,
@@ -65,7 +66,8 @@ public sealed record RuleExplanation(
     bool IsProtected,
     Guid? DecidingRule,
     IReadOnlyList<RuleStanding> Rules,
-    bool IsEnginePaused = false);
+    bool IsEnginePaused = false,
+    string? StartedBy = null);
 
 /// <summary>Works out which rules are in force. The rules come in the order the service tries them.</summary>
 public static class RuleStandings
@@ -79,21 +81,24 @@ public static class RuleStandings
             (rule, other) => rule.CoversProgramsOf(other), (rule, other) => rule.CouldShareAProgramWith(other));
 
     /// <summary>Every rule's standing for one program, and the rule that decides.</summary>
+    /// <param name="head">The process whose rule it follows because that one started it, null when none.</param>
     public static RuleExplanation Explain(IReadOnlyList<BandwidthRule> rules, RuleMoment now, string processName,
         string? processPath, IReadOnlyList<string>? services = null, bool isProtected = false,
-        Func<string, string?>? publisherResolver = null)
+        Func<string, string?>? publisherResolver = null, FamilyHead? head = null)
     {
         var standings = Judge(rules, now,
-            rule => !rule.MatchesProcessIgnoringPublisher(processName, processPath, services) ? RuleState.OtherProgram
-                : !rule.MatchesProcess(processName, processPath, services, publisherResolver) ? RuleState.OtherPublisher
-                : null,
+            rule => rule.Covers(processName, processPath, services, head, publisherResolver) ? null
+                : rule.MatchesProcessIgnoringPublisher(processName, processPath, services)
+                    || (head is not null && rule.IncludeChildren && rule.MatchesProcessIgnoringPublisher(head.Name, head.Path))
+                    ? RuleState.OtherPublisher
+                : RuleState.OtherProgram,
             // Every rule left is on this program.
             (_, _) => true, (_, _) => true);
         var deciding = standings.Find(s => s.State == RuleState.Applies && !s.Rule.HasConnectionFilters)?.Rule;
         var cap = standings.Find(s => s.State is RuleState.DataCapBlocks or RuleState.DataCapSlows)?.Rule;
         if (cap is not null && (deciding is null || InForce.HoldsLower(cap, deciding)))
             deciding = cap;
-        return new RuleExplanation(processName, processPath, services, isProtected, deciding?.Id, standings);
+        return new RuleExplanation(processName, processPath, services, isProtected, deciding?.Id, standings, StartedBy: head?.Name);
     }
 
     /// <summary>
