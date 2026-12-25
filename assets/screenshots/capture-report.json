@@ -16,7 +16,7 @@
       "Title": "OpenNetLimit",
       "Width": 1400,
       "Height": 1075,
-      "SampledColors": 83
+      "SampledColors": 78
     },
     {
       "View": "history",
@@ -24,15 +24,15 @@
       "Title": "OpenNetLimit",
       "Width": 1400,
       "Height": 1075,
-      "SampledColors": 40
+      "SampledColors": 46
     },
     {
       "View": "limit",
       "File": "04-set-limit.png",
       "Title": "Set a limit",
-      "Width": 625,
+      "Width": 700,
       "Height": 477,
-      "SampledColors": 32
+      "SampledColors": 29
     },
     {
       "View": "live-light",
@@ -40,7 +40,7 @@
       "Title": "OpenNetLimit",
       "Width": 1400,
       "Height": 1075,
-      "SampledColors": 83
+      "SampledColors": 77
     },
     {
       "View": "rules",
@@ -48,7 +48,7 @@
       "Title": "OpenNetLimit",
       "Width": 1400,
       "Height": 1075,
-      "SampledColors": 41
+      "SampledColors": 56
     }
   ]
 }
