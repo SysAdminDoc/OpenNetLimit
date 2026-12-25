@@ -720,4 +720,18 @@
   <data name="Settings_TextSizeHint" xml:space="preserve"><value>在你选择之前，会跟随 Windows「辅助功能」设置中的文本大小。</value></data>
   <data name="Rules_QuotaRunsOut" xml:space="preserve"><value>{0}，预计 {1} 用完</value></data>
   <data name="Rules_QuotaLasts" xml:space="preserve"><value>{0}，预计够用</value></data>
+  <data name="Quiet_Button" xml:space="preserve"><value>Windows 下载限速</value></data>
+  <data name="Quiet_ButtonHint" xml:space="preserve"><value>一次为 Windows Update、传递优化、BITS、Microsoft Store 和 OneDrive 设置限速。</value></data>
+  <data name="Quiet_Subtitle" xml:space="preserve"><value>Windows Update、传递优化、BITS、Microsoft Store 和 OneDrive 各自按此速度限速，互不共享。</value></data>
+  <data name="Quiet_NeedsSpeed" xml:space="preserve"><value>请为下载或上传至少填写一个大于 0 的速度。</value></data>
+  <data name="Quiet_DeliveryOptimization" xml:space="preserve"><value>传递优化</value></data>
+  <data name="Quiet_Group" xml:space="preserve"><value>Windows 下载</value></data>
+  <data name="Quiet_Done" xml:space="preserve"><value>已为 {0} 限速，规则在「{1}」分组中。</value></data>
+  <data name="Quiet_Skipped" xml:space="preserve"><value>此电脑上没有，已跳过：{0}。</value></data>
+  <data name="Quiet_Undone" xml:space="preserve"><value>已撤销对 Windows 下载限速的更改。</value></data>
+  <data name="Rules_TurnOffGroup" xml:space="preserve"><value>停用分组</value></data>
+  <data name="Rules_TurnOnGroup" xml:space="preserve"><value>启用分组</value></data>
+  <data name="Rules_GroupTurnedOff" xml:space="preserve"><value>已停用「{0}」分组中的所有规则。</value></data>
+  <data name="Rules_GroupTurnedOn" xml:space="preserve"><value>已启用「{0}」分组中的所有规则。</value></data>
+  <data name="Rules_SelectGroupHint" xml:space="preserve"><value>请先选择一条属于某个分组的规则。</value></data>
 </root>

@@ -61,6 +61,10 @@ public sealed class LocalizationManager : INotifyPropertyChanged
 
     public static string Text(string key) => Instance.Translate(key);
 
+    /// <summary>The text in each language the app comes in, to recognize one that was saved while another was picked.</summary>
+    internal static IReadOnlyList<string> InEveryLanguage(string key) =>
+        [.. CultureOrder.Select(code => Resources.GetString(key, CultureInfo.GetCultureInfo(code))).OfType<string>()];
+
     public static string Format(string key, params object[] args)
     {
         return string.Format(Instance._culture, Instance.Translate(key), args);

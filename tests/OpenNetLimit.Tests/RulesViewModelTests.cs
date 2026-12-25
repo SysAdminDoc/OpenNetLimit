@@ -925,6 +925,46 @@ public sealed class RulesViewModelTests : IDisposable
         Assert.False(vm.HasMissingPrograms);
     }
 
+    [Fact]
+    public async Task LimitingWindowsDownloads_IsOneGroup_ThatOneUndoTakesBack_AndGoesOffTogether()
+    {
+        var engine = new RuleEngine();
+        engine.AddRule(new BandwidthRule { ServiceName = "BITS", DownloadBytesPerSecond = 77 });
+        var vm = new RulesViewModel(PipeServerTests.ServeRules(engine)) { CanEdit = true, IsServiceInstalled = service => service != "DoSvc" };
+        await vm.RefreshAsync();
+
+        await vm.LimitWindowsDownloadsAsync(1024, 2048);
+
+        var group = LocalizationManager.Text("Quiet_Group");
+        Assert.Equal(["wuauserv", "BITS", "WinStore.App", "OneDrive"], InGroup().Select(r => r.ServiceName ?? r.ProcessName));
+        Assert.All(InGroup(), rule => Assert.Equal((1024, 2048, true), (rule.DownloadBytesPerSecond, rule.UploadBytesPerSecond, rule.Enabled)));
+        Assert.EndsWith(LocalizationManager.Format("Quiet_Skipped", LocalizationManager.Text("Quiet_DeliveryOptimization")), vm.Message);
+        Assert.Equal(1024, vm.WindowsDownloadsRule?.DownloadBytesPerSecond);
+
+        vm.SelectedRule = vm.Rules.First(row => row.GroupDisplay == group);
+        Assert.Equal(LocalizationManager.Text("Rules_TurnOffGroup"), vm.ToggleGroupLabel);
+        await vm.ToggleGroupAsync();
+        Assert.All(InGroup(), rule => Assert.False(rule.Enabled));
+        Assert.Equal(LocalizationManager.Text("Rules_TurnOnGroup"), vm.ToggleGroupLabel);
+        // The rule that was there before isn't in the group.
+        Assert.True(Assert.Single(engine.GetAllRules(), rule => rule.GroupName is null).Enabled);
+
+        // Again at another speed: the same four rules, on again, and undo puts them back as they were.
+        await vm.LimitWindowsDownloadsAsync(4096, 0);
+        Assert.Equal(4, InGroup().Count);
+        Assert.All(InGroup(), rule => Assert.Equal((4096, 0, true), (rule.DownloadBytesPerSecond, rule.UploadBytesPerSecond, rule.Enabled)));
+        await vm.UndoAsync();
+        Assert.All(InGroup(), rule => Assert.Equal((1024, 2048, false), (rule.DownloadBytesPerSecond, rule.UploadBytesPerSecond, rule.Enabled)));
+
+        engine.RemoveRules([.. InGroup().Select(rule => rule.Id)]);
+        await vm.LimitWindowsDownloadsAsync(1024, 0);
+        await vm.UndoAsync();
+        Assert.Equal(77, Assert.Single(engine.GetAllRules()).DownloadBytesPerSecond);
+        Assert.False(vm.MessageIsError, vm.Message);
+
+        List<BandwidthRule> InGroup() => [.. engine.GetAllRules().Where(rule => rule.GroupName == group)];
+    }
+
     // These services are kept out of every rule now, and only dev builds ever saved a rule on one.
     [Theory]
     [InlineData("SharedAccess")]

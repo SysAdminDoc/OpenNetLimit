@@ -998,6 +998,22 @@ public partial class MainWindow : Window
             await Rules.RemoveMissingAsync();
     }
 
+    private async void OnToggleRuleGroup(object sender, RoutedEventArgs e)
+    {
+        if (Rules.CanToggleGroup)
+            await Rules.ToggleGroupAsync();
+    }
+
+    private async void OnLimitWindowsDownloads(object sender, RoutedEventArgs e)
+    {
+        if (!Rules.CanEdit)
+            return;
+        var dialog = SetLimitDialog.ForWindowsDownloads(Rules.WindowsDownloadsRule);
+        dialog.Owner = this;
+        if (dialog.ShowDialog() == true)
+            await Rules.LimitWindowsDownloadsAsync(dialog.DownloadBytesPerSecond, dialog.UploadBytesPerSecond);
+    }
+
     private async void OnRefreshRules(object sender, RoutedEventArgs e) => await Rules.RefreshAsync();
 
     private async void OnImportRules(object sender, RoutedEventArgs e)

@@ -481,6 +481,7 @@ public sealed class DialogLayoutTests
         });
         yield return SetLimitDialog.ForApp("steam", null);
         yield return SetLimitDialog.ForServices("svchost", ["BITS", "DoSvc"]);
+        yield return SetLimitDialog.ForWindowsDownloads(null);
         yield return new SettingsDialog(new UiPreferencesData(), startMinimized: false, diagnostics: null);
         yield return new AlertEditorDialog(null, _ => Task.FromResult<string?>(null));
         yield return new PowerWatchDialog("steam");

@@ -212,6 +212,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(CanChangeSelectedRule));
             OnPropertyChanged(nameof(ToggleLabel));
             OnPropertyChanged(nameof(RuleActionHint));
+            OnGroupChanged();
         }
     }
 
@@ -242,6 +243,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(CanUndo));
             OnPropertyChanged(nameof(RuleActionHint));
             OnPropertyChanged(nameof(AlertActionHint));
+            OnGroupChanged();
         }
     }
 
@@ -264,6 +266,8 @@ public sealed class RulesViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(RuleActionHint));
             OnPropertyChanged(nameof(AlertActionHint));
             OnPropertyChanged(nameof(RemoveMissingHint));
+            OnPropertyChanged(nameof(LimitWindowsDownloadsHint));
+            OnGroupChanged();
         }
     }
 
@@ -556,6 +560,114 @@ public sealed class RulesViewModel : INotifyPropertyChanged
             ? LocalizationManager.Format("Rules_DeletedMissing", removed.Count) : LocalizationManager.Format("Rules_Deleted", only), reply, offerUndo: true);
     }
 
+    /// <summary>The group the selected rule is in, or null.</summary>
+    private string? SelectedGroup => SelectedRule?.Rule.GroupName is { } group && !string.IsNullOrWhiteSpace(group) ? group : null;
+
+    private static bool IsIn(BandwidthRule rule, string group) => string.Equals(rule.GroupName, group, StringComparison.OrdinalIgnoreCase);
+
+    private bool SelectedGroupIsOff => SelectedGroup is { } group && Rules.Where(row => IsIn(row.Rule, group)).All(row => row.IsOff);
+
+    public bool HasGroups => UsedColumns.Group;
+    public bool CanToggleGroup => CanEdit && SelectedGroup is not null;
+    public string ToggleGroupLabel => LocalizationManager.Text(SelectedGroupIsOff ? "Rules_TurnOnGroup" : "Rules_TurnOffGroup");
+    public string? GroupActionHint => EditHint ?? (SelectedGroup is null ? LocalizationManager.Text("Rules_SelectGroupHint") : null);
+
+    private void OnGroupChanged()
+    {
+        OnPropertyChanged(nameof(HasGroups));
+        OnPropertyChanged(nameof(CanToggleGroup));
+        OnPropertyChanged(nameof(ToggleGroupLabel));
+        OnPropertyChanged(nameof(GroupActionHint));
+    }
+
+    /// <summary>Turns off every rule in the selected rule's group, or turns them all on when they're all off.</summary>
+    public async Task ToggleGroupAsync()
+    {
+        if (SelectedGroup is not { } group)
+            return;
+        bool enabled = SelectedGroupIsOff;
+        // Read again first, so a rule deleted or edited somewhere else doesn't come back as it was.
+        if (await ReloadAsync() is { } reloadError)
+        {
+            ShowError(reloadError);
+            return;
+        }
+        var changed = _rules.Where(rule => IsIn(rule, group)).Select(rule => rule.Clone()).ToList();
+        if (changed.Count == 0)
+        {
+            ShowInfo(LocalizationManager.Text("Rules_SelectGroupHint"));
+            return;
+        }
+        foreach (var rule in changed)
+        {
+            rule.Enabled = enabled;
+            if (enabled && rule.IsExpired())
+                rule.ActiveUntil = null;
+        }
+        if (await SendAllAsync(ImportsOf(changed)) is not { } reply)
+            return;
+        _undo = null;
+        await ReloadAfterChangeAsync(LocalizationManager.Format(enabled ? "Rules_GroupTurnedOn" : "Rules_GroupTurnedOff", group), reply);
+    }
+
+    /// <summary>Whether Windows has a service. Tests set it.</summary>
+    internal Func<string, bool> IsServiceInstalled { get; init; } = WindowsDownloads.IsInstalled;
+
+    public string LimitWindowsDownloadsHint => EditHint ?? LocalizationManager.Text("Quiet_ButtonHint");
+
+    /// <summary>One of the rules <see cref="LimitWindowsDownloadsAsync"/> added, for the speeds they have now, or null.</summary>
+    public BandwidthRule? WindowsDownloadsRule => WindowsDownloads.InGroup(_rules).FirstOrDefault();
+
+    /// <summary>
+    /// Limits everything Windows downloads with, as one change that one undo takes back. The next
+    /// time, it changes the speeds of the rules it added.
+    /// </summary>
+    public async Task LimitWindowsDownloadsAsync(long downloadBytesPerSecond, long uploadBytesPerSecond)
+    {
+        if (await ReloadAsync() is { } reloadError)
+        {
+            ShowError(reloadError);
+            return;
+        }
+        var plan = WindowsDownloads.PlanFor(_rules, downloadBytesPerSecond, uploadBytesPerSecond, IsServiceInstalled);
+        if (await SendAllAsync(ImportsOf(plan.Rules)) is not { } reply)
+            return;
+        var added = plan.Rules.Select(rule => rule.Id).Except(plan.Replaced.Select(rule => rule.Id)).ToList();
+        SetUndo(async () =>
+        {
+            List<string> commands = [];
+            if (added.Count > 0)
+                commands.Add($"REMOVE_RULE {string.Join(' ', added)}");
+            if (plan.Replaced.Count > 0)
+                commands.AddRange(ImportsOf(plan.Replaced));
+            if (await SendAllAsync(commands) is { } undone)
+                await ReloadAfterChangeAsync(LocalizationManager.Text("Quiet_Undone"), undone);
+        });
+        var done = LocalizationManager.Format("Quiet_Done", string.Join(", ", plan.Limited), plan.Group);
+        if (plan.Skipped.Count > 0)
+            done += " " + LocalizationManager.Format("Quiet_Skipped", string.Join(", ", plan.Skipped));
+        await ReloadAfterChangeAsync(done, reply, offerUndo: true);
+    }
+
+    /// <summary>
+    /// Sends one change that may take several requests. Each saves the whole list, so the last answer,
+    /// which this returns, says whether it all was saved. Null when the service refused one, which it has said.
+    /// </summary>
+    private async Task<string?> SendAllAsync(IEnumerable<string> commands)
+    {
+        string? reply = null;
+        foreach (var command in commands)
+        {
+            reply = await _send(command);
+            if (WriteErrorOf(reply) is { } error)
+            {
+                ShowError(error);
+                return null;
+            }
+        }
+        return reply;
+    }
+
     /// <summary>The requests that add <paramref name="rules"/> back with their ids, as few as fit the service's limit.</summary>
     private static IEnumerable<string> ImportsOf(List<BandwidthRule> rules)
     {
@@ -753,6 +865,8 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(HasMissingPrograms));
         OnPropertyChanged(nameof(MissingProgramsText));
         OnPropertyChanged(nameof(RemoveMissingHint));
+        OnPropertyChanged(nameof(LimitWindowsDownloadsHint));
+        OnGroupChanged();
         OnEmptyListsChanged();
     }
 

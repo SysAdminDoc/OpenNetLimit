@@ -93,6 +93,18 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
         return dialog;
     }
 
+    private bool _needsASpeed;
+
+    /// <summary>The dialog for everything Windows downloads with, filled in with the limit it has now. One of the speeds has to be above 0.</summary>
+    public static SetLimitDialog ForWindowsDownloads(BandwidthRule? current)
+    {
+        var dialog = new SetLimitDialog { _label = LocalizationManager.Text("Quiet_Subtitle"), _needsASpeed = true };
+        dialog.Title = dialog.HeaderTitle.Text = LocalizationManager.Text("Quiet_Button");
+        dialog.DurationRow.Visibility = Visibility.Collapsed;
+        dialog.StartFrom(current);
+        return dialog;
+    }
+
     /// <summary>The dialog for a program, filled in with the limit it has now.</summary>
     public static SetLimitDialog ForApp(string processName, BandwidthRule? current)
     {
@@ -241,6 +253,8 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
         if (!TryParseRate(DownloadBox.Text, _rateUnit, out var down, _shownDownload)
             || !TryParseRate(UploadBox.Text, _rateUnit, out var up, _shownUpload))
             return false;
+        if (_needsASpeed && down == 0 && up == 0)
+            return false;
         DownloadBytesPerSecond = down;
         UploadBytesPerSecond = up;
         return true;
@@ -255,17 +269,17 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
         else
         {
             // Show inline error instead of a blocking MessageBox
-            ErrorText.Text = LocalizationManager.Text("SetLimit_InvalidMessage");
+            bool downValid = TryParseRate(DownloadBox.Text, _rateUnit, out _);
+            bool upValid = TryParseRate(UploadBox.Text, _rateUnit, out _);
+            ErrorText.Text = LocalizationManager.Text(downValid && upValid ? "Quiet_NeedsSpeed" : "SetLimit_InvalidMessage");
             ErrorText.Visibility = Visibility.Visible;
             Announce.Now(ErrorText);
 
-            bool downValid = TryParseRate(DownloadBox.Text, _rateUnit, out _);
-            bool upValid = TryParseRate(UploadBox.Text, _rateUnit, out _);
             if (!downValid)
                 DownloadBox.SetResourceReference(WpfControl.BorderBrushProperty, "DangerBrush");
             if (!upValid)
                 UploadBox.SetResourceReference(WpfControl.BorderBrushProperty, "DangerBrush");
-            WpfTextBox invalidBox = !downValid ? DownloadBox : UploadBox;
+            WpfTextBox invalidBox = !downValid || upValid ? DownloadBox : UploadBox;
             invalidBox.Focus();
             invalidBox.SelectAll();
         }

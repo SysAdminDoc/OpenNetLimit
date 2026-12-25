@@ -981,20 +981,29 @@
                                 </DockPanel>
                             </StackPanel>
 
-                            <StackPanel Grid.Row="2" x:Name="RulesFilterRow" Orientation="Horizontal" Margin="16,0,8,10"
-                                        Visibility="{Binding CanExport, Converter={StaticResource BoolToVisibility}}">
-                                <Grid Width="280">
-                                    <TextBox x:Name="RulesFilterBox"
-                                             Text="{Binding RuleFilter, UpdateSourceTrigger=PropertyChanged}"
-                                             MinHeight="28" Height="28" Padding="10,2" FontSize="12"
-                                             KeyDown="OnSearchBoxKeyDown"
-                                             AutomationProperties.Name="{loc:Loc Rules_FilterAutomation}"/>
-                                    <TextBlock Text="{loc:Loc Rules_FilterPlaceholder}" Style="{StaticResource SearchPlaceholder}"
-                                               Tag="{Binding Text, ElementName=RulesFilterBox}"/>
-                                </Grid>
-                                <TextBlock Text="{Binding RuleFilterCount}" Style="{StaticResource SectionSubtitle}"
-                                           VerticalAlignment="Center" Margin="12,0,0,0" loc:Announce.Text="{Binding RuleFilterCount}"/>
-                            </StackPanel>
+                            <DockPanel Grid.Row="2" Margin="16,0,8,10">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Content="{Binding ToggleGroupLabel}" Style="{StaticResource ToolbarButton}"
+                                            Click="OnToggleRuleGroup" IsEnabled="{Binding CanToggleGroup}" ToolTip="{Binding GroupActionHint}"
+                                            Visibility="{Binding HasGroups, Converter={StaticResource BoolToVisibility}}"/>
+                                    <Button Content="{loc:Loc Quiet_Button}" Style="{StaticResource ToolbarButton}"
+                                            Click="OnLimitWindowsDownloads" IsEnabled="{Binding CanEdit}" ToolTip="{Binding LimitWindowsDownloadsHint}"/>
+                                </StackPanel>
+                                <StackPanel x:Name="RulesFilterRow" Orientation="Horizontal"
+                                            Visibility="{Binding CanExport, Converter={StaticResource BoolToVisibility}}">
+                                    <Grid Width="280">
+                                        <TextBox x:Name="RulesFilterBox"
+                                                 Text="{Binding RuleFilter, UpdateSourceTrigger=PropertyChanged}"
+                                                 MinHeight="28" Height="28" Padding="10,2" FontSize="12"
+                                                 KeyDown="OnSearchBoxKeyDown"
+                                                 AutomationProperties.Name="{loc:Loc Rules_FilterAutomation}"/>
+                                        <TextBlock Text="{loc:Loc Rules_FilterPlaceholder}" Style="{StaticResource SearchPlaceholder}"
+                                                   Tag="{Binding Text, ElementName=RulesFilterBox}"/>
+                                    </Grid>
+                                    <TextBlock Text="{Binding RuleFilterCount}" Style="{StaticResource SectionSubtitle}"
+                                               VerticalAlignment="Center" Margin="12,0,0,0" loc:Announce.Text="{Binding RuleFilterCount}"/>
+                                </StackPanel>
+                            </DockPanel>
 
                             <DataGrid Grid.Row="3" x:Name="RulesGrid" ItemsSource="{Binding RulesView}"
                                       SelectedItem="{Binding SelectedRule, Mode=TwoWay}"
@@ -1017,6 +1026,10 @@
                                         <MenuItem Header="{Binding ToggleLabel}" Click="OnToggleRule"
                                                   IsEnabled="{Binding CanChangeSelectedRule}"
                                                   ToolTipService.ShowOnDisabled="True" ToolTip="{Binding EditHint}"/>
+                                        <MenuItem Header="{Binding ToggleGroupLabel}" Click="OnToggleRuleGroup"
+                                                  Visibility="{Binding HasGroups, Converter={StaticResource BoolToVisibility}}"
+                                                  IsEnabled="{Binding CanToggleGroup}"
+                                                  ToolTipService.ShowOnDisabled="True" ToolTip="{Binding GroupActionHint}"/>
                                         <MenuItem Header="{loc:Loc Rules_Delete}" Click="OnDeleteRule"
                                                   IsEnabled="{Binding CanChangeSelectedRule}"
                                                   ToolTipService.ShowOnDisabled="True" ToolTip="{Binding EditHint}"/>
