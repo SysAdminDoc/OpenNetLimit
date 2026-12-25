@@ -102,6 +102,7 @@
 - When another program holds the service's pipe name at start, the service says so in its log and keeps trying until the name is free
 - A program on this PC that keeps sending a wrong API key no longer locks out the right one. Wrong keys still get `429`, and callers on other PCs are locked out as before
 - Traffic the service couldn't write to the history, because the disk was full or the file was in use, is kept and saved with the next write that works, in the hour it moved. If that goes on for days, `onl status` says which hours were lost
+- If the traffic history can't be opened when the service starts, the service keeps trying and picks it up within a minute of the file opening. History used to stay off until a restart. What's counted in the meantime is kept
 
 ## 1.2.0 (2026-12-21)
 
