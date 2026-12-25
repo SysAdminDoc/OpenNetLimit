@@ -18,6 +18,7 @@
 - Settings and `onl history` choose how long traffic history is kept: hour by hour for 30 to 365 days, and daily totals from 90 days to always. The History tab can look back 90 days and 12 months. Nothing changes until you pick something, and keeping less can be undone until the next cleanup
 - The README has a guide for translating the app and its setup
 - When the service isn't running, the strip under the header has a **Start service** button. It asks for administrator rights, starts the service and says how it went, with Windows' own reason if the start is refused
+- An app can be left out of the whole-PC limit, so a call or a game keeps its full speed while everything else shares the cap. It's **Leave out of the whole-PC limit** in the row's right-click menu and the rule form, and `--skip-pc-limit` in `onl`. The app's own limit still holds and its traffic still counts toward data caps. The Whole-PC card says how many apps are left out
 
 ### Changed
 - The whole app got a redesign pass, dark and light. Every dialog has the same header, rows and buttons, labels say what they do in fewer words, and speeds and sizes line up so you can compare them
