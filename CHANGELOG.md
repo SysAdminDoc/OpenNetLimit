@@ -39,6 +39,7 @@
 - The speeds at the top of the window are the internet's, with the local network's part under each, and the History tab says how much of a range was internet use and how much stayed on the local network. `GET /api/v1/snapshot`, the stats replies and both CSV exports carry the parts too, at the end of each CSV row. History recorded before this update isn't split
 - You can name networks that count as metered, for a wired line or a shared hotspot that Windows doesn't mark. While the PC is on one, metered rules and Ask on metered treat the connection as metered. Settings has **Treat this network as metered** and the list, `onl metered` and the API change it too, and the status bar and `onl status` say when it's your own choice
 - Right-click an app and pick **Pin to top** to keep it above the rest of the list, with a small mark on its row. The list also remembers the column you sorted by after a restart
+- The rule form names the running programs a path or a pattern like `C:\Games\*` matches, or says that none do, so a typo shows before you save
 
 ### Changed
 - The whole app got a redesign pass, dark and light. Every dialog has the same header, rows and buttons, labels say what they do in fewer words, and speeds and sizes line up so you can compare them
