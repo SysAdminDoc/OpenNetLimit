@@ -1288,6 +1288,11 @@
                             Visibility="{Binding IsUpdateAvailable, Converter={StaticResource BoolToVisibility}}"
                             ToolTip="{loc:Loc Update_Available_Tooltip}"
                             AutomationProperties.Name="{Binding UpdateAvailableDisplay}"/>
+                    <Button Content="{Binding UpdateInstallDisplay}" Click="OnInstallUpdate" IsEnabled="{Binding CanInstallUpdate}"
+                            BorderBrush="{DynamicResource AccentBrush}"
+                            Visibility="{Binding IsUpdateAvailable, Converter={StaticResource BoolToVisibility}}"
+                            ToolTip="{loc:Loc Update_Install_Tooltip}"
+                            AutomationProperties.Name="{Binding UpdateInstallDisplay}"/>
                     <Button Content="{loc:Loc Diagnose_Button}" Click="OnMakeDiagnostics" IsEnabled="{Binding CanMakeDiagnostics}"
                             ToolTip="{loc:Loc Diagnose_Tooltip}"/>
                     <Button Content="{Binding UpdatesDisplay}" Click="OnToggleUpdates"

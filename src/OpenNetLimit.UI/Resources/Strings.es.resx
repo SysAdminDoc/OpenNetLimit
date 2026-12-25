@@ -116,7 +116,7 @@
   <data name="UpdatesDisplay" xml:space="preserve"><value>Actualizaciones: {0}</value></data>
   <data name="Updates_On" xml:space="preserve"><value>Sí</value></data>
   <data name="Updates_Off" xml:space="preserve"><value>No</value></data>
-  <data name="Updates_Tooltip" xml:space="preserve"><value>Busca una versión nueva en GitHub una vez al día. No descarga nada.</value></data>
+  <data name="Updates_Tooltip" xml:space="preserve"><value>Busca una versión nueva en GitHub una vez al día. No descarga nada hasta que selecciones Actualizar.</value></data>
   <data name="Update_Available" xml:space="preserve"><value>La versión {0} está disponible</value></data>
   <data name="Update_Available_Tooltip" xml:space="preserve"><value>Abrir la página de la versión</value></data>
   <data name="Diagnose_Button" xml:space="preserve"><value>Archivo de diagnóstico</value></data>
@@ -686,4 +686,16 @@
   <data name="Process_CountHint" xml:space="preserve"><value>{0} procesos. Abre la fila para ver cada uno.</value></data>
   <data name="Processes_Column" xml:space="preserve"><value>Proceso</value></data>
   <data name="Processes_Automation" xml:space="preserve"><value>Procesos de esta app</value></data>
+  <data name="Update_Install" xml:space="preserve"><value>Actualizar</value></data>
+  <data name="Update_Install_Tooltip" xml:space="preserve"><value>Descarga el instalador de GitHub, lo comprueba con el SHA-256 que GitHub tiene de él y lo abre. Windows pide permisos de administrador.</value></data>
+  <data name="Update_Downloading" xml:space="preserve"><value>Descargando {0} %</value></data>
+  <data name="Update_Working" xml:space="preserve"><value>Descargando la actualización de GitHub…</value></data>
+  <data name="Update_Started" xml:space="preserve"><value>El instalador de la versión {0} está abierto. Sigue sus pasos para terminar la actualización.</value></data>
+  <data name="Update_NotStarted" xml:space="preserve"><value>El instalador necesita permisos de administrador, así que no se abrió. No se cambió nada.</value></data>
+  <data name="Update_TurnedOff" xml:space="preserve"><value>Las actualizaciones están desactivadas en este PC. No se descargó nada.</value></data>
+  <data name="Update_NotNewer" xml:space="preserve"><value>La última versión en GitHub es {0}, que no es más nueva que la {1} que tienes. No se descargó nada.</value></data>
+  <data name="Update_NoCheckedSetup" xml:space="preserve"><value>La versión no incluye {0} con un SHA-256 para comprobarlo. No se descargó nada.</value></data>
+  <data name="Update_OtherAddress" xml:space="preserve"><value>GitHub apuntó a una dirección ajena a las versiones de este proyecto, así que no se instaló nada: {0}</value></data>
+  <data name="Update_Mismatch" xml:space="preserve"><value>El SHA-256 de la descarga no es el que GitHub tiene. Se eliminó y no se instaló nada.</value></data>
+  <data name="Update_Failed" xml:space="preserve"><value>La actualización no funcionó y no se cambió nada: {0}</value></data>
 </root>

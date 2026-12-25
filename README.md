@@ -68,7 +68,9 @@ Most people want the installer, the file that ends in `-setup-win-x64.exe`. It s
 
 Every download has a SHA-256 checksum file beside it. `Get-FileHash` in PowerShell shows the checksum of the file you have.
 
-Once a day the app asks GitHub whether there's a newer release. When there is, a button in the status bar takes you to it. Nothing gets downloaded. The **Updates** button in the status bar turns the check off, and setting `OPENNETLIMIT_NO_UPDATE_CHECK=1` turns it off for every user on a managed PC.
+Once a day the app asks GitHub whether there's a newer release. When there is, the status bar shows a button that takes you to it and one that says **Update**. Nothing gets downloaded until you select **Update**. Then the app gets the setup from this repository's releases, compares its SHA-256 with the one GitHub lists for that file, and opens it. Windows asks for administrator rights. A file that doesn't match is refused, and so is a version that isn't newer than yours or an address outside this repository's releases, and the app says which it was. The check proves that the file is the one GitHub holds. It can't prove who built it, because the setup isn't signed. In a terminal, `onl update` says whether there's a newer version and `onl update install` installs it.
+
+The **Updates** button in the status bar turns the daily check off. Setting `OPENNETLIMIT_NO_UPDATE_CHECK=1` turns off the check, the **Update** button and `onl update` for every user on a managed PC.
 
 ### Before you install
 

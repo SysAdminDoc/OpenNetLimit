@@ -117,7 +117,7 @@
   <data name="UpdatesDisplay" xml:space="preserve"><value>更新：{0}</value></data>
   <data name="Updates_On" xml:space="preserve"><value>开</value></data>
   <data name="Updates_Off" xml:space="preserve"><value>关</value></data>
-  <data name="Updates_Tooltip" xml:space="preserve"><value>每天在 GitHub 检查一次新版本，不会自动下载。</value></data>
+  <data name="Updates_Tooltip" xml:space="preserve"><value>每天在 GitHub 检查一次新版本。选择「更新」之前不会下载任何内容。</value></data>
   <data name="Update_Available" xml:space="preserve"><value>有新版本 {0} 可用</value></data>
   <data name="Update_Available_Tooltip" xml:space="preserve"><value>打开发布页面</value></data>
   <data name="Diagnose_Button" xml:space="preserve"><value>诊断文件</value></data>
@@ -687,4 +687,16 @@
   <data name="Process_CountHint" xml:space="preserve"><value>{0} 个进程。展开此行可查看每个进程。</value></data>
   <data name="Processes_Column" xml:space="preserve"><value>进程</value></data>
   <data name="Processes_Automation" xml:space="preserve"><value>此应用的进程</value></data>
+  <data name="Update_Install" xml:space="preserve"><value>更新</value></data>
+  <data name="Update_Install_Tooltip" xml:space="preserve"><value>从 GitHub 下载安装程序，用 GitHub 提供的 SHA-256 核对后打开。Windows 会请求管理员权限。</value></data>
+  <data name="Update_Downloading" xml:space="preserve"><value>正在下载 {0}%</value></data>
+  <data name="Update_Working" xml:space="preserve"><value>正在从 GitHub 下载更新…</value></data>
+  <data name="Update_Started" xml:space="preserve"><value>版本 {0} 的安装程序已打开。按提示操作即可完成更新。</value></data>
+  <data name="Update_NotStarted" xml:space="preserve"><value>安装程序需要管理员权限，因此没有启动。未做任何更改。</value></data>
+  <data name="Update_TurnedOff" xml:space="preserve"><value>本机已关闭更新。未下载任何内容。</value></data>
+  <data name="Update_NotNewer" xml:space="preserve"><value>GitHub 上的最新版本是 {0}，并不比你现有的 {1} 新。未下载任何内容。</value></data>
+  <data name="Update_NoCheckedSetup" xml:space="preserve"><value>该版本没有附带 SHA-256 可供核对的 {0}。未下载任何内容。</value></data>
+  <data name="Update_OtherAddress" xml:space="preserve"><value>GitHub 指向了本项目发布页以外的地址，因此未安装任何内容：{0}</value></data>
+  <data name="Update_Mismatch" xml:space="preserve"><value>下载文件的 SHA-256 与 GitHub 提供的不一致。文件已删除，未安装任何内容。</value></data>
+  <data name="Update_Failed" xml:space="preserve"><value>更新未成功，未做任何更改：{0}</value></data>
 </root>

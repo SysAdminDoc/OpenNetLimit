@@ -918,6 +918,16 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         ? LocalizationManager.Format("Update_Available", update.Version.ToString(3))
         : string.Empty;
 
+    private static readonly Version AppVersion = typeof(MainViewModel).Assembly.GetName().Version ?? new Version(0, 0, 0);
+
+    /// <summary>How much of the update is downloaded, in percent, or null when none is being installed.</summary>
+    private int? _updateDownloaded;
+    public bool CanInstallUpdate => _updateDownloaded is null;
+
+    public string UpdateInstallDisplay => _updateDownloaded is { } percent
+        ? LocalizationManager.Format("Update_Downloading", percent)
+        : LocalizationManager.Text("Update_Install");
+
     public HistoryViewModel HistoryViewModel { get; }
     public ConnectionLogViewModel ConnectionLogViewModel { get; }
     public bool IsConnectionLogActive { get; set; }
@@ -1013,8 +1023,9 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         if (_updates is null) return;
         try
         {
-            var current = typeof(MainViewModel).Assembly.GetName().Version ?? new Version(0, 0);
-            SetAvailableUpdate(await _updates.CheckAsync(current, _updateCts.Token));
+            if (CanInstallUpdate)
+                UpdateInstaller.RemoveDownloads();
+            SetAvailableUpdate(await _updates.CheckAsync(AppVersion, _updateCts.Token));
         }
         catch (OperationCanceledException)
         {
@@ -1039,6 +1050,37 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             _ = CheckForUpdateAsync();
         else
             SetAvailableUpdate(null);
+    }
+
+    /// <summary>Downloads the setup of the latest release, checks it and starts it. Only the Update button calls this.</summary>
+    public async Task InstallUpdateAsync()
+    {
+        if (!CanInstallUpdate || _updates is null)
+            return;
+        SetUpdateDownloaded(0);
+        Notice.Show(new Notice(LocalizationManager.Text("Update_Working"), Stays: true));
+        try
+        {
+            using var installer = new UpdateInstaller(_updates.DisabledByPolicy);
+            var install = new UpdateInstall(installer, setup => Process.Start(setup)?.Dispose());
+            // A report can arrive after the outcome.
+            var progress = new Progress<int>(percent => SetUpdateDownloaded(CanInstallUpdate ? null : percent));
+            Notice.Show(await install.RunAsync(AppVersion, progress, _updateCts.Token));
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            SetUpdateDownloaded(null);
+        }
+    }
+
+    private void SetUpdateDownloaded(int? percent)
+    {
+        _updateDownloaded = percent;
+        OnPropertyChanged(nameof(CanInstallUpdate));
+        OnPropertyChanged(nameof(UpdateInstallDisplay));
     }
 
     public void OpenReleasePage() => OpenPage(UpdateChecker.ReleasesPage);
@@ -1731,6 +1773,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(UploadSpeedName));
         OnPropertyChanged(nameof(UpdatesDisplay));
         OnPropertyChanged(nameof(UpdateAvailableDisplay));
+        OnPropertyChanged(nameof(UpdateInstallDisplay));
         OnProfilesAccessChanged();
         NotifyPowerWatchChanged();
         PriorityChoice.Relocalize();

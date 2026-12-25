@@ -63,6 +63,7 @@ public static class Program
                 "api-key" => await ApiKeyCommand.RunAsync(args[1..], ApiKeyCommand.Terminal.FromConsole(), SendPipeAsync),
                 "virustotal-key" => await ApiKeyCommand.RunAsync(ApiKeyCommand.VirusTotal, args[1..], ApiKeyCommand.Terminal.FromConsole(), SendPipeAsync),
                 "data" => await DataCommand.RunAsync(args[1..], DataCommand.Target.ThisPc(), Console.Out, Console.Error, SendPipeAsync),
+                "update" => await UpdateCommand.RunAsync(args[1..]),
                 "help" or "--help" or "-h" => PrintUsage(),
                 _ => NoSuchCommand(args[0])
             };
@@ -1334,6 +1335,11 @@ public static class Program
                                               API key may be left, since only a running
                                               service can remove that
 
+              update                          Say whether there's a newer version on GitHub
+              update install                  Download its setup from this project's releases,
+                                              check it against GitHub's own SHA-256 and start
+                                              it. Windows asks for administrator rights
+
             Environment:
               OPENNETLIMIT_API_URL            REST API base URL (default: http://127.0.0.1:47719)
               OPENNETLIMIT_API_KEY            API key for mutations and remote access (optional
@@ -1343,6 +1349,7 @@ public static class Program
                                               program on its port
               OPENNETLIMIT_API_TUNNEL=1       The address is a tunnel to another PC, so send the
                                               key to the program that holds the port here
+              OPENNETLIMIT_NO_UPDATE_CHECK=1  Turns update off, in the app too
             """);
         return 0;
     }

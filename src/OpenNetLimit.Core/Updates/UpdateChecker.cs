@@ -10,7 +10,8 @@ public sealed record UpdateInfo(Version Version);
 /// <summary>
 /// Asks GitHub for the latest OpenNetLimit release at most once a day. The answer is kept in a
 /// small state file, so later starts can show it without asking again, along with the switch
-/// that turns checking off. Nothing is downloaded or installed.
+/// that turns checking off. Nothing is downloaded or installed: that's <see cref="UpdateInstaller"/>,
+/// once somebody asks for it.
 /// </summary>
 public sealed class UpdateChecker
 {
@@ -22,7 +23,10 @@ public sealed class UpdateChecker
 
     public static readonly TimeSpan Interval = TimeSpan.FromDays(1);
 
+    internal static readonly ProductInfoHeaderValue UserAgent = new("OpenNetLimit-UpdateCheck", "1");
+
     private static readonly JsonSerializerOptions StateJson = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions GitHubJson = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
     private readonly HttpClient _http;
     private readonly string _stateFile;
@@ -66,12 +70,12 @@ public sealed class UpdateChecker
         {
             try
             {
-                var latest = await FetchLatestTagAsync(_http, cancellationToken);
+                var latest = await FetchLatestReleaseAsync(_http, cancellationToken);
                 state.CheckedAt = now;
-                state.LatestTag = latest;
+                state.LatestTag = latest.TagName;
                 Save(state);
             }
-            catch (Exception ex) when (ex is HttpRequestException or JsonException or KeyNotFoundException or InvalidOperationException
+            catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidOperationException
                                        || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
             {
                 Trace.TraceWarning($"The update check didn't get an answer: {ex.Message}");
@@ -81,20 +85,24 @@ public sealed class UpdateChecker
         return Newer(state.LatestTag, current);
     }
 
-    /// <summary>Asks GitHub for the latest release's tag. Throws when GitHub doesn't answer with one.</summary>
-    public static async Task<string> FetchLatestTagAsync(HttpClient http, CancellationToken cancellationToken)
+    /// <summary>What GitHub says about a release. The digest is its own checksum of the file, "sha256:...".</summary>
+    internal sealed record Release(string? TagName, IReadOnlyList<ReleaseFile>? Assets);
+
+    internal sealed record ReleaseFile(string? Name, long Size, string? Digest, string? BrowserDownloadUrl);
+
+    /// <summary>Asks GitHub for the latest release. Throws when GitHub doesn't answer with one that has a tag.</summary>
+    internal static async Task<Release> FetchLatestReleaseAsync(HttpClient http, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, LatestReleaseApi);
-        request.Headers.UserAgent.Add(new ProductInfoHeaderValue("OpenNetLimit-UpdateCheck", "1"));
+        request.Headers.UserAgent.Add(UserAgent);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         using var response = await http.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
             throw new HttpRequestException($"GitHub answered {(int)response.StatusCode}.", null, response.StatusCode);
 
         await using var body = await response.Content.ReadAsStreamAsync(cancellationToken);
-        using var document = await JsonDocument.ParseAsync(body, cancellationToken: cancellationToken);
-        var tag = document.RootElement.GetProperty("tag_name").GetString();
-        return string.IsNullOrWhiteSpace(tag) ? throw new JsonException("The release has no tag.") : tag;
+        var release = await JsonSerializer.DeserializeAsync<Release>(body, GitHubJson, cancellationToken);
+        return string.IsNullOrWhiteSpace(release?.TagName) ? throw new JsonException("The release has no tag.") : release;
     }
 
     /// <summary>Reads "v1.2.3", "1.2" or "v2.0.0-beta.1" as major.minor.patch.</summary>

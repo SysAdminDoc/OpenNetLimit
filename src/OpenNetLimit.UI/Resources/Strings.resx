@@ -116,7 +116,7 @@
   <data name="UpdatesDisplay" xml:space="preserve"><value>Updates: {0}</value></data>
   <data name="Updates_On" xml:space="preserve"><value>On</value></data>
   <data name="Updates_Off" xml:space="preserve"><value>Off</value></data>
-  <data name="Updates_Tooltip" xml:space="preserve"><value>Checks GitHub once a day for a new release. Nothing is downloaded.</value></data>
+  <data name="Updates_Tooltip" xml:space="preserve"><value>Checks GitHub once a day for a new release. Nothing is downloaded until you select Update.</value></data>
   <data name="Update_Available" xml:space="preserve"><value>Version {0} is available</value></data>
   <data name="Update_Available_Tooltip" xml:space="preserve"><value>Open the release page</value></data>
   <data name="Diagnose_Button" xml:space="preserve"><value>Diagnostics file</value></data>
@@ -686,4 +686,16 @@
   <data name="Process_CountHint" xml:space="preserve"><value>{0} processes. Open the row to see each one.</value></data>
   <data name="Processes_Column" xml:space="preserve"><value>Process</value></data>
   <data name="Processes_Automation" xml:space="preserve"><value>Processes of this app</value></data>
+  <data name="Update_Install" xml:space="preserve"><value>Update</value></data>
+  <data name="Update_Install_Tooltip" xml:space="preserve"><value>Downloads the setup from GitHub, checks it against the SHA-256 GitHub has for it and opens it. Windows asks for administrator rights.</value></data>
+  <data name="Update_Downloading" xml:space="preserve"><value>Downloading {0}%</value></data>
+  <data name="Update_Working" xml:space="preserve"><value>Downloading the update from GitHub…</value></data>
+  <data name="Update_Started" xml:space="preserve"><value>Setup for version {0} is open. Follow it to finish the update.</value></data>
+  <data name="Update_NotStarted" xml:space="preserve"><value>Setup needs administrator rights, so it didn't start. Nothing was changed.</value></data>
+  <data name="Update_TurnedOff" xml:space="preserve"><value>Updates are turned off on this PC. Nothing was downloaded.</value></data>
+  <data name="Update_NotNewer" xml:space="preserve"><value>GitHub's latest release is {0}, which isn't newer than the {1} you have. Nothing was downloaded.</value></data>
+  <data name="Update_NoCheckedSetup" xml:space="preserve"><value>The release has no {0} with a SHA-256 to check it by. Nothing was downloaded.</value></data>
+  <data name="Update_OtherAddress" xml:space="preserve"><value>GitHub pointed at an address outside this project's releases, so nothing was installed: {0}</value></data>
+  <data name="Update_Mismatch" xml:space="preserve"><value>The download's SHA-256 isn't the one GitHub has for it. It was deleted, and nothing was installed.</value></data>
+  <data name="Update_Failed" xml:space="preserve"><value>The update didn't work, and nothing was changed: {0}</value></data>
 </root>

@@ -821,6 +821,8 @@ public partial class MainWindow : Window
         _viewModel.OpenReleasePage();
     }
 
+    private async void OnInstallUpdate(object sender, RoutedEventArgs e) => await _viewModel.InstallUpdateAsync();
+
     private void OnOpenDriverGuide(object sender, RoutedEventArgs e) => _viewModel.OpenDriverGuide();
 
     private void OnTabChanged(object sender, SelectionChangedEventArgs e)
