@@ -800,18 +800,24 @@ public class QuotaConfig
             case QuotaPeriod.Weekly:
                 return today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
             case QuotaPeriod.Monthly:
-                var start = ResetDayIn(today.Year, today.Month);
-                if (start <= today)
-                    return start;
-                var lastMonth = today.AddMonths(-1);
-                return ResetDayIn(lastMonth.Year, lastMonth.Month);
+                var start = ResetDayIn(today, resetDay);
+                return start <= today ? start : ResetDayIn(today.AddMonths(-1), resetDay);
             default:
                 return today;
         }
-
-        DateOnly ResetDayIn(int year, int month) =>
-            new(year, month, Math.Clamp(resetDay, 1, DateTime.DaysInMonth(year, month)));
     }
+
+    /// <summary>The first day of the period after the one that began on <paramref name="start"/>.</summary>
+    public static DateOnly NextPeriodStart(QuotaPeriod period, int resetDay, DateOnly start) => period switch
+    {
+        QuotaPeriod.Weekly => start.AddDays(7),
+        QuotaPeriod.Monthly => ResetDayIn(start.AddMonths(1), resetDay),
+        _ => start.AddDays(1)
+    };
+
+    /// <summary>The reset day in the month <paramref name="day"/> is in, or that month's last day when it hasn't got one.</summary>
+    private static DateOnly ResetDayIn(DateOnly day, int resetDay) =>
+        new(day.Year, day.Month, Math.Clamp(resetDay, 1, DateTime.DaysInMonth(day.Year, day.Month)));
 }
 
 public class RuleSchedule

@@ -156,6 +156,7 @@ public class QuotaTracker
                     Period = state.Period,
                     PeriodStart = state.PeriodStart,
                     ResetDay = state.ResetDay,
+                    CountingSince = state.CountingSince,
                     UsedBytes = state.UsedBytes,
                     IsExceeded = state.IsExceeded,
                     UsedUpAtLimitBytes = state.UsedUpAtLimitBytes,
@@ -404,6 +405,7 @@ public class QuotaTracker
             Period = saved.Period,
             PeriodStart = saved.PeriodStart,
             ResetDay = saved.ResetDay,
+            CountingSince = saved.CountingSince,
             IsExceeded = saved.IsExceeded,
             UsedUpAtLimitBytes = saved.UsedUpAtLimitBytes,
             WarningNotified = saved.WarningNotified,
@@ -466,7 +468,7 @@ public class QuotaTracker
     private static string DisplayName(BandwidthRule rule) =>
         rule.ServiceName ?? rule.ProcessName ?? rule.ProcessPath ?? string.Empty;
 
-    private static QuotaState NewState(BandwidthRule rule, long baselineBytes, long stops, DateOnly today) => new()
+    private QuotaState NewState(BandwidthRule rule, long baselineBytes, long stops, DateOnly today) => new()
     {
         RuleId = rule.Id,
         ProcessName = DisplayName(rule),
@@ -477,6 +479,7 @@ public class QuotaTracker
         Period = rule.Quota!.Period,
         PeriodStart = rule.Quota.PeriodStartOn(today),
         ResetDay = rule.Quota.ResetDay,
+        CountingSince = _localNow(),
         Stops = stops
     };
 
@@ -513,23 +516,48 @@ public class QuotaTracker
         return usedUp;
     }
 
-    private static QuotaState CopyState(QuotaState s) => new()
+    /// <summary>
+    /// Whether the cap lasts its period at the pace so far, and when it runs out if not. Both null
+    /// until it has counted for a fifth of the period, since a busy first day says little about a
+    /// month, and once it's used up.
+    /// </summary>
+    private (bool? WillLast, DateTime? RunsOutAt) Forecast(QuotaState s)
     {
-        RuleId = s.RuleId,
-        ProcessName = s.ProcessName,
-        ProcessPath = s.ProcessPath,
-        ServiceName = s.ServiceName,
-        PublisherFilter = s.PublisherFilter,
-        LimitBytes = s.LimitBytes,
-        UsedBytes = s.UsedBytes,
-        BaselineBytes = s.BaselineBytes,
-        Period = s.Period,
-        Action = s.Action,
-        WarningPercent = s.WarningPercent,
-        IsExceeded = s.IsExceeded,
-        WarningNotified = s.WarningNotified,
-        ExceededNotified = s.ExceededNotified
-    };
+        var start = s.PeriodStart.ToDateTime(TimeOnly.MinValue);
+        var end = QuotaConfig.NextPeriodStart(s.Period, s.ResetDay, s.PeriodStart).ToDateTime(TimeOnly.MinValue);
+        // A rule added halfway through counts from then, so its use covers only the time since.
+        var since = s.CountingSince > start ? s.CountingSince : start;
+        var counted = _localNow() - since;
+        if (s.IsExceeded || s.LimitBytes <= 0 || counted < (end - start) / 5)
+            return (null, null);
+        if (s.UsedBytes * ((end - since) / counted) <= s.LimitBytes)
+            return (true, null);
+        return (false, (since + counted * ((double)s.LimitBytes / s.UsedBytes)).ToUniversalTime());
+    }
+
+    private QuotaState CopyState(QuotaState s)
+    {
+        var (willLast, runsOutAt) = Forecast(s);
+        return new()
+        {
+            RuleId = s.RuleId,
+            ProcessName = s.ProcessName,
+            ProcessPath = s.ProcessPath,
+            ServiceName = s.ServiceName,
+            PublisherFilter = s.PublisherFilter,
+            LimitBytes = s.LimitBytes,
+            UsedBytes = s.UsedBytes,
+            BaselineBytes = s.BaselineBytes,
+            Period = s.Period,
+            Action = s.Action,
+            WarningPercent = s.WarningPercent,
+            IsExceeded = s.IsExceeded,
+            WarningNotified = s.WarningNotified,
+            ExceededNotified = s.ExceededNotified,
+            WillLast = willLast,
+            RunsOutAt = runsOutAt
+        };
+    }
 
     /// <summary>
     /// Starts over every quota whose own period has ended, however late the check comes (the PC
@@ -604,6 +632,15 @@ public class QuotaState
     public bool WarningNotified { get; set; }
     public bool ExceededNotified { get; set; }
 
+    /// <summary>Whether the cap lasts the period at the pace so far. Null while it's too early to say, or once it's used up.</summary>
+    public bool? WillLast { get; set; }
+
+    /// <summary>When it runs out at the pace so far, in UTC, if it won't last.</summary>
+    public DateTime? RunsOutAt { get; set; }
+
+    /// <summary>When this count began, in local time. A new period goes on from its own start.</summary>
+    internal DateTime CountingSince { get; set; }
+
     /// <summary>The limit in force when the quota was used up. Only a higher limit lifts it.</summary>
     internal long UsedUpAtLimitBytes { get; set; }
 
@@ -660,6 +697,9 @@ public sealed record SavedQuota
 
     /// <summary>The rule's reset day then. A file from before there was one has none, which is the 1st.</summary>
     public int ResetDay { get; init; } = 1;
+
+    /// <summary>When the count began, in local time. A file from before this was saved has none, which reads as the period's start.</summary>
+    public DateTime CountingSince { get; init; }
     public long UsedBytes { get; init; }
     public bool IsExceeded { get; init; }
 

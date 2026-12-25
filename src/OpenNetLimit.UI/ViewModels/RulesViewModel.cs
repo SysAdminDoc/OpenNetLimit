@@ -912,7 +912,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 
     /// <summary>The part of a QUOTAS reply the list shows.</summary>
-    internal sealed record QuotaUsage(Guid RuleId, long UsedBytes, bool IsExceeded);
+    internal sealed record QuotaUsage(Guid RuleId, long UsedBytes, bool IsExceeded, bool? WillLast = null, DateTime? RunsOutAt = null);
 
     /// <summary>A list that didn't load, with the reply as it came so the words follow the language.</summary>
     private sealed record FailedLoad(string? Reply)
@@ -1143,8 +1143,18 @@ public sealed class RuleRow
             { Period: QuotaPeriod.Weekly } => LocalizationManager.Format("Rules_QuotaWeekly", used, limit),
             _ => LocalizationManager.Format("Rules_QuotaDaily", used, limit)
         };
-        return usage is { IsExceeded: true } ? $"{text} {LocalizationManager.Text("Rules_QuotaUsedUp")}" : text;
+        return usage switch
+        {
+            { IsExceeded: true } => $"{text} {LocalizationManager.Text("Rules_QuotaUsedUp")}",
+            { RunsOutAt: { } at } => LocalizationManager.Format("Rules_QuotaRunsOut", text, RunsOutText(at.ToLocalTime(), CultureInfo.CurrentCulture)),
+            { WillLast: true } => LocalizationManager.Format("Rules_QuotaLasts", text),
+            _ => text
+        };
     }
+
+    /// <summary>The day a data cap runs out, or the time when that's today.</summary>
+    private static string RunsOutText(DateTime at, CultureInfo culture) =>
+        at.Date == DateTime.Today ? at.ToString("t", culture) : ShortDate(DateOnly.FromDateTime(at), culture);
 }
 
 /// <summary>One line of the alerts list.</summary>

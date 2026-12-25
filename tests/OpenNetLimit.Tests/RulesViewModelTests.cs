@@ -152,6 +152,31 @@ public sealed class RulesViewModelTests : IDisposable
             shown);
     }
 
+    [Fact]
+    public async Task ADataCap_SaysWhenItWouldRunOut_OrThatItWillLast()
+    {
+        var (runsOut, lasts) = (Guid.NewGuid(), Guid.NewGuid());
+        var on = DateTime.Today.AddDays(9);
+        _replies["RULES"] = $$"""
+            [{"id":"{{runsOut}}","processName":"a","quota":{"limitBytes":1024,"period":2} },
+             {"id":"{{lasts}}","processName":"b","quota":{"limitBytes":1024,"period":2} }]
+            """;
+        _replies["QUOTAS"] = $$"""
+            [{"ruleId":"{{runsOut}}","usedBytes":512,"willLast":false,"runsOutAt":"{{on.AddHours(12).ToUniversalTime():yyyy-MM-ddTHH:mm:ssZ}}"},
+             {"ruleId":"{{lasts}}","usedBytes":512,"willLast":true,"runsOutAt":null}]
+            """;
+        var vm = Create();
+
+        await vm.RefreshAsync();
+
+        var used = LocalizationManager.Format("Rules_QuotaMonthly", ProcessViewModel.FormatTotalBytes(512), ProcessViewModel.FormatTotalBytes(1024));
+        Assert.Equal(
+            [
+                LocalizationManager.Format("Rules_QuotaRunsOut", used, RuleRow.ShortDate(DateOnly.FromDateTime(on), CultureInfo.CurrentCulture)),
+                LocalizationManager.Format("Rules_QuotaLasts", used)
+            ], vm.Rules.Select(row => row.QuotaDisplay));
+    }
+
     [Theory]
     [InlineData("en-US", "Dec 15")]
     [InlineData("es-ES", "15 de dic")]

@@ -202,6 +202,8 @@ A data cap is the rule's `quota` object:
 
 A cap keeps what it has counted when you change its `resetDay`. If the new day makes the current period start later, only the use since then stays, as far as the usage history can tell.
 
+`GET /api/v1/quotas` says whether each cap will last at the pace so far. `willLast` is `true`, or `false` with the time it would run out in `runsOutAt`, in UTC. Both are `null` until the cap has counted for a fifth of its period, and again once it's used up. A cap added halfway through a period is judged by its use since then.
+
 `activeFrom` and `activeUntil` are when a rule starts and ends. Send them with an offset (`2026-12-24T20:00:00-05:00`) or in UTC. A time without an offset counts as UTC, and they always come back in UTC. `schedule` is the hours it applies in, in the PC's own time: `{"startTime": "22:00:00", "endTime": "06:00:00", "activeDays": [5]}`, where days are numbers from 0 for Sunday, or names like `"Friday"`. Hours that run past midnight belong to the day they start on, so that one covers Friday night until 6 on Saturday morning.
 
 An alert rule needs a `thresholdBytesPerSecond` above 0. `processName` and `processPath` pick the program, and leaving both out watches every one. `direction` is `Download`, `Upload` or `Both`, and `cooldownSeconds` (300 unless you say) is how long it stays quiet after going off. `PUT` on an alert that isn't there gets `404`.

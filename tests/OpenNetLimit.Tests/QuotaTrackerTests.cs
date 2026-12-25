@@ -1247,6 +1247,7 @@ public class QuotaTrackerTests
             ProcessName = "curl",
             Period = QuotaPeriod.Weekly,
             PeriodStart = new DateOnly(2026, 11, 9),
+            CountingSince = Sunday,
             UsedBytes = 1500,
             IsExceeded = true,
             UsedUpAtLimitBytes = 1000,
@@ -1513,6 +1514,46 @@ public class QuotaTrackerTests
         ruleEngine.UpdateRule(moved);
         tracker.Update();
         return (tracker, moved, monitor);
+    }
+
+    [Fact]
+    public void AfterAFifthOfThePeriod_ACapSaysWhetherItWillLast()
+    {
+        var ruleEngine = new RuleEngine();
+        var monitor = new TrafficMonitor();
+        var fast = MonthlyRule(15);
+        var slow = MonthlyRule(15);
+        slow.ProcessName = "slow";
+        ruleEngine.AddRule(fast);
+        ruleEngine.AddRule(slow);
+        var now = Day("2026-12-15 00:00");
+        var tracker = new QuotaTracker(ruleEngine, monitor, () => 0, () => now);
+        tracker.Update();
+        (bool?, DateTime?) Said(BandwidthRule rule) => tracker.GetQuotaState(rule.Id) is { } state
+            ? (state.WillLast, state.RunsOutAt?.ToLocalTime()) : default;
+
+        // 6 of 31 days in, with 60% of one cap gone and 6% of the other.
+        monitor.RecordBytes(1, "curl", 600, false);
+        monitor.RecordBytes(2, "slow", 60, false);
+        now = Day("2026-12-21 00:00");
+        tracker.Update();
+        Assert.Equal((null, null), Said(fast));
+
+        now = Day("2026-12-24 00:00");
+        Assert.Equal((false, Day("2026-12-30 00:00")), Said(fast));
+        Assert.Equal((true, null), Said(slow));
+
+        // One added now is judged by its use from here on, and a restart doesn't change that.
+        var late = MonthlyRule(15);
+        late.ProcessName = "slow";
+        ruleEngine.AddRule(late);
+        tracker.Update();
+        monitor.RecordBytes(2, "slow", 500, false);
+        now = Day("2026-12-30 00:00");
+        tracker.Update();
+        Assert.Equal((null, null), Said(late));
+        var restarted = Restarted(late, tracker.SaveStates(), 0, Day("2027-01-03 00:00")).GetQuotaState(late.Id)!;
+        Assert.Equal((false, Day("2027-01-13 00:00")), (restarted.WillLast, restarted.RunsOutAt?.ToLocalTime()));
     }
 
     [Fact]

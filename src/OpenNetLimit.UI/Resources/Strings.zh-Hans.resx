@@ -718,4 +718,6 @@
   <data name="Rules_EnginePaused" xml:space="preserve"><value>引擎已暂停，恢复之前不会限速或封禁任何程序。「状态」列显示恢复后每条规则的作用。</value></data>
   <data name="Settings_TextSize" xml:space="preserve"><value>文字大小</value></data>
   <data name="Settings_TextSizeHint" xml:space="preserve"><value>在你选择之前，会跟随 Windows「辅助功能」设置中的文本大小。</value></data>
+  <data name="Rules_QuotaRunsOut" xml:space="preserve"><value>{0}，预计 {1} 用完</value></data>
+  <data name="Rules_QuotaLasts" xml:space="preserve"><value>{0}，预计够用</value></data>
 </root>
