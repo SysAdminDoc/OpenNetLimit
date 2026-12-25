@@ -47,6 +47,7 @@
 - A domain rule now holds for a browser that has secure DNS on. When no lookup named a connection, the rule goes by the site name an HTTPS connection starts with. It works over TCP only, so QUIC (HTTP/3) and sites with Encrypted Client Hello still need secure DNS off
 - Settings can save your whole setup to one file and bring it back, on this PC or another. That covers rules, alerts, profiles, the whole-PC limit, auto-pause, Ask mode and metered networks. Keys, webhook addresses and history stay out of it. Restoring checks the whole file before it changes anything, and **Undo** puts things back. `onl backup` and `onl restore` do the same, and `onl restore --preview` says what would change
 - **Follow the line's speed** in the Set limit window (or `onl pc-limit set --follow-line`) lets the whole-PC limit come down when a line like LTE or Starlink slows and climb back when it recovers, never past what you set or under a fifth of it. It's off by default. While it's on, the service sends small pings to 1.1.1.1 to notice
+- **Speeds on top** in the tray menu (or a box in Settings) opens a small window with the download and upload speeds that stays above other windows. It doesn't take focus, follows the theme and units, opens where you last dragged it and comes back at the next start if you left it open
 
 ### Changed
 - The whole app got a redesign pass, dark and light. Every dialog has the same header, rows and buttons, labels say what they do in fewer words, and speeds and sizes line up so you can compare them
