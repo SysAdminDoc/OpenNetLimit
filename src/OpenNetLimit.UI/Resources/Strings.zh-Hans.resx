@@ -107,7 +107,7 @@
   <data name="Status_ServiceNotInstalled" xml:space="preserve"><value>服务未安装</value></data>
   <data name="Status_ServiceNotInstalled_Detail" xml:space="preserve"><value>请用 OpenNetLimit 安装程序安装服务；若使用 ZIP 版，请在该目录以管理员身份打开 PowerShell 运行 Install-Service.ps1。</value></data>
   <data name="Status_ServiceNotRunning" xml:space="preserve"><value>服务未运行</value></data>
-  <data name="Status_ServiceNotRunning_Detail" xml:space="preserve"><value>服务已安装但已停止。请以管理员身份打开 PowerShell 执行：Start-Service OpenNetLimit</value></data>
+  <data name="Status_ServiceNotRunning_Detail" xml:space="preserve"><value>服务已安装但已停止。请选择「启动服务」，或在 services.msc 中启动 OpenNetLimit。</value></data>
   <data name="StatusBar_ActiveRules" xml:space="preserve"><value>生效规则：{0}</value></data>
   <data name="StatusBar_Automation" xml:space="preserve"><value>状态栏</value></data>
   <data name="StatusBar_RecentAlerts" xml:space="preserve"><value>最近告警：{0}</value></data>
@@ -659,4 +659,11 @@
   <data name="History_RemovesBoth" xml:space="preserve"><value>下次清理（{2} 之后）会删除超过 {0} 天的每小时明细和超过 {1} 天的每日总量。</value></data>
   <data name="History_Restored" xml:space="preserve"><value>流量历史的保留时间已恢复原样，没有删除任何数据。</value></data>
   <data name="History_RestoredLate" xml:space="preserve"><value>流量历史的保留时间已恢复原样，但 {0} 的清理已删除较早的部分。</value></data>
+  <data name="Action_StartService" xml:space="preserve"><value>启动服务</value></data>
+  <data name="Action_StartServiceHint" xml:space="preserve"><value>启动 OpenNetLimit 服务。Windows 会先请求管理员权限。</value></data>
+  <data name="ServiceStart_Working" xml:space="preserve"><value>正在启动服务…</value></data>
+  <data name="ServiceStart_Done" xml:space="preserve"><value>服务正在运行。</value></data>
+  <data name="ServiceStart_Failed" xml:space="preserve"><value>服务未能启动。Windows 提示：{0}</value></data>
+  <data name="ServiceStart_Stopped" xml:space="preserve"><value>服务启动后又停止了，但没有说明原因。请查看 C:\ProgramData\OpenNetLimit\last-error.txt。</value></data>
+  <data name="ServiceStart_NoAnswer" xml:space="preserve"><value>服务已启动，但尚未响应。如果一直没有响应，请查看 C:\ProgramData\OpenNetLimit\last-error.txt。</value></data>
 </root>

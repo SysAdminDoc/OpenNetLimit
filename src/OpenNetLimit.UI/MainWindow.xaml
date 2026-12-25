@@ -133,6 +133,12 @@
             <DockPanel>
                 <TextBlock DockPanel.Dock="Left" Text="{Binding StatusGlyph}" Style="{StaticResource Glyph}"
                            Foreground="{Binding StatusColor}" Margin="0,0,12,0"/>
+                <Button DockPanel.Dock="Right" x:Name="StartServiceButton" Content="{loc:Loc Action_StartService}"
+                        Style="{StaticResource CompactButton}" Margin="12,0,0,0" Height="26" MinHeight="26" Padding="10,2"
+                        VerticalAlignment="Center" Click="OnStartService"
+                        IsEnabled="{Binding CanStartService}"
+                        Visibility="{Binding OffersServiceStart, Converter={StaticResource BoolToVisibility}}"
+                        ToolTip="{loc:Loc Action_StartServiceHint}"/>
                 <TextBlock Text="{Binding StatusDetail}" TextWrapping="Wrap" VerticalAlignment="Center"
                            loc:Announce.Text="{Binding StatusDetail}"/>
             </DockPanel>

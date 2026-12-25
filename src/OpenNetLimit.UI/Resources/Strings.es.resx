@@ -106,7 +106,7 @@
   <data name="Status_ServiceNotInstalled" xml:space="preserve"><value>Servicio no instalado</value></data>
   <data name="Status_ServiceNotInstalled_Detail" xml:space="preserve"><value>Instálalo con el instalador de OpenNetLimit. Si usas el ZIP, ejecuta Install-Service.ps1 desde PowerShell como administrador en esa carpeta.</value></data>
   <data name="Status_ServiceNotRunning" xml:space="preserve"><value>El servicio no se está ejecutando</value></data>
-  <data name="Status_ServiceNotRunning_Detail" xml:space="preserve"><value>El servicio está instalado pero detenido. Inícialo desde PowerShell como administrador con: Start-Service OpenNetLimit</value></data>
+  <data name="Status_ServiceNotRunning_Detail" xml:space="preserve"><value>El servicio está instalado pero detenido. Selecciona Iniciar servicio o inicia OpenNetLimit en services.msc.</value></data>
   <data name="StatusBar_ActiveRules" xml:space="preserve"><value>Reglas activas: {0}</value></data>
   <data name="StatusBar_Automation" xml:space="preserve"><value>Barra de estado</value></data>
   <data name="StatusBar_RecentAlerts" xml:space="preserve"><value>Alertas recientes: {0}</value></data>
@@ -658,4 +658,11 @@
   <data name="History_RemovesBoth" xml:space="preserve"><value>La próxima limpieza, después del {2}, eliminará el detalle por hora de más de {0} días y los totales diarios de más de {1} días.</value></data>
   <data name="History_Restored" xml:space="preserve"><value>El historial de tráfico se guarda tanto tiempo como antes. No se eliminó nada.</value></data>
   <data name="History_RestoredLate" xml:space="preserve"><value>El historial de tráfico se guarda tanto tiempo como antes, pero la limpieza del {0} ya había eliminado la parte más antigua.</value></data>
+  <data name="Action_StartService" xml:space="preserve"><value>Iniciar servicio</value></data>
+  <data name="Action_StartServiceHint" xml:space="preserve"><value>Inicia el servicio de OpenNetLimit. Antes, Windows pide permisos de administrador.</value></data>
+  <data name="ServiceStart_Working" xml:space="preserve"><value>Iniciando el servicio…</value></data>
+  <data name="ServiceStart_Done" xml:space="preserve"><value>El servicio se está ejecutando.</value></data>
+  <data name="ServiceStart_Failed" xml:space="preserve"><value>El servicio no se inició. Windows dice: {0}</value></data>
+  <data name="ServiceStart_Stopped" xml:space="preserve"><value>El servicio se inició y volvió a detenerse sin decir por qué. Consulta C:\ProgramData\OpenNetLimit\last-error.txt.</value></data>
+  <data name="ServiceStart_NoAnswer" xml:space="preserve"><value>El servicio se inició, pero todavía no responde. Si eso no cambia, consulta C:\ProgramData\OpenNetLimit\last-error.txt.</value></data>
 </root>

@@ -17,7 +17,8 @@ public sealed record ServiceStatusView(
     string? DetailKey = null,
     string? Detail = null,
     bool Paused = false,
-    ServiceProblem? Problem = null)
+    ServiceProblem? Problem = null,
+    bool CanStart = false)
 {
     public string ResolveText() => Text ?? LocalizationManager.Text(TextKey);
 
@@ -89,7 +90,8 @@ public sealed class ServiceStatusTracker
                          !string.Equals(clientError, PipeClientNotRunning, StringComparison.OrdinalIgnoreCase);
         Set(new ServiceStatusView(ConnectionState.Error, "Status_ServiceNotRunning",
             Text: ownWording ? clientError : null,
-            DetailKey: "Status_ServiceNotRunning_Detail"));
+            DetailKey: "Status_ServiceNotRunning_Detail",
+            CanStart: true));
     }
 
     /// <summary>Applies a STATUS reply. Null means the service answered but gave no usable status.</summary>

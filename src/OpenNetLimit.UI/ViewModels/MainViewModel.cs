@@ -167,6 +167,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     private readonly ServiceStatusTracker _statusTracker = new();
+    internal ServiceStatusTracker StatusTracker => _statusTracker;
 
     private string _statusText = LocalizationManager.Text("Status_Disconnected");
     public string StatusText
@@ -191,6 +192,63 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public bool HasStatusDetail => !string.IsNullOrEmpty(StatusDetail);
+
+    /// <summary>The service is installed and stopped, so the strip offers to start it.</summary>
+    public bool OffersServiceStart => _statusTracker.Current.CanStart;
+    public bool CanStartService => OffersServiceStart && !_startingService;
+    private bool _startingService;
+
+    internal Func<ProcessStartInfo, Task<int?>> RunElevated { get; set; } = ServiceStart.RunAsync;
+    internal Func<Task<int?>> ReadServiceStopCode { get; set; } = ServiceStart.ReadStopCodeAsync;
+
+    /// <summary>
+    /// Starts the service as administrator and says how it went: that it answers, or why Windows
+    /// didn't start it, in Windows' own words. The usual reconnecting finds the service.
+    /// </summary>
+    public async Task StartServiceAsync()
+    {
+        if (!CanStartService)
+            return;
+        _startingService = true;
+        OnPropertyChanged(nameof(CanStartService));
+        var starting = new Notice(LocalizationManager.Text("ServiceStart_Working"), Stays: true);
+        Notice.Show(starting);
+        try
+        {
+            if (await RunElevated(ServiceStart.BuildStartInfo()) is not { } exitCode)
+                Notice.Withdraw(starting);
+            else if (exitCode is not (0 or ServiceStart.AlreadyRunning))
+                ShowError(LocalizationManager.Format("ServiceStart_Failed", new Win32Exception(exitCode).Message));
+            else
+                Notice.Show(await WaitForServiceAsync());
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            ShowError(LocalizationManager.Format("ServiceStart_Failed", ex.Message));
+        }
+        finally
+        {
+            _startingService = false;
+            OnPropertyChanged(nameof(CanStartService));
+        }
+    }
+
+    /// <summary>Windows says a service started before it has done anything, and it can still stop right after.</summary>
+    private async Task<Notice> WaitForServiceAsync()
+    {
+        var started = Stopwatch.StartNew();
+        while (!IsServiceConnected)
+        {
+            if (await ReadServiceStopCode() is { } stopCode)
+                return new Notice(stopCode == 0
+                    ? LocalizationManager.Text("ServiceStart_Stopped")
+                    : LocalizationManager.Format("ServiceStart_Failed", new Win32Exception(stopCode).Message), IsError: true);
+            if (started.Elapsed > ServiceStart.AnswerTimeout)
+                return new Notice(LocalizationManager.Text("ServiceStart_NoAnswer"), IsError: true);
+            await Task.Delay(TimeSpan.FromSeconds(1));
+        }
+        return new Notice(LocalizationManager.Text("ServiceStart_Done"));
+    }
 
     /// <summary>
     /// That Windows is going to block the driver, for as long as limits still work. A pause or an
@@ -1675,6 +1733,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         UpdateServiceConnected();
         OnPropertyChanged(nameof(StatusGlyph));
+        OnPropertyChanged(nameof(OffersServiceStart));
+        OnPropertyChanged(nameof(CanStartService));
         StatusText = status.ResolveText();
         StatusDetail = status.ResolveDetail();
         StatusColor = status.Paused

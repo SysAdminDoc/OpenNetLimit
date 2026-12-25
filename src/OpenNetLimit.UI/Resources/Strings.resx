@@ -106,7 +106,7 @@
   <data name="Status_ServiceNotInstalled" xml:space="preserve"><value>Service not installed</value></data>
   <data name="Status_ServiceNotInstalled_Detail" xml:space="preserve"><value>Install it with the OpenNetLimit setup. If you use the ZIP, run Install-Service.ps1 from an administrator PowerShell in that folder.</value></data>
   <data name="Status_ServiceNotRunning" xml:space="preserve"><value>Service not running</value></data>
-  <data name="Status_ServiceNotRunning_Detail" xml:space="preserve"><value>The service is installed but stopped. Start it from an administrator PowerShell with: Start-Service OpenNetLimit</value></data>
+  <data name="Status_ServiceNotRunning_Detail" xml:space="preserve"><value>The service is installed but stopped. Select Start service, or start OpenNetLimit in services.msc.</value></data>
   <data name="StatusBar_ActiveRules" xml:space="preserve"><value>Active rules: {0}</value></data>
   <data name="StatusBar_Automation" xml:space="preserve"><value>Status bar</value></data>
   <data name="StatusBar_RecentAlerts" xml:space="preserve"><value>Recent alerts: {0}</value></data>
@@ -658,4 +658,11 @@
   <data name="History_RemovesBoth" xml:space="preserve"><value>The next cleanup, after {2}, removes hourly detail older than {0} days and daily totals older than {1} days.</value></data>
   <data name="History_Restored" xml:space="preserve"><value>Traffic history is kept as long as before. Nothing was removed.</value></data>
   <data name="History_RestoredLate" xml:space="preserve"><value>Traffic history is kept as long as before, but the cleanup at {0} had already removed the older part.</value></data>
+  <data name="Action_StartService" xml:space="preserve"><value>Start service</value></data>
+  <data name="Action_StartServiceHint" xml:space="preserve"><value>Starts the OpenNetLimit service. Windows asks for administrator rights first.</value></data>
+  <data name="ServiceStart_Working" xml:space="preserve"><value>Starting the service…</value></data>
+  <data name="ServiceStart_Done" xml:space="preserve"><value>The service is running.</value></data>
+  <data name="ServiceStart_Failed" xml:space="preserve"><value>The service didn't start. Windows says: {0}</value></data>
+  <data name="ServiceStart_Stopped" xml:space="preserve"><value>The service started and stopped again without saying why. Look in C:\ProgramData\OpenNetLimit\last-error.txt.</value></data>
+  <data name="ServiceStart_NoAnswer" xml:space="preserve"><value>The service started but hasn't answered yet. If that doesn't change, look in C:\ProgramData\OpenNetLimit\last-error.txt.</value></data>
 </root>
