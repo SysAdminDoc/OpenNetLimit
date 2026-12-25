@@ -56,6 +56,8 @@ public partial class RuleEditorDialog : Window
         if (!countriesWork)
             CountryHintText.Text = LocalizationManager.JoinSentences([LocalizationManager.Text("RuleEditor_CountryHint"), LocalizationManager.Text("RuleEditor_CountryOff")]);
         Title = HeaderTitle.Text = LocalizationManager.Text(original is null ? "RuleEditor_AddTitle" : "RuleEditor_EditTitle");
+        // The main button names what it does: a new rule is added, an existing one saved.
+        SaveButton.Content = LocalizationManager.Text(original is null ? "Rules_Add" : "Action_Save");
 
         EditorChoices.Fill(ActionCombo,
             (RuleAction.Limit, "Rules_ActionLimit"), (RuleAction.Block, "Rules_ActionBlock"), (RuleAction.Allow, "Rules_ActionAllow"));

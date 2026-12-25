@@ -96,7 +96,7 @@
   <data name="Status_Connected" xml:space="preserve"><value>Connected</value></data>
   <data name="Status_Connecting" xml:space="preserve"><value>Connecting…</value></data>
   <data name="Status_Disconnected" xml:space="preserve"><value>Disconnected</value></data>
-  <data name="Status_EngineFailed" xml:space="preserve"><value>Failed to start</value></data>
+  <data name="Status_EngineFailed" xml:space="preserve"><value>Couldn't start</value></data>
   <data name="Status_EngineFailed_Detail" xml:space="preserve"><value>The service is running but couldn't start packet filtering. Details are in C:\ProgramData\OpenNetLimit\last-error.txt.</value></data>
   <data name="Status_Paused" xml:space="preserve"><value>Paused</value></data>
   <data name="Status_Paused_Detail" xml:space="preserve"><value>Packet filtering is off and the WinDivert driver is unloaded. Click Resume above or use the tray menu.</value></data>

@@ -370,6 +370,29 @@ public sealed class SettingsAndUnitsTests
     }
 
     [Fact]
+    public void TheEditors_NameWhatTheirMainButtonDoes()
+    {
+        WpfApp.Run(() =>
+        {
+            var added = new RuleEditorDialog(null, _ => Task.FromResult<string?>(null));
+            var edited = new RuleEditorDialog(new BandwidthRule { Name = "steam", ProcessName = "steam" }, _ => Task.FromResult<string?>(null));
+            var newAlert = new AlertEditorDialog(null, _ => Task.FromResult<string?>(null));
+            try
+            {
+                Assert.Equal(LocalizationManager.Text("Rules_Add"), added.SaveButton.Content);
+                Assert.Equal(LocalizationManager.Text("Action_Save"), edited.SaveButton.Content);
+                Assert.Equal(LocalizationManager.Text("Alerts_Add"), newAlert.SaveButton.Content);
+            }
+            finally
+            {
+                added.Close();
+                edited.Close();
+                newAlert.Close();
+            }
+        });
+    }
+
+    [Fact]
     public void DiagnoseBundle_PreservesBooleanApiKeyConfigured_WhileRedactingStringApiKey()
     {
         var raw = """{"apiKeyConfigured":true,"apiKey":"super-secret-value","virusTotalConfigured":false}""";

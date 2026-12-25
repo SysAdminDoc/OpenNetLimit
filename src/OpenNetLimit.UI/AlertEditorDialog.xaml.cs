@@ -26,6 +26,7 @@ public partial class AlertEditorDialog : Window
         ThresholdUnitText.Text = DisplayUnits.InputUnitLabel(_rateUnit);
         ThresholdBox.TextChanged += (_, _) => EditorChoices.ShowOtherUnit(ThresholdBox, ThresholdUnitText, ThresholdOtherText, _rateUnit);
         Title = HeaderTitle.Text = LocalizationManager.Text(original is null ? "AlertEditor_AddTitle" : "AlertEditor_EditTitle");
+        SaveButton.Content = LocalizationManager.Text(original is null ? "Alerts_Add" : "Action_Save");
 
         EditorChoices.Fill(DirectionCombo,
             (RuleDirection.Download, "Alerts_Download"), (RuleDirection.Upload, "Alerts_Upload"), (RuleDirection.Both, "Alerts_Both"));
