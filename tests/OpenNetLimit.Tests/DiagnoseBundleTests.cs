@@ -343,7 +343,8 @@ public sealed class DiagnoseBundleTests : IDisposable
                 : $"SERVICE_NAME: OpenNetLimit\n        BINARY_PATH_NAME   : \"{Path.Combine(serviceFolder, "OpenNetLimit.Service.exe")}\"\n        SERVICE_START_NAME : LocalSystem\n"),
             ServiceEvents = _ => Task.FromResult(
                 "Event[0]:\n  Source: OpenNetLimit\n  Computer: DESKTOP-SECRET1\n  User: S-1-5-21-1111111111-2222222222-3333333333-1001\n"
-                + "  Description:\nREST call from 203.0.113.9 refused, apiKey=abc123\n"),
+                + "  Description:\nREST call from 203.0.113.9 refused, apiKey=abc123\n"
+                + "Event[1]:\n  Source: OpenNetLimit\n  User: S-1-12-1-4444444444-555555555-666666666-777777777\n"),
             DriverBlocks = _ => Task.FromResult(DriverBlockEventsTests.Recorded(
                 DriverBlockEventsTests.PolicyEvent(3077, "{8f9cb695-5d48-48d6-a329-7202b44607e3}", "x", DevicePath.FromAny(driver)),
                 DriverBlockEventsTests.SignatureEvent())),
@@ -384,6 +385,7 @@ public sealed class DiagnoseBundleTests : IDisposable
             Assert.DoesNotContain("abc123", text);
             Assert.DoesNotContain("DESKTOP-SECRET1", text);
             Assert.DoesNotContain("S-1-5-21-1111111111", text);
+            Assert.DoesNotContain("S-1-12-1-4444444444", text);
             Assert.DoesNotContain("Bob", text);
             if (_tempDir.StartsWith(@"C:\Users\", StringComparison.OrdinalIgnoreCase))
                 Assert.DoesNotContain(_tempDir, text, StringComparison.OrdinalIgnoreCase);

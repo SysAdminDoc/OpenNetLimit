@@ -200,7 +200,7 @@ public static partial class DiagnoseBundle
             if (File.Exists(localRules))
             {
                 try { rulesJson = await File.ReadAllTextAsync(localRules, ct); }
-                catch (Exception ex) { warnings.Add($"Could not read {Path.GetFileName(localRules)}: {ex.Message}"); }
+                catch (Exception ex) { warnings.Add($"Could not read {Path.GetFileName(localRules)}: {RedactText(ex.Message)}"); }
             }
         }
         if (rulesJson is not null)
@@ -292,7 +292,7 @@ public static partial class DiagnoseBundle
         result = UserProfilePathRegex().Replace(result, "$1<user>");
         // An event log entry names the PC, and an account by name or by SID
         result = ComputerLineRegex().Replace(result, "$1[REDACTED-PC]");
-        result = AccountSidRegex().Replace(result, "S-1-5-21-[REDACTED]");
+        result = AccountSidRegex().Replace(result, "$1-[REDACTED]");
         result = RedactThisPc(result);
         // Redact IPv4 addresses (validating 0..255 octets so Windows build numbers like 10.0.26100.2605 stay intact)
         result = Ipv4Regex().Replace(result, match =>
@@ -950,8 +950,9 @@ public static partial class DiagnoseBundle
     [GeneratedRegex(@"(?im)^([ \t]*Computer:[ \t]*)[^\r\n]+")]
     private static partial Regex ComputerLineRegex();
 
-    // A user or group SID from a PC or domain, which carries that PC's or domain's own number.
-    [GeneratedRegex(@"(?i)\bS-1-5-21(?:-\d+)+")]
+    // A user or group SID from a PC or domain (S-1-5-21), which carries that PC's or domain's own
+    // number, or from a work or school account (S-1-12-1), which is that person's own.
+    [GeneratedRegex(@"(?i)\b(S-1-(?:5-21|12-1))(?:-\d+)+")]
     private static partial Regex AccountSidRegex();
 
     [GeneratedRegex(@"(?i)^(.+?\.(?:exe|sys|dll))(?:\s|$)")]
