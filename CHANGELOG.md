@@ -104,6 +104,7 @@
 - A program on this PC that keeps sending a wrong API key no longer locks out the right one. Wrong keys still get `429`, and callers on other PCs are locked out as before
 - Traffic the service couldn't write to the history, because the disk was full or the file was in use, is kept and saved with the next write that works, in the hour it moved. If that goes on for days, `onl status` says which hours were lost
 - If the traffic history can't be opened when the service starts, the service keeps trying and picks it up within a minute of the file opening. History used to stay off until a restart. What's counted in the meantime is kept
+- `onl rules explain` and the Rules tab say when the engine is paused. They named the rule that decides while nothing was being limited. Now they say nothing is limited until the engine resumes, and which rule would decide then
 
 ## 1.2.0 (2026-12-21)
 
