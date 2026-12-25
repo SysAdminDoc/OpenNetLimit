@@ -12,8 +12,13 @@ public interface ITrafficMonitor
     /// The same moment by <see cref="Environment.TickCount64"/>, when the caller read it. Setting
     /// the clock doesn't move the tick count, so the name is told old from new by it when it can be.
     /// </param>
+    /// <param name="scope">
+    /// The side of the network the bytes crossed (<see cref="PcLimitScope.ScopeOf"/>).
+    /// <see cref="TrafficScope.All"/> is traffic that never left the PC: it shows in the speed and
+    /// counts in no total, history or data cap.
+    /// </param>
     void RecordBytes(uint processId, string processName, int byteCount, bool isUpload, string? processPath = null,
-        DateTime? namedAt = null, long? namedAtTickMs = null);
+        DateTime? namedAt = null, long? namedAtTickMs = null, TrafficScope scope = TrafficScope.Internet);
 
     /// <summary>Counts bytes that crossed the internet line, whichever program they belong to, for the highest speed seen.</summary>
     void RecordInternetBytes(int byteCount, bool isUpload) { }

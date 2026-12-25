@@ -547,6 +547,26 @@ public class WinDivertInterceptorTests
     }
 
     [Fact]
+    public void APacketThatNeverLeavesThePc_ShowsInTheSpeed_AndInNoTotal()
+    {
+        var flows = new FlowTracker();
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Tcp, Pc, 50123, Pc, 8080), 4242, "game", null);
+        using var monitor = new TrafficMonitor(TimeSpan.FromSeconds(1), null, sampleOnTimer: false, tickMs: () => 0);
+        using var interceptor = new WinDivertInterceptor(flows, new ProcessRateLimiter(), new RuleEngine(), monitor,
+            new DriverPreflightTests.FakeDriverService(), new FakeServiceHosts());
+        var samePc = Network(outbound: true);
+        samePc.Loopback = true;
+
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4Tcp(Pc, 50123, Pc, 8080, 1400), samePc));
+        monitor.SampleRates();
+
+        // The history takes TakeUsage, and a data cap sums GetUsageTotals.
+        Assert.Equal(0, monitor.TakeUsage().TotalBytesSent);
+        Assert.Equal(0, Assert.Single(monitor.GetUsageTotals()).TotalBytesSent);
+        Assert.Equal(1400, Assert.Single(monitor.GetAllProcesses()).CurrentUploadBytesPerSecond);
+    }
+
+    [Fact]
     public void APacketNoProgramOwns_LeavesLookupsAcksAndTheLocalNetworkFree()
     {
         using var monitor = NewMonitor();

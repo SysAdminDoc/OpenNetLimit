@@ -216,7 +216,7 @@ A data cap is the rule's `quota` object:
 
 | Field | Meaning |
 |---|---|
-| `limitBytes` | How much the rule's traffic may use in one period, in bytes, both directions together |
+| `limitBytes` | How much the rule's traffic may use in one period, in bytes, both directions together. What one program on the PC sends to another isn't counted |
 | `period` | `Daily`, `Weekly` (from Monday) or `Monthly` |
 | `resetDay` | The day of the month a `Monthly` cap starts over on, from 1 to 31. In a shorter month, 29 to 31 mean its last day. It's 1 when you leave it out, and other periods ignore it. Anything outside 1 to 31 gets `400`. |
 | `onExceeded` | `Block`, `WarnOnly`, or `Throttle` with a `throttleBytesPerSecond` above 0 |

@@ -133,13 +133,16 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     }
 
     public void RecordBytes(uint processId, string processName, int byteCount, bool isUpload, string? processPath = null,
-        DateTime? namedAt = null, long? namedAtTickMs = null)
+        DateTime? namedAt = null, long? namedAtTickMs = null, TrafficScope scope = TrafficScope.Internet)
     {
         var counter = _counters.GetOrAdd(processId, _ => new TrafficCounter());
         if (isUpload)
             Interlocked.Add(ref counter.UploadBytes, byteCount);
         else
             Interlocked.Add(ref counter.DownloadBytes, byteCount);
+        // The speed is all that shows what one program on the PC sends another.
+        if (scope == TrafficScope.All)
+            byteCount = 0;
 
         if (!_processes.TryGetValue(processId, out var info))
         {

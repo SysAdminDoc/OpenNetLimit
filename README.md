@@ -151,7 +151,7 @@ The **Rules** tab lists every rule the service applies, and the box above the li
 
 ### Check traffic history
 
-Open **History**, pick an app or keep **All apps**, then switch between the last 24 hours, 7, 30 and 90 days, and 12 months. **Export** saves what the chart shows as a CSV file with times in your time zone. Data stays in `%ProgramData%\OpenNetLimit\traffic.db`.
+Open **History**, pick an app or keep **All apps**, then switch between the last 24 hours, 7, 30 and 90 days, and 12 months. **Export** saves what the chart shows as a CSV file with times in your time zone. Data stays in `%ProgramData%\OpenNetLimit\traffic.db`. What one program on the PC sends to another, like a web server you're testing, shows in the app's speed. It isn't added to its totals, the history or a data cap, since none of it left the machine.
 
 History is kept for 90 days unless you change that in **Settings**. The hour-by-hour detail can stay from 30 to 365 days. Daily totals take far less room and can stay from 90 days to always, and once they're kept longer than 90 days, **12 months** can be picked. If you choose to keep less, a line in the app says what will be removed and when, and **Undo** puts it back until then.
 
