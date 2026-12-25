@@ -37,6 +37,7 @@
 - The Ask window starts on the duration you picked last time, and remembers it after a restart
 - A rule can carry a note of up to 500 characters, set in the rule form, with `onl rules add --note` or through the API. The Rules tab shows it in its own column while any rule has one, the filter box searches it, and it goes through export and import. `onl diagnose` always leaves it out
 - The speeds at the top of the window are the internet's, with the local network's part under each, and the History tab says how much of a range was internet use and how much stayed on the local network. `GET /api/v1/snapshot`, the stats replies and both CSV exports carry the parts too, at the end of each CSV row. History recorded before this update isn't split
+- You can name networks that count as metered, for a wired line or a shared hotspot that Windows doesn't mark. While the PC is on one, metered rules and Ask on metered treat the connection as metered. Settings has **Treat this network as metered** and the list, `onl metered` and the API change it too, and the status bar and `onl status` say when it's your own choice
 
 ### Changed
 - The whole app got a redesign pass, dark and light. Every dialog has the same header, rows and buttons, labels say what they do in fewer words, and speeds and sizes line up so you can compare them
