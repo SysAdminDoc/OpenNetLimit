@@ -66,6 +66,12 @@ internal sealed class TcpState
     /// <summary>The app was seen opening it, and whether its name turned up hasn't been looked at yet.</summary>
     public bool NameUnchecked { get; set; }
 
+    /// <summary>Reads the first data the app sends for the host name in it. Null once that's done.</summary>
+    public TlsHello? Hello { get; set; } = new();
+
+    /// <summary>The host name the app's TLS hello asked for, when no lookup had given the address one by then.</summary>
+    public IReadOnlyList<string>? HelloNames { get; set; }
+
     /// <summary>The number the far end's last reset went out with, and when by the tick count.</summary>
     public uint AnsweredWith { get; set; }
     public long AnsweredAtMs { get; set; }

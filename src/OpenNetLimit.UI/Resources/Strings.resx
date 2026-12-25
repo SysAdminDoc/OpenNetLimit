@@ -420,7 +420,7 @@
   <data name="RuleEditor_ProtocolLabel" xml:space="preserve"><value>Protocol</value></data>
   <data name="RuleEditor_ProtocolAny" xml:space="preserve"><value>Any</value></data>
   <data name="RuleEditor_DomainLabel" xml:space="preserve"><value>Domain</value></data>
-  <data name="RuleEditor_DomainHint" xml:space="preserve"><value>A host name, or a pattern like *.example.com. A browser with secure DNS on looks names up privately, so turn that off in the browser or use the rule without a domain.</value></data>
+  <data name="RuleEditor_DomainHint" xml:space="preserve"><value>A host name, or a pattern like *.example.com. When a browser with secure DNS on looks names up privately, the rule goes by the name the connection itself starts with. That doesn't work for QUIC (HTTP/3) or Encrypted Client Hello, so turn secure DNS off in the browser to cover them too.</value></data>
   <data name="RuleEditor_CountryLabel" xml:space="preserve"><value>Countries</value></data>
   <data name="RuleEditor_CountryHint" xml:space="preserve"><value>Two-letter codes separated by commas, like US, DE.</value></data>
   <data name="RuleEditor_CountryOff" xml:space="preserve"><value>GeoIP isn't working on the service, so a rule with countries here won't apply to anything yet. Settings shows its state.</value></data>
@@ -768,7 +768,7 @@
   <data name="RuleEditor_IncludeChildrenHint" xml:space="preserve"><value>The programs it starts, like a launcher's download helpers, share its limit and data cap for as long as they run, even after it closes. If it's blocked, they're blocked too. One with a rule of its own follows that rule instead.</value></data>
   <data name="Rules_IncludeChildrenNote" xml:space="preserve"><value>with programs it starts</value></data>
   <data name="Row_StartedByHint" xml:space="preserve"><value>Follows the rule for {0}, which started it. To change that, add a rule for this app.</value></data>
-  <data name="Rules_NoNamesSeen" xml:space="preserve"><value>On, but no match yet. The app opened connections without a name to go by. A browser with secure DNS on looks names up privately, so turn that off in the browser or use the rule without a domain.</value></data>
+  <data name="Rules_NoNamesSeen" xml:space="preserve"><value>On, but no match yet. The app opened connections without a name to go by. If it's a browser, turn secure DNS off in it, or use the rule without a domain.</value></data>
   <data name="Column_Note" xml:space="preserve"><value>Note</value></data>
   <data name="Metric_PlusLocal" xml:space="preserve"><value>Plus {0} local</value></data>
   <data name="History_Split" xml:space="preserve"><value>Internet: {0}. Local network: {1}.</value></data>

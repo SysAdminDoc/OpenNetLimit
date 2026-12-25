@@ -420,7 +420,7 @@
   <data name="RuleEditor_ProtocolLabel" xml:space="preserve"><value>Protocolo</value></data>
   <data name="RuleEditor_ProtocolAny" xml:space="preserve"><value>Cualquiera</value></data>
   <data name="RuleEditor_DomainLabel" xml:space="preserve"><value>Dominio</value></data>
-  <data name="RuleEditor_DomainHint" xml:space="preserve"><value>Un nombre de host o un patrón como *.example.com. Un navegador con el DNS seguro activado busca los nombres en privado, así que desactívalo en el navegador o usa la regla sin dominio.</value></data>
+  <data name="RuleEditor_DomainHint" xml:space="preserve"><value>Un nombre de host o un patrón como *.example.com. Cuando un navegador con el DNS seguro activado busca los nombres en privado, la regla se guía por el nombre con el que empieza la propia conexión. Eso no sirve para QUIC (HTTP/3) ni para Encrypted Client Hello, así que desactiva el DNS seguro en el navegador para incluirlos también.</value></data>
   <data name="RuleEditor_CountryLabel" xml:space="preserve"><value>Países</value></data>
   <data name="RuleEditor_CountryHint" xml:space="preserve"><value>Códigos de dos letras separados por comas, como US, DE.</value></data>
   <data name="RuleEditor_CountryOff" xml:space="preserve"><value>GeoIP no funciona en el servicio, así que una regla con países todavía no se aplicará a nada. Configuración muestra su estado.</value></data>
@@ -768,7 +768,7 @@
   <data name="RuleEditor_IncludeChildrenHint" xml:space="preserve"><value>Los programas que inicia, como los que usa un lanzador para descargar, comparten su límite y su límite de datos mientras se ejecutan, aunque el programa se cierre. Si está bloqueado, también se bloquean. El que tiene su propia regla sigue esa regla.</value></data>
   <data name="Rules_IncludeChildrenNote" xml:space="preserve"><value>con los programas que inicia</value></data>
   <data name="Row_StartedByHint" xml:space="preserve"><value>Sigue la regla de {0}, que la inició. Para cambiarlo, agrega una regla para esta app.</value></data>
-  <data name="Rules_NoNamesSeen" xml:space="preserve"><value>Activada, sin coincidencias aún. El programa abrió conexiones sin un nombre por el que guiarse. Un navegador con el DNS seguro activado busca los nombres en privado, así que desactívalo en el navegador o usa la regla sin dominio.</value></data>
+  <data name="Rules_NoNamesSeen" xml:space="preserve"><value>Activada, sin coincidencias aún. El programa abrió conexiones sin un nombre por el que guiarse. Si es un navegador, desactiva en él el DNS seguro o usa la regla sin dominio.</value></data>
   <data name="Column_Note" xml:space="preserve"><value>Nota</value></data>
   <data name="Metric_PlusLocal" xml:space="preserve"><value>Más {0} en local</value></data>
   <data name="History_Split" xml:space="preserve"><value>Internet: {0}. Red local: {1}.</value></data>

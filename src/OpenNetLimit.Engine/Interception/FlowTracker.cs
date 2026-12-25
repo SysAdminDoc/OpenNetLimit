@@ -82,14 +82,30 @@ public class FlowTracker : IFlowTracker
     /// can have been looked up again under another name. So once the flow has names and is past
     /// <see cref="NamesSettleAfter"/>, it keeps them. One still without a name by then goes by
     /// what the address is known as now and keeps none of it, since that lookup wasn't its own.
+    /// A connection that said the name itself (<see cref="TcpState.HelloNames"/>) goes by that, and
+    /// by a lookup only when it was for the same name: many sites can share an address.
     /// </summary>
     internal IReadOnlyList<string>? NamesOf(ConnectionInfo connection, DnsDomainCache cache, System.Net.IPAddress remote)
     {
         if (connection is not Tracked flow)
             return cache.LookupDomains(remote);
+        var said = flow.Tcp?.HelloNames;
         if (_tickMs() >= flow.NamesSettleAtMs)
-            return flow.RemoteNames ?? cache.LookupDomains(remote);
-        return flow.RemoteNames = cache.LookupDomains(remote) ?? flow.RemoteNames;
+            return flow.RemoteNames ?? said ?? cache.LookupDomains(remote);
+        var looked = cache.LookupDomains(remote);
+        if (said is not null && !Has(looked, said[0]))
+            looked = said;
+        return flow.RemoteNames = looked ?? flow.RemoteNames;
+    }
+
+    private static bool Has(IReadOnlyList<string>? names, string name)
+    {
+        for (int i = 0; i < names?.Count; i++)
+        {
+            if (names[i].Equals(name, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
     }
 
     /// <summary>Whether the flow is past <see cref="NamesSettleAfter"/>, so one without a name had no lookup anyone saw.</summary>
@@ -473,7 +489,8 @@ public class FlowTracker : IFlowTracker
         _kept.Clear();
         foreach (var (flowKey, connection) in _flows)
             if (connection is Tracked flow && (flow.IsActive || flow.EndedQuiet))
-                _kept[flowKey] = new KeptFlow(flow.ProcessId, flow.RemoteNames, flow.NamesSettleAtMs, flow.CountedFor);
+                _kept[flowKey] = new KeptFlow(flow.ProcessId, flow.RemoteNames ?? flow.Tcp?.HelloNames, flow.NamesSettleAtMs,
+                    flow.CountedFor);
         Volatile.Write(ref _keptUntilMs, _kept.IsEmpty ? 0 : long.MaxValue);
         _flows.Clear();
     }

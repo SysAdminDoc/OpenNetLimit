@@ -421,7 +421,7 @@
   <data name="RuleEditor_ProtocolLabel" xml:space="preserve"><value>协议</value></data>
   <data name="RuleEditor_ProtocolAny" xml:space="preserve"><value>任意</value></data>
   <data name="RuleEditor_DomainLabel" xml:space="preserve"><value>域名</value></data>
-  <data name="RuleEditor_DomainHint" xml:space="preserve"><value>主机名，或 *.example.com 这样的模式。开启了安全 DNS 的浏览器会私下查询域名，请在浏览器中将其关闭，或使用不带域名的规则。</value></data>
+  <data name="RuleEditor_DomainHint" xml:space="preserve"><value>主机名，或 *.example.com 这样的模式。开启了安全 DNS 的浏览器会私下查询域名，此时规则以连接开头自带的域名为准。这对 QUIC (HTTP/3) 和 Encrypted Client Hello 无效，如需一并涵盖，请在浏览器中关闭安全 DNS。</value></data>
   <data name="RuleEditor_CountryLabel" xml:space="preserve"><value>国家/地区</value></data>
   <data name="RuleEditor_CountryHint" xml:space="preserve"><value>两位国家代码，用逗号分隔，例如 US, DE。</value></data>
   <data name="RuleEditor_CountryOff" xml:space="preserve"><value>服务端的 GeoIP 未在工作，因此填写国家/地区的规则暂时不会生效。可在「设置」中查看状态。</value></data>
@@ -769,7 +769,7 @@
   <data name="RuleEditor_IncludeChildrenHint" xml:space="preserve"><value>它启动的程序（例如启动器用来下载的辅助程序）在运行期间与它共用限速和流量上限，即使它已关闭也一样。如果它被封禁，这些程序也会被封禁。有自己规则的程序按自己的规则执行。</value></data>
   <data name="Rules_IncludeChildrenNote" xml:space="preserve"><value>包括它启动的程序</value></data>
   <data name="Row_StartedByHint" xml:space="preserve"><value>此应用由「{0}」启动，因此按其规则执行。要更改，请为此应用添加规则。</value></data>
-  <data name="Rules_NoNamesSeen" xml:space="preserve"><value>开，但尚无匹配。该应用建立的连接没有可供判断的域名。开启了安全 DNS 的浏览器会私下查询域名，请在浏览器中将其关闭，或使用不带域名的规则。</value></data>
+  <data name="Rules_NoNamesSeen" xml:space="preserve"><value>开，但尚无匹配。该应用建立的连接没有可供判断的域名。如果是浏览器，请在其中关闭安全 DNS，或使用不带域名的规则。</value></data>
   <data name="Column_Note" xml:space="preserve"><value>备注</value></data>
   <data name="Metric_PlusLocal" xml:space="preserve"><value>另有本地流量 {0}</value></data>
   <data name="History_Split" xml:space="preserve"><value>互联网：{0}。局域网：{1}。</value></data>

@@ -167,7 +167,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
                 LocalPort = c.FlowKey.LocalPort,
                 RemoteAddress = c.FlowKey.RemoteAddress.ToString(),
                 RemotePort = c.FlowKey.RemotePort,
-                RemoteHost = dnsCache.LookupDomain(c.FlowKey.RemoteAddress),
+                RemoteHost = FlowTracker.TcpOf(c)?.HelloNames?[0] ?? dnsCache.LookupDomain(c.FlowKey.RemoteAddress),
                 BytesReceived = c.BytesReceived,
                 BytesSent = c.BytesSent,
                 EstablishedAt = c.EstablishedAt
@@ -937,6 +937,16 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         var remotePort = endpoints.RemotePort;
         var protocolStr = ProtocolName(flowKey.Protocol);
         var side = _tunnelAdapters.SideOf(addr.Network.IfIdx);
+        // Before the rule's looked up, so one on a domain covers the packet that says the name.
+        if (tcp?.Hello is { } hello && payloadLength > 0 && connection.FlowKey == flowKey)
+        {
+            string? asked = null;
+            if ((_flowTracker as FlowTracker)?.NamesOf(connection, _dnsCache, remoteAddr) is not null
+                || hello.Read(segment, payloadData.Span, out asked))
+                tcp.Hello = null;
+            if (asked is not null)
+                tcp.HelloNames = [asked];
+        }
         var (matchingRule, protection, resolvedDomain) = AttributionOf(connection, remoteAddr, remotePort, protocolStr,
             addr.Loopback, side);
         if (matchingRule is not null && protection == ProcessProtection.None && FlowTracker.IsFirstUnder(connection, matchingRule))
