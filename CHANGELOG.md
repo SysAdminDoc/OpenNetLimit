@@ -24,6 +24,7 @@
 - When an app stays more than 25% over its limit for 10 seconds, its row says **Over its limit** with the speed it's really getting. `onl status` and the file from `onl diagnose` list the last 20 times that happened, with the rule and the network adapter
 - The Rules tab has a filter box. Type part of a program, group, profile or state and the list narrows to match, with a count like "12 of 80" beside the box
 - The tray icon's tooltip shows the PC's current download and upload speed beside the count of active limits, in your units and language
+- **Also ask on metered connections** turns Ask mode on by itself when the connection becomes metered, like a phone hotspot, and puts it back the way it was when that ends. Apps you allowed stay allowed, and the status bar says why Ask mode is on. It's off until you turn it on, and `onl ask metered on` does the same
 
 ### Changed
 - The whole app got a redesign pass, dark and light. Every dialog has the same header, rows and buttons, labels say what they do in fewer words, and speeds and sizes line up so you can compare them
