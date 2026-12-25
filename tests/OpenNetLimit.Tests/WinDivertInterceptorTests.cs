@@ -168,6 +168,48 @@ public class WinDivertInterceptorTests
         Assert.Empty(resets);
     }
 
+    [Theory]
+    [InlineData("192.168.1.27", "203.0.113.9", "rule")]
+    [InlineData("2001:db8:1::27", "2001:db8:2::9", "rule")]
+    [InlineData("192.168.1.27", "203.0.113.9", "data cap")]
+    [InlineData("192.168.1.27", "203.0.113.9", "Ask mode")]
+    public void ABlockedAppsNewConnection_IsRefusedAtOnce_AndNoOtherIs(string pc, string server, string heldBy)
+    {
+        var flows = new FlowTracker();
+        var rules = new RuleEngine();
+        var limiter = new ProcessRateLimiter();
+        var gate = new AskGate();
+        using var monitor = NewMonitor();
+        using var interceptor = new WinDivertInterceptor(flows, limiter, rules, monitor,
+            new DriverPreflightTests.FakeDriverService(), new FakeServiceHosts(), gate);
+        if (heldBy == "rule")
+            rules.AddRule(new BandwidthRule { ProcessName = "game", Action = RuleAction.Block });
+        else if (heldBy == "data cap")
+            limiter.Block(4242);
+        else
+            gate.SetEnabled(true);
+        var resets = CollectResets(interceptor);
+        bool Passes(FlowKey flow, bool outbound)
+        {
+            flows.RegisterFlow(flow, 4242, "game", @"C:\Games\game.exe");
+            var syn = Segment(flow, outbound, uint.MaxValue, 0, payload: 0);
+            syn[flow.LocalAddress.AddressFamily == AddressFamily.InterNetworkV6 ? 53 : 33] = 0x02;
+            return interceptor.ProcessNetworkPacket(syn, Network(outbound));
+        }
+
+        var opened = new FlowKey(TransportProtocol.Tcp, IPAddress.Parse(pc), 50123, IPAddress.Parse(server), 443);
+        Assert.False(Passes(opened, outbound: true));
+
+        // What a closed port on the server would answer.
+        var refusal = new SentReset(false, new FlowKey(TransportProtocol.Tcp, opened.RemoteAddress, 443, opened.LocalAddress, 50123), 0, 0);
+        Assert.Equal(heldBy == "Ask mode" ? [] : [refusal], resets);
+
+        // Someone outside who tries a port of the app's hears nothing.
+        resets.Clear();
+        Assert.False(Passes(opened with { LocalPort = 8080, RemotePort = 40123 }, outbound: false));
+        Assert.Empty(resets);
+    }
+
     [Fact]
     public void ClosingOneConnection_LeavesTheAppsOthersOpen()
     {

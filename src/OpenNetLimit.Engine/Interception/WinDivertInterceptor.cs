@@ -275,19 +275,23 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     /// Tells the app and the far end the connection is over, each with a reset that comes from the
     /// other. Only one of them hearing it would leave the other sending into nothing.
     /// </summary>
-    private void SendResets(in PacketEndpoints ends, uint localNext, uint remoteNext, WinDivertAddress addr)
+    private void SendResets(in PacketEndpoints ends, uint localNext, uint remoteNext, in WinDivertAddress addr)
+    {
+        SendResetToApp(ends, localNext, remoteNext, addr);
+        SendOne(TcpReset.Packet(ends.LocalAddress, ends.LocalPort, ends.RemoteAddress, ends.RemotePort, localNext, remoteNext),
+            addr, outbound: true);
+    }
+
+    /// <summary>A reset that comes from the far end. What never leaves the PC is outbound both ways.</summary>
+    private void SendResetToApp(in PacketEndpoints ends, uint localNext, uint remoteNext, in WinDivertAddress addr) =>
+        SendOne(TcpReset.Packet(ends.RemoteAddress, ends.RemotePort, ends.LocalAddress, ends.LocalPort, remoteNext, localNext),
+            addr, outbound: addr.Loopback);
+
+    private void SendOne(byte[] packet, WinDivertAddress addr, bool outbound)
     {
         addr.IPChecksum = true;
         addr.TCPChecksum = true;
-        // What never leaves the PC is outbound both ways.
-        addr.Outbound = addr.Loopback;
-        SendOne(TcpReset.Packet(ends.RemoteAddress, ends.RemotePort, ends.LocalAddress, ends.LocalPort, remoteNext, localNext), addr);
-        addr.Outbound = true;
-        SendOne(TcpReset.Packet(ends.LocalAddress, ends.LocalPort, ends.RemoteAddress, ends.RemotePort, localNext, remoteNext), addr);
-    }
-
-    private void SendOne(byte[] packet, in WinDivertAddress addr)
-    {
+        addr.Outbound = outbound;
         Exception? error = null;
         if (!TrySend(SendReset, packet, new ReadOnlySpan<WinDivertAddress>(in addr), ref error))
             _sendFailures.Warn($"Sending a reset to close a connection failed: {error?.Message}");
@@ -967,8 +971,13 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
                     RuleName = blockedByRule ? matchingRule!.Name : "Quota used up"
                 });
             }
+            // One the app opens itself (a packet's key runs from its sender) gets what a closed
+            // port answers, or it waits about 21 seconds for nothing. One from outside gets no
+            // answer, so a port scan learns nothing.
+            if (segment.AsksToConnect && connection.FlowKey == flowKey)
+                SendResetToApp(endpoints, segment.Next, remoteNext: 0, addr);
             // It was open before the block, or its first packet would have been dropped.
-            if (tcp is not null)
+            else if (tcp is not null)
                 AnswerWithResets(segment, endpoints, addr, tcp);
             return false;
         }

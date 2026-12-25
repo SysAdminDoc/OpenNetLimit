@@ -24,6 +24,9 @@ internal readonly record struct TcpSegment(uint Sequence, uint Acknowledgment, b
     /// </summary>
     public bool CanBeAnswered => (Flags & (Rst | Ack)) == Ack;
 
+    /// <summary>The SYN that asks for a new connection.</summary>
+    public bool AsksToConnect => (Flags & (Fin | Syn | Rst | Ack)) == Syn;
+
     /// <summary>The number its sender goes on from. SYN and FIN take one up each.</summary>
     public uint Next => unchecked(Sequence + (uint)PayloadLength + ((Flags & Syn) != 0 ? 1u : 0u) + ((Flags & Fin) != 0 ? 1u : 0u));
 
