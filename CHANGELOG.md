@@ -9,7 +9,7 @@
 - The Rules tab says why a rule that's turned on isn't doing anything right now. It's waiting for its hours, it's for another network, or another rule decides first. `onl rules explain --process <name>` answers the same for one program
 - Every box for a speed takes `20 Mbps` or `2.5 MB/s` as well as a plain number, and so do `--download` and `--upload` in `onl`. While you type, the dialogs show the speed in the other unit, so megabits don't get mistaken for megabytes
 - Boxes for a speed take Kbps when Settings shows speeds in bits per second, and a limit you leave alone keeps its exact value
-- The app and `onl status` warn you when Windows plans to block the WinDivert driver, while your limits still work. The warning links to what you can do, and the status has the time as `driverBlockWarnedAt`
+- The app and `onl status` tell you when Windows records that its driver policy would block the WinDivert driver. Your limits keep working while it only records, and the notice says which PCs can end up refusing the driver and links to what you can do. The status has the time as `driverBlockWarnedAt`
 - `onl virustotal-key set` saves your VirusTotal key where only the service can read it, and `onl virustotal-key clear` removes it. The service uses the change right away, and Settings shows whether a key is saved
 - The uninstaller has a box, **Also remove my rules, history and saved keys**. Leave it unchecked and they stay, and the last window says where. `onl data remove` does the same from an Administrator terminal
 - A monthly data cap can start over on your plan's billing day instead of the 1st. Pick it under **Resets on day** in the rule form. Days 29 to 31 mean the last day of a shorter month
