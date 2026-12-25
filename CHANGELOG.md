@@ -34,6 +34,7 @@
 - `onl api-key set` turns down a key typed on the command line, where other programs can read it. It used to ignore it
 - A webhook with a plain `http://` address is refused, and the service log says which one. Give it an `https://` address
 - The driver notes list what Defender, Malwarebytes and Bitdefender call the driver, as far as that's known, and the one file to allow
+- The Applications list shows one row per app. A browser's processes share a row with their speeds added up and one pair of limit boxes, and opening the row lists each process with its own speeds. Processes that keep a limit to themselves stay on their own rows: a rule set to give each process the whole limit, and Java, Node.js and the other programs that only run other apps
 
 ### Security
 - Only administrators can change the files in `%ProgramData%\OpenNetLimit`. Any user of the PC could leave rules or an API key there before the service made its own, and the service trusted them. It now renames what another account left there to end in `.untrusted`, and never uses a file it can't rename. Webhook manifests in `plugins` and country databases (`.mmdb`) stay, since those are yours to add
