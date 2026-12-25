@@ -17,6 +17,7 @@
 - A rule can take port ranges and lists, like `27015-27050` or `80, 443, 8000-8100`, in the rule form, `onl`, the API and rules.json
 - Settings and `onl history` choose how long traffic history is kept: hour by hour for 30 to 365 days, and daily totals from 90 days to always. The History tab can look back 90 days and 12 months. Nothing changes until you pick something, and keeping less can be undone until the next cleanup
 - The README has a guide for translating the app and its setup
+- When the service isn't running, the strip under the header has a **Start service** button. It asks for administrator rights, starts the service and says how it went, with Windows' own reason if the start is refused
 
 ### Changed
 - The whole app got a redesign pass, dark and light. Every dialog has the same header, rows and buttons, labels say what they do in fewer words, and speeds and sizes line up so you can compare them
