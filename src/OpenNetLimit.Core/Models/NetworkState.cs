@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace OpenNetLimit.Core.Models;
 
 /// <summary>
@@ -14,6 +16,7 @@ public sealed class NetworkState : IEquatable<NetworkState>
     public bool Metered { get; init; }
 
     /// <summary>The connected network the user said counts as metered, or null when it isn't on their list.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? MeteredByUser { get; init; }
 
     /// <summary>
