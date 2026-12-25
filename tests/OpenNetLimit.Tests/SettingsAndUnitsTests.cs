@@ -31,6 +31,28 @@ public sealed class SettingsAndUnitsTests
     }
 
     [Fact]
+    public void TheSetupCheck_SaysHowEachNeedStands_AndOffersTheFixThatApplies()
+    {
+        static (CheckMark, ServiceFix) Of(CheckLine line) => (line.Mark, line.Fix);
+
+        Assert.Equal(CheckMark.Ok, SetupCheck.Admin(true).Mark);
+        Assert.Equal(CheckMark.Missing, SetupCheck.Admin(false).Mark);
+        Assert.Equal((CheckMark.Ok, ServiceFix.None), Of(SetupCheck.Service(ServiceInstallState.Installed, true, canInstall: true)));
+        Assert.Equal((CheckMark.Missing, ServiceFix.Start), Of(SetupCheck.Service(ServiceInstallState.Installed, false, canInstall: true)));
+        Assert.Equal((CheckMark.Missing, ServiceFix.Install), Of(SetupCheck.Service(ServiceInstallState.NotInstalled, null, canInstall: true)));
+        Assert.Equal((CheckMark.Unknown, ServiceFix.None), Of(SetupCheck.Service(ServiceInstallState.Installed, null, canInstall: true)));
+
+        // Installed by the setup there's no script to run, so it says how to install instead.
+        var noScript = SetupCheck.Service(ServiceInstallState.NotInstalled, null, canInstall: false);
+        Assert.Equal(ServiceFix.None, noScript.Fix);
+        Assert.Equal(LocalizationManager.Text("Setup_CheckServiceMissingSetup"), noScript.Text);
+
+        Assert.True(SetupCheck.RunningIn("SERVICE_NAME: OpenNetLimit\n        TYPE               : 10  WIN32_OWN_PROCESS\n        STATE              : 4  RUNNING\n"));
+        Assert.False(SetupCheck.RunningIn("        TYPE               : 10  WIN32_OWN_PROCESS\n        STATE              : 1  STOPPED\n        WIN32_EXIT_CODE    : 0  (0x0)\n"));
+        Assert.Null(SetupCheck.RunningIn("[SC] OpenService FAILED 1060"));
+    }
+
+    [Fact]
     public void ByteFormatting_FormatRateAxis_HandlesBytesAndBits()
     {
         Assert.Equal("1 MB/s", ByteFormatting.FormatRateAxis(1024 * 1024, RateDisplayUnit.BytesPerSecond));

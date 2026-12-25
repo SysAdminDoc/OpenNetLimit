@@ -86,8 +86,6 @@
   <data name="Setup_ReadyHint" xml:space="preserve"><value>Choose Finish to open it.</value></data>
   <data name="Setup_ReadyTitle" xml:space="preserve"><value>Ready to go</value></data>
   <data name="Setup_RequirementsAntivirus" xml:space="preserve"><value>Some antivirus programs flag the WinDivert driver. If yours does, add an exception for it.</value></data>
-  <data name="Setup_RequirementsPrivileges" xml:space="preserve"><value>Administrator rights, to load the WinDivert network driver.</value></data>
-  <data name="Setup_RequirementsService" xml:space="preserve"><value>The OpenNetLimit service, running in the background. It does the measuring and limiting.</value></data>
   <data name="Setup_RequirementsStorage" xml:space="preserve"><value>Rules, history and logs are saved on this PC, in:</value></data>
   <data name="Setup_RequirementsTitle" xml:space="preserve"><value>What it needs</value></data>
   <data name="Setup_Title" xml:space="preserve"><value>Set up OpenNetLimit</value></data>
@@ -842,4 +840,16 @@
   <data name="Setup_FeatureAsk" xml:space="preserve"><value>Have new apps ask before they go online.</value></data>
   <data name="Limit_NonePlaceholder" xml:space="preserve"><value>No limit</value></data>
   <data name="Limit_ChangeTitle" xml:space="preserve"><value>Change the limit</value></data>
+  <data name="Setup_CheckAdminYes" xml:space="preserve"><value>This window has them.</value></data>
+  <data name="Setup_CheckAdminNo" xml:space="preserve"><value>Not in this window, so changing limits will ask you to restart as administrator.</value></data>
+  <data name="Setup_CheckServiceRunning" xml:space="preserve"><value>Installed and running.</value></data>
+  <data name="Setup_CheckServiceStopped" xml:space="preserve"><value>Installed, but stopped.</value></data>
+  <data name="Setup_CheckServiceMissing" xml:space="preserve"><value>Not installed yet.</value></data>
+  <data name="Setup_CheckServiceUnknown" xml:space="preserve"><value>Windows didn't say whether it's installed.</value></data>
+  <data name="Setup_CheckWorking" xml:space="preserve"><value>Working on it…</value></data>
+  <data name="Setup_FixFailed" xml:space="preserve"><value>That didn't work ({0}). Run Install-Service.ps1 from an administrator PowerShell to see why.</value></data>
+  <data name="Setup_InstallService" xml:space="preserve"><value>Install service</value></data>
+  <data name="Setup_NeedAdmin" xml:space="preserve"><value>Administrator rights</value></data>
+  <data name="Setup_NeedService" xml:space="preserve"><value>The OpenNetLimit service</value></data>
+  <data name="Setup_CheckServiceMissingSetup" xml:space="preserve"><value>Not installed. Running the OpenNetLimit setup again puts it back.</value></data>
 </root>

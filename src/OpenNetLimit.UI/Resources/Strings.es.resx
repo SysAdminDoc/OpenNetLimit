@@ -86,8 +86,6 @@
   <data name="Setup_ReadyHint" xml:space="preserve"><value>Elige Finalizar para abrirla.</value></data>
   <data name="Setup_ReadyTitle" xml:space="preserve"><value>Listo para empezar</value></data>
   <data name="Setup_RequirementsAntivirus" xml:space="preserve"><value>Algunos antivirus marcan el controlador WinDivert. Si el tuyo lo hace, agrega una excepción.</value></data>
-  <data name="Setup_RequirementsPrivileges" xml:space="preserve"><value>Permisos de administrador, para cargar el controlador de red WinDivert.</value></data>
-  <data name="Setup_RequirementsService" xml:space="preserve"><value>El servicio de OpenNetLimit, en segundo plano. Es el que mide y limita.</value></data>
   <data name="Setup_RequirementsStorage" xml:space="preserve"><value>Las reglas, el historial y los registros se guardan en este PC, en:</value></data>
   <data name="Setup_RequirementsTitle" xml:space="preserve"><value>Qué necesita</value></data>
   <data name="Setup_Title" xml:space="preserve"><value>Configurar OpenNetLimit</value></data>
@@ -842,4 +840,16 @@
   <data name="Setup_FeatureAsk" xml:space="preserve"><value>Haz que las apps nuevas pregunten antes de conectarse.</value></data>
   <data name="Limit_NonePlaceholder" xml:space="preserve"><value>Sin límite</value></data>
   <data name="Limit_ChangeTitle" xml:space="preserve"><value>Cambiar el límite</value></data>
+  <data name="Setup_CheckAdminYes" xml:space="preserve"><value>Esta ventana los tiene.</value></data>
+  <data name="Setup_CheckAdminNo" xml:space="preserve"><value>No en esta ventana, así que para cambiar límites tendrás que reiniciar como administrador.</value></data>
+  <data name="Setup_CheckServiceRunning" xml:space="preserve"><value>Instalado y en marcha.</value></data>
+  <data name="Setup_CheckServiceStopped" xml:space="preserve"><value>Instalado, pero detenido.</value></data>
+  <data name="Setup_CheckServiceMissing" xml:space="preserve"><value>Todavía no está instalado.</value></data>
+  <data name="Setup_CheckServiceUnknown" xml:space="preserve"><value>Windows no indicó si está instalado.</value></data>
+  <data name="Setup_CheckWorking" xml:space="preserve"><value>En ello…</value></data>
+  <data name="Setup_FixFailed" xml:space="preserve"><value>No funcionó ({0}). Ejecuta Install-Service.ps1 desde un PowerShell de administrador para ver por qué.</value></data>
+  <data name="Setup_InstallService" xml:space="preserve"><value>Instalar servicio</value></data>
+  <data name="Setup_NeedAdmin" xml:space="preserve"><value>Permisos de administrador</value></data>
+  <data name="Setup_NeedService" xml:space="preserve"><value>El servicio de OpenNetLimit</value></data>
+  <data name="Setup_CheckServiceMissingSetup" xml:space="preserve"><value>No está instalado. Vuelve a ejecutar el instalador de OpenNetLimit para recuperarlo.</value></data>
 </root>

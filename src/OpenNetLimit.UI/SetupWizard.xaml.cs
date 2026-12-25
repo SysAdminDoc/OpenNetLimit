@@ -63,8 +63,88 @@ public partial class SetupWizard : Window
     private static DataBinding Localized(string key) =>
         new($"[{key}]") { Source = LocalizationManager.Instance, Mode = DataBindingMode.OneWay };
 
+    private const int RequirementsPage = 1;
+    private ServiceFix _serviceFix;
+    private bool _fixing;
+
+    /// <summary>Reads how this PC stands on each need and shows it, with a button when the service can be fixed from here.</summary>
+    internal async Task CheckAsync()
+    {
+        ShowLine(AdminMark, AdminState, SetupCheck.Admin(SetupCheck.IsAdministrator()));
+        var install = ServiceStatusTracker.DetectInstallState();
+        bool? running = install == ServiceInstallState.Installed ? await SetupCheck.IsServiceRunningAsync() : null;
+        var service = SetupCheck.Service(install, running, SetupCheck.InstallScript is not null);
+        ShowLine(ServiceMark, ServiceState, service);
+        _serviceFix = service.Fix;
+        ServiceFixButton.Visibility = service.Fix == ServiceFix.None ? Visibility.Collapsed : Visibility.Visible;
+        ServiceFixButton.SetBinding(ContentControl.ContentProperty,
+            Localized(service.Fix == ServiceFix.Install ? "Setup_InstallService" : "Action_StartService"));
+        ServiceFixButton.IsEnabled = !_fixing;
+    }
+
+    private static void ShowLine(TextBlock mark, TextBlock state, CheckLine line)
+    {
+        state.Text = line.Text;
+        (mark.Text, var brush) = line.Mark switch
+        {
+            CheckMark.Ok => ("\uE73E", "SuccessBrush"),
+            CheckMark.Missing => ("\uE7BA", "WarningBrush"),
+            _ => ("\uE9CE", "MutedTextBrush")
+        };
+        mark.SetResourceReference(TextBlock.ForegroundProperty, brush);
+    }
+
+    /// <summary>Starts or installs the service as administrator, then looks again until it runs or 30 seconds pass.</summary>
+    private async void OnFixService(object sender, RoutedEventArgs e)
+    {
+        var fix = _serviceFix;
+        var startInfo = fix switch
+        {
+            ServiceFix.Start => ServiceStart.BuildStartInfo(),
+            ServiceFix.Install when SetupCheck.InstallScript is { } script => SetupCheck.BuildInstallStartInfo(script),
+            _ => null
+        };
+        if (startInfo is null)
+            return;
+        _fixing = true;
+        ServiceFixButton.IsEnabled = false;
+        ServiceState.Text = LocalizationManager.Text("Setup_CheckWorking");
+        try
+        {
+            var exitCode = await ServiceStart.RunAsync(startInfo);
+            if (exitCode is not null and not (0 or ServiceStart.AlreadyRunning))
+            {
+                _fixing = false;
+                await CheckAsync();
+                // sc.exe exits with the Windows error, which says why. The install script only says it failed.
+                ServiceState.Text = fix == ServiceFix.Start
+                    ? LocalizationManager.Format("ServiceStart_Failed", new System.ComponentModel.Win32Exception(exitCode.Value).Message)
+                    : LocalizationManager.Format("Setup_FixFailed", exitCode);
+                return;
+            }
+            for (var waited = 0; waited < 30 && exitCode is not null; waited++)
+            {
+                if (ServiceStatusTracker.DetectInstallState() == ServiceInstallState.Installed
+                    && await SetupCheck.IsServiceRunningAsync() == true)
+                    break;
+                await Task.Delay(TimeSpan.FromSeconds(1));
+            }
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            _fixing = false;
+            await CheckAsync();
+            ServiceState.Text = LocalizationManager.Format("Setup_FixFailed", ex.Message);
+            return;
+        }
+        _fixing = false;
+        await CheckAsync();
+    }
+
     private void UpdateStepVisuals()
     {
+        if (Pages.SelectedIndex == RequirementsPage)
+            _ = CheckAsync();
         ShowStep(0, StepOne, StepOneNumber, StepOneCheck, StepOneLabel);
         ShowStep(1, StepTwo, StepTwoNumber, StepTwoCheck, StepTwoLabel);
         ShowStep(2, StepThree, StepThreeNumber, StepThreeCheck, StepThreeLabel);

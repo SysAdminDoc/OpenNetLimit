@@ -87,8 +87,6 @@
   <data name="Setup_ReadyHint" xml:space="preserve"><value>点击「完成」打开主窗口。</value></data>
   <data name="Setup_ReadyTitle" xml:space="preserve"><value>准备就绪</value></data>
   <data name="Setup_RequirementsAntivirus" xml:space="preserve"><value>部分杀毒软件会拦截 WinDivert 驱动。如果遇到，请为它添加例外。</value></data>
-  <data name="Setup_RequirementsPrivileges" xml:space="preserve"><value>需要管理员权限来加载 WinDivert 网络驱动。</value></data>
-  <data name="Setup_RequirementsService" xml:space="preserve"><value>需要 OpenNetLimit 服务在后台运行，测量和限速都由它完成。</value></data>
   <data name="Setup_RequirementsStorage" xml:space="preserve"><value>规则、历史和日志保存在本机的这个文件夹：</value></data>
   <data name="Setup_RequirementsTitle" xml:space="preserve"><value>运行要求</value></data>
   <data name="Setup_Title" xml:space="preserve"><value>设置 OpenNetLimit</value></data>
@@ -843,4 +841,16 @@
   <data name="Setup_FeatureAsk" xml:space="preserve"><value>让新应用在联网前先询问你。</value></data>
   <data name="Limit_NonePlaceholder" xml:space="preserve"><value>不限速</value></data>
   <data name="Limit_ChangeTitle" xml:space="preserve"><value>更改限速</value></data>
+  <data name="Setup_CheckAdminYes" xml:space="preserve"><value>当前窗口已具有管理员权限。</value></data>
+  <data name="Setup_CheckAdminNo" xml:space="preserve"><value>当前窗口没有，更改限速时需要以管理员身份重新启动。</value></data>
+  <data name="Setup_CheckServiceRunning" xml:space="preserve"><value>已安装并正在运行。</value></data>
+  <data name="Setup_CheckServiceStopped" xml:space="preserve"><value>已安装，但已停止。</value></data>
+  <data name="Setup_CheckServiceMissing" xml:space="preserve"><value>尚未安装。</value></data>
+  <data name="Setup_CheckServiceUnknown" xml:space="preserve"><value>Windows 未说明是否已安装。</value></data>
+  <data name="Setup_CheckWorking" xml:space="preserve"><value>正在处理…</value></data>
+  <data name="Setup_FixFailed" xml:space="preserve"><value>未成功（{0}）。请在管理员 PowerShell 中运行 Install-Service.ps1 查看原因。</value></data>
+  <data name="Setup_InstallService" xml:space="preserve"><value>安装服务</value></data>
+  <data name="Setup_NeedAdmin" xml:space="preserve"><value>管理员权限</value></data>
+  <data name="Setup_NeedService" xml:space="preserve"><value>OpenNetLimit 服务</value></data>
+  <data name="Setup_CheckServiceMissingSetup" xml:space="preserve"><value>未安装。重新运行 OpenNetLimit 安装程序即可恢复。</value></data>
 </root>

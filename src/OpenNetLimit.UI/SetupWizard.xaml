@@ -129,16 +129,33 @@
                             <TextBlock Text="{loc:Loc Setup_StepTwoOfThree}" Style="{StaticResource EyebrowText}"/>
                             <TextBlock Text="{loc:Loc Setup_RequirementsTitle}" Style="{StaticResource DialogTitle}" FontSize="24"
                                        TextTrimming="None" TextWrapping="Wrap" Margin="0,6,0,16"/>
-                            <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                            <!-- Each need with how this PC stands on it, read when the page opens. One card, so
+                                 the longest answers still fit the page at every text size. -->
+                            <Border Style="{StaticResource CardBorder}">
                                 <StackPanel>
-                                    <TextBlock Text="{loc:Loc Setup_RequirementsPrivileges}" TextWrapping="Wrap" LineHeight="20"/>
-                                    <TextBlock Text="{loc:Loc Setup_RequirementsService}" TextWrapping="Wrap" LineHeight="20" Margin="0,10,0,0"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
-                                <StackPanel>
+                                    <DockPanel>
+                                        <TextBlock x:Name="AdminMark" DockPanel.Dock="Left" Style="{StaticResource Glyph}" FontSize="16"
+                                                   Width="28" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                                        <StackPanel>
+                                            <TextBlock Text="{loc:Loc Setup_NeedAdmin}" FontWeight="SemiBold" TextWrapping="Wrap" LineHeight="20"/>
+                                            <TextBlock x:Name="AdminState" Style="{StaticResource FieldHint}" Margin="0,1,0,0"
+                                                       loc:Announce.Text="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <DockPanel Margin="0,10,0,0">
+                                        <TextBlock x:Name="ServiceMark" DockPanel.Dock="Left" Style="{StaticResource Glyph}" FontSize="16"
+                                                   Width="28" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                                        <Button x:Name="ServiceFixButton" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"
+                                                Visibility="Collapsed" Click="OnFixService"/>
+                                        <StackPanel>
+                                            <TextBlock Text="{loc:Loc Setup_NeedService}" FontWeight="SemiBold" TextWrapping="Wrap" LineHeight="20"/>
+                                            <TextBlock x:Name="ServiceState" Style="{StaticResource FieldHint}" Margin="0,1,0,0"
+                                                       loc:Announce.Text="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,12"/>
                                     <TextBlock Text="{loc:Loc Setup_RequirementsAntivirus}" TextWrapping="Wrap" LineHeight="20"/>
-                                    <TextBlock Text="{loc:Loc Setup_RequirementsStorage}" TextWrapping="Wrap" LineHeight="20" Foreground="{DynamicResource MutedTextBrush}" Margin="0,10,0,0"/>
+                                    <TextBlock Text="{loc:Loc Setup_RequirementsStorage}" TextWrapping="Wrap" LineHeight="20" Foreground="{DynamicResource MutedTextBrush}" Margin="0,8,0,0"/>
                                     <!-- On its own line, so the path never breaks in the middle. -->
                                     <TextBlock Text="%ProgramData%\OpenNetLimit" LineHeight="20" Foreground="{DynamicResource MutedTextBrush}"/>
                                 </StackPanel>
