@@ -13,7 +13,7 @@ namespace OpenNetLimit.Engine.RateLimiting;
 /// </summary>
 internal readonly record struct PacketLine(long Owner, Guid RuleId, bool IsOutbound, int Flow);
 
-internal readonly struct QueuedPacket(byte[] data, int length, WinDivertAddress address, long epoch)
+internal readonly struct QueuedPacket(byte[] data, int length, WinDivertAddress address, long epoch, long queuedAt = 0)
 {
     public readonly byte[] Data = data;
     public readonly int Length = length;
@@ -21,9 +21,65 @@ internal readonly struct QueuedPacket(byte[] data, int length, WinDivertAddress 
 
     /// <summary>The staging epoch it was added in; 0 when it was queued directly.</summary>
     public readonly long Epoch = epoch;
+
+    /// <summary>When it was queued, on the clock its limit's moments go by.</summary>
+    public readonly long QueuedAt = queuedAt;
 }
 
 internal enum EnqueueResult { Added, Full, Retired }
+
+/// <summary>
+/// When to drop from one connection's queue: CoDel (RFC 8289). Once its packets have waited past
+/// the target for 100 ms, it drops one, and the next ones sooner and sooner until the wait is back
+/// under. One loss at a time makes a sender ease off, where a queue that fills up and then drops
+/// everything makes it stall.
+/// </summary>
+internal struct DropPace
+{
+    /// <summary>The wait a queue may keep up for good: 5 ms.</summary>
+    public static readonly long Target = PacketScheduler.ToStopwatchTicks(TimeSpan.FromMilliseconds(5));
+    private static readonly long Interval = PacketScheduler.ToStopwatchTicks(TimeSpan.FromMilliseconds(100));
+
+    private long? _aboveSince;
+    private bool _dropping;
+    private long _nextDrop;
+    private int _drops;
+    private int _dropsAtStart;
+
+    /// <summary>
+    /// Whether the packet about to leave is dropped. <paramref name="above"/> says its wait is past
+    /// the target. Called for every packet, in the order they leave.
+    /// </summary>
+    public bool IsDue(bool above, long now)
+    {
+        if (!above)
+        {
+            _aboveSince = null;
+            _dropping = false;
+            return false;
+        }
+        _aboveSince ??= now;
+        if (now - _aboveSince < Interval)
+            return false;
+        if (_dropping)
+        {
+            if (now < _nextDrop)
+                return false;
+            _drops++;
+            _nextDrop += Pause;
+            return true;
+        }
+        // Back over the target soon after the last time, it goes on at about the pace it had reached.
+        _dropping = true;
+        int lately = _drops - _dropsAtStart;
+        _drops = lately > 1 && now - _nextDrop < 16 * Interval ? lately : 1;
+        _dropsAtStart = _drops;
+        _nextDrop = now + Pause;
+        return true;
+    }
+
+    private readonly long Pause => (long)(Interval / Math.Sqrt(_drops));
+}
 
 /// <summary>One connection's packets in a <see cref="LimitQueue"/>, first in, first out. Guarded by the queue's lock.</summary>
 internal sealed class FlowLine
@@ -46,6 +102,8 @@ internal sealed class FlowLine
     /// <summary>No limit holds it any more, so its packets leave at once, still in order.</summary>
     public bool Released;
 
+    public DropPace Drops;
+
     public bool HasUnsent => Packets.Count > 0 || InFlight > 0;
 }
 
@@ -54,7 +112,9 @@ internal sealed class FlowLine
 /// moment the limit has room for its bytes, and those moments set the pace. Which packet leaves
 /// then is up to whose turn it is: connections take turns by bytes, and one that just started
 /// goes first (the scheduler of FQ-CoDel, RFC 8290), so a small answer doesn't wait behind a big
-/// download. One connection on its own leaves exactly on its packets' moments.
+/// download. One connection on its own leaves exactly on its packets' moments. A connection that
+/// keeps a queue loses packets from its head, so its sender slows down before the wait gets long.
+/// The next packet to come takes the dropped one's moment, so the limit stays fully used.
 ///
 /// A packet the pacer has taken but not yet sent still counts as waiting, so nothing behind it on
 /// its connection can overtake it in that window.
@@ -80,6 +140,8 @@ internal sealed class LimitQueue(ConcurrentDictionary<(int Flow, bool IsOutbound
 
     private const int MaxSpareFlows = 16;
 
+    private static readonly long MaxWait = PacketScheduler.ToStopwatchTicks(PacketScheduler.MaxDelay);
+
     private readonly record struct Slot(long SendAt, int Bytes, long Epoch);
 
     private sealed class Lane(bool isOutbound)
@@ -90,8 +152,21 @@ internal sealed class LimitQueue(ConcurrentDictionary<(int Flow, bool IsOutbound
         /// <summary>When the limit has room for how much, in the order the packets came.</summary>
         public readonly Queue<Slot> Slots = new();
 
+        /// <summary>What the slots hold, and when the last one added comes due.</summary>
+        public long SlotBytes;
+        public long LastSendAt;
+
         /// <summary>Bytes whose moment has come and that no packet has used yet.</summary>
         public long Credit;
+
+        /// <summary>
+        /// The latest moment used. Waits are measured up to it: a pacer that runs late on a busy PC
+        /// isn't a queue the sender could do anything about.
+        /// </summary>
+        public long Moment;
+
+        /// <summary>Bytes of dropped packets, whose slots are still here for packets to come.</summary>
+        public long Unspent;
 
         public readonly Queue<FlowLine> NewTurns = new();
         public readonly Queue<FlowLine> Turns = new();
@@ -132,12 +207,30 @@ internal sealed class LimitQueue(ConcurrentDictionary<(int Flow, bool IsOutbound
     }
 
     /// <summary>
-    /// Adds a packet whose bytes the limit has room for at <paramref name="sendAt"/>. A staged one
+    /// Whether a packet can take the place of ones dropped here. Their limits are charged already
+    /// and their slots still stand, so it needs neither. Charged again, every drop would push the
+    /// packets to come further back, and the limit would sit unused meanwhile.
+    /// </summary>
+    public bool TakeDropped(bool isOutbound, int bytes)
+    {
+        lock (_lock)
+        {
+            var lane = _lanes[LaneOf(isOutbound)];
+            if (lane.Unspent == 0 || lane.Unspent < bytes)
+                return false;
+            lane.Unspent -= bytes;
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Adds a packet whose bytes the limit has room for at <paramref name="sendAt"/>, or null when
+    /// it takes a dropped one's place (<see cref="TakeDropped"/>). A staged one
     /// gets its turn from <see cref="GiveTurn"/>, once its batch is out. It's never too much for
     /// the queue: its limits were charged once <see cref="LongestWait"/> let it in, and dropped now
     /// it would have used them up for nothing.
     /// </summary>
-    public EnqueueResult TryEnqueue(in QueuedPacket packet, bool isOutbound, int flowId, long sendAt, out FlowLine? flow)
+    public EnqueueResult TryEnqueue(in QueuedPacket packet, bool isOutbound, int flowId, long? sendAt, out FlowLine? flow)
     {
         lock (_lock)
         {
@@ -151,10 +244,15 @@ internal sealed class LimitQueue(ConcurrentDictionary<(int Flow, bool IsOutbound
             {
                 flow = lane.Spare.TryPop(out var spare) ? spare : new FlowLine();
                 flow.Id = flowId;
+                flow.Drops = default;
                 lane.Flows.Add(flowId, flow);
             }
-            if (!flow.Released)
-                lane.Slots.Enqueue(new Slot(sendAt, packet.Length, packet.Epoch));
+            if (!flow.Released && sendAt is { } moment)
+            {
+                lane.Slots.Enqueue(new Slot(moment, packet.Length, packet.Epoch));
+                lane.SlotBytes += packet.Length;
+                lane.LastSendAt = moment;
+            }
             Append(lane, flow, packet);
             if (packet.Epoch == 0)
                 GiveTurn(lane, flow);
@@ -222,7 +320,8 @@ internal sealed class LimitQueue(ConcurrentDictionary<(int Flow, bool IsOutbound
     /// Takes the next packet to send; it counts as waiting until <see cref="MarkSent"/>. When
     /// there's none, <paramref name="nextDue"/> says when the limit next has room, or
     /// long.MaxValue when nothing waits for that. Packets staged after
-    /// <paramref name="committedEpoch"/> stay: the batch they came with isn't out yet.
+    /// <paramref name="committedEpoch"/> stay: the batch they came with isn't out yet. A packet
+    /// without a <paramref name="flow"/> isn't to be sent: it waited too long and is out of the queue.
     /// </summary>
     public bool TryTake(int laneIndex, long now, ref readonly long committedEpoch, out QueuedPacket packet,
         out FlowLine? flow, out long nextDue)
@@ -257,12 +356,6 @@ internal sealed class LimitQueue(ConcurrentDictionary<(int Flow, bool IsOutbound
                 ForgetIfIdle(lane, released);
             }
 
-            while (lane.Slots.TryPeek(out var slot) && slot.Epoch <= committed && slot.SendAt <= now)
-            {
-                lane.Credit += slot.Bytes;
-                lane.Slots.Dequeue();
-            }
-
             while (true)
             {
                 var list = lane.NewTurns.Count > 0 ? lane.NewTurns : lane.Turns;
@@ -292,11 +385,26 @@ internal sealed class LimitQueue(ConcurrentDictionary<(int Flow, bool IsOutbound
                     continue;
                 }
 
-                if (head.Length > lane.Credit && lane.Slots.TryPeek(out var coming))
+                while (head.Length > lane.Credit && lane.Slots.TryPeek(out var slot))
                 {
-                    if (coming.Epoch <= committed)
-                        nextDue = coming.SendAt;
-                    return false;
+                    if (slot.Epoch > committed)
+                        return false;
+                    if (slot.SendAt > now)
+                    {
+                        nextDue = slot.SendAt;
+                        return false;
+                    }
+                    lane.Slots.Dequeue();
+                    lane.SlotBytes -= slot.Bytes;
+                    lane.Credit += slot.Bytes;
+                    lane.Moment = Math.Max(lane.Moment, slot.SendAt);
+                }
+
+                if (WaitedTooLong(lane, next, head))
+                {
+                    packet = Remove(lane, next);
+                    lane.Unspent += packet.Length;
+                    return true;
                 }
 
                 lane.Credit = Math.Max(0, lane.Credit - head.Length);
@@ -308,15 +416,39 @@ internal sealed class LimitQueue(ConcurrentDictionary<(int Flow, bool IsOutbound
         }
     }
 
+    /// <summary>
+    /// Whether the packet whose turn it is gets dropped instead: it waited longer than any may, or
+    /// its connection has kept up a queue for a while (<see cref="DropPace"/>). At a slow limit the
+    /// target is what one and a half full packets take, since they can't leave any faster. Uploads
+    /// come in segments of up to 64 KB, and then that's a full packet. With no more than one of
+    /// those behind it there's no queue to speak of, and losing one of the last few packets costs
+    /// the sender a timeout.
+    /// </summary>
+    private static bool WaitedTooLong(Lane lane, FlowLine flow, in QueuedPacket head)
+    {
+        long waited = lane.Moment - head.QueuedAt;
+        if (waited > MaxWait)
+            return true;
+        long full = Math.Max(TurnBytes, head.Length);
+        bool queued = flow.Cost - CostOf(head.Length) > full && lane.SlotBytes > 0;
+        return flow.Drops.IsDue(queued && waited > DropPace.Target
+            && waited > 1.5 * full * (lane.LastSendAt - lane.Moment) / lane.SlotBytes, lane.Moment);
+    }
+
     private static QueuedPacket Take(Lane lane, FlowLine flow)
+    {
+        flow.InFlight++;
+        lane.InFlight++;
+        return Remove(lane, flow);
+    }
+
+    private static QueuedPacket Remove(Lane lane, FlowLine flow)
     {
         var packet = flow.Packets.Dequeue();
         int cost = CostOf(packet.Length);
         flow.Cost -= cost;
-        flow.InFlight++;
         lane.Cost -= cost;
         lane.Count--;
-        lane.InFlight++;
         return packet;
     }
 
@@ -324,7 +456,7 @@ internal sealed class LimitQueue(ConcurrentDictionary<(int Flow, bool IsOutbound
     private void Rest(Lane lane)
     {
         lane.Slots.Clear();
-        lane.Credit = 0;
+        lane.SlotBytes = lane.Credit = lane.Unspent = 0;
         foreach (var list in (ReadOnlySpan<Queue<FlowLine>>)[lane.NewTurns, lane.Turns, lane.Released])
         {
             while (list.TryDequeue(out var flow))

@@ -61,7 +61,16 @@ public sealed class PacketScheduler : IDisposable
     /// cap, so an upload that fills its line doesn't get the same app's downloads dropped.
     /// </summary>
     public const int MaxQueuePerProcess = LimitQueue.MaxBytes / LimitQueue.MinPacketCost;
-    public static readonly TimeSpan MaxDelay = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// No packet waits longer than this. One that would is dropped when it comes, and one that
+    /// others got ahead of is dropped once it has. A connection's queue is kept far shorter than
+    /// this by <see cref="DropPace"/>.
+    /// </summary>
+    public static readonly TimeSpan MaxDelay = TimeSpan.FromMilliseconds(400);
+
+    /// <summary>The wait of a packet that takes the place of one dropped from its queue; see <see cref="TakeDropped"/>.</summary>
+    internal static readonly TimeSpan InADroppedPlace = Timeout.InfiniteTimeSpan;
 
     /// <summary>Maximum number of delayed packets sent in a single batched WinDivert SendEx call.</summary>
     internal const int SendBatchMax = 64;
@@ -170,6 +179,13 @@ public sealed class PacketScheduler : IDisposable
     /// </summary>
     internal TimeSpan LongestWait(in PacketLine line) =>
         QueueOf(line) is { } queue ? queue.LongestWait(line.IsOutbound, line.Flow, MaxDelay) : MaxDelay;
+
+    /// <summary>
+    /// Whether a packet can take the place of one dropped where it would wait, without charging its
+    /// limits again. It's then staged with a wait of <see cref="InADroppedPlace"/>.
+    /// </summary>
+    internal bool TakeDropped(in PacketLine line, int bytes) =>
+        QueueOf(line) is { } queue && queue.TakeDropped(line.IsOutbound, bytes);
 
     /// <summary>
     /// Whether packets of no known connection still wait for a process's limit, or are on their way
@@ -282,7 +298,7 @@ public sealed class PacketScheduler : IDisposable
     {
         var rented = ArrayPool<byte>.Shared.Rent(packetData.Length);
         packetData.CopyTo(rented);
-        return new QueuedPacket(rented, packetData.Length, addr, epoch);
+        return new QueuedPacket(rented, packetData.Length, addr, epoch, Stopwatch.GetTimestamp());
     }
 
     private bool TryAdd(in PacketLine line, ReadOnlySpan<byte> packetData, in WinDivertAddress addr, TimeSpan delay,
@@ -309,7 +325,7 @@ public sealed class PacketScheduler : IDisposable
             queue ??= _queues.GetOrAdd(key, static (_, waitingIn) => new LimitQueue(waitingIn), _waitingIn);
             Volatile.Write(ref queue.LastActivityTimestamp, now);
 
-            switch (queue.TryEnqueue(packet, line.IsOutbound, line.Flow, sendAt, out var joined))
+            switch (queue.TryEnqueue(packet, line.IsOutbound, line.Flow, delay == InADroppedPlace ? null : sendAt, out var joined))
             {
                 case EnqueueResult.Added:
                     flow = joined!;
@@ -410,7 +426,15 @@ public sealed class PacketScheduler : IDisposable
             {
                 long nextDue;
                 while (queue.TryTake(lane, now, in _committedEpoch, out var packet, out var flow, out nextDue))
-                    AddToBatch(sender, packet, new Taken(queue, lane, flow!), ref batchCount, ref batchByteOffset);
+                {
+                    if (flow is not null)
+                    {
+                        AddToBatch(sender, packet, new Taken(queue, lane, flow), ref batchCount, ref batchByteOffset);
+                        continue;
+                    }
+                    ArrayPool<byte>.Shared.Return(packet.Data);
+                    Interlocked.Increment(ref _totalDropped);
+                }
                 if (nextDue < earliestFuture)
                     earliestFuture = nextDue;
             }

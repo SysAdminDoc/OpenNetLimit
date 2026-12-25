@@ -16,7 +16,7 @@ namespace OpenNetLimit.Tests;
 
 public sealed class WholePcLimitTests
 {
-    private static readonly TimeSpan MaxDelay = PacketScheduler.MaxDelay;
+    private static readonly TimeSpan MaxDelay = TimeSpan.FromSeconds(2);
     private long _now;
 
     private ProcessRateLimiter NewLimiter() => new(() => _now);
@@ -469,8 +469,8 @@ public sealed class WholePcLimitTests
             {
                 var fate = WinDivertInterceptor.Charge(limiter, scheduler, AppPid, ProcessProtection.None, TransportProtocol.Tcp,
                     443, 1460, closesFlow: false, isOutbound: false, IPAddress.Parse(remote), loopback: false,
-                    TunnelAdapters.Side.Ordinary, out var delay, matchingRule: rule);
-                if (delay <= TimeSpan.FromSeconds(1) && fate != WinDivertInterceptor.PacketFate.Drop)
+                    TunnelAdapters.Side.Ordinary, out _, matchingRule: rule);
+                if (fate != WinDivertInterceptor.PacketFate.Drop)
                     sent += 1460;
                 waited |= fate != WinDivertInterceptor.PacketFate.Send;
             }
@@ -479,8 +479,9 @@ public sealed class WholePcLimitTests
 
         var download = Copy(server);
         Assert.True(download.Waited);
-        // A second of the limit and its 50 ms burst.
-        Assert.InRange(download.Sent, rate, rate * 1.1);
+        // What the limit lets through in the longest wait, and its 50 ms burst.
+        double most = rate * (PacketScheduler.MaxDelay.TotalSeconds + 0.05);
+        Assert.InRange(download.Sent, most - 1460, most);
         Assert.Equal((1_460_000, false), Copy(nas));
 
         Assert.Null(RuleFor("player", server));
@@ -625,7 +626,7 @@ public sealed class WholePcLimitTests
 
         Assert.Equal(WinDivertInterceptor.PacketFate.Delay,
             ChargeDownload(limiter, AppPid, ProcessProtection.None, "203.0.113.9",
-                side: TunnelAdapters.Side.CountedOnItsCarrier));
+                side: TunnelAdapters.Side.CountedOnItsCarrier, payloadLength: 100));
         // The whole-PC limit's bucket is still full: the packet counts there on its way out encrypted.
         Assert.True(limiter.TryReserveWholePc(TokenBucket.MinBurstBytes, isUpload: false, MaxDelay, out var pcDelay));
         Assert.Equal(TimeSpan.Zero, pcDelay);
@@ -726,7 +727,7 @@ public sealed class WholePcLimitTests
         using var scheduler = new PacketScheduler();
         var address = new WinDivertAddress[1];
         for (var i = 0; i < PacketScheduler.MaxQueuePerProcess; i++)
-            scheduler.Enqueue(AppPid, new byte[40], address, TimeSpan.FromSeconds(1));
+            scheduler.Enqueue(AppPid, new byte[40], address, PacketScheduler.MaxDelay);
 
         var full = WinDivertInterceptor.Charge(limiter, scheduler, AppPid, ProcessProtection.None, TransportProtocol.Tcp,
             443, payloadLength: 1000, closesFlow: false, isOutbound: false, IPAddress.Parse("203.0.113.9"),
@@ -750,7 +751,7 @@ public sealed class WholePcLimitTests
         var limiter = NewLimiter();
         limiter.SetLimit(AppPid, downloadBytesPerSecond: 100_000_000, uploadBytesPerSecond: 100_000_000);
         using var scheduler = new PacketScheduler();
-        scheduler.Enqueue(AppPid, new byte[40], new WinDivertAddress[1], TimeSpan.FromSeconds(1));
+        scheduler.Enqueue(AppPid, new byte[40], new WinDivertAddress[1], PacketScheduler.MaxDelay);
 
         var behind = WinDivertInterceptor.Charge(limiter, scheduler, AppPid, ProcessProtection.None, TransportProtocol.Tcp,
             443, payloadLength: 1000, closesFlow: false, isOutbound: false, IPAddress.Parse("203.0.113.9"),

@@ -1260,7 +1260,7 @@ public class WinDivertInterceptorTests
             TransportProtocol.Tcp, 443, TokenBucket.MinBurstBytes, closesFlow: false, isOutbound: false, remote,
             loopback: false, TunnelAdapters.Side.Ordinary, out var d1, matchingRule: matched);
         var second = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
-            TransportProtocol.Tcp, 443, 500, closesFlow: false, isOutbound: false, remote,
+            TransportProtocol.Tcp, 443, 150, closesFlow: false, isOutbound: false, remote,
             loopback: false, TunnelAdapters.Side.Ordinary, out var d2, matchingRule: matched);
 
         Assert.Equal(WinDivertInterceptor.PacketFate.Send, first);
@@ -1327,7 +1327,7 @@ public class WinDivertInterceptorTests
             TransportProtocol.Tcp, 443, TokenBucket.MinBurstBytes, closesFlow: false, isOutbound: false, wan,
             loopback: false, TunnelAdapters.Side.Ordinary, out _, matchingRule: wanRule);
         var wanDelayed = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
-            TransportProtocol.Tcp, 443, 500, closesFlow: false, isOutbound: false, wan,
+            TransportProtocol.Tcp, 443, 150, closesFlow: false, isOutbound: false, wan,
             loopback: false, TunnelAdapters.Side.Ordinary, out var dWan, matchingRule: wanRule);
         Assert.Equal(WinDivertInterceptor.PacketFate.Delay, wanDelayed);
         Assert.True(dWan > TimeSpan.Zero);
@@ -1381,11 +1381,11 @@ public class WinDivertInterceptorTests
             TransportProtocol.Tcp, 443, TokenBucket.MinBurstBytes, closesFlow: false, isOutbound: false, remote,
             loopback: false, TunnelAdapters.Side.Ordinary, out _, matchingRule: matched);
         var combined = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
-            TransportProtocol.Tcp, 443, 500, closesFlow: false, isOutbound: false, remote,
+            TransportProtocol.Tcp, 443, 150, closesFlow: false, isOutbound: false, remote,
             loopback: false, TunnelAdapters.Side.Ordinary, out var dCombined, matchingRule: matched);
         Assert.Equal(WinDivertInterceptor.PacketFate.Delay, combined);
-        // 500 B at 500 B/s whole-PC takes 1.0 s (longer than 0.5 s from the 1000 B/s rule bucket).
-        Assert.Equal(TimeSpan.FromSeconds(1), dCombined);
+        // 150 B at 500 B/s whole-PC takes 0.3 s (longer than 0.15 s from the 1000 B/s rule bucket).
+        Assert.Equal(TimeSpan.FromSeconds(0.3), dCombined);
 
         // Removing the rule cleans up its per-rule bucket on reconcile.
         rules.RemoveRule(domainRule.Id);
@@ -1449,10 +1449,10 @@ public class WinDivertInterceptorTests
             TransportProtocol.Tcp, 80, TokenBucket.MinBurstBytes, closesFlow: false, isOutbound: false, lan,
             loopback: false, TunnelAdapters.Side.Ordinary, out _, matchingRule: allowLan);
         var lanThrottled = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
-            TransportProtocol.Tcp, 80, 500, closesFlow: false, isOutbound: false, lan,
+            TransportProtocol.Tcp, 80, 150, closesFlow: false, isOutbound: false, lan,
             loopback: false, TunnelAdapters.Side.Ordinary, out var dLan, matchingRule: allowLan);
         Assert.Equal(WinDivertInterceptor.PacketFate.Delay, lanThrottled);
-        Assert.True(dLan >= TimeSpan.FromMilliseconds(400));
+        Assert.True(dLan >= TimeSpan.FromMilliseconds(120));
 
         // Download-only fast connection-filtered Limit rule still enforces quota throttle on uploads too.
         var wan = IPAddress.Parse("93.184.216.34");
@@ -1460,17 +1460,17 @@ public class WinDivertInterceptorTests
             TransportProtocol.Tcp, 443, TokenBucket.MinBurstBytes, closesFlow: false, isOutbound: true, wan,
             loopback: false, TunnelAdapters.Side.Ordinary, out _, matchingRule: fastPort);
         var upThrottled = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
-            TransportProtocol.Tcp, 443, 500, closesFlow: false, isOutbound: true, wan,
+            TransportProtocol.Tcp, 443, 150, closesFlow: false, isOutbound: true, wan,
             loopback: false, TunnelAdapters.Side.Ordinary, out var dUp, matchingRule: fastPort);
         Assert.Equal(WinDivertInterceptor.PacketFate.Delay, upThrottled);
-        Assert.True(dUp >= TimeSpan.FromMilliseconds(400));
+        Assert.True(dUp >= TimeSpan.FromMilliseconds(120));
 
         // Process-wide traffic shares the same quota-throttle bucket (no 2x burst across mixed paths).
         var wanMixed = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
-            TransportProtocol.Tcp, 80, 500, closesFlow: false, isOutbound: false, wan,
+            TransportProtocol.Tcp, 80, 150, closesFlow: false, isOutbound: false, wan,
             loopback: false, TunnelAdapters.Side.Ordinary, out var dMixed, matchingRule: null);
         Assert.Equal(WinDivertInterceptor.PacketFate.Delay, wanMixed);
-        Assert.True(dMixed >= TimeSpan.FromMilliseconds(900));
+        Assert.True(dMixed >= TimeSpan.FromMilliseconds(270));
 
         // IPv4-mapped IPv6 matches IPv4 CIDR filters without allocating.
         Assert.True(allowLan.MatchesConnection(IPAddress.Parse("::ffff:192.168.1.50"), 443, "Tcp"));
@@ -1510,7 +1510,7 @@ public class WinDivertInterceptorTests
         // Stage a delayed packet into the process-wide queue lane (Guid.Empty).
         var dummyPacket = Ipv4Tcp(IPAddress.Parse("93.184.216.34"), 443, IPAddress.Parse("192.168.1.5"), 50000, 10);
         var addr = new WinDivertAddress { Outbound = false };
-        scheduler.Stage(42, dummyPacket, addr, TimeSpan.FromSeconds(1.5));
+        scheduler.Stage(42, dummyPacket, addr, PacketScheduler.MaxDelay);
         Assert.True(scheduler.HasQueued(42, isOutbound: false));
 
         // Even with a WholePcLimit active and the process-wide lane queued, the Allow rule uses its own lane and sends now.
@@ -1541,7 +1541,7 @@ public class WinDivertInterceptorTests
             TransportProtocol.Tcp, 443, TokenBucket.MinBurstBytes, closesFlow: false, isOutbound: false, remote,
             loopback: false, TunnelAdapters.Side.Ordinary, out _, matchingRule: rule);
         var second = WinDivertInterceptor.Charge(limiter, scheduler, 42, ProcessProtection.None,
-            TransportProtocol.Tcp, 443, 500, closesFlow: false, isOutbound: false, remote,
+            TransportProtocol.Tcp, 443, 150, closesFlow: false, isOutbound: false, remote,
             loopback: false, TunnelAdapters.Side.Ordinary, out var delay, matchingRule: rule);
 
         Assert.Equal(WinDivertInterceptor.PacketFate.Delay, second);

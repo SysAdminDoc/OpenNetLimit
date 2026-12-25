@@ -21,8 +21,12 @@ internal sealed record AddedDelay(int Samples, int Lost, double IdleMedianMs, do
 /// <summary>One limit's run: its spread, the packets the service dropped meanwhile, and the delay its queue added.</summary>
 internal sealed record DownloadResult(int LimitKilobytesPerSecond, Spread Spread, long Drops, AddedDelay Delay)
 {
-    /// <summary>The roadmap's bar: no drops, and every second within 10% of the limit.</summary>
-    public bool Passed => Drops == 0 && Spread.AllWithin;
+    /// <summary>
+    /// The average is within 5% of the limit, and every second within 10%. Drops don't fail a run:
+    /// one now and then is how the limit tells the server to slow down.
+    /// </summary>
+    public bool Passed => Spread.AllWithin
+        && Math.Abs(Spread.MeanBytesPerSecond / (LimitKilobytesPerSecond * 1024.0) - 1) <= DownloadMath.MeanTolerance;
 
     public override string ToString() =>
         $"mean {Kb(Spread.MeanBytesPerSecond)}, 1 s from {Kb(Spread.MinBytesPerSecond)} to {Kb(Spread.MaxBytesPerSecond)} " +
@@ -39,6 +43,9 @@ internal static class DownloadMath
 {
     /// <summary>A second may land this far from the limit, either way, and still pass.</summary>
     public const double Tolerance = 0.10;
+
+    /// <summary>The average over the whole run may be this far off.</summary>
+    public const double MeanTolerance = 0.05;
 
     /// <summary>
     /// The bytes that arrived in each whole second of the window, which starts

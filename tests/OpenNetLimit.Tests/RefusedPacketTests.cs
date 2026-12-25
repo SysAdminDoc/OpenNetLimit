@@ -27,7 +27,7 @@ public sealed class RefusedPacketTests
         for (int size; bytes > 0; bytes -= size)
         {
             size = Math.Min(bytes, 60_000);
-            scheduler.Stage(line, new byte[size], default, TimeSpan.FromSeconds(1));
+            scheduler.Stage(line, new byte[size], default, MaxDelay);
         }
     }
 
@@ -102,7 +102,7 @@ public sealed class RefusedPacketTests
         Fill(scheduler, line with { Flow = 1 }, LimitQueue.MaxBytes);
         Assert.Equal(TimeSpan.Zero, scheduler.LongestWait(line));
 
-        scheduler.Stage(line, new byte[Payload], default, TimeSpan.FromSeconds(1));
+        scheduler.Stage(line, new byte[Payload], default, MaxDelay);
 
         Assert.Equal(0, scheduler.TotalDropped);
         Assert.True(scheduler.HasQueued(line));

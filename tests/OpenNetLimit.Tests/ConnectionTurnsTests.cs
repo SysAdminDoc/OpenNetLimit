@@ -294,7 +294,7 @@ public sealed class ConnectionTurnsTests
     {
         using var scheduler = new PacketScheduler();
         var line = new PacketLine(App, Guid.Empty, IsOutbound: false, Small);
-        scheduler.Stage(line, new byte[60], new WinDivertAddress { Timestamp = 1 }, TimeSpan.FromSeconds(1));
+        scheduler.Stage(line, new byte[60], new WinDivertAddress { Timestamp = 1 }, PacketScheduler.MaxDelay);
         scheduler.CommitStaged();
         var first = new ConcurrentQueue<long>();
         scheduler.SetSender((_, sent) =>
@@ -375,8 +375,8 @@ public sealed class ConnectionTurnsTests
         using var scheduler = new PacketScheduler();
         var own = new PacketLine(App, Guid.Empty, IsOutbound: false, Big);
         var shared = new PacketLine(uint.MaxValue + 7L, Guid.Empty, IsOutbound: false, Small);
-        scheduler.Stage(own, new byte[Full], default, TimeSpan.FromSeconds(1));
-        scheduler.Stage(shared, new byte[Full], default, TimeSpan.FromSeconds(1));
+        scheduler.Stage(own, new byte[Full], default, PacketScheduler.MaxDelay);
+        scheduler.Stage(shared, new byte[Full], default, PacketScheduler.MaxDelay);
         scheduler.CommitStaged();
 
         scheduler.RemoveProcess(App);
@@ -508,7 +508,7 @@ public sealed class ConnectionTurnsTests
         using var monitor = NewMonitor();
         var flows = new FlowTracker();
         var limiter = new ProcessRateLimiter(() => 0);
-        limiter.SetLimit(App, 10_000, 0);
+        limiter.SetLimit(App, 30_000, 0);
         Assert.True(limiter.TryReserve(App, TokenBucket.MinBurstBytes, isUpload: false, wholePc: false, PacketScheduler.MaxDelay, out _));
         Open(flows, port);
         using var interceptor = NewInterceptor(flows, limiter, monitor);
@@ -528,7 +528,7 @@ public sealed class ConnectionTurnsTests
         Assert.True(Receive(interceptor, port, 0, payload: 0));
         Assert.False(Receive(interceptor, port, 6, payload: 1000));
         interceptor.Scheduler.CommitStaged();
-        // The one that was 100 ms away and the one 500 ms away all go now.
+        // The one that was 33 ms away and the one 167 ms away all go now.
         Assert.True(SpinWait.SpinUntil(() => order.Count == 6, TimeSpan.FromSeconds(5)));
         Assert.Equal([1, 2, 3, 4, 5, 6], order);
         Assert.True(SpinWait.SpinUntil(() => Receive(interceptor, port, 7, payload: 1000), TimeSpan.FromSeconds(1)));

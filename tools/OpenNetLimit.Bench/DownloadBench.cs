@@ -18,7 +18,7 @@ internal static class DownloadBench
     /// <summary>Cloudflare's speed test hands out as many bytes as it's asked for.</summary>
     private const string DefaultUrl = "https://speed.cloudflare.com/__down?bytes={bytes}";
 
-    private static readonly int[] DefaultLimits = [100, 1024];
+    private static readonly int[] DefaultLimits = [100, 1024, 10240];
     private const int DefaultSeconds = 20;
 
     /// <summary>Left out of the spread: TCP's slow start.</summary>
@@ -34,7 +34,7 @@ internal static class DownloadBench
     private const string ProbeBytes = "10240";
 
     internal const string Usage =
-        "Usage: onl-bench download [--limits 100,1024] [--seconds 20] [--url <url with {bytes}>] [--onl <path to onl.exe>] [--json]";
+        "Usage: onl-bench download [--limits 100,1024,10240] [--seconds 20] [--url <url with {bytes}>] [--onl <path to onl.exe>] [--json]";
 
     private sealed record Options(IReadOnlyList<int> Limits, int Seconds, string Url, string Onl, bool Json);
 

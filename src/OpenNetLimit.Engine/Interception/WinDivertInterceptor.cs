@@ -1397,6 +1397,11 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         var longestWait = scheduler.LongestWait(line);
         if (longestWait <= TimeSpan.Zero)
             return PacketFate.Drop;
+        if (scheduler.TakeDropped(line, payloadLength))
+        {
+            delay = PacketScheduler.InADroppedPlace;
+            return PacketFate.Delay;
+        }
         bool isOutbound = line.IsOutbound;
         bool reserved;
         if (limits.App)

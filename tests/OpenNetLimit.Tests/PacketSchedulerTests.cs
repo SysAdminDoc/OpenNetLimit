@@ -92,13 +92,13 @@ public class PacketSchedulerTests
 
         // Fill the queue to capacity
         for (int i = 0; i < PacketScheduler.MaxQueuePerProcess; i++)
-            scheduler.Enqueue(42, packetData, addr, TimeSpan.FromMilliseconds(500));
+            scheduler.Enqueue(42, packetData, addr, PacketScheduler.MaxDelay);
 
         Assert.Equal(PacketScheduler.MaxQueuePerProcess, scheduler.TotalDelayed);
         Assert.Equal(0, scheduler.TotalDropped);
 
         // Next enqueue should be dropped (queue full)
-        scheduler.Enqueue(42, packetData, addr, TimeSpan.FromMilliseconds(500));
+        scheduler.Enqueue(42, packetData, addr, PacketScheduler.MaxDelay);
         Assert.Equal(1, scheduler.TotalDropped);
     }
 
@@ -112,13 +112,13 @@ public class PacketSchedulerTests
         var download = new WinDivertAddress[1];
 
         for (int i = 0; i < PacketScheduler.MaxQueuePerProcess; i++)
-            scheduler.Enqueue(42, packetData, upload, TimeSpan.FromMilliseconds(500));
+            scheduler.Enqueue(42, packetData, upload, PacketScheduler.MaxDelay);
 
         Assert.False(scheduler.HasRoom(42, Guid.Empty, isOutbound: true));
         Assert.True(scheduler.HasRoom(42, Guid.Empty, isOutbound: false));
-        scheduler.Enqueue(42, packetData, download, TimeSpan.FromMilliseconds(500));
+        scheduler.Enqueue(42, packetData, download, PacketScheduler.MaxDelay);
         Assert.Equal(0, scheduler.TotalDropped);
-        scheduler.Enqueue(42, packetData, upload, TimeSpan.FromMilliseconds(500));
+        scheduler.Enqueue(42, packetData, upload, PacketScheduler.MaxDelay);
         Assert.Equal(1, scheduler.TotalDropped);
     }
 
@@ -217,16 +217,16 @@ public class PacketSchedulerTests
 
         var slowAddr = new WinDivertAddress[1];
         slowAddr[0].Timestamp = 1;
-        scheduler.Enqueue(1, new byte[32], slowAddr, TimeSpan.FromMilliseconds(1500));
+        scheduler.Enqueue(1, new byte[32], slowAddr, PacketScheduler.MaxDelay);
 
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var fastAddr = new WinDivertAddress[1];
         fastAddr[0].Timestamp = 2;
         scheduler.Enqueue(2, new byte[32], fastAddr, TimeSpan.FromMilliseconds(8));
 
-        Assert.True(fastSent.Wait(TimeSpan.FromMilliseconds(500)), "Fast packet should preempt the 1500 ms wait.");
+        Assert.True(fastSent.Wait(PacketScheduler.MaxDelay), "Fast packet should preempt the longest wait.");
         sw.Stop();
-        Assert.True(sw.ElapsedMilliseconds < 500, $"Expected fast packet well before 500 ms, took {sw.ElapsedMilliseconds} ms.");
+        Assert.True(sw.Elapsed < PacketScheduler.MaxDelay, $"Expected fast packet before the slow one was due, took {sw.ElapsedMilliseconds} ms.");
         Assert.True(receivedTimestamps.TryDequeue(out long first) && first == 2);
     }
 
@@ -289,7 +289,7 @@ public class PacketSchedulerTests
         using var scheduler = new PacketScheduler();
         var inbound = new WinDivertAddress[1];
 
-        scheduler.Enqueue(1, new byte[40], inbound, TimeSpan.FromSeconds(1));
+        scheduler.Enqueue(1, new byte[40], inbound, PacketScheduler.MaxDelay);
 
         Assert.True(scheduler.HasQueued(1, isOutbound: false));
         Assert.False(scheduler.HasQueued(1, isOutbound: true));
@@ -312,10 +312,10 @@ public class PacketSchedulerTests
 
         var outbound = new WinDivertAddress[1];
         outbound[0].Outbound = true;
-        scheduler.Enqueue(1, new byte[40], outbound, TimeSpan.FromMilliseconds(1500));
+        scheduler.Enqueue(1, new byte[40], outbound, PacketScheduler.MaxDelay);
         scheduler.Enqueue(1, new byte[40], new WinDivertAddress[1], TimeSpan.FromMilliseconds(5));
 
-        Assert.True(inboundSent.Wait(TimeSpan.FromMilliseconds(500)), "The inbound packet waited behind the outbound one.");
+        Assert.True(inboundSent.Wait(TimeSpan.FromMilliseconds(300)), "The inbound packet waited behind the outbound one.");
     }
 
     [Fact]
@@ -326,8 +326,8 @@ public class PacketSchedulerTests
         scheduler.SetSender((_, addrs) => Interlocked.Add(ref flushedCount, addrs.Length));
 
         var addr = new WinDivertAddress[1];
-        scheduler.Enqueue(10, new byte[40], addr, TimeSpan.FromSeconds(1.5));
-        scheduler.Enqueue(11, new byte[40], addr, TimeSpan.FromSeconds(1.5));
+        scheduler.Enqueue(10, new byte[40], addr, PacketScheduler.MaxDelay);
+        scheduler.Enqueue(11, new byte[40], addr, PacketScheduler.MaxDelay);
 
         scheduler.Detach();
         Assert.Equal(2, flushedCount);

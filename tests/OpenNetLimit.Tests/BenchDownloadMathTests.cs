@@ -54,15 +54,18 @@ public class BenchDownloadMathTests
     }
 
     [Fact]
-    public void ADownload_PassesWithNoDropsAndEverySecondWithinTenPercent()
+    public void ADownload_PassesWithItsAverageWithinFivePercentAndEverySecondWithinTen()
     {
         var steady = DownloadMath.SpreadOf([101_000, 99_500, 100_200], 100_000);
         var uneven = DownloadMath.SpreadOf([101_000, 80_000, 100_200], 100_000);
+        var slow = DownloadMath.SpreadOf([95_000, 94_000, 96_000], 100_000);
         var delay = new AddedDelay(Samples: 80, Lost: 0, IdleMedianMs: 21, LoadedP99Ms: 400);
 
-        Assert.True(new DownloadResult(100, steady, Drops: 0, delay).Passed);
-        Assert.False(new DownloadResult(100, steady, Drops: 1, delay).Passed);
+        // The drops are how the limit slows the server down.
+        Assert.True(new DownloadResult(100, steady, Drops: 9, delay).Passed);
         Assert.False(new DownloadResult(100, uneven, Drops: 0, delay).Passed);
+        Assert.True(slow.AllWithin);
+        Assert.False(new DownloadResult(100, slow, Drops: 0, delay).Passed);
 
         // The queue's share of a round trip, never below nothing.
         Assert.Equal(379, delay.P99Ms);
