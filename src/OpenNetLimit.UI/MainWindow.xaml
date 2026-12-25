@@ -556,6 +556,13 @@
                                         <EventSetter Event="LostKeyboardFocus" Handler="OnLimitBoxLeft"/>
                                         <EventSetter Event="KeyDown" Handler="OnLimitBoxKey"/>
                                     </Style>
+                                    <!-- An empty box means no limit that way, so it says so until something's typed. -->
+                                    <Style x:Key="RowBoxPlaceholder" TargetType="TextBlock" BasedOn="{StaticResource SearchPlaceholder}">
+                                        <Setter Property="FontSize" Value="11"/>
+                                        <Setter Property="Margin" Value="0,0,6,0"/>
+                                        <Setter Property="HorizontalAlignment" Value="Right"/>
+                                        <Setter Property="MaxWidth" Value="60"/>
+                                    </Style>
                                     <Style x:Key="RowText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                                         <Setter Property="VerticalAlignment" Value="Center"/>
                                         <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
@@ -849,11 +856,11 @@
                                             </Style>
                                         </DataGridTextColumn.CellStyle>
                                     </DataGridTextColumn>
-                                    <DataGridTextColumn x:Name="PidColumn" Header="{loc:Loc Column_PID}" Binding="{Binding ProcessIdText}" SortMemberPath="ProcessId" Width="66"
+                                    <DataGridTextColumn x:Name="PidColumn" Header="{loc:Loc Column_PID}" Binding="{Binding ProcessIdText}" SortMemberPath="ProcessId" Width="58"
                                                         HeaderStyle="{StaticResource GridHeaderNumber}" ElementStyle="{StaticResource CellNumber}"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_DownloadPerSecond}" Binding="{Binding DownloadDisplay}" SortMemberPath="DownloadBytesPerSecond" Width="92"
+                                    <DataGridTextColumn Header="{loc:Loc Column_DownloadPerSecond}" Binding="{Binding DownloadDisplay}" SortMemberPath="DownloadBytesPerSecond" Width="88"
                                                         HeaderStyle="{StaticResource GridHeaderNumber}" ElementStyle="{StaticResource CellNumber}"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_UploadPerSecond}" Binding="{Binding UploadDisplay}" SortMemberPath="UploadBytesPerSecond" Width="92"
+                                    <DataGridTextColumn Header="{loc:Loc Column_UploadPerSecond}" Binding="{Binding UploadDisplay}" SortMemberPath="UploadBytesPerSecond" Width="88"
                                                         HeaderStyle="{StaticResource GridHeaderNumber}" ElementStyle="{StaticResource CellNumber}"/>
                                     <DataGridTextColumn Header="{loc:Loc Column_TotalDown}" Binding="{Binding TotalDownDisplay}" SortMemberPath="TotalBytesReceived" Width="98"
                                                         HeaderStyle="{StaticResource GridHeaderNumber}" ElementStyle="{StaticResource CellNumber}"/>
@@ -866,15 +873,23 @@
                                                     <StackPanel x:Name="Editors" Orientation="Horizontal" ToolTip="{Binding LimitHint}"
                                                                 ToolTipService.ShowOnDisabled="True">
                                                         <TextBlock x:Name="DownArrow" Text="&#x2193;" Style="{StaticResource RowText}" Foreground="{DynamicResource DownloadBrush}" Margin="0,0,4,0"/>
-                                                        <TextBox Style="{StaticResource RowBox}" Tag="Download"
-                                                                 Text="{Binding DownloadLimitText, UpdateSourceTrigger=PropertyChanged}"
-                                                                 IsEnabled="{Binding CanEditLimitInline}"
-                                                                 AutomationProperties.Name="{Binding DownloadLimitAutomationName}"/>
+                                                        <Grid>
+                                                            <TextBox x:Name="DownloadBox" Style="{StaticResource RowBox}" Tag="Download"
+                                                                     Text="{Binding DownloadLimitText, UpdateSourceTrigger=PropertyChanged}"
+                                                                     IsEnabled="{Binding CanEditLimitInline}"
+                                                                     AutomationProperties.Name="{Binding DownloadLimitAutomationName}"/>
+                                                            <TextBlock Text="{loc:Loc Limit_NonePlaceholder}" Style="{StaticResource RowBoxPlaceholder}"
+                                                                       Tag="{Binding Text, ElementName=DownloadBox}"/>
+                                                        </Grid>
                                                         <TextBlock x:Name="UpArrow" Text="&#x2191;" Style="{StaticResource RowText}" Foreground="{DynamicResource UploadBrush}" Margin="10,0,4,0"/>
-                                                        <TextBox Style="{StaticResource RowBox}" Tag="Upload"
-                                                                 Text="{Binding UploadLimitText, UpdateSourceTrigger=PropertyChanged}"
-                                                                 IsEnabled="{Binding CanEditLimitInline}"
-                                                                 AutomationProperties.Name="{Binding UploadLimitAutomationName}"/>
+                                                        <Grid>
+                                                            <TextBox x:Name="UploadBox" Style="{StaticResource RowBox}" Tag="Upload"
+                                                                     Text="{Binding UploadLimitText, UpdateSourceTrigger=PropertyChanged}"
+                                                                     IsEnabled="{Binding CanEditLimitInline}"
+                                                                     AutomationProperties.Name="{Binding UploadLimitAutomationName}"/>
+                                                            <TextBlock Text="{loc:Loc Limit_NonePlaceholder}" Style="{StaticResource RowBoxPlaceholder}"
+                                                                       Tag="{Binding Text, ElementName=UploadBox}"/>
+                                                        </Grid>
                                                     </StackPanel>
                                                     <TextBlock x:Name="Fixed" Text="{Binding LimitDisplay}" Style="{StaticResource RowText}"
                                                                ToolTip="{Binding InlineHint}" Visibility="Collapsed"/>
@@ -1074,17 +1089,17 @@
                                     </ContextMenu>
                                 </DataGrid.ContextMenu>
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Program}" Binding="{Binding TargetShort}" SortMemberPath="Target" Width="1.2*" MinWidth="110" ElementStyle="{StaticResource CellProgram}"/>
-                                    <DataGridTextColumn x:Name="RuleNameColumn" Header="{loc:Loc Column_Name}" Binding="{Binding Name}" Width="0.85*" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_Program}" Binding="{Binding TargetShort}" SortMemberPath="Target" Width="1.15*" MinWidth="110" ElementStyle="{StaticResource CellProgram}"/>
+                                    <DataGridTextColumn x:Name="RuleNameColumn" Header="{loc:Loc Column_Name}" Binding="{Binding Name}" Width="0.9*" ElementStyle="{StaticResource CellText}"/>
                                     <DataGridTextColumn Header="{loc:Loc Column_Action}" Binding="{Binding ActionDisplay}" Width="Auto" MinWidth="76" ElementStyle="{StaticResource CellText}"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Limit}" Binding="{Binding LimitDisplay}" Width="1.2*" ElementStyle="{StaticResource CellText}"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Schedule}" Binding="{Binding ScheduleDisplay}" Width="1.65*" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_Limit}" Binding="{Binding LimitDisplay}" Width="1.4*" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_Schedule}" Binding="{Binding ScheduleDisplay}" Width="2*" ElementStyle="{StaticResource CellText}"/>
                                     <DataGridTextColumn x:Name="RuleNetworkColumn" Header="{loc:Loc Column_Network}" Binding="{Binding NetworkDisplay}" Width="0.8*" ElementStyle="{StaticResource CellText}"/>
-                                    <DataGridTextColumn x:Name="RuleGroupColumn" Header="{loc:Loc Column_Group}" Binding="{Binding GroupDisplay}" Width="0.65*" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn x:Name="RuleGroupColumn" Header="{loc:Loc Column_Group}" Binding="{Binding GroupDisplay}" Width="0.7*" ElementStyle="{StaticResource CellText}"/>
                                     <DataGridTextColumn x:Name="RuleProfileColumn" Header="{loc:Loc Column_Profile}" Binding="{Binding ProfileDisplay}" Width="0.8*" MinWidth="92" ElementStyle="{StaticResource CellText}"/>
-                                    <DataGridTextColumn x:Name="RuleQuotaColumn" Header="{loc:Loc Column_Quota}" Binding="{Binding QuotaDisplay}" Width="1.5*" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn x:Name="RuleQuotaColumn" Header="{loc:Loc Column_Quota}" Binding="{Binding QuotaDisplay}" Width="1.55*" ElementStyle="{StaticResource CellText}"/>
                                     <DataGridTextColumn x:Name="RuleNoteColumn" Header="{loc:Loc Column_Note}" Binding="{Binding NoteDisplay}" Width="1.2*" ElementStyle="{StaticResource CellText}"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Matched}" Binding="{Binding MatchedDisplay}" SortMemberPath="MatchedConnections" Width="0.95*" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_Matched}" Binding="{Binding MatchedDisplay}" SortMemberPath="MatchedConnections" Width="0.75*" ElementStyle="{StaticResource CellText}"/>
                                     <DataGridTextColumn x:Name="RuleStateColumn" Header="{loc:Loc Column_State}" Binding="{Binding StateDisplay}" Width="Auto" MinWidth="72" MaxWidth="190" ElementStyle="{StaticResource CellText}"/>
                                 </DataGrid.Columns>
                             </DataGrid>
@@ -1268,8 +1283,19 @@
                                                             HeaderStyle="{StaticResource GridHeaderNumber}" ElementStyle="{StaticResource CellNumber}"/>
                                         <DataGridTextColumn Header="{loc:Loc History_ColumnTotal}" Binding="{Binding TotalDisplay}" SortMemberPath="TotalBytes" Width="*"
                                                             HeaderStyle="{StaticResource GridHeaderNumber}" ElementStyle="{StaticResource CellNumber}"/>
-                                        <DataGridTextColumn Header="{loc:Loc History_ColumnShare}" Binding="{Binding ShareDisplay}" SortMemberPath="SharePercent" Width="0.8*"
-                                                            HeaderStyle="{StaticResource GridHeaderNumber}" ElementStyle="{StaticResource CellNumber}"/>
+                                        <!-- A bar beside the number, so the apps' shares compare at a glance. -->
+                                        <DataGridTemplateColumn Header="{loc:Loc History_ColumnShare}" SortMemberPath="SharePercent" Width="1.2*"
+                                                                HeaderStyle="{StaticResource GridHeaderNumber}">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding ShareDisplay}" Style="{StaticResource CellNumber}" MinWidth="48"/>
+                                                        <ProgressBar Style="{StaticResource ShareBar}" Value="{Binding SharePercent, Mode=OneWay}" Maximum="100"
+                                                                     AutomationProperties.Name="{Binding ShareDisplay}"/>
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
                                     </DataGrid.Columns>
                                 </DataGrid>
                                 <TextBlock Grid.Row="1" x:Name="TopAppsEmptyText" Text="{Binding TopEmptyText}"
@@ -1434,8 +1460,9 @@
                                MaxWidth="360" TextTrimming="CharacterEllipsis" loc:TrimmedText.ShowInFullOnHover="True"
                                Visibility="{Binding HasProfileReason, Converter={StaticResource BoolToVisibility}}"
                                loc:Announce.Text="{Binding ProfileReason}"/>
+                    <!-- Reads as news with a link, so the one button that changes anything is Update. -->
                     <Button Content="{Binding UpdateAvailableDisplay}" Click="OnOpenReleasePage"
-                            BorderBrush="{DynamicResource AccentBrush}"
+                            Background="Transparent" BorderBrush="Transparent" Foreground="{DynamicResource AccentBrush}"
                             Visibility="{Binding IsUpdateAvailable, Converter={StaticResource BoolToVisibility}}"
                             ToolTip="{loc:Loc Update_Available_Tooltip}"
                             AutomationProperties.Name="{Binding UpdateAvailableDisplay}"/>

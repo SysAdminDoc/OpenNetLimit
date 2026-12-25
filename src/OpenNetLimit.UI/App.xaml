@@ -1028,6 +1028,28 @@
             <Setter Property="HorizontalAlignment" Value="Stretch"/>
         </Style>
 
+        <!-- A thin bar for a share of a whole, left of its number in a table cell. -->
+        <Style x:Key="ShareBar" TargetType="ProgressBar">
+            <Setter Property="Height" Value="6"/>
+            <Setter Property="Margin" Value="10,0,10,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="IsTabStop" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ProgressBar">
+                        <Grid>
+                            <!-- Outlined, since contrast themes paint the track the window's color and 100% would vanish. -->
+                            <Border x:Name="PART_Track" Background="{DynamicResource ControlBackgroundBrush}"
+                                    BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1" CornerRadius="2"/>
+                            <Border x:Name="PART_Indicator" Background="{DynamicResource AccentBrush}" CornerRadius="2"
+                                    HorizontalAlignment="Left"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- A file name in the cell, its whole path on hover. -->
         <Style x:Key="CellProgram" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
             <Setter Property="loc:TrimmedText.FullText" Value="{Binding Target}"/>
