@@ -38,6 +38,10 @@ public class ProcessTrafficInfo
     [JsonIgnore]
     public long BytesBeforeHead { get; set; }
 
+    /// <summary>The part of <see cref="BytesBeforeHead"/> that was on the local network.</summary>
+    [JsonIgnore]
+    public long LocalBytesBeforeHead { get; set; }
+
     private long _currentDownloadBytesPerSecond;
     public long CurrentDownloadBytesPerSecond
     {
@@ -66,8 +70,33 @@ public class ProcessTrafficInfo
         set => Volatile.Write(ref _totalBytesSent, value);
     }
 
-    public void AddBytesReceived(long count) => Interlocked.Add(ref _totalBytesReceived, count);
-    public void AddBytesSent(long count) => Interlocked.Add(ref _totalBytesSent, count);
+    private long _localBytesReceived;
+
+    /// <summary>The part of <see cref="TotalBytesReceived"/> that came from the local network. The rest is internet traffic.</summary>
+    [JsonIgnore]
+    public long LocalBytesReceived => Volatile.Read(ref _localBytesReceived);
+
+    private long _localBytesSent;
+
+    /// <inheritdoc cref="LocalBytesReceived"/>
+    [JsonIgnore]
+    public long LocalBytesSent => Volatile.Read(ref _localBytesSent);
+
+    /// <summary>Counts bytes, <paramref name="local"/> of them from the local network.</summary>
+    public void AddBytesReceived(long count, long local = 0)
+    {
+        Interlocked.Add(ref _totalBytesReceived, count);
+        if (local != 0)
+            Interlocked.Add(ref _localBytesReceived, local);
+    }
+
+    /// <summary>Counts bytes, <paramref name="local"/> of them to the local network.</summary>
+    public void AddBytesSent(long count, long local = 0)
+    {
+        Interlocked.Add(ref _totalBytesSent, count);
+        if (local != 0)
+            Interlocked.Add(ref _localBytesSent, local);
+    }
 
     public long? DownloadLimitBytesPerSecond { get; set; }
     public long? UploadLimitBytesPerSecond { get; set; }

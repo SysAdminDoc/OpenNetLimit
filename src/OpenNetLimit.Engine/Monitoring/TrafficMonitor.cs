@@ -170,10 +170,11 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         // two threads can both make a new entry, the loser's is
         // discarded but AddBytes still runs correctly on the winning
         // instance.
+        int local = scope == TrafficScope.Local ? byteCount : 0;
         if (isUpload)
-            info.AddBytesSent(byteCount);
+            info.AddBytesSent(byteCount, local);
         else
-            info.AddBytesReceived(byteCount);
+            info.AddBytesReceived(byteCount, local);
 
         if (!string.IsNullOrWhiteSpace(processPath))
             info.ProcessPath = processPath;
@@ -308,7 +309,9 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
             return;
         // All of a new process's counts: its first packets can come before the look that finds who started it.
         bool isNew = _tickMs() - info.FirstSeenAtTickMs < 2 * (long)TimeSpan.FromSeconds(_intervalSeconds).TotalMilliseconds;
-        info.BytesBeforeHead = head is null || (info.Head is null && isNew) ? 0 : info.TotalBytesReceived + info.TotalBytesSent;
+        bool countsAll = head is null || (info.Head is null && isNew);
+        info.BytesBeforeHead = countsAll ? 0 : info.TotalBytesReceived + info.TotalBytesSent;
+        info.LocalBytesBeforeHead = countsAll ? 0 : info.LocalBytesReceived + info.LocalBytesSent;
         info.Head = head;
         info.StartedBy = head?.Name;
     }
@@ -640,9 +643,10 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
                         FirstSeenAt = info.FirstSeenAt
                     };
                 }
-                total.AddBytesReceived(info.TotalBytesReceived);
-                total.AddBytesSent(info.TotalBytesSent);
+                total.AddBytesReceived(info.TotalBytesReceived, info.LocalBytesReceived);
+                total.AddBytesSent(info.TotalBytesSent, info.LocalBytesSent);
                 total.BytesBeforeHead += info.BytesBeforeHead;
+                total.LocalBytesBeforeHead += info.LocalBytesBeforeHead;
                 total.LastActivityAt = info.LastActivityAt;
                 return true;
             });

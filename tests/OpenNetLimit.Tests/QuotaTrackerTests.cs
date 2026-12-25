@@ -362,6 +362,64 @@ public class QuotaTrackerTests
         Assert.Equal(2, exceeded);
     }
 
+    [Fact]
+    public void ACapOnARuleWithHours_DoesntMoveOutsideThem()
+    {
+        var time = Sunday.Date.AddHours(2);
+        var ruleEngine = new RuleEngine();
+        var monitor = new TrafficMonitor();
+        var rule = QuotaRule(QuotaAction.WarnOnly, limitBytes: 1_000_000);
+        rule.Schedule = new RuleSchedule { StartTime = new TimeOnly(8, 0), EndTime = new TimeOnly(23, 59) };
+        ruleEngine.AddRule(rule);
+        long now = 0;
+        var tracker = new QuotaTracker(ruleEngine, monitor, () => now, () => time);
+        tracker.Update();
+
+        monitor.RecordBytes(1, "curl", 400_000, false);
+        // Within a second of its hours beginning, so the night's download stays on its side.
+        time = Sunday.Date.AddHours(8);
+        now += 1000;
+        Assert.True(tracker.UpdateIfDue());
+        long atNight = tracker.GetQuotaState(rule.Id)!.UsedBytes;
+        monitor.RecordBytes(1, "curl", 300_000, false);
+        tracker.Update();
+
+        Assert.Equal(0, atNight);
+        Assert.Equal(300_000, tracker.GetQuotaState(rule.Id)!.UsedBytes);
+    }
+
+    [Fact]
+    public void ACapOnOneSideOfTheNetwork_LeavesTheOtherOut()
+    {
+        var ruleEngine = new RuleEngine();
+        var monitor = new TrafficMonitor();
+        var rules = new[] { TrafficScope.Internet, TrafficScope.Local, TrafficScope.All }.ToDictionary(scope => scope, scope =>
+        {
+            var rule = QuotaRule(QuotaAction.WarnOnly, limitBytes: 1_000_000);
+            rule.TrafficScope = scope;
+            ruleEngine.AddRule(rule);
+            return rule;
+        });
+        var tracker = new QuotaTracker(ruleEngine, monitor);
+        tracker.Update();
+
+        monitor.RecordBytes(1, "curl", 400_000, true, scope: TrafficScope.Local);
+        monitor.RecordBytes(1, "curl", 30_000, false);
+        tracker.Update();
+        long Used(TrafficScope scope) => tracker.GetQuotaState(rules[scope].Id)!.UsedBytes;
+        Assert.Equal((30_000, 400_000, 430_000), (Used(TrafficScope.Internet), Used(TrafficScope.Local), Used(TrafficScope.All)));
+
+        // Pointed at the other side, it keeps what it used and counts that side from then.
+        var moved = rules[TrafficScope.Internet].Clone();
+        moved.TrafficScope = TrafficScope.Local;
+        ruleEngine.UpdateRule(moved);
+        tracker.Update();
+        monitor.RecordBytes(1, "curl", 5_000, false, scope: TrafficScope.Local);
+        monitor.RecordBytes(1, "curl", 70_000, false);
+        tracker.Update();
+        Assert.Equal(35_000, Used(TrafficScope.Internet));
+    }
+
     /// <summary>Lets a test take an app away, the way pruning an exited app will.</summary>
     private sealed class ListedProcesses : ITrafficMonitor
     {

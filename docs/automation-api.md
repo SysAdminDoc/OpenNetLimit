@@ -66,7 +66,7 @@ A rule covers all of an app's traffic unless you narrow it:
 - `--country` with two-letter codes, like `US,DE`. It needs GeoIP turned on (see [Service settings](#service-settings))
 - `--publisher` with the name on the program's signature. The rule then skips a program with the same file name that somebody else signed, or nobody did
 
-A data cap on a narrowed rule still counts all of the app's traffic.
+With `--scope`, a data cap counts only the traffic on that side of the network. The other filters don't narrow what a cap counts: on a rule for one port, protocol, address, domain or country it still counts all of the app's traffic.
 
 `--duration` ends the rule that long from now: `15m`, `2h`, `1d12h`, up to 365 days. The Rules tab lists it as Expired until you turn it back on or delete it. `--profile` keeps the rule to one profile, `--group` files it under a group and `--name` gives it a label.
 
@@ -221,6 +221,8 @@ A data cap is the rule's `quota` object:
 | `resetDay` | The day of the month a `Monthly` cap starts over on, from 1 to 31. In a shorter month, 29 to 31 mean its last day. It's 1 when you leave it out, and other periods ignore it. Anything outside 1 to 31 gets `400`. |
 | `onExceeded` | `Block`, `WarnOnly`, or `Throttle` with a `throttleBytesPerSecond` above 0 |
 | `warningPercent` | How much of the cap is used, in percent, when the warning comes. 80 when you leave it out |
+
+A cap counts only while its rule applies. On a rule for 08:00 to 24:00, a download at 02:00 doesn't move it. If you change the rule's `trafficScope`, the cap keeps what it has counted and counts the new side from then on.
 
 A cap keeps what it has counted when you change its `resetDay`. If the new day makes the current period start later, only the use since then stays, as far as the usage history can tell.
 

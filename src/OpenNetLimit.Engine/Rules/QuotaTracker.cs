@@ -76,13 +76,15 @@ public class QuotaTracker
     private long? _lastUpdateMs;
 
     /// <summary>
-    /// Whether a Block or Throttle quota still had traffic left at the last update. One can run
-    /// out between two checks, and everything it lets through until the next is past its cap.
+    /// Whether a Block or Throttle quota still had traffic left at the last update, or a quota's
+    /// rule has hours. One can run out between two checks, and everything it lets through until
+    /// the next is past its cap. What moves between a rule's hours beginning or ending and the
+    /// next check counts on the wrong side of them.
     /// Only read and written under <see cref="_updateLock"/>.
     /// </summary>
-    private bool _canRunOut;
+    private bool _checkOften;
 
-    /// <summary>How often <see cref="UpdateIfDue"/> checks while a Block or Throttle quota has traffic left.</summary>
+    /// <summary>How often <see cref="UpdateIfDue"/> checks while a Block or Throttle quota has traffic left, or a rule has hours.</summary>
     internal static readonly TimeSpan CheckEveryNearACap = TimeSpan.FromSeconds(1);
 
     /// <summary>How often it checks otherwise, for warnings and usage on the Rules tab.</summary>
@@ -180,14 +182,15 @@ public class QuotaTracker
 
     /// <summary>
     /// Runs <see cref="Update"/> when it's due: every second while a Block or Throttle quota has
-    /// traffic left, so a fast download can't run far past it, and every 30 seconds otherwise.
+    /// traffic left, so a fast download can't run far past it, or a quota's rule has hours, and
+    /// every 30 seconds otherwise.
     /// Returns whether it ran.
     /// </summary>
     public bool UpdateIfDue()
     {
         lock (_updateLock)
         {
-            var every = _canRunOut ? CheckEveryNearACap : CheckEvery;
+            var every = _checkOften ? CheckEveryNearACap : CheckEvery;
             if (_lastUpdateMs is { } last && _nowMs() - last < (long)every.TotalMilliseconds)
                 return false;
         }
@@ -235,11 +238,12 @@ public class QuotaTracker
         var rules = QuotaRules(allRules);
         var processes = _trafficMonitor.GetUsageTotals();
         var today = Today();
+        var now = _localNow().ToUniversalTime();
         bool firstUpdate = !_started;
         _started = true;
 
         _lastUpdateMs = _nowMs();
-        _canRunOut = false;
+        _checkOften = false;
 
         var live = rules.Select(r => r.Id).ToHashSet();
         var existing = allRules.Select(r => r.Id).ToHashSet();
@@ -261,7 +265,7 @@ public class QuotaTracker
 
         foreach (var rule in rules)
         {
-            long totalBytes = UsageOf(rule, processes);
+            long totalBytes = UsageOf(rule, processes, rule.TrafficScope);
             long stops = quotaStops.GetValueOrDefault(rule.Id);
 
             if (!_quotas.ContainsKey(rule.Id) && _removed.Remove(rule.Id, out var kept) && kept.IsFor(rule) && kept.Stops == stops)
@@ -281,14 +285,23 @@ public class QuotaTracker
                 bool levelsChanged = rule.Quota.LimitBytes != state.LimitBytes
                     || rule.Quota.WarningPercent != state.WarningPercent;
                 state.LimitBytes = rule.Quota.LimitBytes;
-                // A cap on a rule that follows the network counts only what the apps used while
-                // the rule applied. The service updates quotas each time the network changes, so
-                // the traffic since the last update was used on the network as it was then. Off
-                // the rule's network, that traffic raises the baseline instead of counting.
+                // Moved to another side of the network, it keeps its use and counts the new side from here.
+                if (state.Scope != rule.TrafficScope)
+                {
+                    long moved = totalBytes - UsageOf(rule, processes, state.Scope);
+                    state.BaselineBytes += moved;
+                    state.TotalAtLastUpdate += moved;
+                    state.Scope = rule.TrafficScope;
+                }
+                // A cap counts only what the apps used while its rule applied: in its hours, on
+                // its network, in its profile. The service updates quotas each time the network
+                // changes and every second for a rule with hours, so the traffic since the last
+                // update was used with the rule as it was then. While it didn't apply, that
+                // traffic raises the baseline instead of counting.
                 if (state.TotalAtLastUpdate is { } last && !state.AppliedAtLastUpdate && totalBytes > last)
                     state.BaselineBytes += totalBytes - last;
                 state.TotalAtLastUpdate = totalBytes;
-                state.AppliedAtLastUpdate = rule.AppliesOn(network) && rule.AppliesInProfile(activeProfile);
+                state.AppliedAtLastUpdate = rule.StateAt(now, network, activeProfile) == RuleState.Applies;
                 state.UsedBytes = totalBytes - state.BaselineBytes;
                 // A quota moved to another period keeps its use, now as the new period's.
                 bool startsLater = false;
@@ -338,8 +351,8 @@ public class QuotaTracker
                     notifications.Add((OnQuotaWarning, DisplayName(rule), CopyState(state)));
                 }
 
-                if (!state.IsExceeded && state.Action != QuotaAction.WarnOnly)
-                    _canRunOut = true;
+                if ((!state.IsExceeded && state.Action != QuotaAction.WarnOnly) || rule.Schedule is not null)
+                    _checkOften = true;
             }
         }
 
@@ -403,6 +416,7 @@ public class QuotaTracker
             ServiceName = saved.ServiceName,
             PublisherFilter = saved.PublisherFilter,
             BaselineBytes = -saved.UsedBytes,
+            Scope = rule.TrafficScope,
             Period = saved.Period,
             PeriodStart = saved.PeriodStart,
             ResetDay = saved.ResetDay,
@@ -448,15 +462,25 @@ public class QuotaTracker
         && (rule.ServiceName is not null || rule.ProcessName is not null || rule.ProcessPath is not null);
 
     /// <summary>
-    /// What the processes the rule covers sent and received. A service shares its svchost's
+    /// What the processes the rule covers sent and received on the side of the network
+    /// <paramref name="scope"/> says. The rule's other connection filters (a port, an address, a
+    /// domain) don't narrow it: traffic isn't counted by those. A service shares its svchost's
     /// traffic with whatever else runs in it, so a quota on one counts all of it. A program that
     /// follows the rule of the one that started it counts from when it did.
     /// </summary>
-    private long UsageOf(BandwidthRule rule, IReadOnlyList<ProcessTrafficInfo> processes)
+    private long UsageOf(BandwidthRule rule, IReadOnlyList<ProcessTrafficInfo> processes, TrafficScope scope)
     {
         return processes
             .Where(p => rule.Covers(p.ProcessName, p.ProcessPath, p.Services, p.Head, PublisherOf))
-            .Sum(p => p.TotalBytesReceived + p.TotalBytesSent - p.BytesBeforeHead);
+            .Sum(p => scope switch
+            {
+                TrafficScope.Local => LocalOf(p),
+                TrafficScope.Internet => AllOf(p) - LocalOf(p),
+                _ => AllOf(p)
+            });
+
+        static long AllOf(ProcessTrafficInfo p) => p.TotalBytesReceived + p.TotalBytesSent - p.BytesBeforeHead;
+        static long LocalOf(ProcessTrafficInfo p) => p.LocalBytesReceived + p.LocalBytesSent - p.LocalBytesBeforeHead;
     }
 
     /// <summary>Who signed the program, or who last had when its file can't be checked now.</summary>
@@ -478,6 +502,7 @@ public class QuotaTracker
         ServiceName = rule.ServiceName,
         PublisherFilter = rule.PublisherFilter,
         BaselineBytes = baselineBytes,
+        Scope = rule.TrafficScope,
         Period = rule.Quota!.Period,
         PeriodStart = rule.Quota.PeriodStartOn(today),
         ResetDay = rule.Quota.ResetDay,
@@ -595,10 +620,11 @@ public class QuotaTracker
                     _quotas.TryRemove(state.RuleId, out _);
                     continue;
                 }
-                long currentTotal = UsageOf(rule, processes);
+                long currentTotal = UsageOf(rule, processes, rule.TrafficScope);
 
                 lock (state)
                 {
+                    state.Scope = rule.TrafficScope;
                     state.BaselineBytes = currentTotal;
                     state.TotalAtLastUpdate = currentTotal;
                     state.PeriodStart = QuotaConfig.PeriodStartOn(state.Period, state.ResetDay, today);
@@ -658,9 +684,12 @@ public class QuotaState
     /// <summary>What the apps had sent and received at the last update, or null before the first.</summary>
     internal long? TotalAtLastUpdate { get; set; }
 
+    /// <summary>The side of the network the use was counted on, as of the last update.</summary>
+    internal TrafficScope Scope { get; set; }
+
     /// <summary>
-    /// Whether the rule applied on the network at the last update, so the traffic from then to
-    /// the next update counts. Always true for a rule that doesn't follow the network.
+    /// Whether the rule applied at the last update, so the traffic from then to the next update
+    /// counts. Always true for a rule with no hours, network or profile of its own.
     /// </summary>
     internal bool AppliedAtLastUpdate { get; set; }
     public int PercentUsed
