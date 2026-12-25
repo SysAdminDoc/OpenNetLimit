@@ -9,20 +9,43 @@ using Microsoft.Win32.SafeHandles;
 namespace OpenNetLimit.Core.IPC;
 
 /// <summary>
-/// The pipe with the service's name belongs to some other program, so the client sent it nothing.
-/// The message says which program and what to do about it.
+/// The pipe with the service's name, or its REST port, belongs to some other program, so the client
+/// sent it nothing. The message says which program and what to do about it.
 /// </summary>
-public sealed class NotTheServiceException(string? programName, uint? processId) : Exception(Explain(programName, processId))
+public sealed class NotTheServiceException : Exception
 {
-    /// <summary>The program holding the pipe, or null when Windows won't say.</summary>
-    public string? ProgramName { get; } = programName;
+    public NotTheServiceException(string? programName, uint? processId)
+        : this(programName, processId, Explain(programName, processId, "pipe name"))
+    {
+    }
 
-    public uint? ProcessId { get; } = processId;
+    private NotTheServiceException(string? programName, uint? processId, string message) : base(message)
+    {
+        ProgramName = programName;
+        ProcessId = processId;
+    }
 
-    private static string Explain(string? programName, uint? processId)
+    /// <summary>The program holding the pipe or the port, or null when Windows won't say.</summary>
+    public string? ProgramName { get; }
+
+    public uint? ProcessId { get; }
+
+    /// <summary>Another program answers on the service's REST port.</summary>
+    internal static NotTheServiceException OnPort(int port, string? programName, uint? processId) =>
+        new(programName, processId, Explain(programName, processId, $"REST port, {port}") + TunnelHint);
+
+    /// <summary>The REST port isn't reserved for the service, so whoever answers there could be anyone.</summary>
+    internal static NotTheServiceException NotReserved(int port) =>
+        new(null, null, $"Windows lets any program on this PC answer on the OpenNetLimit service's REST port, {port}, so nothing "
+            + "was sent to it. The service reserves the port when it starts. Restart it from an administrator PowerShell "
+            + "with: Restart-Service OpenNetLimit. If that doesn't help, its log says why." + TunnelHint);
+
+    private const string TunnelHint = " If the port is a tunnel to another PC, set OPENNETLIMIT_API_TUNNEL=1.";
+
+    private static string Explain(string? programName, uint? processId, string what)
     {
         var who = programName is null ? "Another program" : $"Another program, {programName} (process {processId}),";
-        return $"{who} is using the OpenNetLimit service's pipe name, so nothing was sent to it. Close it, and if the "
+        return $"{who} is using the OpenNetLimit service's {what}, so nothing was sent to it. Close it, and if the "
             + "service is stopped, start it from an administrator PowerShell with: Start-Service OpenNetLimit. "
             + "A service run from source has to run as administrator.";
     }
@@ -74,7 +97,13 @@ public static class PipeServerCheck
 
     private static (string? Name, uint? ProcessId) ServerProgram(NamedPipeClientStream pipe)
     {
-        if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out var processId))
+        return ProgramWith(GetNamedPipeServerProcessId(pipe.SafePipeHandle, out var processId) ? processId : null);
+    }
+
+    /// <summary>A program's name for the message, or nulls when Windows won't say.</summary>
+    internal static (string? Name, uint? ProcessId) ProgramWith(uint? processId)
+    {
+        if (processId is null)
             return (null, null);
         try
         {

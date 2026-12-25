@@ -50,6 +50,9 @@ if ($LASTEXITCODE -ne 0) {
     throw "Could not remove the $serviceName service. sc.exe returned $LASTEXITCODE."
 }
 
+# The service reserved the REST API's address for itself.
+& netsh.exe http delete urlacl url=http://127.0.0.1:47719/ | Out-Null
+
 # The driver can hold its file for a moment longer.
 for ($try = 1; Test-Path -LiteralPath $serviceFolder; $try++) {
     try {

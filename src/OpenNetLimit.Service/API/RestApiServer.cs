@@ -1,8 +1,10 @@
 using System.Buffers;
+using System.ComponentModel;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using OpenNetLimit.Core.IPC;
 
 namespace OpenNetLimit.Service.API;
 
@@ -76,6 +78,9 @@ public sealed class RestApiServer : BackgroundService
             return;
         }
 
+        // Before listening, and kept while the service is stopped, so nobody else can listen there.
+        ReserveAddresses();
+
         using var listener = new HttpListener();
         foreach (var url in _options.Urls)
             listener.Prefixes.Add(url);
@@ -114,6 +119,27 @@ public sealed class RestApiServer : BackgroundService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "REST API server failed to start");
+        }
+    }
+
+    /// <summary>
+    /// Keeps the API's addresses for the service and administrators. Without that any program could
+    /// listen on them while the service is stopped, or on a longer path under one while it runs,
+    /// and be sent the API key. onl looks for the reservation and sends no key without it.
+    /// </summary>
+    private void ReserveAddresses()
+    {
+        foreach (var url in _options.Urls)
+        {
+            try
+            {
+                UrlReservations.Reserve(url);
+            }
+            catch (Win32Exception ex)
+            {
+                _logger.LogWarning("Couldn't reserve {Url} for the service ({Reason}), so onl won't send the API key there",
+                    url, ex.Message);
+            }
         }
     }
 

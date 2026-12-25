@@ -155,6 +155,9 @@ The client reads these environment variables:
 |---|---|
 | `OPENNETLIMIT_API_URL` | API base URL. The default is `http://127.0.0.1:47719`. |
 | `OPENNETLIMIT_API_KEY` | Key used for mutations and every remote request. Optional for an administrator prompt on this PC. |
+| `OPENNETLIMIT_API_TUNNEL=1` | The address on this PC is a tunnel to another PC's service, so send the key to the program that holds the port. |
+
+`onl` sends the key to an address on this PC only when the service is what answers there. While the service is stopped, any program could listen on its port. The service reserves its addresses with Windows for itself and administrators each time it starts (`netsh http show urlacl` lists them), and `onl` checks the reservation and who holds the port after it connects. When another program holds it, `onl` sends nothing, names that program and exits 1. Your own scripts don't get that check, but the reservation keeps other programs off Windows' web server on that port for them too.
 
 ## Local API behavior
 
@@ -267,7 +270,7 @@ $env:OPENNETLIMIT_API_KEY = '<the key api-key set printed>'
 ssh -N -L 47719:127.0.0.1:47719 you@my-pc
 ```
 
-While that runs, `onl` on the other PC reaches the service at its default `http://127.0.0.1:47719`, and SSH encrypts the way there. The service sees those requests coming from the PC itself, so reads need no key and changes still do. Anyone who can sign in to that PC over SSH can reach the API this way.
+While that runs, `onl` on the other PC reaches the service at its default `http://127.0.0.1:47719`, and SSH encrypts the way there. Set `OPENNETLIMIT_API_TUNNEL=1` there along with the key, or `onl` sees that `ssh` holds the port instead of the service and keeps the key to itself. The service sees those requests coming from the PC itself, so reads need no key and changes still do. Anyone who can sign in to that PC over SSH can reach the API this way.
 
 ## Endpoints
 

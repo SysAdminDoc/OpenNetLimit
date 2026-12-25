@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using OpenNetLimit.Core;
@@ -1132,13 +1133,47 @@ public static class Program
     private static Task<(bool Succeeded, string Body)> SendPipeAsync(string command, CancellationToken ct) =>
         LocalPipeTransport.SendCommandAsync(command, ct: ct);
 
-    private static HttpClient CreateClient()
+    private static HttpClient CreateClient() =>
+        CreateClient(BaseUrl, ApiKey, EnvHelper.IsEnabled(Environment.GetEnvironmentVariable("OPENNETLIMIT_API_TUNNEL")));
+
+    /// <summary>
+    /// A client that sends the key with every request. To an address on this PC it sends nothing
+    /// until the connection turns out to lead to the service, unless <paramref name="throughTunnel"/>
+    /// says the port belongs to a tunnel (SSH, say) to another PC's service.
+    /// </summary>
+    /// <param name="requireTheService">Throws when a connection leads somewhere else, the real check when null. Tests pass their own.</param>
+    internal static HttpClient CreateClient(string baseUrl, string? apiKey, bool throughTunnel,
+        Action<Socket, string>? requireTheService = null)
     {
-        var client = new HttpClient();
-        if (ApiKey is not null)
-            client.DefaultRequestHeaders.Add("X-OpenNetLimit-Key", ApiKey);
+        if (apiKey is null)
+            return new HttpClient();
+
+        var handler = new SocketsHttpHandler();
+        if (!throughTunnel && LocalPipeTransport.IsThisPc(baseUrl))
+        {
+            handler.UseProxy = false;
+            handler.ConnectCallback = async (connect, ct) =>
+            {
+                var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                try
+                {
+                    await socket.ConnectAsync(connect.DnsEndPoint, ct);
+                    (requireTheService ?? RequireTheService)(socket, new Uri(baseUrl).Scheme);
+                    return new NetworkStream(socket, ownsSocket: true);
+                }
+                catch
+                {
+                    socket.Dispose();
+                    throw;
+                }
+            };
+        }
+        var client = new HttpClient(handler);
+        client.DefaultRequestHeaders.Add("X-OpenNetLimit-Key", apiKey);
         return client;
     }
+
+    private static void RequireTheService(Socket connection, string scheme) => RestServerCheck.RequireTheService(connection, scheme);
 
     private static void PrintFormatted(string json)
     {
@@ -1291,7 +1326,11 @@ public static class Program
               OPENNETLIMIT_API_URL            REST API base URL (default: http://127.0.0.1:47719)
               OPENNETLIMIT_API_KEY            API key for mutations and remote access (optional
                                               when running elevated locally: falls back to the
-                                              local Named Pipe automatically)
+                                              local Named Pipe automatically). On this PC it's
+                                              only sent to the service, never to another
+                                              program on its port
+              OPENNETLIMIT_API_TUNNEL=1       The address is a tunnel to another PC, so send the
+                                              key to the program that holds the port here
             """);
         return 0;
     }

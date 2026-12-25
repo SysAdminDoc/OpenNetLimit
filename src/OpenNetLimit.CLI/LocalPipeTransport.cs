@@ -102,7 +102,8 @@ internal static class LocalPipeTransport
         }
         catch (HttpRequestException ex)
         {
-            httpError = ex;
+            // Another program on the port. The client's own message puts the address after it.
+            httpError = ex.InnerException is NotTheServiceException other ? new HttpRequestException(other.Message, other) : ex;
         }
         catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
         {

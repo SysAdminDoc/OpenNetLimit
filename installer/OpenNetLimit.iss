@@ -358,6 +358,8 @@ begin
     StopEngine;
     if ServiceExists then
       RunHidden('sc.exe', 'delete ' + ServiceName);
+    { The service reserved the REST API's address for itself. }
+    RunHidden('netsh.exe', 'http delete urlacl url=http://127.0.0.1:47719/');
     RegDeleteKeyIncludingSubkeys(HKLM, 'SYSTEM\CurrentControlSet\Services\EventLog\Application\' + ServiceName);
     RemoveFromSystemPath(ExpandConstant('{app}'));
     RemoveOwnStartupEntry;
