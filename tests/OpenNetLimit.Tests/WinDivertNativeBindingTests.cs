@@ -109,12 +109,17 @@ namespace OpenNetLimit.Tests
         [InlineData(67, 68, false)]
         [InlineData(546, 547, false)]
         [InlineData(547, 546, false)]
-        // A server may answer from another port.
-        [InlineData(40000, 68, false)]
-        [InlineData(40000, 546, false)]
+        // A relay talks to the server from the server's own port.
+        [InlineData(67, 67, false)]
+        // A VPN server on one of those ports isn't DHCP.
+        [InlineData(50000, 67, true)]
+        [InlineData(67, 50000, true)]
+        [InlineData(40000, 68, true)]
+        [InlineData(40000, 546, true)]
+        [InlineData(547, 50000, true)]
         [InlineData(50000, 53, true)]
         [InlineData(443, 50000, true)]
-        public void PacketFilter_LeavesDhcpOut_OnBothPacketLayers(int from, int to, bool taken)
+        public void PacketFilter_LeavesOnlyDhcpOut_OnBothPacketLayers(int from, int to, bool taken)
         {
             var source = IPAddress.Parse("10.0.0.1");
             var destination = IPAddress.Parse("10.0.0.2");

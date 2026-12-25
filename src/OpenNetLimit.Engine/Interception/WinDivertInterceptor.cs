@@ -67,14 +67,18 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     internal const WinDivert.Flag ForwardLayerFlags = 0;
 
     /// <summary>
-    /// What the network and forward handles take: everything but DHCP (UDP 67 and 68) and DHCPv6
-    /// (546 and 547). Taken and put back, even unchanged, those can fail to arrive, and then the
-    /// PC can't get or renew its address (basil00/WinDivert#320). A test on a port fails for a
-    /// packet that isn't UDP, so those are let in by name first.
+    /// What the network and forward handles take: everything but DHCP (UDP between 68 and 67, or
+    /// 67 at both ends for a relay) and DHCPv6 (between 546 and 547). Taken and put back, even
+    /// unchanged, those can fail to arrive, and then the PC can't get or renew its address
+    /// (basil00/WinDivert#320). Anything else on one of those ports, such as a VPN server on UDP
+    /// 67, is taken like the rest. A test on a port fails for a packet that isn't UDP, so those
+    /// are let in by name first. WinDivert reads "not" only in front of a single test, so each
+    /// pair is spelled out as either port being another one.
     /// </summary>
     internal const string PacketFilter =
-        "not udp or (udp.SrcPort != 67 and udp.SrcPort != 68 and udp.SrcPort != 546 and udp.SrcPort != 547"
-        + " and udp.DstPort != 67 and udp.DstPort != 68 and udp.DstPort != 546 and udp.DstPort != 547)";
+        "not udp or ((udp.SrcPort != 68 or udp.DstPort != 67)"
+        + " and (udp.SrcPort != 67 or (udp.DstPort != 68 and udp.DstPort != 67))"
+        + " and (udp.SrcPort != 546 or udp.DstPort != 547) and (udp.SrcPort != 547 or udp.DstPort != 546))";
 
     /// <summary>The flow layer has no packets to look at, so it takes every event.</summary>
     private const string FlowFilter = "true";
