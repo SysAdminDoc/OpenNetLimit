@@ -911,6 +911,58 @@ public sealed class InlineAppControlsTests
         });
     }
 
+    [Theory]
+    [InlineData("20 Mbps")]
+    [InlineData("1000000")]
+    public void AppList_SpeedBox_ShowsAllOfWhatsInIt(string typed)
+    {
+        WpfApp.Run(() =>
+        {
+            var window = new MainWindow();
+            try
+            {
+                var viewModel = Assert.IsType<MainViewModel>(window.DataContext);
+                var app = new ProcessViewModel { ProcessId = 7, ProcessName = "steam" };
+                viewModel.Processes.Add(app);
+                var grid = Assert.IsType<System.Windows.Controls.DataGrid>(window.FindName("ProcessGrid"));
+                grid.Measure(new System.Windows.Size(1100, 400));
+                grid.Arrange(new System.Windows.Rect(0, 0, 1100, 400));
+                grid.UpdateLayout();
+                var cell = ((System.Windows.Controls.DataGridColumn)window.FindName("LimitColumn")).GetCellContent(app);
+
+                foreach (var box in Within<System.Windows.Controls.TextBox>(cell))
+                {
+                    box.Text = typed;
+                    // The window isn't shown, so the grid gets laid out by hand again. The box's
+                    // scroll viewer reads its sizes on LayoutUpdated, which UpdateLayout raises.
+                    grid.Measure(new System.Windows.Size(1100, 400));
+                    grid.Arrange(new System.Windows.Rect(0, 0, 1100, 400));
+                    grid.UpdateLayout();
+                    Assert.True(box.ExtentWidth > 0, $"the box wasn't laid out: {box.ActualWidth:0.#} wide, showing {box.ViewportWidth:0.#}");
+                    Assert.True(box.ExtentWidth <= box.ViewportWidth, $"{typed} needs {box.ExtentWidth:0.#} but the box shows {box.ViewportWidth:0.#}");
+                }
+                Assert.Equal(typed, app.UploadLimitText);
+            }
+            finally
+            {
+                window.RequestForceClose();
+                window.Close();
+            }
+        });
+    }
+
+    private static IEnumerable<T> Within<T>(System.Windows.DependencyObject parent) where T : System.Windows.DependencyObject
+    {
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
+            if (child is T match)
+                yield return match;
+            foreach (var deeper in Within<T>(child))
+                yield return deeper;
+        }
+    }
+
     private static OpenConnection Connection(int localPort, int remotePort, long received, long sent, string? host = null) => new()
     {
         ProcessId = 7,

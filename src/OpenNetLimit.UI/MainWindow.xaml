@@ -547,8 +547,9 @@
                                     <Style x:Key="RowBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
                                         <Setter Property="MinHeight" Value="26"/>
                                         <Setter Property="Height" Value="26"/>
-                                        <Setter Property="Padding" Value="5,1"/>
-                                        <Setter Property="Width" Value="56"/>
+                                        <!-- Wide enough for a typed "20 Mbps" or a gigabit limit in Kbps (1000000). -->
+                                        <Setter Property="Padding" Value="4,1"/>
+                                        <Setter Property="Width" Value="66"/>
                                         <Setter Property="HorizontalContentAlignment" Value="Right"/>
                                         <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
                                         <EventSetter Event="GotKeyboardFocus" Handler="OnLimitBoxFocused"/>
@@ -858,7 +859,7 @@
                                                         HeaderStyle="{StaticResource GridHeaderNumber}" ElementStyle="{StaticResource CellNumber}"/>
                                     <DataGridTextColumn Header="{loc:Loc Column_TotalUp}" Binding="{Binding TotalUpDisplay}" SortMemberPath="TotalBytesSent" Width="98"
                                                         HeaderStyle="{StaticResource GridHeaderNumber}" ElementStyle="{StaticResource CellNumber}"/>
-                                    <DataGridTemplateColumn x:Name="LimitColumn" Header="{loc:Loc Column_LimitKbps}" Width="182">
+                                    <DataGridTemplateColumn x:Name="LimitColumn" Header="{loc:Loc Column_LimitKbps}" Width="188">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <Grid>
