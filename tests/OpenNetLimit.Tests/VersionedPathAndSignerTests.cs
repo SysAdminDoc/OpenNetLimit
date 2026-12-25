@@ -317,6 +317,41 @@ public sealed class VersionedPathAndSignerTests
         Assert.Null(exactRule.PublisherFilter);
     }
 
+    [Theory]
+    [InlineData(@"C:\Users\me\AppData\Local\Temp")]
+    [InlineData(@"C:\Windows\Temp")]
+    [InlineData(@"C:\Windows\SystemTemp")]
+    public void ASignedUpdaterInATempFolder_IsAskedAboutOnce_AndAnyoneElseThereStillAsks(string temp)
+    {
+        string first = temp + @"\is-A1B2C.tmp\1.2.3\updater.exe", next = temp + @"\{9F3E}\updater-x64.exe";
+        string other = temp + @"\is-D4E5F.tmp\updater.exe", unsigned = temp + @"\is-G6H7I.tmp\1.2.3\updater.exe";
+        string? Signer(string path) =>
+            path == first || path == next ? "Contoso VPN" : path == other ? "Shady Corp" : null;
+        var engine = new RuleEngine { PublisherResolver = Signer };
+        var gate = new AskGate(publisherResolver: Signer);
+        gate.SetEnabled(true);
+        AskGate.Verdict Run(uint processId, string path) => gate.Check(processId, "updater", path, ProcessProtection.None,
+            loopback: false, IPAddress.Parse("93.184.216.34"), 443, "TCP", null, () => engine.HasRuleFor("updater", path));
+
+        Assert.Equal(AskGate.Verdict.HoldAndAsk, Run(101, first));
+        var prompt = Assert.Single(gate.Pending());
+        Assert.Equal(temp + @"\*", prompt.SuggestedWildcardPath);
+        var rule = AskRules.RuleFor(prompt, new AskAnswer { Id = prompt.Id, Choice = AskChoice.Allow, UseWildcardPath = true });
+        Assert.Equal((temp + @"\*", "Contoso VPN"), (rule.ProcessPath, rule.PublisherFilter));
+        engine.AddRule(rule);
+        gate.Resolve(prompt.Id, allowOnce: false);
+
+        Assert.Equal(AskGate.Verdict.Pass, Run(102, next));
+        Assert.Equal(AskGate.Verdict.HoldAndAsk, Run(103, other));
+        Assert.Equal(AskGate.Verdict.HoldAndAsk, Run(104, unsigned));
+
+        // With no signature to go by there's no offer, and asking for it anyway covers only that file.
+        var plain = gate.Pending().Single(p => p.ProcessPath == unsigned);
+        Assert.Null(plain.SuggestedWildcardPath);
+        Assert.Equal(unsigned, AskRules.RuleFor(plain,
+            new AskAnswer { Id = plain.Id, Choice = AskChoice.Allow, UseWildcardPath = true }).ProcessPath);
+    }
+
     [Fact]
     public void RuleDraftAndCli_RoundTripPublisherFilter_AndRuleEditorShowsWildcardButton()
     {

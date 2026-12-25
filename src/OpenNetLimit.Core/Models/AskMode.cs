@@ -26,8 +26,11 @@ public sealed class AskPrompt
     public string ProcessName { get; init; } = string.Empty;
     public string? ProcessPath { get; init; }
 
-    /// <summary>Suggested segment-wildcard path when a versioned folder is detected (e.g. app-*).</summary>
-    public string? SuggestedWildcardPath { get; init; }
+    /// <summary>
+    /// Suggested segment-wildcard path when a versioned folder is detected (e.g. app-*), or the
+    /// whole temp folder (ending in \*) for a signed program that runs from one.
+    /// </summary>
+    public string? SuggestedWildcardPath { get; set; }
 
     /// <summary>Verified Authenticode publisher name of the executable, if validly signed.</summary>
     public string? VerifiedPublisher { get; set; }

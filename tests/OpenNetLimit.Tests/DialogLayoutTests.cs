@@ -387,6 +387,27 @@ public sealed class DialogLayoutTests
         }
     });
 
+    [Fact]
+    public void TheAskPrompt_OffersASignedProgramsTempFolder_WithTheBoxUnchecked() => InEnglish(() =>
+    {
+        using var vm = new MainViewModel { IsAdmin = true };
+        var prompt = Prompt("updater");
+        prompt.VerifiedPublisher = "Contoso VPN";
+        prompt.SuggestedWildcardPath = @"C:\Windows\Temp\*";
+        ShowPrompts(vm, prompt);
+        var window = new AskPromptWindow(vm);
+
+        Assert.Equal(Visibility.Visible, window.WildcardPanel.Visibility);
+        Assert.Equal(@"Do this for anything signed by Contoso VPN in this temp folder (C:\Windows\Temp\*)", window.WildcardPathText.Text);
+        Assert.False(window.WildcardPathCheck.IsChecked);
+
+        // It stays that way when the same prompt comes in again.
+        prompt.HeldPackets++;
+        ShowPrompts(vm, prompt);
+        Assert.False(window.WildcardPathCheck.IsChecked);
+        window.Close();
+    });
+
     private static AskPrompt Prompt(string name) => new()
     {
         ProcessName = name, Protocol = "Tcp", RemoteAddress = "93.184.216.34", RemotePort = 443,

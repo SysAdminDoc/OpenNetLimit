@@ -24,6 +24,24 @@ public static partial class VersionedPathWildcards
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex MsixFolderRegex();
 
+    // A user's or a service account's temp folder, or Windows' own two, with something in it
+    [GeneratedRegex(@"^[A-Z]:\\(?:.+?\\AppData\\Local\\Temp|Windows\\(?:System)?Temp)(?=\\[^\\])",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TempFolderRegex();
+
+    /// <summary>
+    /// The path Ask mode offers for a program whose own path won't be the same next time. An
+    /// installer or updater in a temp folder runs from a new one each time, so what's offered is
+    /// the whole temp folder, and only with a verified <paramref name="publisher"/> for the rule to
+    /// go by, since any program can put a file there. Elsewhere it's <see cref="SuggestWildcardPath"/>.
+    /// </summary>
+    public static string? SuggestForAsk(string? processPath, string? publisher)
+    {
+        if (TempFolderRegex().Match(processPath ?? string.Empty) is not { Success: true } temp)
+            return SuggestWildcardPath(processPath);
+        return string.IsNullOrWhiteSpace(publisher) ? null : temp.Value + @"\*";
+    }
+
     /// <summary>
     /// Returns a segment-wildcarded path if <paramref name="processPath"/> contains at least one
     /// versioned directory segment; otherwise returns <c>null</c>. Never wildcards the drive root

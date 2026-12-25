@@ -145,13 +145,16 @@ public partial class AskPromptWindow : Window
         var desiredId = targetId ?? _shownId;
         var index = Math.Max(0, pending.ToList().FindIndex(p => p.Id == desiredId));
         var prompt = pending[index];
+        // A temp folder's suggestion covers every program the publisher runs there, not only the
+        // next version of this one, so the box for it starts unchecked.
+        bool tempFolder = prompt.SuggestedWildcardPath?.EndsWith(@"\*", StringComparison.Ordinal) == true;
         if (prompt.Id != _shownId)
         {
             DownloadBox.Text = UploadBox.Text = string.Empty;
             EditorChoices.Select(DurationCombo,
                 MarketingCapture.IsEnabled ? RuleDurationPreset.Forever : UiPreferences.Load().AskDuration);
             _wildcardCheckboxTouched = false;
-            WildcardPathCheck.IsChecked = !string.IsNullOrWhiteSpace(prompt.SuggestedWildcardPath)
+            WildcardPathCheck.IsChecked = !tempFolder && !string.IsNullOrWhiteSpace(prompt.SuggestedWildcardPath)
                 && !string.IsNullOrWhiteSpace(prompt.VerifiedPublisher);
             ShowError(null);
             _settling.Stop();
@@ -159,7 +162,7 @@ public partial class AskPromptWindow : Window
             if (_shownId is not null && targetId is null)
                 _settling.Start();
         }
-        else if (!_wildcardCheckboxTouched
+        else if (!_wildcardCheckboxTouched && !tempFolder
             && !string.IsNullOrWhiteSpace(prompt.SuggestedWildcardPath)
             && !string.IsNullOrWhiteSpace(prompt.VerifiedPublisher))
         {
@@ -173,10 +176,17 @@ public partial class AskPromptWindow : Window
         if (!string.IsNullOrWhiteSpace(prompt.SuggestedWildcardPath))
         {
             WildcardPanel.Visibility = Visibility.Visible;
-            WildcardPathText.Text = LocalizationManager.Format("Ask_WildcardPath", prompt.SuggestedWildcardPath);
-            PublisherHintText.Text = !string.IsNullOrWhiteSpace(prompt.VerifiedPublisher)
-                ? LocalizationManager.Format("Ask_PublisherVerified", prompt.VerifiedPublisher)
-                : LocalizationManager.Text("Ask_PublisherUnsigned");
+            WildcardPathText.Text = tempFolder
+                ? LocalizationManager.Format("Ask_TempFolder", prompt.VerifiedPublisher!, prompt.SuggestedWildcardPath)
+                : LocalizationManager.Format("Ask_WildcardPath", prompt.SuggestedWildcardPath);
+            PublisherHintText.Text = tempFolder
+                ? LocalizationManager.Text("Ask_TempFolderHint")
+                : !string.IsNullOrWhiteSpace(prompt.VerifiedPublisher)
+                    ? LocalizationManager.Format("Ask_PublisherVerified", prompt.VerifiedPublisher)
+                    : LocalizationManager.Text("Ask_PublisherUnsigned");
+            AutomationProperties.SetName(WildcardPathCheck, tempFolder
+                ? WildcardPathText.Text
+                : LocalizationManager.Text("Ask_WildcardPathAutomation"));
         }
         else
         {

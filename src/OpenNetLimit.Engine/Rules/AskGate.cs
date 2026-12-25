@@ -153,7 +153,6 @@ public sealed class AskGate
             return Verdict.Hold;
 
         // Resolve cached/background publisher outside _lock so packet/IPC threads never stall.
-        var suggestedWildcard = VersionedPathWildcards.SuggestWildcardPath(processPath);
         var verifiedPublisher = !string.IsNullOrWhiteSpace(processPath) ? _publisherResolver?.Invoke(processPath) : null;
 
         lock (_lock)
@@ -167,7 +166,7 @@ public sealed class AskGate
                 prompt.LastAttemptAt = now;
                 prompt.HeldPackets++;
                 if (prompt.VerifiedPublisher is null && verifiedPublisher is not null)
-                    prompt.VerifiedPublisher = verifiedPublisher;
+                    SetPublisher(prompt, verifiedPublisher);
                 if (!prompt.ProcessIds.Contains(processId))
                     prompt.ProcessIds = [.. prompt.ProcessIds, processId];
                 return Verdict.Hold;
@@ -185,7 +184,7 @@ public sealed class AskGate
             {
                 ProcessName = processName,
                 ProcessPath = processPath,
-                SuggestedWildcardPath = suggestedWildcard,
+                SuggestedWildcardPath = VersionedPathWildcards.SuggestForAsk(processPath, verifiedPublisher),
                 VerifiedPublisher = verifiedPublisher,
                 ProcessIds = [processId],
                 Protocol = protocol,
@@ -244,10 +243,17 @@ public sealed class AskGate
             foreach (var p in copies)
             {
                 if (p.VerifiedPublisher is null && !string.IsNullOrWhiteSpace(p.ProcessPath))
-                    p.VerifiedPublisher = _publisherResolver(p.ProcessPath);
+                    SetPublisher(p, _publisherResolver(p.ProcessPath));
             }
         }
         return copies;
+    }
+
+    /// <summary>A temp folder is only suggested once the publisher is known, so the two change together.</summary>
+    private static void SetPublisher(AskPrompt prompt, string? publisher)
+    {
+        prompt.VerifiedPublisher = publisher;
+        prompt.SuggestedWildcardPath = VersionedPathWildcards.SuggestForAsk(prompt.ProcessPath, publisher);
     }
 
     public AskStatus Status()
@@ -274,7 +280,7 @@ public sealed class AskGate
         if (copy is not null && copy.VerifiedPublisher is null && _publisherResolver is not null
             && !string.IsNullOrWhiteSpace(copy.ProcessPath))
         {
-            copy.VerifiedPublisher = _publisherResolver(copy.ProcessPath);
+            SetPublisher(copy, _publisherResolver(copy.ProcessPath));
         }
         return copy;
     }

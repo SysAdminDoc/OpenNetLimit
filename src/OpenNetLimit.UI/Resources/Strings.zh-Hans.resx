@@ -790,4 +790,6 @@
   <data name="PcLimit_OfProfile" xml:space="preserve"><value>配置文件「{0}」的限速。{1}</value></data>
   <data name="RuleEditor_AddHours" xml:space="preserve"><value>添加时段</value></data>
   <data name="RuleEditor_RemoveHours" xml:space="preserve"><value>移除此时段</value></data>
+  <data name="Ask_TempFolder" xml:space="preserve"><value>对此临时文件夹中由 {0} 签名的所有程序都这样处理（{1}）</value></data>
+  <data name="Ask_TempFolderHint" xml:space="preserve"><value>更新程序每次往往从新的文件夹运行。勾选后，下次就不会再询问。</value></data>
 </root>

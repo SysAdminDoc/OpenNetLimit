@@ -789,4 +789,6 @@
   <data name="PcLimit_OfProfile" xml:space="preserve"><value>Límite del perfil {0}. {1}</value></data>
   <data name="RuleEditor_AddHours" xml:space="preserve"><value>Añadir horas</value></data>
   <data name="RuleEditor_RemoveHours" xml:space="preserve"><value>Quitar estas horas</value></data>
+  <data name="Ask_TempFolder" xml:space="preserve"><value>Hacer esto con todo lo firmado por {0} en esta carpeta temporal ({1})</value></data>
+  <data name="Ask_TempFolderHint" xml:space="preserve"><value>Los actualizadores suelen ejecutarse cada vez desde una carpeta nueva. Marca esta casilla para que el próximo no vuelva a preguntar.</value></data>
 </root>
