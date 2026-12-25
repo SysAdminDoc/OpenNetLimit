@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Runtime.CompilerServices;
@@ -176,8 +177,23 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>What a number at the top counts, or that it's a zero only because the service isn't answering.</summary>
     private string MetricHint(string key) => LocalizationManager.Text(IsServiceConnected ? key : "Metric_Waiting");
 
+    /// <summary>
+    /// What the cards at the top show: the measurement, or Unknown while the service isn't
+    /// answering, as the whole-PC card says, since a zero there would read as a real one.
+    /// </summary>
+    public string DownloadCardText => IsServiceConnected ? TotalDownload : LocalizationManager.Text("PcLimit_Unknown");
+    public string UploadCardText => IsServiceConnected ? TotalUpload : LocalizationManager.Text("PcLimit_Unknown");
+    public string ActiveAppsCardText => IsServiceConnected
+        ? ActiveAppCount.ToString(CultureInfo.CurrentCulture)
+        : LocalizationManager.Text("PcLimit_Unknown");
+
     private void OnMetricHintsChanged()
     {
+        OnPropertyChanged(nameof(DownloadCardText));
+        OnPropertyChanged(nameof(UploadCardText));
+        OnPropertyChanged(nameof(ActiveAppsCardText));
+        OnPropertyChanged(nameof(DownloadSpeedName));
+        OnPropertyChanged(nameof(UploadSpeedName));
         OnPropertyChanged(nameof(SpeedHint));
         OnPropertyChanged(nameof(DownloadHint));
         OnPropertyChanged(nameof(UploadHint));
@@ -354,7 +370,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public string DownloadSpeedName => LocalizationManager.Format("Metric_DownloadAutomation", TotalDownload);
+    public string DownloadSpeedName => LocalizationManager.Format("Metric_DownloadAutomation", DownloadCardText);
 
     private string _totalUpload = ProcessViewModel.FormatBytes(0);
     public string TotalUpload
@@ -367,7 +383,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public string UploadSpeedName => LocalizationManager.Format("Metric_UploadAutomation", TotalUpload);
+    public string UploadSpeedName => LocalizationManager.Format("Metric_UploadAutomation", UploadCardText);
 
     private int _activeAppCount;
 
@@ -375,7 +391,11 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     public int ActiveAppCount
     {
         get => _activeAppCount;
-        set => SetField(ref _activeAppCount, value);
+        set
+        {
+            if (SetField(ref _activeAppCount, value))
+                OnPropertyChanged(nameof(ActiveAppsCardText));
+        }
     }
 
     private int _activeRuleCount;

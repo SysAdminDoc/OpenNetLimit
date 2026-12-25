@@ -644,6 +644,11 @@ public sealed class HistoryAndEmptyStateTests
             Assert.False(vm.IsServiceConnected);
             Assert.Equal(LocalizationManager.Text("Metric_Waiting"), vm.SpeedHint);
             Assert.Equal(LocalizationManager.Text("Metric_Waiting"), vm.ActiveAppsHint);
+            // Every card says it doesn't know, the way the whole-PC card does, rather than a zero.
+            var unknown = LocalizationManager.Text("PcLimit_Unknown");
+            Assert.Equal([unknown, unknown, unknown, unknown],
+                new[] { vm.DownloadCardText, vm.UploadCardText, vm.ActiveAppsCardText, vm.PcLimitDisplay });
+            Assert.Contains(unknown, vm.DownloadSpeedName);
             Assert.False(vm.CanEditPcLimit);
             Assert.False(vm.RulesViewModel.CanEdit);
             Assert.NotNull(vm.RulesViewModel.EditHint);

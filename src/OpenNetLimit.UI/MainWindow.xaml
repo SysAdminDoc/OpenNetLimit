@@ -375,8 +375,10 @@
                                 <Border Background="{DynamicResource DownloadBrush}" Margin="0,1"/>
                                 <StackPanel Grid.Column="1" Margin="13,0,0,0">
                                     <TextBlock Text="{loc:Loc Metric_Download}" Style="{StaticResource EyebrowText}" Foreground="{DynamicResource DownloadBrush}"/>
-                                    <TextBlock Text="{Binding TotalDownload, Mode=OneWay}" Style="{StaticResource DownloadValue}"
-                                               AutomationProperties.Name="{Binding DownloadSpeedName}"/>
+                                    <Viewbox Height="32" HorizontalAlignment="Left" Stretch="Uniform" StretchDirection="DownOnly">
+                                        <TextBlock Text="{Binding DownloadCardText, Mode=OneWay}" Style="{StaticResource DownloadValue}"
+                                                   AutomationProperties.Name="{Binding DownloadSpeedName}"/>
+                                    </Viewbox>
                                     <TextBlock Text="{Binding DownloadHint}" Style="{StaticResource CardHint}"/>
                                 </StackPanel>
                             </Grid>
@@ -391,8 +393,10 @@
                                 <Border Background="{DynamicResource UploadBrush}" Margin="0,1"/>
                                 <StackPanel Grid.Column="1" Margin="13,0,0,0">
                                     <TextBlock Text="{loc:Loc Metric_Upload}" Style="{StaticResource EyebrowText}" Foreground="{DynamicResource UploadBrush}"/>
-                                    <TextBlock Text="{Binding TotalUpload, Mode=OneWay}" Style="{StaticResource UploadValue}"
-                                               AutomationProperties.Name="{Binding UploadSpeedName}"/>
+                                    <Viewbox Height="32" HorizontalAlignment="Left" Stretch="Uniform" StretchDirection="DownOnly">
+                                        <TextBlock Text="{Binding UploadCardText, Mode=OneWay}" Style="{StaticResource UploadValue}"
+                                                   AutomationProperties.Name="{Binding UploadSpeedName}"/>
+                                    </Viewbox>
                                     <TextBlock Text="{Binding UploadHint}" Style="{StaticResource CardHint}"/>
                                 </StackPanel>
                             </Grid>
@@ -402,7 +406,9 @@
                             <StackPanel>
                                 <TextBlock Text="{loc:Loc Metric_Applications}" Style="{StaticResource EyebrowText}"
                                            TextTrimming="CharacterEllipsis" loc:TrimmedText.ShowInFullOnHover="True"/>
-                                <TextBlock Text="{Binding ActiveAppCount}" Style="{StaticResource LiveValue}"/>
+                                <Viewbox Height="32" HorizontalAlignment="Left" Stretch="Uniform" StretchDirection="DownOnly">
+                                    <TextBlock Text="{Binding ActiveAppsCardText}" Style="{StaticResource LiveValue}"/>
+                                </Viewbox>
                                 <TextBlock Text="{Binding ActiveAppsHint}" Style="{StaticResource CardHint}"/>
                             </StackPanel>
                         </Border>
@@ -556,12 +562,41 @@
                                         <EventSetter Event="LostKeyboardFocus" Handler="OnLimitBoxLeft"/>
                                         <EventSetter Event="KeyDown" Handler="OnLimitBoxKey"/>
                                     </Style>
-                                    <!-- An empty box means no limit that way, so it says so until something's typed. -->
-                                    <Style x:Key="RowBoxPlaceholder" TargetType="TextBlock" BasedOn="{StaticResource SearchPlaceholder}">
+                                    <!-- An empty box means no limit that way. It says so on the row being pointed at, picked
+                                         or typed in, not on every row of a long list. -->
+                                    <Style x:Key="RowBoxPlaceholder" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                        <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
                                         <Setter Property="FontSize" Value="11"/>
                                         <Setter Property="Margin" Value="0,0,6,0"/>
                                         <Setter Property="HorizontalAlignment" Value="Right"/>
+                                        <Setter Property="VerticalAlignment" Value="Center"/>
                                         <Setter Property="MaxWidth" Value="60"/>
+                                        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                        <Setter Property="IsHitTestVisible" Value="False"/>
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value=""/>
+                                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True"/>
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </MultiDataTrigger>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value=""/>
+                                                    <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True"/>
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </MultiDataTrigger>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value=""/>
+                                                    <Condition Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=Grid}}" Value="True"/>
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </MultiDataTrigger>
+                                        </Style.Triggers>
                                     </Style>
                                     <Style x:Key="RowText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                                         <Setter Property="VerticalAlignment" Value="Center"/>

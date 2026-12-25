@@ -74,7 +74,8 @@
 - Settings says "Not known" for how long traffic history is kept when the service isn't there, instead of showing two empty boxes
 - The first-run welcome page lists what OpenNetLimit can do, with an icon beside each one
 - The limit dialogs say **Set limit** on their main button, a new rule or alert says **Add rule** or **Add alert**, and opening the limit on an app that already has one is titled "Change the limit"
-- An empty limit box in the app list says "No limit" until you type in it
+- An empty limit box in the app list says "No limit" on the row you point at, pick or type in, so a long list doesn't repeat it on every row
+- While the service isn't answering, the Download, Upload and Active apps cards say "Unknown" like the whole-PC card, where they used to show zeros that looked like a real reading
 - The Rules tab shows a two-way limit and a weekday schedule in full at the default window size, and the app list gives long names like `svchost (Dnscache, NlaSvc)` more room
 - **History** draws a bar beside each app's share of the traffic
 - The profile dialogs keep their fields in cards like the other dialogs, and the status bar's update notice reads as a link to the release notes, so **Update** is the one button there
