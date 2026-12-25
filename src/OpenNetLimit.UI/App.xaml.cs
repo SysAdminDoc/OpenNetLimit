@@ -61,7 +61,9 @@ public partial class App : System.Windows.Application
         }
         else
         {
-            DisplayUnits.SetUseBitsPerSecond(UiPreferences.Load().UseBitsPerSecond);
+            var preferences = UiPreferences.Load();
+            DisplayUnits.SetUseBitsPerSecond(preferences.UseBitsPerSecond);
+            TextScale.Set(TextScale.For(preferences));
             ThemeManager.ApplySavedTheme();
         }
 

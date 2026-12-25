@@ -20,7 +20,10 @@ public sealed class TrafficChartViewModel : INotifyPropertyChanged
 {
     public const int MaxPoints = 60;
 
-    /// <summary>Axis labels match the app's small text. The library's own 16 crowds a chart this short.</summary>
+    /// <summary>
+    /// Axis labels match the app's small text, times the text size. The library's own 16 crowds a chart
+    /// this short.
+    /// </summary>
     internal const double AxisTextSize = 11;
 
     private readonly ObservableCollection<ObservableValue> _downloadPoints = [];
@@ -61,7 +64,6 @@ public sealed class TrafficChartViewModel : INotifyPropertyChanged
         {
             MinLimit = 0,
             Labeler = FormatRateAxis,
-            TextSize = AxisTextSize,
             // The library steps in round numbers of bytes, which read as 10, 19 and 29 MB/s.
             ForceStepToMin = true
         }
@@ -190,6 +192,7 @@ public sealed class TrafficChartViewModel : INotifyPropertyChanged
 
         foreach (var axis in ChartYAxes)
         {
+            axis.TextSize = AxisTextSize * TextScale.Factor;
             axis.LabelsPaint = labelPaint;
             axis.NamePaint = labelPaint;
             axis.SeparatorsPaint = gridPaint;

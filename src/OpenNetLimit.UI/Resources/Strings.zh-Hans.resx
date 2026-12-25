@@ -716,4 +716,6 @@
   <data name="Ask_OnForMetered" xml:space="preserve"><value>询问模式已开启：当前连接按流量计费</value></data>
   <data name="RuleEditor_EachProcessAlways" xml:space="preserve"><value>该程序用来运行其他应用，因此它的每个进程始终单独享有全部限速额度。</value></data>
   <data name="Rules_EnginePaused" xml:space="preserve"><value>引擎已暂停，恢复之前不会限速或封禁任何程序。「状态」列显示恢复后每条规则的作用。</value></data>
+  <data name="Settings_TextSize" xml:space="preserve"><value>文字大小</value></data>
+  <data name="Settings_TextSizeHint" xml:space="preserve"><value>在你选择之前，会跟随 Windows「辅助功能」设置中的文本大小。</value></data>
 </root>

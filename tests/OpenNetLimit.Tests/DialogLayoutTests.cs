@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.UI;
@@ -428,6 +429,147 @@ public sealed class DialogLayoutTests
         Assert.Equal(Visibility.Visible, wizard.BtnSkip.Visibility);
         Assert.False(wizard.BtnNext.IsCancel);
     });
+
+    /// <summary>The smallest screen the app is made for, a 1920x1080 one at 150%, without its taskbar.</summary>
+    private static readonly Rect SmallScreen = new(0, 0, 1280, 690);
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("es")]
+    [InlineData("zh-Hans")]
+    public void AtEveryTextSize_NoWindowCutsItsTextOff(string language) => InLanguage(language, () =>
+    {
+        var cut = new List<string>();
+        try
+        {
+            foreach (int percent in TextScale.Choices)
+            {
+                TextScale.Set(percent);
+                foreach (var dialog in EveryDialog())
+                {
+                    string name = $"{dialog.GetType().Name} at {percent}%";
+                    var content = (FrameworkElement)dialog.Content;
+                    Assert.Equal(TextScale.Factor, Assert.IsType<ScaleTransform>(content.LayoutTransform).ScaleY);
+                    for (int page = 0; page < ((dialog as SetupWizard)?.Pages.Items.Count ?? 1); page++)
+                    {
+                        if (page > 0)
+                            ((SetupWizard)dialog).BtnNext.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                        WindowFit.Apply(dialog, SmallScreen);
+                        LayOutOnTheSmallScreen(dialog);
+                        cut.AddRange(CutOff(content).Select(text => $"{name}, page {page + 1}: {text}"));
+                    }
+                    dialog.Close();
+                }
+                cut.AddRange(CutOffInTheMainWindow().Select(text => $"MainWindow at {percent}%, {text}"));
+            }
+        }
+        finally
+        {
+            TextScale.Set(100);
+        }
+        Assert.True(cut.Count == 0, string.Join(Environment.NewLine, cut));
+    });
+
+    private static IEnumerable<Window> EveryDialog()
+    {
+        yield return Editor(new BandwidthRule
+        {
+            ProcessName = "steam",
+            DownloadBytesPerSecond = 1024,
+            DnsDomainFilter = "*.example.com",
+            Quota = new QuotaConfig { Period = QuotaPeriod.Monthly, LimitBytes = 5120L * 1024 * 1024, ResetDay = 31 }
+        });
+        yield return SetLimitDialog.ForApp("steam", null);
+        yield return SetLimitDialog.ForServices("svchost", ["BITS", "DoSvc"]);
+        yield return new SettingsDialog(new UiPreferencesData(), startMinimized: false, diagnostics: null);
+        yield return new AlertEditorDialog(null, _ => Task.FromResult<string?>(null));
+        yield return new PowerWatchDialog("steam");
+        yield return new ProfileNameDialog();
+        yield return ChoiceDialog.ForAskMode();
+        yield return ChoiceDialog.ForPowerWatch();
+        yield return new SetupWizard();
+        using var vm = new MainViewModel { IsAdmin = true };
+        ShowPrompts(vm, Prompt("first"), Prompt("second"));
+        yield return new AskPromptWindow(vm);
+    }
+
+    private static List<string> CutOffInTheMainWindow()
+    {
+        var window = new MainWindow();
+        try
+        {
+            WindowFit.Apply(window, SmallScreen);
+            Assert.True(window.Width <= SmallScreen.Width && window.Height <= SmallScreen.Height, $"It opens at {window.Width}x{window.Height}.");
+            var viewModel = Assert.IsType<MainViewModel>(window.DataContext);
+            viewModel.IsAdmin = true;
+            viewModel.Processes.Add(new ProcessViewModel { ProcessId = 7, ProcessName = "steam" });
+            var cut = new List<string>();
+            foreach (TabItem tab in window.MainTabs.Items)
+            {
+                tab.IsSelected = true;
+                RunWhatsWaiting();
+                LayOutOnTheSmallScreen(window);
+                // A list shares its width out among the columns after its first layout.
+                RunWhatsWaiting();
+                window.PageScroll.UpdateLayout();
+                Assert.True(((FrameworkElement)tab.Content).ActualHeight > 100, "The tab wasn't laid out.");
+                cut.AddRange(CutOff(window.PageScroll).Select(text => $"{tab.Header}: {text}"));
+            }
+            return cut;
+        }
+        finally
+        {
+            window.RequestForceClose();
+            window.Close();
+        }
+    }
+
+    private static void RunWhatsWaiting() =>
+        System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+
+    private static void LayOutOnTheSmallScreen(Window window)
+    {
+        var content = (FrameworkElement)window.Content;
+        double width = window.Width - 16, room = (double.IsNaN(window.Height) ? SmallScreen.Height : window.Height) - 39;
+        content.Measure(new Size(width, room));
+        content.Arrange(new Rect(0, 0, width, double.IsNaN(window.Height) ? Math.Min(room, content.DesiredSize.Height) : room));
+        content.UpdateLayout();
+    }
+
+    /// <summary>The texts that show with a part missing: wider or taller than what holds them. What can be scrolled to counts as showing.</summary>
+    private static IEnumerable<string> CutOff(FrameworkElement content)
+    {
+        foreach (var text in TextsIn(content))
+        {
+            for (DependencyObject? holder = text; holder is not null; holder = VisualTreeHelper.GetParent(holder))
+            {
+                if (holder is ScrollContentPresenter || holder is not FrameworkElement element || LayoutInformation.GetLayoutClip(element) is not { } clip)
+                    continue;
+                var shown = clip.Bounds;
+                shown.Inflate(0.5, 0.5);
+                var needs = text.TransformToAncestor(element) is { } place && !ReferenceEquals(text, element)
+                    ? place.TransformBounds(new Rect(text.RenderSize))
+                    : new Rect(text.RenderSize);
+                if (shown.Contains(needs))
+                    continue;
+                yield return $"\"{text.Text}\" needs {needs} and {element.GetType().Name} {element.Name} shows {clip.Bounds}";
+                break;
+            }
+        }
+    }
+
+    private static IEnumerable<TextBlock> TextsIn(DependencyObject parent)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            if (VisualTreeHelper.GetChild(parent, i) is not UIElement { Visibility: Visibility.Visible } child)
+                continue;
+            if (child is TextBlock { Text.Length: > 0 } text)
+                yield return text;
+            foreach (var inside in TextsIn(child))
+                yield return inside;
+        }
+    }
 
     /// <summary>Lays the window out at the width it opens with, without showing it.</summary>
     private static void LayOut(Window dialog)

@@ -715,4 +715,6 @@
   <data name="Ask_OnForMetered" xml:space="preserve"><value>Modo de pregunta activado: conexión de uso medido</value></data>
   <data name="RuleEditor_EachProcessAlways" xml:space="preserve"><value>Este programa ejecuta otras aplicaciones, así que cada uno de sus procesos siempre tiene el límite completo.</value></data>
   <data name="Rules_EnginePaused" xml:space="preserve"><value>El motor está en pausa, así que nada se limita ni se bloquea hasta que se reanude. La columna Estado muestra lo que hará cada regla entonces.</value></data>
+  <data name="Settings_TextSize" xml:space="preserve"><value>Tamaño del texto</value></data>
+  <data name="Settings_TextSizeHint" xml:space="preserve"><value>Hasta que elijas uno, sigue el tamaño del texto de la configuración de accesibilidad de Windows.</value></data>
 </root>

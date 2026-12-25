@@ -157,6 +157,10 @@ A pause ends when the service restarts. Check **Stay paused after restart** to k
 
 To skip the clicking, open **Settings** and list your games under **Pause while any of these programs runs**. Filtering then stops when one of them starts and comes back once the last one closes.
 
+### Make the text bigger
+
+**Settings** has a **Text size** of 100%, 115%, 130% or 150%. Rows, buttons and dialogs grow along with the words. Until you pick one, the app uses the closest to the text size in Windows' own **Accessibility** settings. On a small screen the main window scrolls when the bigger text doesn't fit.
+
 ### Use the command line
 
 ```powershell

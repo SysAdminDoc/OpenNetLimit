@@ -77,7 +77,6 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         new Axis
         {
             MinLimit = 0,
-            TextSize = TrafficChartViewModel.AxisTextSize,
             ForceStepToMin = true
         }
     ];
@@ -426,12 +425,12 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         [
             new Axis
             {
-                Labels = _labels,
-                TextSize = TrafficChartViewModel.AxisTextSize
+                Labels = _labels
             }
         ];
 
         ThemeManager.ThemeChanged += OnThemeChanged;
+        TextScale.Changed += ApplyChartTheme;
         ApplyChartTheme();
         DrawChart();
     }
@@ -824,6 +823,7 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
 
         foreach (var axis in HistoryYAxes)
         {
+            axis.TextSize = TrafficChartViewModel.AxisTextSize * TextScale.Factor;
             axis.LabelsPaint = labelPaint;
             axis.NamePaint = labelPaint;
             axis.SeparatorsPaint = gridPaint;
@@ -831,6 +831,7 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
 
         foreach (var axis in HistoryXAxes)
         {
+            axis.TextSize = TrafficChartViewModel.AxisTextSize * TextScale.Factor;
             axis.LabelsPaint = labelPaint;
             axis.NamePaint = labelPaint;
         }
@@ -839,6 +840,7 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
     public void Dispose()
     {
         ThemeManager.ThemeChanged -= OnThemeChanged;
+        TextScale.Changed -= ApplyChartTheme;
         _loadCts?.Cancel();
         _loadCts?.Dispose();
         _loadCts = null;

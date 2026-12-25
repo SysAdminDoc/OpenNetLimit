@@ -18,6 +18,7 @@ public partial class SetupWizard : Window
     {
         LocalizationManager.ApplyFlowDirection(this);
         InitializeComponent();
+        WindowFit.Apply(this, WindowFit.WorkAreaUnderCursor(this));
         UpdateStepVisuals();
     }
 

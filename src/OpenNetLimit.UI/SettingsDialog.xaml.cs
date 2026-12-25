@@ -39,6 +39,8 @@ public partial class SettingsDialog : Window
 
         BytesPerSecondRadio.IsChecked = !preferences.UseBitsPerSecond;
         BitsPerSecondRadio.IsChecked = preferences.UseBitsPerSecond;
+        TextSizeCombo.ItemsSource = TextScale.Choices.Select(percent => new TextSizeChoice(percent)).ToList();
+        TextSizeCombo.SelectedItem = new TextSizeChoice(TextScale.Percent);
         CloseToTrayCheck.IsChecked = preferences.CloseToTray;
         StartMinimizedCheck.IsChecked = startMinimized;
 
@@ -68,6 +70,11 @@ public partial class SettingsDialog : Window
             HistoryHintText.Text = LocalizationManager.Text("Settings_AutoPauseReadOnly");
 
         PopulateIntegrationStatus(diagnostics);
+    }
+
+    internal sealed record TextSizeChoice(int Percent)
+    {
+        public override string ToString() => $"{Percent}%";
     }
 
     /// <summary>How long one kind of history can be kept, worded for a list.</summary>
@@ -167,7 +174,11 @@ public partial class SettingsDialog : Window
         ResultPreferences = ResultPreferences with
         {
             CloseToTray = CloseToTrayCheck.IsChecked == true,
-            UseBitsPerSecond = BitsPerSecondRadio.IsChecked == true
+            UseBitsPerSecond = BitsPerSecondRadio.IsChecked == true,
+            // Left alone, it goes on following Windows.
+            TextSizePercent = TextSizeCombo.SelectedItem is TextSizeChoice size && size.Percent != TextScale.Percent
+                ? size.Percent
+                : ResultPreferences.TextSizePercent
         };
         ResultStartMinimized = StartMinimizedCheck.IsChecked == true;
         if (_canEditAutoPause)

@@ -13,7 +13,10 @@
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
     </Window.Resources>
-    <Grid Background="{DynamicResource WindowBackgroundBrush}">
+    <!-- Scrolls only when there's less room than the page can be laid out in (OnPageSizeChanged). -->
+    <ScrollViewer x:Name="PageScroll" Background="{DynamicResource WindowBackgroundBrush}" Focusable="False"
+                  HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled" SizeChanged="OnPageSizeChanged">
+    <Grid x:Name="Page" Background="{DynamicResource WindowBackgroundBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -438,7 +441,8 @@
                                     <TextBlock Text="{loc:Loc Chart_Upload}" Style="{StaticResource SectionSubtitle}" Margin="6,0,0,0"/>
                                 </StackPanel>
                             </Grid>
-                            <lvc:CartesianChart Grid.Row="1"
+                            <lvc:CartesianChart Grid.Row="1" LayoutTransform="{DynamicResource ChartScale}"
+                                                TooltipTextSize="{DynamicResource ChartTooltipTextSize}"
                                                 Background="{DynamicResource PanelBackgroundBrush}"
                                                 Series="{Binding ChartSeries}"
                                                 YAxes="{Binding ChartYAxes}"
@@ -1172,7 +1176,9 @@
                                         <Rectangle Width="10" Height="10" Fill="{DynamicResource UploadBrush}"/>
                                         <TextBlock Text="{loc:Loc History_Sent}" Style="{StaticResource SectionSubtitle}" Margin="7,0,0,0"/>
                                     </StackPanel>
-                                    <lvc:CartesianChart Grid.Row="1" Background="{DynamicResource PanelBackgroundBrush}"
+                                    <lvc:CartesianChart Grid.Row="1" LayoutTransform="{DynamicResource ChartScale}"
+                                                        TooltipTextSize="{DynamicResource ChartTooltipTextSize}"
+                                                        Background="{DynamicResource PanelBackgroundBrush}"
                                                         Series="{Binding HistorySeries}"
                                                         YAxes="{Binding HistoryYAxes}"
                                                         XAxes="{Binding HistoryXAxes}"
@@ -1388,4 +1394,5 @@
             </Grid>
         </Border>
     </Grid>
+    </ScrollViewer>
 </Window>

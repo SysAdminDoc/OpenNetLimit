@@ -997,6 +997,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
         _statusTracker.Changed += ApplyStatus;
         ThemeManager.ThemeChanged += OnThemeChanged;
+        TextScale.Changed += Chart.ApplyTheme;
         LocalizationManager.CultureChanged += OnCultureChanged;
         DisplayUnits.UnitChanged += OnDisplayUnitChanged;
         Chart.ApplyTheme();
@@ -1877,6 +1878,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     public void Dispose()
     {
         ThemeManager.ThemeChanged -= OnThemeChanged;
+        TextScale.Changed -= Chart.ApplyTheme;
         LocalizationManager.CultureChanged -= OnCultureChanged;
         DisplayUnits.UnitChanged -= OnDisplayUnitChanged;
         AskMode.PropertyChanged -= OnAskModePropertyChanged;

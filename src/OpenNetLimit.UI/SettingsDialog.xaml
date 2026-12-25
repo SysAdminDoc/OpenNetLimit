@@ -33,6 +33,13 @@
                                      Content="{loc:Loc Settings_UnitBytes}" AutomationProperties.Name="{loc:Loc Settings_UnitBytes}"/>
                         <RadioButton x:Name="BitsPerSecondRadio" GroupName="RateDisplayUnit"
                                      Content="{loc:Loc Settings_UnitBits}" AutomationProperties.Name="{loc:Loc Settings_UnitBits}"/>
+                        <DockPanel Margin="0,12,0,0">
+                            <ComboBox x:Name="TextSizeCombo" DockPanel.Dock="Right" Width="160"
+                                      AutomationProperties.Name="{loc:Loc Settings_TextSize}"
+                                      AutomationProperties.HelpText="{loc:Loc Settings_TextSizeHint}"/>
+                            <TextBlock Text="{loc:Loc Settings_TextSize}" Style="{StaticResource RowLabel}" Width="Auto"/>
+                        </DockPanel>
+                        <TextBlock Text="{loc:Loc Settings_TextSizeHint}" Style="{StaticResource FieldHint}"/>
                     </StackPanel>
                 </Border>
 

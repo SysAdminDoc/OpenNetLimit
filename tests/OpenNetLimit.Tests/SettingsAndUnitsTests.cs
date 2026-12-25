@@ -38,6 +38,14 @@ public sealed class SettingsAndUnitsTests
         Assert.Equal("0 bps", ByteFormatting.FormatRateAxis(-50, RateDisplayUnit.BitsPerSecond));
     }
 
+    [Theory]
+    [InlineData(null, 100, 100)]
+    [InlineData(null, 137, 130)]
+    [InlineData(null, 225, 150)]
+    [InlineData(115, 225, 115)]
+    public void TheTextSize_StartsFromWindows_UntilOneIsPicked(int? picked, int windows, int expected) =>
+        Assert.Equal(expected, TextScale.For(new UiPreferencesData { TextSizePercent = picked }, () => windows));
+
     [Fact]
     public void UiPreferences_PersistsUseBitsPerSecondAndCloseToTray()
     {

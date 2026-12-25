@@ -79,6 +79,16 @@ public partial class MainWindow : Window
         AppListRow.MinHeight = showChart ? WindowFit.AppListMinHeight : 0;
     }
 
+    private void OnPageSizeChanged(object sender, System.Windows.SizeChangedEventArgs e)
+    {
+        bool narrow = e.NewSize.Width < WindowFit.PageMinWidth;
+        bool low = e.NewSize.Height < WindowFit.PageMinHeight;
+        PageScroll.HorizontalScrollBarVisibility = narrow ? ScrollBarVisibility.Visible : ScrollBarVisibility.Disabled;
+        PageScroll.VerticalScrollBarVisibility = low ? ScrollBarVisibility.Visible : ScrollBarVisibility.Disabled;
+        Page.Width = narrow ? WindowFit.PageMinWidth : double.NaN;
+        Page.Height = low ? WindowFit.PageMinHeight : double.NaN;
+    }
+
     private void InitializeTrayIcon()
     {
         var menu = new Forms.ContextMenuStrip { ShowItemToolTips = true };
@@ -763,6 +773,8 @@ public partial class MainWindow : Window
 
             UiPreferences.Save(dialog.ResultPreferences);
             DisplayUnits.SetUseBitsPerSecond(dialog.ResultPreferences.UseBitsPerSecond);
+            if (dialog.ResultPreferences.TextSizePercent is not null)
+                TextScale.Set(TextScale.For(dialog.ResultPreferences));
             if (dialog.ResultStartMinimized != currentStartup && !StartupRegistration.SetEnabled(dialog.ResultStartMinimized))
             {
                 _viewModel.ShowError(LocalizationManager.Text("Settings_StartupWriteFailed"));

@@ -52,6 +52,13 @@ public static class WindowFit
     public static bool ShowsChart(double realtimeHeight) =>
         realtimeHeight >= StatCardsHeight + ChartMinHeight + AppListMinHeight;
 
+    /// <summary>
+    /// The least the main window's page is laid out at. With less, on a small screen with big text, it
+    /// scrolls instead of cutting off buttons or leaving a list no rows. The window's own minimum less
+    /// its frame is a little over this.
+    /// </summary>
+    public const double PageMinWidth = 960, PageMinHeight = 636;
+
     /// <summary>Fits the window to the work area. Call it before the window is shown.</summary>
     public static void Apply(Window window, Rect workArea)
     {
@@ -60,6 +67,23 @@ public static class WindowFit
         window.MinHeight = fitted.MinHeight;
         window.Width = fitted.Width;
         window.Height = fitted.Height;
+    }
+
+    /// <summary>Makes an open window bigger or smaller along with its text, without leaving the screen it's on.</summary>
+    public static void Resize(Window window, double by)
+    {
+        window.Width *= by;
+        window.Height *= by;
+        var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+        if (handle == IntPtr.Zero)
+            return;
+        var area = WorkArea(Forms.Screen.FromHandle(handle), window);
+        Apply(window, area);
+        if (window.WindowState != WindowState.Normal || area.IsEmpty)
+            return;
+        window.Left = Math.Max(area.Left, Math.Min(window.Left, area.Right - window.Width));
+        if (!double.IsNaN(window.Height))
+            window.Top = Math.Max(area.Top, Math.Min(window.Top, area.Bottom - window.Height));
     }
 
     /// <summary>
@@ -71,14 +95,19 @@ public static class WindowFit
     {
         try
         {
-            var area = Forms.Screen.FromPoint(Forms.Cursor.Position).WorkingArea;
-            var dpi = VisualTreeHelper.GetDpi(visual);
-            return new Rect(area.Left / dpi.DpiScaleX, area.Top / dpi.DpiScaleY,
-                area.Width / dpi.DpiScaleX, area.Height / dpi.DpiScaleY);
+            return WorkArea(Forms.Screen.FromPoint(Forms.Cursor.Position), visual);
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             return Rect.Empty;
         }
+    }
+
+    private static Rect WorkArea(Forms.Screen screen, Visual visual)
+    {
+        var area = screen.WorkingArea;
+        var dpi = VisualTreeHelper.GetDpi(visual);
+        return new Rect(area.Left / dpi.DpiScaleX, area.Top / dpi.DpiScaleY,
+            area.Width / dpi.DpiScaleX, area.Height / dpi.DpiScaleY);
     }
 }

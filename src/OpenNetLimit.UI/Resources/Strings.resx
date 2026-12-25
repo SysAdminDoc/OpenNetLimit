@@ -715,4 +715,6 @@
   <data name="Ask_OnForMetered" xml:space="preserve"><value>Ask mode is on: metered connection</value></data>
   <data name="RuleEditor_EachProcessAlways" xml:space="preserve"><value>This program runs other apps, so each of its processes always gets the whole limit.</value></data>
   <data name="Rules_EnginePaused" xml:space="preserve"><value>The engine is paused, so nothing is limited or blocked until it resumes. The State column shows what each rule does then.</value></data>
+  <data name="Settings_TextSize" xml:space="preserve"><value>Text size</value></data>
+  <data name="Settings_TextSizeHint" xml:space="preserve"><value>Until you pick one, it follows the text size in Windows' Accessibility settings.</value></data>
 </root>

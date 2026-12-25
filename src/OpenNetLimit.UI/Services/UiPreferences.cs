@@ -19,6 +19,9 @@ public sealed record UiPreferencesData
 {
     public bool CloseToTray { get; init; }
     public bool UseBitsPerSecond { get; init; }
+
+    /// <summary>The text size picked in Settings. Null until one is, which follows Windows' own.</summary>
+    public int? TextSizePercent { get; init; }
 }
 
 /// <summary>
