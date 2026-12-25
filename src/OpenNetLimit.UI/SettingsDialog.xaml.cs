@@ -60,6 +60,7 @@ public partial class SettingsDialog : Window
         TextSizeCombo.SelectedItem = new TextSizeChoice(TextScale.Percent);
         CloseToTrayCheck.IsChecked = preferences.CloseToTray;
         StartMinimizedCheck.IsChecked = startMinimized;
+        SpeedWindowCheck.IsChecked = preferences.SpeedWindowOpen;
 
         var autoPause = autoPauseConfig ?? new AutoPauseConfig();
         AutoPauseEnabledCheck.IsChecked = autoPause.Enabled;
@@ -253,6 +254,7 @@ public partial class SettingsDialog : Window
         {
             CloseToTray = CloseToTrayCheck.IsChecked == true,
             UseBitsPerSecond = BitsPerSecondRadio.IsChecked == true,
+            SpeedWindowOpen = SpeedWindowCheck.IsChecked == true,
             // Left alone, it goes on following Windows.
             TextSizePercent = TextSizeCombo.SelectedItem is TextSizeChoice size && size.Percent != TextScale.Percent
                 ? size.Percent

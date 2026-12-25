@@ -1,0 +1,65 @@
+<Window x:Class="OpenNetLimit.UI.SpeedWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:OpenNetLimit.UI.Services"
+        Title="{loc:Loc SpeedWindow_Title}"
+        Icon="Assets/OpenNetLimit.ico"
+        Style="{StaticResource AppWindowStyle}"
+        Width="184" SizeToContent="Height"
+        WindowStyle="None" ResizeMode="NoResize" WindowStartupLocation="Manual"
+        Topmost="True" ShowActivated="False" ShowInTaskbar="False"
+        BorderThickness="1" BorderBrush="{DynamicResource ControlBorderBrush}">
+    <!-- The whole window is a handle to drag it by, so it has no title bar. -->
+    <Grid Margin="10,6,4,6" Background="Transparent">
+        <Grid.Resources>
+            <Style x:Key="SpeedValue" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                <Setter Property="FontSize" Value="15"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            </Style>
+            <!-- Nothing here is known without the service, so the numbers step back until it's there. -->
+            <Style x:Key="DownloadSpeed" TargetType="TextBlock" BasedOn="{StaticResource SpeedValue}">
+                <Setter Property="Foreground" Value="{DynamicResource DownloadBrush}"/>
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsServiceConnected}" Value="False">
+                        <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+            <Style x:Key="UploadSpeed" TargetType="TextBlock" BasedOn="{StaticResource SpeedValue}">
+                <Setter Property="Foreground" Value="{DynamicResource UploadBrush}"/>
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsServiceConnected}" Value="False">
+                        <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </Grid.Resources>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Text="&#x2193;" Foreground="{DynamicResource DownloadBrush}" FontSize="15" FontWeight="SemiBold"
+                   Margin="0,0,6,0"/>
+        <TextBlock x:Name="DownloadText" Grid.Column="1" Text="{Binding TotalDownload, Mode=OneWay}"
+                   Style="{StaticResource DownloadSpeed}" AutomationProperties.Name="{Binding DownloadSpeedName}"/>
+
+        <TextBlock Grid.Row="1" Text="&#x2191;" Foreground="{DynamicResource UploadBrush}" FontSize="15" FontWeight="SemiBold"
+                   Margin="0,0,6,0"/>
+        <TextBlock x:Name="UploadText" Grid.Row="1" Grid.Column="1" Text="{Binding TotalUpload, Mode=OneWay}"
+                   Style="{StaticResource UploadSpeed}" AutomationProperties.Name="{Binding UploadSpeedName}"/>
+
+        <Button x:Name="CloseButton" Grid.Column="2" Grid.RowSpan="2" VerticalAlignment="Top"
+                Content="&#xE711;" Style="{StaticResource IconButton}"
+                Background="Transparent" BorderBrush="Transparent"
+                Width="24" Height="24" MinHeight="24" FontSize="10"
+                Click="OnClose" ToolTip="{loc:Loc SpeedWindow_Close}"
+                AutomationProperties.Name="{loc:Loc SpeedWindow_Close}"/>
+    </Grid>
+</Window>

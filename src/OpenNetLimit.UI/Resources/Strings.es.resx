@@ -803,4 +803,8 @@
   <data name="PcLimit_FollowLine" xml:space="preserve"><value>Seguir la velocidad de la línea</value></data>
   <data name="PcLimit_FollowLineHint" xml:space="preserve"><value>Baja el límite mientras tu línea sea más lenta y luego lo vuelve a subir, sin pasar nunca de lo que fijaste. Para eso envía pings pequeños a {0} (Cloudflare) mientras esté activado, dos por segundo cuando algo descarga o sube datos. Si está desactivado, no envía ninguno.</value></data>
   <data name="PcLimit_Following" xml:space="preserve"><value>{0}. Sigue la velocidad de la línea</value></data>
+  <data name="SpeedWindow_Title" xml:space="preserve"><value>Velocidades de OpenNetLimit</value></data>
+  <data name="SpeedWindow_Close" xml:space="preserve"><value>Cerrar la ventana de velocidades</value></data>
+  <data name="Tray_SpeedWindow" xml:space="preserve"><value>Velocidades siempre visibles</value></data>
+  <data name="Settings_SpeedWindow" xml:space="preserve"><value>Mostrar las velocidades en una ventana pequeña siempre visible</value></data>
 </root>

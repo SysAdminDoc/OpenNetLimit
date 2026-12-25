@@ -438,6 +438,49 @@ public sealed class DialogLayoutTests
         Assert.Equal(pager, new AskPromptWindow(vm).Pager.Visibility);
     });
 
+    [Fact]
+    public void TheSpeedWindow_StaysOnTopWithoutTakingFocus_FollowsTheUnits_AndOpensWhereItWasLeft() => InEnglish(() =>
+    {
+        using var vm = new MainViewModel { IsAdmin = true };
+        vm.ApplySpeeds(new TrafficSnapshot { TotalDownloadBytesPerSecond = 2_500_000, TotalUploadBytesPerSecond = 125_000 });
+        var window = new SpeedWindow(vm);
+        try
+        {
+            Assert.True(window.Topmost);
+            Assert.False(window.ShowActivated);
+            Assert.False(window.ShowInTaskbar);
+
+            DisplayUnits.SetUseBitsPerSecond(true);
+            RunWhatsWaiting();
+            Assert.Equal("20.0 Mbps", window.DownloadText.Text);
+            Assert.Equal("1.0 Mbps", window.UploadText.Text);
+
+            // Dragged somewhere, it opens there again.
+            var areas = WindowFit.WorkAreas(window);
+            var area = areas.Count > 0 ? areas[0] : SmallScreen;
+            window.Left = area.Left + 40;
+            window.Top = area.Top + 30;
+            window.RememberPlace();
+            var next = new SpeedWindow(vm);
+            Assert.Equal((area.Left + 40, area.Top + 30), (next.Left, next.Top));
+            next.Close();
+
+            // Closed with its own button, it stays closed at the next start.
+            UiPreferences.Save(UiPreferences.Load() with { SpeedWindowOpen = true });
+            window.CloseButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Assert.False(UiPreferences.Load().SpeedWindowOpen);
+        }
+        finally
+        {
+            DisplayUnits.SetUseBitsPerSecond(false);
+            UiPreferences.Save(new UiPreferencesData());
+        }
+
+        // When the screen it was left on is gone, it goes to the main screen's bottom right corner.
+        Assert.Equal(new Point(1280 - 184 - SpeedWindow.EdgeGap, 690 - 60 - SpeedWindow.EdgeGap),
+            SpeedWindow.Place(2000, 100, new Size(184, 60), [SmallScreen]));
+    });
+
     /// <summary>In Spanish the three buttons were wider than the window, which cut the first one's edge off.</summary>
     [Theory]
     [InlineData("en")]
@@ -536,6 +579,7 @@ public sealed class DialogLayoutTests
         using var vm = new MainViewModel { IsAdmin = true };
         ShowPrompts(vm, Prompt("first"), Prompt("second"));
         yield return new AskPromptWindow(vm);
+        yield return new SpeedWindow(vm);
     }
 
     private static List<string> CutOffInTheMainWindow()

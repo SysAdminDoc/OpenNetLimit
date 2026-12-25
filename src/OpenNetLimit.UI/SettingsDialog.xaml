@@ -40,6 +40,8 @@
                             <TextBlock Text="{loc:Loc Settings_TextSize}" Style="{StaticResource RowLabel}" Width="Auto"/>
                         </DockPanel>
                         <TextBlock Text="{loc:Loc Settings_TextSizeHint}" Style="{StaticResource FieldHint}"/>
+                        <CheckBox x:Name="SpeedWindowCheck" Margin="0,12,0,0" Content="{loc:Loc Settings_SpeedWindow}"
+                                  AutomationProperties.Name="{loc:Loc Settings_SpeedWindow}"/>
                     </StackPanel>
                 </Border>
 

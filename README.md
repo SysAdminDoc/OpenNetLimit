@@ -177,6 +177,10 @@ To skip the clicking, open **Settings** and list your games under **Pause while 
 
 **Settings** has a **Text size** of 100%, 115%, 130% or 150%. Rows, buttons and dialogs grow along with the words. Until you pick one, the app uses the closest to the text size in Windows' own **Accessibility** settings. On a small screen the main window scrolls when the bigger text doesn't fit.
 
+### Keep the speeds in sight
+
+Right-click the tray icon and choose **Speeds on top**, or tick **Show the speeds in a small window that stays on top** in **Settings**. A small window with the PC's download and upload speeds then sits above your other windows, in the same units and text size as the main one, and it never takes the keyboard from the program you're typing in. Drag it wherever you like and it opens there next time. Its own **X** or the same tray item closes it. If it's still open when you quit, it comes back at the next start. It stays off until you turn it on.
+
 ### Use the command line
 
 ```powershell

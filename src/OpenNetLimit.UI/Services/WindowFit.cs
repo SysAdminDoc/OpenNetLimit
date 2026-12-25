@@ -103,6 +103,22 @@ public static class WindowFit
         }
     }
 
+    /// <summary>
+    /// The work area of every screen, the main one's first, in device-independent units. Empty when
+    /// they can't be read.
+    /// </summary>
+    public static IReadOnlyList<Rect> WorkAreas(Visual visual)
+    {
+        try
+        {
+            return [.. Forms.Screen.AllScreens.OrderByDescending(screen => screen.Primary).Select(screen => WorkArea(screen, visual))];
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return [];
+        }
+    }
+
     private static Rect WorkArea(Forms.Screen screen, Visual visual)
     {
         var area = screen.WorkingArea;

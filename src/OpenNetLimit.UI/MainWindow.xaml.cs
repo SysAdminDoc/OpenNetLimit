@@ -24,6 +24,8 @@ public partial class MainWindow : Window
     private Forms.ToolStripMenuItem? _profilesTrayItem;
     private Forms.ToolStripMenuItem? _closeToTrayItem;
     private Forms.ToolStripMenuItem? _startMinimizedItem;
+    private Forms.ToolStripMenuItem? _speedWindowItem;
+    private SpeedWindow? _speedWindow;
     private bool _forceClose;
     private bool _confirmingTrayExit;
     private bool _syncingProfileCombo;
@@ -95,6 +97,9 @@ public partial class MainWindow : Window
         _trayMenu = menu;
         _showTrayItem = new Forms.ToolStripMenuItem(LocalizationManager.Text("Tray_Show"), null, (_, _) => RestoreFromTray());
         menu.Items.Add(_showTrayItem);
+        _speedWindowItem = new Forms.ToolStripMenuItem(LocalizationManager.Text("Tray_SpeedWindow"), null,
+            (_, _) => ShowSpeedWindow(_speedWindow is null));
+        menu.Items.Add(_speedWindowItem);
         menu.Items.Add("-");
         _pauseTrayItem = new Forms.ToolStripMenuItem(LocalizationManager.Text("Tray_Pause"), null, async (_, _) =>
         {
@@ -241,6 +246,43 @@ public partial class MainWindow : Window
             _startMinimizedItem.Text = LocalizationManager.Text("Tray_StartMinimized");
             _startMinimizedItem.Checked = StartupRegistration.IsEnabled();
         }
+        if (_speedWindowItem is not null)
+        {
+            _speedWindowItem.Text = LocalizationManager.Text("Tray_SpeedWindow");
+            _speedWindowItem.Checked = _speedWindow is not null;
+        }
+    }
+
+    /// <summary>Opens the speed window when it was open as the app last closed.</summary>
+    internal void ReopenSpeedWindow()
+    {
+        if (UiPreferences.Load().SpeedWindowOpen)
+            OpenSpeedWindow();
+    }
+
+    /// <summary>Opens or closes the small window with the speeds, and remembers which for the next start.</summary>
+    private void ShowSpeedWindow(bool open)
+    {
+        UiPreferences.Save(UiPreferences.Load() with { SpeedWindowOpen = open });
+        if (open)
+            OpenSpeedWindow();
+        else
+            _speedWindow?.Close();
+        UpdateTrayPreferenceItems();
+    }
+
+    private void OpenSpeedWindow()
+    {
+        if (_speedWindow is not null || MarketingCapture.IsEnabled)
+            return;
+        _speedWindow = new SpeedWindow(_viewModel);
+        _speedWindow.Closed += (_, _) =>
+        {
+            _speedWindow = null;
+            UpdateTrayPreferenceItems();
+        };
+        // It doesn't take the keyboard from the program in front, here or as the speeds change.
+        _speedWindow.Show();
     }
 
     private void UpdateTrayPauseState()
@@ -384,6 +426,8 @@ public partial class MainWindow : Window
         LocalizationManager.CultureChanged -= OnCultureChanged;
         DisplayUnits.UnitChanged -= OnDisplayUnitChanged;
         _askWindow?.Close();
+        // Left open, it opens again next time.
+        _speedWindow?.Close();
         DisposeTrayResources();
         _viewModel.Dispose();
     }
@@ -836,6 +880,8 @@ public partial class MainWindow : Window
             DisplayUnits.SetUseBitsPerSecond(dialog.ResultPreferences.UseBitsPerSecond);
             if (dialog.ResultPreferences.TextSizePercent is not null)
                 TextScale.Set(TextScale.For(dialog.ResultPreferences));
+            if (dialog.ResultPreferences.SpeedWindowOpen != (_speedWindow is not null))
+                ShowSpeedWindow(dialog.ResultPreferences.SpeedWindowOpen);
             if (dialog.ResultStartMinimized != currentStartup && !StartupRegistration.SetEnabled(dialog.ResultStartMinimized))
             {
                 _viewModel.ShowError(LocalizationManager.Text("Settings_StartupWriteFailed"));

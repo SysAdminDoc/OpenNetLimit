@@ -804,4 +804,8 @@
   <data name="PcLimit_FollowLine" xml:space="preserve"><value>跟随线路速度</value></data>
   <data name="PcLimit_FollowLineHint" xml:space="preserve"><value>线路速度低于限速时会自动调低限速，之后再调回，绝不超过设定值。为此，开启期间会向 {0}（Cloudflare）发送小型 ping，有下载或上传时每秒两次。关闭时一次也不发送。</value></data>
   <data name="PcLimit_Following" xml:space="preserve"><value>{0}，跟随线路速度</value></data>
+  <data name="SpeedWindow_Title" xml:space="preserve"><value>OpenNetLimit 速度</value></data>
+  <data name="SpeedWindow_Close" xml:space="preserve"><value>关闭速度窗口</value></data>
+  <data name="Tray_SpeedWindow" xml:space="preserve"><value>置顶显示速度</value></data>
+  <data name="Settings_SpeedWindow" xml:space="preserve"><value>在置顶的小窗口中显示速度</value></data>
 </root>
