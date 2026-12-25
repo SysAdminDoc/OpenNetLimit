@@ -40,6 +40,8 @@
 - You can name networks that count as metered, for a wired line or a shared hotspot that Windows doesn't mark. While the PC is on one, metered rules and Ask on metered treat the connection as metered. Settings has **Treat this network as metered** and the list, `onl metered` and the API change it too, and the status bar and `onl status` say when it's your own choice
 - Right-click an app and pick **Pin to top** to keep it above the rest of the list, with a small mark on its row. The list also remembers the column you sorted by after a restart
 - The rule form names the running programs a path or a pattern like `C:\Games\*` matches, or says that none do, so a typo shows before you save
+- A profile can carry its own whole-PC limit. It replaces the usual one while that profile is on, and the usual one comes back when a profile without its own takes over. The Set limit window says which of the two it's changing
+- `onl status` and `onl diagnose` say when Killer's network tool, Dell SmartByte, Lenovo Vantage or cFosSpeed is running, since those can hold apps back whatever OpenNetLimit is set to, and where to turn it off
 
 ### Changed
 - The whole app got a redesign pass, dark and light. Every dialog has the same header, rows and buttons, labels say what they do in fewer words, and speeds and sizes line up so you can compare them
