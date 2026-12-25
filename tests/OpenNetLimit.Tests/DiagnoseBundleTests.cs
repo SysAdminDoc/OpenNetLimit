@@ -176,13 +176,13 @@ public sealed class DiagnoseBundleTests : IDisposable
         using var zip = ZipFile.OpenRead(zipPath);
         using var manifest = JsonDocument.Parse(Read(zip, "manifest.json"));
         var listed = manifest.RootElement.GetProperty("cautions").EnumerateArray().Select(c => c.GetString()!).ToList();
-        Assert.Equal(result.Cautions, listed);
+        Assert.Equal(result.Cautions.Select(caution => caution.Text), listed);
         if (says is null)
         {
             Assert.Empty(result.Cautions);
             return;
         }
-        var caution = Assert.Single(result.Cautions);
+        var caution = Assert.Single(result.Cautions).Text;
         Assert.Contains("every account on this PC can read the VirusTotal key", caution);
         Assert.Contains(says, caution);
     }
@@ -210,7 +210,7 @@ public sealed class DiagnoseBundleTests : IDisposable
 
         using var zip = ZipFile.OpenRead(zipPath);
         Assert.Contains("Other traffic shapers: Killer networking", Read(zip, "environment.txt"));
-        var caution = Assert.Single(result.Cautions);
+        var caution = Assert.Single(result.Cautions).Text;
         Assert.StartsWith("Killer networking is running on this PC.", caution);
         Assert.Contains("Killer Intelligence Center", caution);
 

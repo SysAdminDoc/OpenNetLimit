@@ -7,7 +7,7 @@ namespace OpenNetLimit.UI.ViewModels;
 
 /// <summary>
 /// What making a diagnostics file said, for the status bar, the parts it left out, and what to
-/// check on this PC (the cautions <c>onl diagnose</c> prints too).
+/// check on this PC (the cautions <c>onl diagnose</c> prints too, here in the language picked).
 /// </summary>
 internal sealed record DiagnosticsOutcome(string Message, bool IsError, IReadOnlyList<string> Warnings,
     IReadOnlyList<string>? Cautions = null);
@@ -45,8 +45,9 @@ internal sealed class DiagnosticsFile(
         var saved = result.Warnings.Count == 0
             ? LocalizationManager.Format("Diagnose_Saved", result.OutputPath)
             : LocalizationManager.Format("Diagnose_SavedWithWarnings", result.OutputPath, string.Join(" ", result.Warnings));
-        if (result.Cautions.Count > 0)
-            saved += " " + LocalizationManager.Format("Diagnose_Cautions", string.Join(" ", result.Cautions));
+        IReadOnlyList<string> cautions = [.. result.Cautions.Select(DiagnoseCautionText.For)];
+        if (cautions.Count > 0)
+            saved += " " + LocalizationManager.Format("Diagnose_Cautions", string.Join(" ", cautions));
         try
         {
             showFile(result.OutputPath);
@@ -54,8 +55,32 @@ internal sealed class DiagnosticsFile(
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException)
         {
             return new DiagnosticsOutcome($"{saved} {LocalizationManager.Format("Diagnose_CantShow", ex.Message)}",
-                IsError: true, result.Warnings, result.Cautions);
+                IsError: true, result.Warnings, cautions);
         }
-        return new DiagnosticsOutcome(saved, IsError: false, result.Warnings, result.Cautions);
+        return new DiagnosticsOutcome(saved, IsError: false, result.Warnings, cautions);
+    }
+}
+
+/// <summary>
+/// Says a caution from the diagnostics bundle in the language picked. Core hands over what kind it is
+/// and its values, and keeps its English for <c>onl diagnose</c>.
+/// </summary>
+internal static class DiagnoseCautionText
+{
+    public static string For(DiagnoseCaution caution) => caution switch
+    {
+        { Kind: DiagnoseCautionKind.TrafficShaper, Shaper: { } shaper, TurnOffKey: { } key } when TurnOff(key) is { } turnOff =>
+            LocalizationManager.Format("Caution_TrafficShaper", shaper, turnOff),
+        { Kind: DiagnoseCautionKind.ReadableVirusTotalKey, Variable: { } variable } =>
+            LocalizationManager.Format(caution.KeySaved ? "Caution_VirusTotalKeyReadableSaved" : "Caution_VirusTotalKeyReadable", variable),
+        // One the app has no words for is said in the English it came with.
+        _ => caution.Text
+    };
+
+    private static string? TurnOff(string key)
+    {
+        var name = "Caution_TurnOff_" + key;
+        var text = LocalizationManager.Text(name);
+        return text == name ? null : text;
     }
 }

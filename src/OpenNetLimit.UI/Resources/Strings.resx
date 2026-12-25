@@ -807,4 +807,11 @@
   <data name="SpeedWindow_Close" xml:space="preserve"><value>Close the speed window</value></data>
   <data name="Tray_SpeedWindow" xml:space="preserve"><value>Speeds on top</value></data>
   <data name="Settings_SpeedWindow" xml:space="preserve"><value>Show the speeds in a small window that stays on top</value></data>
+  <data name="Caution_TrafficShaper" xml:space="preserve"><value>{0} is running on this PC. It can hold apps to a low speed whatever OpenNetLimit is set to. To rule it out, {1}.</value></data>
+  <data name="Caution_TurnOff_Killer" xml:space="preserve"><value>turn off its prioritization and bandwidth control in Killer Intelligence Center, or in Killer Control Center on an older PC</value></data>
+  <data name="Caution_TurnOff_SmartByte" xml:space="preserve"><value>turn it off in the SmartByte app, or uninstall SmartByte under Apps in Windows Settings</value></data>
+  <data name="Caution_TurnOff_LenovoVantage" xml:space="preserve"><value>turn off Network Boost in Lenovo Vantage, if your PC has it</value></data>
+  <data name="Caution_TurnOff_cFosSpeed" xml:space="preserve"><value>turn off traffic shaping from the cFosSpeed icon by the clock</value></data>
+  <data name="Caution_VirusTotalKeyReadable" xml:space="preserve"><value>Every account on this PC can read the VirusTotal key in {0}. Save the key with "onl virustotal-key set" in an Administrator terminal, then remove the variable and restart the service.</value></data>
+  <data name="Caution_VirusTotalKeyReadableSaved" xml:space="preserve"><value>Every account on this PC can read the VirusTotal key in {0}. The service uses the saved key and ignores this one, so remove the variable.</value></data>
 </root>

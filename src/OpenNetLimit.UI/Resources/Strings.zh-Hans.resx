@@ -808,4 +808,11 @@
   <data name="SpeedWindow_Close" xml:space="preserve"><value>关闭速度窗口</value></data>
   <data name="Tray_SpeedWindow" xml:space="preserve"><value>置顶显示速度</value></data>
   <data name="Settings_SpeedWindow" xml:space="preserve"><value>在置顶的小窗口中显示速度</value></data>
+  <data name="Caution_TrafficShaper" xml:space="preserve"><value>{0} 正在此电脑上运行。无论 OpenNetLimit 如何设置，它都可能把应用的速度压得很低。要排除它的影响，请{1}。</value></data>
+  <data name="Caution_TurnOff_Killer" xml:space="preserve"><value>在 Killer Intelligence Center（较旧的电脑上为 Killer Control Center）中关闭它的优先级和带宽控制</value></data>
+  <data name="Caution_TurnOff_SmartByte" xml:space="preserve"><value>在 SmartByte 应用中将其关闭，或在 Windows「设置」的「应用」中卸载 SmartByte</value></data>
+  <data name="Caution_TurnOff_LenovoVantage" xml:space="preserve"><value>在 Lenovo Vantage 中关闭「Network Boost」（如果你的电脑有此功能）</value></data>
+  <data name="Caution_TurnOff_cFosSpeed" xml:space="preserve"><value>通过时钟旁的 cFosSpeed 图标关闭流量整形</value></data>
+  <data name="Caution_VirusTotalKeyReadable" xml:space="preserve"><value>本机的任何账户都能读取 {0} 中的 VirusTotal 密钥。请在管理员终端中用「onl virustotal-key set」保存密钥，然后删除该变量并重启服务。</value></data>
+  <data name="Caution_VirusTotalKeyReadableSaved" xml:space="preserve"><value>本机的任何账户都能读取 {0} 中的 VirusTotal 密钥。服务使用已保存的密钥并忽略此密钥，因此请删除该变量。</value></data>
 </root>

@@ -89,6 +89,36 @@ public sealed class DiagnosticsFileTests : IDisposable
     }
 
     [Fact]
+    public async Task WhatToCheckOnThePc_IsSaidInTheLanguagePicked_WithNoEnglishLeft()
+    {
+        // A traffic shaper and a VirusTotal key every account can read, the two things Core cautions about.
+        static Task<string?> KeyInTheOpen(string command) => command == "STATUS"
+            ? Task.FromResult<string?>("""{"running":true,"virusTotalKeyInEnvironment":true}""")
+            : Service(command);
+        var original = LocalizationManager.CurrentCultureCode;
+        LocalizationManager.SetCulture("es", save: false);
+        try
+        {
+            var outcome = await Create(KeyInTheOpen, runningServices: "SERVICE_NAME: KNDBWM").CreateAsync();
+
+            Assert.Equal(
+                [
+                    $"Killer networking se está ejecutando en este PC. Puede mantener las apps a baja velocidad sin importar cómo esté configurado OpenNetLimit. Para descartarlo, {LocalizationManager.Text("Caution_TurnOff_Killer")}.",
+                    LocalizationManager.Format("Caution_VirusTotalKeyReadable", "OPENNETLIMIT_VIRUSTOTAL_API_KEY")
+                ],
+                outcome.Cautions!);
+            // What onl diagnose prints stays English, and none of it shows in the app.
+            foreach (var english in new[] { "is running on this PC", "To rule it out", "turn off its prioritization", "every account on this PC", "Administrator terminal" })
+                Assert.DoesNotContain(english, outcome.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("To rule it out, turn off its prioritization", Assert.Single(TrafficShapers.In("SERVICE_NAME: KNDBWM")).Text);
+        }
+        finally
+        {
+            LocalizationManager.SetCulture(original, save: false);
+        }
+    }
+
+    [Fact]
     public async Task WhatCouldntBeRead_IsLeftOutAndSaid()
     {
         var outcome = await Create(NoService).CreateAsync();

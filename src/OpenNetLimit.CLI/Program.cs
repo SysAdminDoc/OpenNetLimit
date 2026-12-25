@@ -169,8 +169,8 @@ public static class Program
     /// <summary>Names the other traffic shapers running on the PC and where to turn them off, on stderr as well.</summary>
     internal static void NoteTrafficShapers(string runningServices, TextWriter error)
     {
-        foreach (var (_, note) in TrafficShapers.In(runningServices))
-            error.WriteLine($"Note: {note}");
+        foreach (var shaper in TrafficShapers.In(runningServices))
+            error.WriteLine($"Note: {shaper.Text}");
     }
 
     /// <summary>
@@ -217,7 +217,7 @@ public static class Program
         foreach (var warning in result.Warnings)
             Console.Error.WriteLine($"Note: {warning}");
         foreach (var caution in result.Cautions)
-            Console.Error.WriteLine($"Warning: {caution}");
+            Console.Error.WriteLine($"Warning: {caution.Text}");
         return 0;
     }
 

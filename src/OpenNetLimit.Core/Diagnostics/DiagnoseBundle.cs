@@ -108,7 +108,7 @@ public static partial class DiagnoseBundle
             Directory.CreateDirectory(outDir);
 
         var warnings = new List<string>();
-        var cautions = new List<string>();
+        var cautions = new List<DiagnoseCaution>();
 
         // A file already at the path is replaced, as with any other output file.
         using var archive = new ZipArchive(
@@ -142,9 +142,9 @@ public static partial class DiagnoseBundle
         envBuilder.AppendLine($"Memory Integrity: {Show(await memoryIntegrity, "Could not read the Memory Integrity setting", warnings)}");
         envBuilder.AppendLine($"Antivirus: {Show(await antivirus, "Could not read the antivirus products", warnings)}");
         var (running, shapersError) = await shapers;
-        var shaperNames = running is { Count: > 0 } ? string.Join(", ", running.Select(shaper => shaper.Name)) : "none running";
+        var shaperNames = running is { Count: > 0 } ? string.Join(", ", running.Select(shaper => shaper.Shaper)) : "none running";
         envBuilder.AppendLine($"Other traffic shapers: {Show((shaperNames, shapersError), "Could not read which services are running", warnings)}");
-        cautions.AddRange((running ?? []).Select(shaper => shaper.Note));
+        cautions.AddRange(running ?? []);
         envBuilder.AppendLine($"Framework: {RuntimeInformation.FrameworkDescription}");
         envBuilder.AppendLine($"OPENNETLIMIT_API_URL set: {!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENNETLIMIT_API_URL"))}");
         envBuilder.AppendLine($"OPENNETLIMIT_API_KEY set: {!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENNETLIMIT_API_KEY"))}");
@@ -247,7 +247,7 @@ public static partial class DiagnoseBundle
             },
             entries = zip.Entries,
             warnings,
-            cautions
+            cautions = cautions.Select(caution => caution.Text).ToList()
         };
         zip.Write("manifest.json", JsonSerializer.Serialize(manifest, IndentedJson));
 
@@ -255,17 +255,23 @@ public static partial class DiagnoseBundle
     }
 
     /// <summary>What to say when the service's status says its environment holds a VirusTotal key, or null.</summary>
-    private static string? ReadableVirusTotalKey(string status)
+    private static DiagnoseCaution? ReadableVirusTotalKey(string status)
     {
         try
         {
             using var doc = JsonDocument.Parse(status);
             if (!IsTrue("virusTotalKeyInEnvironment"))
                 return null;
-            const string readable = "every account on this PC can read the VirusTotal key in OPENNETLIMIT_VIRUSTOTAL_API_KEY. ";
-            return readable + (IsTrue("virusTotalKeySaved")
-                ? "The service uses the saved key and ignores this one, so remove the variable."
-                : "Save the key with `onl virustotal-key set` in an Administrator terminal, then remove the variable and restart the service.");
+            const string variable = "OPENNETLIMIT_VIRUSTOTAL_API_KEY";
+            bool saved = IsTrue("virusTotalKeySaved");
+            return new DiagnoseCaution(DiagnoseCautionKind.ReadableVirusTotalKey,
+                $"every account on this PC can read the VirusTotal key in {variable}. " + (saved
+                    ? "The service uses the saved key and ignores this one, so remove the variable."
+                    : "Save the key with `onl virustotal-key set` in an Administrator terminal, then remove the variable and restart the service."))
+            {
+                Variable = variable,
+                KeySaved = saved
+            };
 
             bool IsTrue(string name) => doc.RootElement.ValueKind == JsonValueKind.Object
                 && doc.RootElement.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
@@ -971,7 +977,7 @@ public sealed record DiagnoseResult(
     IReadOnlyList<string> Warnings)
 {
     /// <summary>What the bundle's maker should fix or check on this PC, unlike <see cref="Warnings"/>, which name the parts left out.</summary>
-    public IReadOnlyList<string> Cautions { get; init; } = [];
+    public IReadOnlyList<DiagnoseCaution> Cautions { get; init; } = [];
 
     /// <summary>The folder the bundle is in, for the app to open.</summary>
     public string Folder => Path.GetDirectoryName(OutputPath)!;
