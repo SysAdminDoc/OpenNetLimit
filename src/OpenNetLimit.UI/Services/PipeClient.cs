@@ -91,13 +91,13 @@ public sealed class PipeClient : IDisposable
     /// <summary>How long a reply may take before the service counts as gone.</summary>
     internal static readonly TimeSpan DefaultReplyTimeout = TimeSpan.FromSeconds(5);
 
-    /// <summary>Pausing unloads the driver and resuming loads it, an import writes every rule, and stats read the database.</summary>
+    /// <summary>Pausing unloads the driver and resuming loads it, an import or restore writes every rule, and stats read the database.</summary>
     internal static readonly TimeSpan SlowReplyTimeout = TimeSpan.FromSeconds(30);
 
     internal static TimeSpan ReplyTimeoutFor(string command)
     {
         var verb = command.Split(' ', 2)[0];
-        return verb is "PAUSE" or "RESUME" or "IMPORT_RULES" or "SET_AUTO_PAUSE" || verb.StartsWith("STATS_", StringComparison.Ordinal)
+        return verb is "PAUSE" or "RESUME" or "IMPORT_RULES" or "SET_AUTO_PAUSE" or "RESTORE" || verb.StartsWith("STATS_", StringComparison.Ordinal)
             ? SlowReplyTimeout
             : DefaultReplyTimeout;
     }

@@ -88,7 +88,9 @@ public partial class App : System.Windows.Application
                         history: MarketingFixtures.HistoryRetentionFixture,
                         canEditHistory: true,
                         meteredNetworks: MarketingFixtures.MeteredNetworksFixture,
-                        canEditMetered: true).Show();
+                        canEditMetered: true,
+                        backUp: _ => Task.FromResult<string?>(null),
+                        canRestore: true).Show();
                     return;
                 case "rule-editor":
                     new RuleEditorDialog(

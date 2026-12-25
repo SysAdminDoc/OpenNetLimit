@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Net.Http;
 using System.Runtime.CompilerServices;
 using System.Security.Principal;
@@ -33,6 +34,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
+    private static readonly JsonSerializerOptions BackupFileOptions = new() { WriteIndented = true };
 
     public ObservableCollection<ProcessViewModel> Processes { get; } = [];
     public ICollectionView ProcessesView { get; }
@@ -633,6 +635,73 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             return null;
         }
+    }
+
+    /// <summary>Saves the whole setup to <paramref name="path"/>. Null when that worked, or why it didn't.</summary>
+    public async Task<string?> BackUpSetupAsync(string path)
+    {
+        var reply = await _client.SendCommandAsync("BACKUP");
+        if (RulesViewModel.ErrorOf(reply) is { } error)
+            return error;
+        try
+        {
+            using var backup = JsonDocument.Parse(reply!);
+            await File.WriteAllTextAsync(path, JsonSerializer.Serialize(backup, BackupFileOptions));
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return LocalizationManager.Format("Rules_FileError", ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Puts the backup in <paramref name="path"/> in place of the setup and says how much changed.
+    /// Undo puts back what was there, when the service could say what that was.
+    /// </summary>
+    public async Task RestoreSetupAsync(string path)
+    {
+        string backup;
+        try
+        {
+            using var file = JsonDocument.Parse(await File.ReadAllTextAsync(path));
+            // Over the pipe it goes on one line.
+            backup = JsonSerializer.Serialize(file);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            ShowError(LocalizationManager.Format("Rules_FileError", ex.Message));
+            return;
+        }
+        var before = await _client.SendCommandAsync("BACKUP");
+        if (await SendRestoreAsync(backup) is not { } reply)
+            return;
+
+        var (_, was, now) = JsonSerializer.Deserialize<RestoreResult>(reply, JsonOptions)!;
+        var notice = ViewModels.Notice.ForChange(LocalizationManager.Format("Setup_Restored", Path.GetFileName(path),
+            now.Rules, was.Rules, now.Alerts, was.Alerts, now.Profiles, was.Profiles), reply);
+        Notice.Show(before is null || RulesViewModel.ErrorOf(before) is not null ? notice : notice with
+        {
+            ActionText = LocalizationManager.Text("Rules_Undo"),
+            Action = async () =>
+            {
+                if (await SendRestoreAsync(before) is { } undone)
+                    Notice.Show(ViewModels.Notice.ForChange(LocalizationManager.Text("Setup_RestoreUndone"), undone));
+            }
+        });
+    }
+
+    /// <summary>The service's reply, or null after showing why it didn't restore.</summary>
+    private async Task<string?> SendRestoreAsync(string backup)
+    {
+        var reply = await _client.SendCommandAsync($"RESTORE {backup}");
+        if (reply is null || RulesViewModel.ErrorOf(reply) is not null)
+        {
+            ShowError(reply is null ? LocalizationManager.Text("Engine_ConnectionLost") : RulesViewModel.ErrorOf(reply)!);
+            return null;
+        }
+        await RulesViewModel.RefreshAsync();
+        return reply;
     }
 
     /// <summary>How long the service keeps history, which Settings shows and changes.</summary>

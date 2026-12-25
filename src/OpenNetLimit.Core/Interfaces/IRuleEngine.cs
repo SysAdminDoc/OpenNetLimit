@@ -66,5 +66,8 @@ public interface IRuleEngine
     void LoadRules(string filePath);
     void SaveRules(string filePath);
     string ExportRules();
-    void ImportRules(string json, bool replace = false);
+
+    /// <param name="replace">Takes out the rules that aren't in <paramref name="json"/>.</param>
+    /// <param name="checkOnly">Throws for a list that would be turned away, and changes nothing either way.</param>
+    void ImportRules(string json, bool replace = false, bool checkOnly = false);
 }

@@ -26,6 +26,12 @@ public class PipeServer
 {
     internal const int MaxRequestLineLength = 65536;
 
+    /// <summary>
+    /// The longest request from a client whose process is elevated, as much as the REST API takes:
+    /// a backup being restored holds every rule in one line.
+    /// </summary>
+    internal const int MaxElevatedRequestLineLength = 1024 * 1024;
+
     /// <summary>The most clients turned away at once. Past it a connection is just closed.</summary>
     private const int MaxRefusing = 16;
 
@@ -387,6 +393,7 @@ public class PipeServer
                 {
                     string? line;
                     bool tooLong;
+                    int longest = countedNonAdmin ? MaxRequestLineLength : MaxElevatedRequestLineLength;
                     if (clientIsAdmin is null)
                     {
                         // A client that connects and says nothing held its slot forever, and
@@ -395,7 +402,7 @@ public class PipeServer
                         firstLine.CancelAfter(FirstLineDeadline);
                         try
                         {
-                            (line, tooLong) = await ReadLineBoundedAsync(reader, MaxRequestLineLength, firstLine.Token);
+                            (line, tooLong) = await ReadLineBoundedAsync(reader, longest, firstLine.Token);
                         }
                         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                         {
@@ -405,7 +412,7 @@ public class PipeServer
                     }
                     else
                     {
-                        (line, tooLong) = await ReadLineBoundedAsync(reader, MaxRequestLineLength, ct);
+                        (line, tooLong) = await ReadLineBoundedAsync(reader, longest, ct);
                     }
                     if (tooLong)
                     {
@@ -673,7 +680,7 @@ public class PipeServer
     {
         "ADD_RULE", "REMOVE_RULE", "UPDATE_RULE", "IMPORT_RULES", "ADD_ALERT_RULE", "UPDATE_ALERT_RULE", "REMOVE_ALERT_RULE",
         "SET_PC_LIMIT", "CHANGE_PC_LIMIT", "SET_AUTO_PAUSE", "ADD_PROFILE", "USE_PROFILE", "DELETE_PROFILE", "SET_PROFILE_TRIGGERS", "SET_HISTORY",
-        "SET_METERED_NETWORKS", "SET_PROFILE_PC_LIMIT"
+        "SET_METERED_NETWORKS", "SET_PROFILE_PC_LIMIT", "RESTORE", "PREVIEW_RESTORE"
     };
 
     internal async Task<string> ProcessCommandAsync(string action, string payload, CancellationToken ct)
@@ -737,6 +744,9 @@ public class PipeServer
             "SET_AUTO_PAUSE" => SetAutoPause(payload),
             "METERED_NETWORKS" => Task.FromResult(JsonSerializer.Serialize(_controlPlane.GetMeteredNetworks(), JsonOptions)),
             "SET_METERED_NETWORKS" => Task.FromResult(SetMeteredNetworks(payload)),
+            "BACKUP" => Task.FromResult(GetBackup()),
+            "RESTORE" => Restore(payload, preview: false),
+            "PREVIEW_RESTORE" => Restore(payload, preview: true),
             "PROFILES" => Task.FromResult(JsonSerializer.Serialize(_controlPlane.GetProfiles(), JsonOptions)),
             "ADD_PROFILE" => Task.FromResult(HandleProfileMutation(payload, _controlPlane.ProfileCreateHandler)),
             "USE_PROFILE" => Task.FromResult(UseProfile(payload)),
@@ -980,6 +990,18 @@ public class PipeServer
             return ErrorResponse(error ?? "invalid auto-pause configuration");
         var saved = await set(config);
         return JsonSerializer.Serialize(saved, JsonOptions);
+    }
+
+    private string GetBackup()
+    {
+        var (backup, _, error) = _controlPlane.GetBackup();
+        return backup is null ? ErrorResponse(error) : backup.ToJsonString();
+    }
+
+    private async Task<string> Restore(string payload, bool preview)
+    {
+        var (result, _, error) = await _controlPlane.RestoreAsync(payload, preview);
+        return result is null ? ErrorResponse(error) : JsonSerializer.Serialize(result, JsonOptions);
     }
 
     private string SetMeteredNetworks(string payload)

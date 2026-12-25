@@ -14,7 +14,8 @@ public static class IpcProtocol
         "SNAPSHOT", "RULES", "PROCESSES", "STATUS", "CONNECTION_LOG", "EXPORT_RULES",
         "STATS_HOURLY", "STATS_DAILY", "STATS_TOP", "QUOTAS", "ALERT_RULES", "ALERT_EVENTS",
         "PLUGINS", "GROUPS", "GROUP_RULES", "PC_LIMIT", "CONNECTIONS", "ASK", "AUTO_PAUSE",
-        "PROFILES", "EXPLAIN_RULES", "HISTORY", "PC_LIMIT_SUGGESTION", "METERED_NETWORKS"
+        "PROFILES", "EXPLAIN_RULES", "HISTORY", "PC_LIMIT_SUGGESTION", "METERED_NETWORKS",
+        "BACKUP"
     };
 
     public static readonly HashSet<string> WriteCommands = new(StringComparer.OrdinalIgnoreCase)
@@ -24,7 +25,7 @@ public static class IpcProtocol
         "PAUSE", "RESUME", "SET_PC_LIMIT", "CHANGE_PC_LIMIT", "SET_ASK_MODE", "ASK_ANSWER", "SET_AUTO_PAUSE",
         "CLOSE_CONNECTION",
         "ADD_PROFILE", "USE_PROFILE", "DELETE_PROFILE", "SET_PROFILE_TRIGGERS", "SET_HISTORY",
-        "SET_METERED_NETWORKS", "SET_PROFILE_PC_LIMIT",
+        "SET_METERED_NETWORKS", "SET_PROFILE_PC_LIMIT", "RESTORE", "PREVIEW_RESTORE",
         // The REST API key lets a caller make every change above, so only administrators set it.
         "SET_API_KEY", "CLEAR_API_KEY",
         // This one is an account's own at VirusTotal, with its own daily allowance.

@@ -80,8 +80,29 @@ public class BandwidthAlertTracker
         return true;
     }
 
+    /// <summary>Puts <paramref name="rules"/> in place of every alert there is.</summary>
+    /// <exception cref="ArgumentException">One of them could never go off. Nothing is changed.</exception>
+    public void ReplaceRules(IReadOnlyList<BandwidthAlertRule> rules)
+    {
+        lock (_lock)
+        {
+            foreach (var rule in rules)
+                Validate(rule, _rules.FirstOrDefault(r => r.Id == rule.Id));
+            _rules.Clear();
+            foreach (var rule in rules)
+            {
+                var copy = CopyRule(rule);
+                if (copy.Id == Guid.Empty || _rules.Exists(r => r.Id == copy.Id))
+                    copy.Id = Guid.NewGuid();
+                _rules.Add(copy);
+            }
+        }
+        OnRulesChanged?.Invoke();
+    }
+
     /// <param name="existing">The saved alert this one replaces. A value it already had isn't refused.</param>
-    private static void Validate(BandwidthAlertRule rule, BandwidthAlertRule? existing)
+    /// <exception cref="ArgumentException">The alert could never go off.</exception>
+    public static void Validate(BandwidthAlertRule rule, BandwidthAlertRule? existing)
     {
         if (!Enum.IsDefined(rule.Direction) && rule.Direction != existing?.Direction)
             throw new ArgumentException(

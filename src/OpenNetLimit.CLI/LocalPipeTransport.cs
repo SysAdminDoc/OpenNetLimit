@@ -197,6 +197,8 @@ internal static class LocalPipeTransport
                 return "AUTO_PAUSE";
             if (path.Equals("/api/v1/metered-networks", StringComparison.OrdinalIgnoreCase))
                 return "METERED_NETWORKS";
+            if (path.Equals("/api/v1/backup", StringComparison.OrdinalIgnoreCase))
+                return "BACKUP";
             if (path.Equals("/api/v1/profiles", StringComparison.OrdinalIgnoreCase))
                 return "PROFILES";
             if (path.Equals("/api/v1/pc-limit", StringComparison.OrdinalIgnoreCase))
@@ -242,6 +244,11 @@ internal static class LocalPipeTransport
                 if (query.TryGetValue("replace", out var rep) && rep.Equals("true", StringComparison.OrdinalIgnoreCase))
                     return null;
                 return $"IMPORT_RULES {CompactJson(jsonBody)}";
+            }
+            if (path.Equals("/api/v1/restore", StringComparison.OrdinalIgnoreCase))
+            {
+                bool preview = query.TryGetValue("preview", out var pre) && pre.Equals("true", StringComparison.OrdinalIgnoreCase);
+                return $"{(preview ? "PREVIEW_RESTORE" : "RESTORE")} {CompactJson(jsonBody)}";
             }
             if (path.Equals("/api/v1/ask/answer", StringComparison.OrdinalIgnoreCase))
                 return $"ASK_ANSWER {CompactJson(jsonBody)}";
@@ -364,6 +371,7 @@ internal static class LocalPipeTransport
         return verb.Equals("PAUSE", StringComparison.OrdinalIgnoreCase)
             || verb.Equals("RESUME", StringComparison.OrdinalIgnoreCase)
             || verb.Equals("SET_AUTO_PAUSE", StringComparison.OrdinalIgnoreCase)
+            || verb.Equals("RESTORE", StringComparison.OrdinalIgnoreCase)
             ? EngineReplyTimeout
             : DefaultReplyTimeout;
     }

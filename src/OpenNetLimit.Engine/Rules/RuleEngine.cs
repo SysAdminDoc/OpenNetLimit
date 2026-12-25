@@ -637,7 +637,7 @@ public class RuleEngine : IRuleEngine
         return JsonSerializer.Serialize(snapshot, JsonOptions);
     }
 
-    public void ImportRules(string json, bool replace = false)
+    public void ImportRules(string json, bool replace = false, bool checkOnly = false)
     {
         var rules = JsonSerializer.Deserialize<List<BandwidthRule>>(json, JsonOptions);
         if (rules is null) return;
@@ -672,6 +672,8 @@ public class RuleEngine : IRuleEngine
                         $"Rule {i + 1} in the list{LabelOf(rule)} was turned away, so nothing was imported. {ex.Message}", ex);
                 }
             }
+            if (checkOnly)
+                return;
             changed = rules.Count > 0 || (replace && _rules.Count > 0);
             // A replacing import sets the whole order, so nothing removed earlier takes its old
             // place among the new rules.

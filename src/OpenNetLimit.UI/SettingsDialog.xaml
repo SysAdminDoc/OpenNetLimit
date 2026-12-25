@@ -103,6 +103,19 @@
                     </StackPanel>
                 </Border>
 
+                <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Loc Settings_SectionBackup}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="BackupButton" Content="{loc:Loc Settings_BackUp}" Style="{StaticResource CompactButton}"
+                                    Margin="0,0,8,0" Click="OnBackUp" ToolTipService.ShowOnDisabled="True"/>
+                            <Button x:Name="RestoreButton" Content="{loc:Loc Settings_Restore}" Style="{StaticResource CompactButton}"
+                                    Click="OnRestore" ToolTipService.ShowOnDisabled="True"/>
+                        </StackPanel>
+                        <TextBlock x:Name="BackupHintText" Text="{loc:Loc Settings_BackupHint}" Style="{StaticResource FieldHint}"/>
+                    </StackPanel>
+                </Border>
+
                 <!-- What the service is set up with. Nothing here can be changed, and no key is shown. -->
                 <Border Style="{StaticResource CardBorder}">
                     <StackPanel>

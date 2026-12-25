@@ -814,11 +814,15 @@ public partial class MainWindow : Window
                 : null;
 
             var dialog = new SettingsDialog(currentPrefs, currentStartup, _viewModel.EngineDiagnostics, autoPause, canEditAutoPause,
-                history, canEditHistory, metered, canEditMetered: canEditHistory)
+                history, canEditHistory, metered, canEditMetered: canEditHistory,
+                backUp: _viewModel.EngineDiagnostics is not null ? _viewModel.BackUpSetupAsync : null, canRestore: canEditHistory)
             {
                 Owner = this
             };
-            if (dialog.ShowDialog() != true)
+            bool saved = dialog.ShowDialog() == true;
+            if (dialog.RestorePath is { } backup)
+                await _viewModel.RestoreSetupAsync(backup);
+            if (!saved)
                 return;
 
             // Only what the dialog has a choice for. The Ask window and the app list save theirs on their own.

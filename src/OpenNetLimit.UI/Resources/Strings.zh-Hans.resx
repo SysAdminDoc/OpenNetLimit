@@ -792,4 +792,12 @@
   <data name="RuleEditor_RemoveHours" xml:space="preserve"><value>移除此时段</value></data>
   <data name="Ask_TempFolder" xml:space="preserve"><value>对此临时文件夹中由 {0} 签名的所有程序都这样处理（{1}）</value></data>
   <data name="Ask_TempFolderHint" xml:space="preserve"><value>更新程序每次往往从新的文件夹运行。勾选后，下次就不会再询问。</value></data>
+  <data name="Settings_SectionBackup" xml:space="preserve"><value>备份与恢复</value></data>
+  <data name="Settings_BackUp" xml:space="preserve"><value>备份</value></data>
+  <data name="Settings_Restore" xml:space="preserve"><value>恢复</value></data>
+  <data name="Settings_BackupHint" xml:space="preserve"><value>一个文件即可保存规则、告警、配置文件、全机限速、自动暂停列表、询问模式和按流量计费的网络。其中不含密钥、Webhook 地址或历史记录。恢复会替换当前的设置并关闭此窗口，窗口中的其他更改不会保存。恢复后可以撤销。</value></data>
+  <data name="Settings_BackedUp" xml:space="preserve"><value>已保存到 {0}。</value></data>
+  <data name="Settings_BackupFilter" xml:space="preserve"><value>备份文件 (*.json)|*.json|所有文件 (*.*)|*.*</value></data>
+  <data name="Setup_Restored" xml:space="preserve"><value>已恢复 {0}。规则：{1}（之前 {2}）。告警：{3}（之前 {4}）。配置文件：{5}（之前 {6}）。</value></data>
+  <data name="Setup_RestoreUndone" xml:space="preserve"><value>设置已恢复到之前的状态。</value></data>
 </root>

@@ -41,7 +41,7 @@ internal sealed class StateFileStore
     }
 
     /// <param name="Enabled">What the user set, not that a metered connection has it on just now.</param>
-    private sealed record AskModeFile(bool Enabled, bool AskWhenMetered = false);
+    internal sealed record AskModeFile(bool Enabled, bool AskWhenMetered = false);
 
     internal sealed class TrackedFile(string path, string errorKey)
     {
@@ -328,6 +328,26 @@ internal sealed class StateFileStore
                     ? $"{RulesPath} didn't load, so no rule names any app and Ask mode would hold every one. Fix the file and restart the OpenNetLimit service, or add a rule first."
                     : null;
             }
+        }
+    }
+
+    /// <summary>What Ask mode is set to, whether or not a metered connection has it on just now.</summary>
+    public AskModeFile SavedAskMode
+    {
+        get
+        {
+            lock (_saveLock)
+                return _askMode;
+        }
+    }
+
+    /// <summary>The rules or alerts file, when it's one that didn't load, so what's in it isn't in force. Null when both did.</summary>
+    public string? UnreadFile
+    {
+        get
+        {
+            lock (_saveLock)
+                return RulesFile.LoadFailed ? RulesPath : AlertsFile.LoadFailed ? AlertsPath : null;
         }
     }
 

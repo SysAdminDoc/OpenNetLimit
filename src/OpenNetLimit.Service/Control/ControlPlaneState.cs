@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.Engine.Rules;
@@ -99,6 +100,15 @@ public sealed class ControlPlaneState
     public Func<MeteredNetworks>? MeteredNetworksProvider { get; set; }
     public Func<MeteredNetworks, MeteredNetworks>? MeteredNetworksHandler { get; set; }
 
+    /// <summary>The whole setup as a backup holds it. Throws <see cref="InvalidOperationException"/> when part of it can't be read.</summary>
+    public Func<JsonNode>? BackupHandler { get; set; }
+
+    /// <summary>
+    /// Puts a backup in place of the setup, or with true only checks it. One that can't be used
+    /// throws <see cref="ArgumentException"/> or <see cref="JsonException"/> and changes nothing.
+    /// </summary>
+    public Func<string, bool, Task<RestoreResult>>? RestoreHandler { get; set; }
+
     /// <summary>Gets, creates, switches, or deletes named rule profiles.</summary>
     public Func<ProfilesSnapshot>? ProfilesProvider { get; set; }
     public Func<string, ProfilesSnapshot>? ProfileCreateHandler { get; set; }
@@ -164,6 +174,44 @@ public sealed class ControlPlaneState
     public AutoPauseConfig GetAutoPauseConfig() => AutoPauseProvider?.Invoke() ?? new AutoPauseConfig();
 
     public MeteredNetworks GetMeteredNetworks() => MeteredNetworksProvider?.Invoke() ?? new MeteredNetworks();
+
+    /// <summary>The whole setup, or the HTTP status and why there's none.</summary>
+    public (JsonNode? Backup, int Status, string Error) GetBackup()
+    {
+        if (BackupHandler is not { } backUp)
+            return (null, 503, "engine control unavailable");
+        try
+        {
+            return (backUp(), 200, string.Empty);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return (null, 503, ex.Message);
+        }
+    }
+
+    /// <summary>Restores the backup in <paramref name="json"/>, or gives the HTTP status and why nothing changed.</summary>
+    public async Task<(RestoreResult? Result, int Status, string Error)> RestoreAsync(string json, bool preview)
+    {
+        if (RestoreHandler is not { } restore)
+            return (null, 503, "engine control unavailable");
+        try
+        {
+            return (await restore(json, preview), 200, string.Empty);
+        }
+        catch (JsonException ex)
+        {
+            return (null, 400, $"invalid JSON: {ex.Message}");
+        }
+        catch (ArgumentException ex)
+        {
+            return (null, 400, ex.Message);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return (null, 503, ex.Message);
+        }
+    }
 
     public ProfilesSnapshot GetProfiles() => ProfilesProvider?.Invoke() ?? new ProfilesSnapshot
     {

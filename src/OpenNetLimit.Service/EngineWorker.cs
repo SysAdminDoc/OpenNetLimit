@@ -1,4 +1,5 @@
 using System.Security.Principal;
+using System.Text.Json.Nodes;
 using OpenNetLimit.Core.Interfaces;
 using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
@@ -230,6 +231,8 @@ public class EngineWorker : BackgroundService
         _controlPlane.ProfileChoiceProvider = () => _profileChoice;
         _controlPlane.MeteredNetworksProvider = () => _meteredNetworks;
         _controlPlane.MeteredNetworksHandler = SetMeteredNetworks;
+        _controlPlane.BackupHandler = BackUp;
+        _controlPlane.RestoreHandler = RestoreAsync;
         return base.StartAsync(cancellationToken);
     }
 
@@ -791,6 +794,77 @@ public class EngineWorker : BackgroundService
                         _rateLimiter.SetPcLimit(limit);
                 });
         }
+    }
+
+    private SetupBackup CurrentSetup()
+    {
+        lock (_profilesLock)
+        {
+            return new SetupBackup
+            {
+                Rules = JsonNode.Parse(_ruleEngine.ExportRules())!.AsArray(),
+                Alerts = [.. _alertTracker.GetRules()],
+                Profiles = _profiles.Clone(),
+                PcLimit = _pcLimit,
+                AutoPause = _autoPauseWatcher.GetConfig(),
+                AskMode = _stateStore.SavedAskMode,
+                MeteredNetworks = _meteredNetworks
+            };
+        }
+    }
+
+    private JsonNode BackUp()
+    {
+        // Either way it would look like a good backup with no rules in it.
+        if (_controlPlane.ChangesRefused is { } refused)
+            throw new InvalidOperationException(refused);
+        if (_stateStore.UnreadFile is { } path)
+            throw new InvalidOperationException(
+                $"{path} didn't load, so a backup would leave out what's in it. Fix the file and restart the OpenNetLimit service first.");
+        return CurrentSetup().ToJson();
+    }
+
+    private async Task<RestoreResult> RestoreAsync(string json, bool preview)
+    {
+        var backup = SetupBackup.Parse(json);
+        if (backup is { Rules: null, AskMode.Enabled: true } && _stateStore.AskModeRefusal is { } refused)
+            throw new InvalidOperationException(refused);
+        var before = CurrentSetup();
+        var result = new RestoreResult(preview, before.CountsOver(before), backup.CountsOver(before));
+
+        // First, since the engine checks them all before it changes one. Everything else is checked by now.
+        if (backup.Rules is { } rules)
+            _ruleEngine.ImportRules(rules.ToJsonString(), replace: true, checkOnly: preview);
+        if (preview)
+            return result;
+        if (backup.Alerts is { } alerts)
+            _alertTracker.ReplaceRules(alerts);
+        if (backup.MeteredNetworks is { } networks)
+            SetMeteredNetworks(networks);
+        if (backup.PcLimit is { } pcLimit)
+            SetPcLimit(pcLimit);
+        if (backup.Profiles is { } profiles)
+        {
+            ChangeProfiles(next =>
+            {
+                next.ActiveProfile = profiles.ActiveProfile;
+                next.Profiles = profiles.Profiles;
+                next.Automatic = profiles.Automatic;
+                next.Triggers = profiles.Triggers;
+                next.PcLimits = profiles.PcLimits;
+            });
+        }
+        if (backup.AskMode is { } askMode && _askGate is { } gate)
+        {
+            _stateStore.SaveAskMode(gate, askMode.Enabled);
+            _stateStore.SaveAskWhenMetered(gate, askMode.AskWhenMetered);
+        }
+        _logger.LogInformation("Restored a backup: {Rules} rules, {Alerts} alerts and {Profiles} profiles are in force",
+            result.After.Rules, result.After.Alerts, result.After.Profiles);
+        // Last, since it can pause the engine at once.
+        if (backup.AutoPause is { } autoPause)
+            await UpdateAutoPauseConfigAsync(autoPause);
+        return result;
     }
 
     private HistoryRetentionStatus ChangeHistoryRetention(HistoryRetentionChange change)

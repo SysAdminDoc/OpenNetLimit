@@ -75,6 +75,7 @@ public sealed class RestApiRouter
              path.Equals("/api/v1/history", StringComparison.OrdinalIgnoreCase) ||
              path.Equals("/api/v1/auto-pause", StringComparison.OrdinalIgnoreCase) ||
              path.Equals("/api/v1/metered-networks", StringComparison.OrdinalIgnoreCase) ||
+             path.Equals("/api/v1/restore", StringComparison.OrdinalIgnoreCase) ||
              path.StartsWith("/api/v1/profiles", StringComparison.OrdinalIgnoreCase)))
             return RestApiResponse.Error(503, refused, JsonOptions);
 
@@ -135,6 +136,10 @@ public sealed class RestApiRouter
                 RestApiResponse.Json(200, _controlPlane.GetMeteredNetworks(), JsonOptions),
             "/api/v1/metered-networks" when method == "PUT" =>
                 SetMeteredNetworks(request.Body),
+            "/api/v1/backup" when method == "GET" =>
+                GetBackup(),
+            "/api/v1/restore" when method == "POST" =>
+                await RestoreAsync(request.Body, GetBool(query, "preview")),
             "/api/v1/profiles" when method == "GET" =>
                 RestApiResponse.Json(200, _controlPlane.GetProfiles(), JsonOptions),
             "/api/v1/profiles" when method == "POST" =>
@@ -296,6 +301,18 @@ public sealed class RestApiRouter
         {
             return RestApiResponse.Error(400, ex.Message, JsonOptions);
         }
+    }
+
+    private RestApiResponse GetBackup()
+    {
+        var (backup, status, error) = _controlPlane.GetBackup();
+        return backup is null ? RestApiResponse.Error(status, error, JsonOptions) : RestApiResponse.Json(status, backup, JsonOptions);
+    }
+
+    private async Task<RestApiResponse> RestoreAsync(string body, bool preview)
+    {
+        var (result, status, error) = await _controlPlane.RestoreAsync(body, preview);
+        return result is null ? RestApiResponse.Error(status, error, JsonOptions) : RestApiResponse.Json(status, result, JsonOptions);
     }
 
     private sealed record ProfileNameBody(string? Name, bool? Automatic = null);

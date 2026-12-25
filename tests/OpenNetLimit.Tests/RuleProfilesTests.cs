@@ -422,6 +422,10 @@ public sealed class RuleProfilesTests
             OpenNetLimit.CLI.LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Put, "/api/v1/profiles/active", """{"name":"Gaming"}"""));
         Assert.Equal("""DELETE_PROFILE {"name":"My Profile"}""",
             OpenNetLimit.CLI.LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Delete, "/api/v1/profiles/My%20Profile"));
+        Assert.Equal("""PREVIEW_RESTORE {"version":1}""",
+            OpenNetLimit.CLI.LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Post, "/api/v1/restore?preview=True", """{"version":1}"""));
+        Assert.Equal("""RESTORE {"version":1}""",
+            OpenNetLimit.CLI.LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Post, "/api/v1/restore?preview=False", """{"version":1}"""));
 
         var err = new StringWriter();
         var body = Cli.BuildAddRuleBody(["--process", "steam", "--download", "512", "--profile", "Gaming"], err);
@@ -479,6 +483,114 @@ public sealed class RuleProfilesTests
         Assert.Equal(OpenNetLimit.UI.Services.LocalizationManager.Text("Rules_On"), underGaming.StateDisplay);
     }
 
+    /// <summary>One PC with its own data folder, driven through the REST API.</summary>
+    private static async Task OnAPcAsync(Func<Func<string, string, string, Task<RestApiResponse>>, RuleEngine, Task> use)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"onl-setup-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var rules = new RuleEngine();
+            var monitor = new TrafficMonitor();
+            var controlPlane = new ControlPlaneState();
+            var alerts = new BandwidthAlertTracker(monitor);
+            using var worker = CreateWorker(dir, rules, new ProcessRateLimiter(), new FlowTracker(), monitor, controlPlane, alerts,
+                askGate: new AskGate());
+            await worker.StartAsync(CancellationToken.None);
+            var router = new RestApiRouter(monitor, rules, alerts, controlPlane, new RestApiOptions { ApiKey = "secret-key" },
+                new NullVerifier(), new NullGeoIp(), new PluginManager(new PluginOptions(), NullLogger<PluginManager>.Instance));
+            await use((method, path, body) => router.HandleAsync(new RestApiRequest(
+                method, path.Split('?')[0], path.Contains('?') ? "?" + path.Split('?')[1] : "", body, IsLoopback: true, ApiKey: "secret-key")), rules);
+            await worker.StopAsync(CancellationToken.None);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ABackup_PutsTheWholeSetupOnASecondPc()
+    {
+        var backup = "";
+        await OnAPcAsync(async (send, rules) =>
+        {
+            rules.AddRule(new BandwidthRule { Name = "Slow Steam", ProcessName = "steam", ProfileName = "Gaming", DownloadBytesPerSecond = 512 * 1024 });
+            rules.AddRule(new BandwidthRule { Name = "No sync", ProcessName = "onedrive", Action = RuleAction.Block, MeteredOnly = true });
+            foreach (var (method, path, body) in new[]
+            {
+                ("POST", "/api/v1/alerts/rules", """{"name":"Busy","thresholdBytesPerSecond":1048576}"""),
+                ("POST", "/api/v1/profiles", """{"name":"Gaming"}"""),
+                ("PUT", "/api/v1/profiles/Gaming/triggers", """{"programs":["steam"],"networks":["Office"]}"""),
+                ("PUT", "/api/v1/profiles/Gaming/pc-limit", """{"downloadBytesPerSecond":2097152,"uploadBytesPerSecond":0}"""),
+                ("PUT", "/api/v1/profiles/active", """{"name":"Gaming"}"""),
+                ("PUT", "/api/v1/pc-limit", """{"downloadBytesPerSecond":1048576,"uploadBytesPerSecond":262144,"includeLan":true}"""),
+                ("PUT", "/api/v1/auto-pause", """{"enabled":true,"processes":["VALORANT-Win64-Shipping"]}"""),
+                ("PUT", "/api/v1/ask", """{"enabled":true,"askWhenMetered":true}"""),
+                ("PUT", "/api/v1/metered-networks", """{"names":["My phone"]}""")
+            })
+            {
+                var reply = await send(method, path, body);
+                Assert.True(reply.StatusCode is 200 or 201, $"{path}: {reply.Body}");
+            }
+            backup = (await send("GET", "/api/v1/backup", "")).Body;
+        });
+
+        // Nothing else has a place in it, so no key, webhook address or history can end up there.
+        using (var file = JsonDocument.Parse(backup))
+        {
+            Assert.Equal(["version", "rules", "alerts", "profiles", "pcLimit", "autoPause", "askMode", "meteredNetworks"],
+                file.RootElement.EnumerateObject().Select(section => section.Name));
+        }
+
+        await OnAPcAsync(async (send, rules) =>
+        {
+            rules.AddRule(new BandwidthRule { ProcessName = "chrome", DownloadBytesPerSecond = 1024 });
+            var before = (await send("GET", "/api/v1/backup", "")).Body;
+
+            var preview = await send("POST", "/api/v1/restore?preview=true", backup);
+            Assert.Equal(200, preview.StatusCode);
+            Assert.Equal(before, (await send("GET", "/api/v1/backup", "")).Body);
+
+            var restored = await send("POST", "/api/v1/restore", backup);
+            Assert.Equal(200, restored.StatusCode);
+            Assert.Equal(new RestoreResult(false,
+                    new SetupCounts(1, 0, 1, PcLimit: false, 0, AskMode: false, 0),
+                    new SetupCounts(2, 1, 2, PcLimit: true, 1, AskMode: true, 1)),
+                JsonSerializer.Deserialize<RestoreResult>(restored.Body, JsonOptions));
+            Assert.Equal(backup, (await send("GET", "/api/v1/backup", "")).Body);
+            Assert.Equal("Gaming", rules.ActiveProfile);
+        });
+    }
+
+    [Theory]
+    [InlineData("""[{"processName":"steam","downloadBytesPerSecond":1024}]""", "onl rules import")]
+    [InlineData("""{"version":2,"rules":[]}""", "newer version")]
+    [InlineData("""{"version":1,"rules":[],"plugins":[]}""", "plugins")]
+    [InlineData("""{"version":1,"rules":[],"alerts":[{"name":"Never","thresholdBytesPerSecond":0}]}""", "alerts")]
+    [InlineData("""{"version":1,"rules":[],"profiles":{"activeProfile":"Work","profiles":["Default"]}}""", "Work")]
+    [InlineData("""{"version":1,"meteredNetworks":{"names":["My phone"]},"rules":[{"processName":"steam","action":"Allow"},{"name":"Bad","processName":"zoom","networkNames":[" "]}]}""", "Bad")]
+    public async Task ABackupThatCantBeUsed_ChangesNothing(string backup, string why)
+    {
+        await OnAPcAsync(async (send, rules) =>
+        {
+            rules.AddRule(new BandwidthRule { ProcessName = "chrome", DownloadBytesPerSecond = 1024 });
+            var before = (await send("GET", "/api/v1/backup", "")).Body;
+
+            var refused = await send("POST", "/api/v1/restore", backup);
+
+            Assert.Equal(400, refused.StatusCode);
+            Assert.Contains(why, refused.Body);
+            Assert.Equal(before, (await send("GET", "/api/v1/backup", "")).Body);
+            if (backup.StartsWith('['))
+            {
+                Assert.Equal(200, (await send("POST", "/api/v1/rules/import", backup)).StatusCode);
+                Assert.Equal(2, rules.GetAllRules().Count);
+            }
+        });
+    }
+
     private static EngineWorker CreateWorker(
         string dataDir,
         RuleEngine rules,
@@ -489,7 +601,8 @@ public sealed class RuleProfilesTests
         BandwidthAlertTracker? alerts = null,
         PluginManager? plugins = null,
         AutoPauseWatcher? programs = null,
-        INetworkWatcher? network = null) =>
+        INetworkWatcher? network = null,
+        AskGate? askGate = null) =>
         new(
             new FakeInterceptor(),
             rules,
@@ -504,6 +617,7 @@ public sealed class RuleProfilesTests
             dataDir,
             () => true,
             new DriverUnloader(new FakeDriverService()),
+            askGate: askGate,
             network: network,
             autoPauseWatcher: programs);
 

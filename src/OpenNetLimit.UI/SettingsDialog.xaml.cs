@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
@@ -18,6 +19,9 @@ public partial class SettingsDialog : Window
     /// <summary>The networks to count as metered from now on, or null when the list is as it was.</summary>
     public MeteredNetworks? ResultMeteredNetworks { get; private set; }
 
+    /// <summary>The backup picked to put in place of the setup, which closes the window. Null when none was.</summary>
+    public string? RestorePath { get; private set; }
+
     private static readonly int[] HourlyChoices = [30, 60, 90, 180, 365];
     private static readonly int[] DailyChoices = [90, 180, 365, 730, HistoryRetention.Keep];
 
@@ -25,8 +29,10 @@ public partial class SettingsDialog : Window
     private readonly HistoryRetention? _editedHistory;
     private readonly MeteredNetworks? _editedMetered;
     private readonly NetworkState? _network;
+    private readonly Func<string, Task<string?>>? _backUp;
 
     /// <param name="meteredNetworks">The networks set as metered, or null when the service doesn't say.</param>
+    /// <param name="backUp">Saves the setup to a file and gives null, or why it couldn't. Null without the service.</param>
     public SettingsDialog(
         UiPreferencesData preferences,
         bool startMinimized,
@@ -36,7 +42,9 @@ public partial class SettingsDialog : Window
         HistoryRetentionStatus? history = null,
         bool canEditHistory = false,
         MeteredNetworks? meteredNetworks = null,
-        bool canEditMetered = false)
+        bool canEditMetered = false,
+        Func<string, Task<string?>>? backUp = null,
+        bool canRestore = false)
     {
         LocalizationManager.ApplyFlowDirection(this);
         InitializeComponent();
@@ -90,7 +98,43 @@ public partial class SettingsDialog : Window
         if (_editedMetered is null)
             MeteredHintText.Text = LocalizationManager.Text("Settings_AutoPauseReadOnly");
 
+        _backUp = backUp;
+        BackupButton.IsEnabled = backUp is not null;
+        BackupButton.ToolTip = backUp is null ? LocalizationManager.Text("Rules_NoService") : null;
+        RestoreButton.IsEnabled = canRestore;
+        RestoreButton.ToolTip = canRestore ? null : LocalizationManager.Text("Settings_AutoPauseReadOnly");
+
         PopulateIntegrationStatus(diagnostics);
+    }
+
+    private async void OnBackUp(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = LocalizationManager.Text("Settings_SectionBackup"),
+            Filter = LocalizationManager.Text("Settings_BackupFilter"),
+            FileName = $"opennetlimit-setup-{DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.json",
+            DefaultExt = ".json",
+            AddExtension = true
+        };
+        if (_backUp is null || dialog.ShowDialog(this) != true)
+            return;
+        BackupHintText.Text = await _backUp(dialog.FileName) ?? LocalizationManager.Format("Settings_BackedUp", dialog.FileName);
+        Announce.Now(BackupHintText);
+    }
+
+    private void OnRestore(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = LocalizationManager.Text("Settings_SectionBackup"),
+            Filter = LocalizationManager.Text("Settings_BackupFilter"),
+            CheckFileExists = true
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+        RestorePath = dialog.FileName;
+        Close();
     }
 
     /// <summary>Adds the networks the PC is on, as the service last read them, to the list.</summary>

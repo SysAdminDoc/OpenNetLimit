@@ -58,6 +58,8 @@ public static class Program
                 "resume" => await ResumeEngine(),
                 "auto-pause" => await HandleAutoPause(args[1..]),
                 "metered" => await HandleMetered(args[1..]),
+                "backup" => await BackUp(args[1..]),
+                "restore" => await Restore(args[1..]),
                 "profile" or "profiles" => await HandleProfiles(args[1..]),
                 "pc-limit" => await HandlePcLimit(args[1..]),
                 "history" => await HandleHistory(args[1..]),
@@ -1330,9 +1332,40 @@ public static class Program
             : await PostJson($"/api/v1/rules/import?replace={options.Has("--replace")}", json);
     }
 
+    private static async Task<int> BackUp(string[] args)
+    {
+        const string path = "/api/v1/backup";
+        if (CommandOptions.Parse(args, Console.Error, maxArguments: 1) is not { } options)
+            return 1;
+        if (options.Arguments.Count == 0)
+            return await GetJson(path);
+
+        var (succeeded, body) = await SendWithPipeFallbackAsync(HttpMethod.Get, path, null);
+        if (!succeeded)
+        {
+            PrintFormatted(body);
+            return 1;
+        }
+        var file = Path.GetFullPath(options.Arguments[0]);
+        using var backup = JsonDocument.Parse(body);
+        await File.WriteAllTextAsync(file, JsonSerializer.Serialize(backup, JsonOptions));
+        Console.WriteLine($"Saved to {file}");
+        return 0;
+    }
+
+    private static async Task<int> Restore(string[] args)
+    {
+        if (CommandOptions.Parse(args, Console.Error, switches: ["--preview"], maxArguments: 1) is not { } options)
+            return 1;
+        var json = await ReadImportAsync(options.Arguments.FirstOrDefault(), Console.In, Console.IsInputRedirected, Console.Error);
+        return json is null
+            ? 1
+            : await PostJson($"/api/v1/restore?preview={options.Has("--preview")}", json);
+    }
+
     /// <summary>
-    /// The rules to import, from <paramref name="file"/>, or from what's piped in when there's no
-    /// file or it's "-". Null, with why on <paramref name="error"/>, when there are none to read.
+    /// The JSON to import or restore, from <paramref name="file"/>, or from what's piped in when
+    /// there's no file or it's "-". Null, with why on <paramref name="error"/>, when there is none.
     /// </summary>
     internal static async Task<string?> ReadImportAsync(string? file, TextReader input, bool inputRedirected, TextWriter error)
     {
@@ -1356,7 +1389,7 @@ public static class Program
 
         if (!inputRedirected)
         {
-            error.WriteLine("Error: give a file to import, or pipe the rules in.");
+            error.WriteLine("Error: give a file, or pipe its text in.");
             return null;
         }
         var buffer = new char[MaxImportBytes + 1];
@@ -1612,6 +1645,15 @@ public static class Program
               rules remove --missing          Remove all of those
               rules export                    Export rules as JSON
               rules import <file> [--replace] Import rules from a JSON file, or piped in
+
+              backup [<file>]                 Save the whole setup to one file: rules, alerts,
+                                              profiles, limits, auto-pause, Ask mode and
+                                              metered networks. No keys, webhook addresses or
+                                              history. Without a file it's printed
+              restore <file> [--preview]      Put a backup in place of what's here, on this PC
+                                              or another one. It's all checked first, and one
+                                              bad part stops it before anything changes.
+                                              --preview only says what it would replace
 
               stats top [--days N] [--limit N] Top processes by bandwidth
               stats hourly [--process <name>] [--hours N] [--csv]  Hourly stats
