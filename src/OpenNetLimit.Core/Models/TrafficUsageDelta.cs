@@ -11,6 +11,15 @@ public sealed class TrafficUsageDelta
     public IReadOnlyList<ProcessUsageDelta> Processes { get; init; } = [];
     public long TotalBytesReceived { get; init; }
     public long TotalBytesSent { get; init; }
+
+    /// <summary>
+    /// How fast the internet line ran over the interval, on average. 0 when that says nothing about
+    /// the line: too short an interval, or the whole-PC limit was holding it.
+    /// </summary>
+    public long LineDownloadBytesPerSecond { get; init; }
+
+    /// <inheritdoc cref="LineDownloadBytesPerSecond"/>
+    public long LineUploadBytesPerSecond { get; init; }
 }
 
 public sealed record ProcessUsageDelta(

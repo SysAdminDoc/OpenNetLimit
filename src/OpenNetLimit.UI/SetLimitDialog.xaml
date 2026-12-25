@@ -61,6 +61,15 @@
                     </DockPanel>
                     <CheckBox x:Name="IncludeLanBox" Margin="142,12,0,0" HorizontalAlignment="Left" Visibility="Collapsed"
                               Content="{loc:Loc PcLimit_IncludeLan}"/>
+                    <StackPanel x:Name="HelpPanel" Margin="142,14,0,0" Visibility="Collapsed">
+                        <WrapPanel>
+                            <Button x:Name="SuggestButton" Content="{loc:Loc PcLimit_Suggest}" Style="{StaticResource CompactButton}"
+                                    Margin="0,0,8,6" Click="OnSuggest"/>
+                            <Button x:Name="CheckButton" Content="{loc:Loc PcLimit_Check}" Style="{StaticResource CompactButton}"
+                                    Margin="0,0,0,6" Click="OnCheckRoundTrip"/>
+                        </WrapPanel>
+                        <TextBlock x:Name="HelpText" Style="{StaticResource FieldHint}" Margin="0"/>
+                    </StackPanel>
                 </StackPanel>
             </Border>
         </ScrollViewer>

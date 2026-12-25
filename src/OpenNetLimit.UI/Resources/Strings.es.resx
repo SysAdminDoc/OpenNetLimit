@@ -733,4 +733,19 @@
   <data name="Rules_GroupTurnedOff" xml:space="preserve"><value>Se desactivaron todas las reglas del grupo {0}.</value></data>
   <data name="Rules_GroupTurnedOn" xml:space="preserve"><value>Se activaron todas las reglas del grupo {0}.</value></data>
   <data name="Rules_SelectGroupHint" xml:space="preserve"><value>Selecciona primero una regla que esté en un grupo.</value></data>
+  <data name="PcLimit_Suggest" xml:space="preserve"><value>Sugerir</value></data>
+  <data name="PcLimit_Suggested" xml:space="preserve"><value>Es el 90 % de la velocidad más alta vista en este PC, {0}. Si tu línea es más rápida, desactiva el límite, haz una descarga grande y prueba otra vez.</value></data>
+  <data name="PcLimit_SuggestNone" xml:space="preserve"><value>Aún no hay ninguna velocidad registrada. Desactiva el límite, haz una descarga grande durante un minuto y prueba otra vez.</value></data>
+  <data name="PcLimit_SuggestUnavailable" xml:space="preserve"><value>El servicio no pudo leer el historial de tráfico. Prueba otra vez en un momento.</value></data>
+  <data name="PcLimit_Check" xml:space="preserve"><value>Medir ida y vuelta</value></data>
+  <data name="PcLimit_CheckStop" xml:space="preserve"><value>Detener la medición</value></data>
+  <data name="PcLimit_CheckHint" xml:space="preserve"><value>Al iniciarla, la medición envía pings pequeños a {0} (Cloudflare), primero con la línea en calma y luego durante una descarga tuya. Si el tiempo se dispara, un límite ayudará a las llamadas y los juegos.</value></data>
+  <data name="PcLimit_CheckWaitQuiet" xml:space="preserve"><value>Hay una descarga en curso. Detenla y la medición seguirá sola.</value></data>
+  <data name="PcLimit_CheckQuiet" xml:space="preserve"><value>Midiendo con la línea en calma. Tarda unos 10 segundos.</value></data>
+  <data name="PcLimit_CheckWaitDownload" xml:space="preserve"><value>{0} ms con la línea en calma. Ahora inicia una descarga grande y la medición seguirá sola.</value></data>
+  <data name="PcLimit_CheckDownload" xml:space="preserve"><value>Midiendo durante tu descarga. Tarda unos 10 segundos.</value></data>
+  <data name="PcLimit_CheckDone" xml:space="preserve"><value>{0} ms con la línea en calma, {1} ms durante tu descarga a {2}.</value></data>
+  <data name="PcLimit_CheckNoAnswer" xml:space="preserve"><value>{0} no respondió. Puede que la red o un cortafuegos bloquee los pings.</value></data>
+  <data name="PcLimit_CheckNeverQuiet" xml:space="preserve"><value>Las descargas no pararon, así que no hubo un momento de calma para medir. Detenlas y prueba otra vez.</value></data>
+  <data name="PcLimit_CheckNoDownload" xml:space="preserve"><value>No hubo ninguna descarga grande, así que solo están los {0} ms con la línea en calma.</value></data>
 </root>

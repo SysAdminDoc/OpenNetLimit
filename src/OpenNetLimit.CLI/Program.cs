@@ -104,7 +104,7 @@ public static class Program
             ("ask", "status" or "on" or "off") => 2,
             ("auto-pause", "list" or "status") => 2,
             ("profile" or "profiles", "list") => 2,
-            ("pc-limit", "show" or "off") => 2,
+            ("pc-limit", "show" or "off" or "suggest" or "check") => 2,
             ("data", "remove") => 2,
             ("history", "show") => 2,
             _ => null
@@ -607,6 +607,10 @@ public static class Program
                     : 1;
             case "off":
                 return await DeleteJson("/api/v1/pc-limit");
+            case "suggest":
+                return await GetJson("/api/v1/pc-limit/suggestion");
+            case "check":
+                return await CheckRoundTrip();
             default:
                 return NoSuchCommand($"pc-limit {args[0]}");
         }
@@ -633,6 +637,30 @@ public static class Program
             ["uploadBytesPerSecond"] = upload ?? 0,
             ["includeLan"] = options.Has("--include-lan")
         };
+    }
+
+    /// <summary>
+    /// Shows the round trip with the line quiet and during a download the user starts. The steps go
+    /// to stderr, and the result to stdout.
+    /// </summary>
+    private static async Task<int> CheckRoundTrip()
+    {
+        if (!LocalPipeTransport.IsThisPc(BaseUrl))
+        {
+            Console.Error.WriteLine("Error: this measures the PC it runs on, so run it on the PC with the service.");
+            return 1;
+        }
+        var check = new RoundTripCheck(RoundTripCheck.PingServerAsync, async _ =>
+        {
+            var (succeeded, body) = await SendWithPipeFallbackAsync(HttpMethod.Get, "/api/v1/snapshot", null);
+            return succeeded && JsonSerializer.Deserialize<TrafficSnapshot>(body, JsonOptions) is { } snapshot
+                ? snapshot.TotalDownloadBytesPerSecond
+                : throw new HttpRequestException(body);
+        });
+        Console.Error.WriteLine($"This sends small pings to {RoundTripCheck.Server} (Cloudflare) while it runs.");
+        var report = await check.RunAsync((step, quiet) => Console.Error.WriteLine(RoundTripText.Of(step, quiet)));
+        (report.Outcome == RoundTripOutcome.Done ? Console.Out : Console.Error).WriteLine(RoundTripText.Of(report));
+        return report.Outcome == RoundTripOutcome.Done ? 0 : 1;
     }
 
     private static async Task<int> HandleHistory(string[] args)
@@ -1318,6 +1346,10 @@ public static class Program
                 [--upload <speed>]              cap. Apps with their own limit stay under it
                 [--include-lan]                 Count the local network too
               pc-limit off                    Turn the whole-PC limit off
+              pc-limit suggest                Show the highest speeds seen and 90% of them, a
+                                              good place to start a limit
+              pc-limit check                  Measure the round trip to 1.1.1.1 with the line
+                                              quiet, then during a download you start
 
               history                         Show how long traffic history is kept
               history set                     Change it. A time left out stays as it is

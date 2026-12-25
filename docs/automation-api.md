@@ -28,6 +28,8 @@ The release ZIP includes `onl.exe`.
 ./onl.exe pc-limit
 ./onl.exe pc-limit set --download 1024 --upload 256 --include-lan
 ./onl.exe pc-limit off
+./onl.exe pc-limit suggest
+./onl.exe pc-limit check
 ./onl.exe history
 ./onl.exe history set --daily 365
 ./onl.exe history set --hourly 30 --daily keep
@@ -73,6 +75,10 @@ Profiles are named sets of rules you switch between. A rule with a profile appli
 `auto-pause` watches for games whose anti-cheat won't run beside a packet driver. While a program on its list is open, filtering stops and the driver unloads, and it comes back once the last of them closes. Plain `auto-pause` shows the list, `add` and `remove` take one program, `set` replaces the list with the names you give it, separated by commas, and `clear` empties it. `off` keeps the list for later. A name that can't be a program is refused and the list stays as it was.
 
 `./onl.exe pc-limit set` caps every app's traffic added together. A direction you leave out isn't capped, and it counts only internet traffic unless you add `--include-lan`. Traffic that never leaves the PC isn't counted either way. `pc-limit off` turns it off, and plain `pc-limit` shows what's set. Like `rules add`, it needs `OPENNETLIMIT_API_KEY` or a prompt run as administrator (see below).
+
+A whole-PC limit keeps calls smooth when it sits a little under your line's real speed. `pc-limit suggest` shows the highest speed in the traffic history each way and 90% of it. The history keeps the highest internet speed of each day, averaged over about 10 seconds, and skips a direction while the whole-PC limit is holding it. A direction with nothing recorded says 0, so run a big download first.
+
+`pc-limit check` measures how long a round trip takes with the line quiet, then waits for you to start a download and measures again. It sends about 40 small pings to 1.1.1.1 (Cloudflare) and nothing else, and only when you run it. If the second time is much longer, a limit will help. It has to run on the PC the service is on.
 
 `./onl.exe history` shows how long traffic history is kept, and `history set` changes it: `--hourly` for the traffic hour by hour, 30 to 365 days, and `--daily` for each app's daily totals, from 90 days up to 3650, or `keep` to keep them for good. One you leave out stays as it is, and both are 90 days until somebody changes them. What's older is removed an hour after the service starts and once a day after that. Keeping less removes nothing until the next of those, which is then at least 10 minutes away. `onl` prints when that is and the command that puts the setting back. Hourly traffic can take up to 24 times the room of daily totals, and `traffic.db` doesn't get smaller after a cleanup. New history fills the space that was freed.
 
@@ -295,6 +301,7 @@ While that runs, `onl` on the other PC reaches the service at its default `http:
 | `DELETE /api/v1/rules/{id}` | Key required | Remove a rule |
 | `POST /api/v1/rules/import?replace=true` | Key required | Import rule JSON |
 | `GET /api/v1/pc-limit` | Local read or keyed remote | Read the whole-PC limit |
+| `GET /api/v1/pc-limit/suggestion` | Local read or keyed remote | The highest speeds in the traffic history, and 90% of them as a whole-PC limit |
 | `PUT /api/v1/pc-limit` | Key required | Set the whole-PC limit |
 | `PATCH /api/v1/pc-limit` | Key required | Change part of the whole-PC limit |
 | `DELETE /api/v1/pc-limit` | Key required | Turn the whole-PC limit off |

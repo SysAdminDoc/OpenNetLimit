@@ -76,7 +76,8 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
     public bool IncludeLanChanged => IncludeLan != _shownIncludeLan;
 
     /// <summary>The dialog for the limit every app shares, filled in with the one in effect.</summary>
-    public static SetLimitDialog ForWholePc(WholePcLimit current)
+    /// <param name="help">Offers a limit from the history and the round trip check. Without it neither button shows.</param>
+    public static SetLimitDialog ForWholePc(WholePcLimit current, PcLimitHelp? help = null)
     {
         var dialog = new SetLimitDialog { _label = LocalizationManager.Text("PcLimit_Subtitle") };
         dialog.Title = dialog.HeaderTitle.Text = LocalizationManager.Text("PcLimit_Title");
@@ -89,6 +90,9 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
         dialog.DurationCombo.Visibility = Visibility.Collapsed;
         dialog.DurationRow.Visibility = Visibility.Collapsed;
         dialog._shownIncludeLan = current.IncludeLan;
+        dialog._help = help;
+        dialog.HelpPanel.Visibility = help is null ? Visibility.Collapsed : Visibility.Visible;
+        dialog.HelpText.Text = LocalizationManager.Format("PcLimit_CheckHint", RoundTripCheck.Server);
         dialog._trackEdits = true;
         return dialog;
     }
@@ -103,6 +107,64 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
         dialog.DurationRow.Visibility = Visibility.Collapsed;
         dialog.StartFrom(current);
         return dialog;
+    }
+
+    private PcLimitHelp? _help;
+    private CancellationTokenSource? _check;
+
+    private async void OnSuggest(object sender, RoutedEventArgs e) => await SuggestAsync();
+
+    /// <summary>Fills in 90% of the highest speed in the history. A direction with no speed yet keeps what's in its box.</summary>
+    internal async Task SuggestAsync()
+    {
+        SuggestButton.IsEnabled = false;
+        var suggestion = await _help!.Suggest();
+        SuggestButton.IsEnabled = true;
+        if (suggestion is { DownloadBytesPerSecond: > 0 })
+            DownloadBox.Text = PcLimitText.InputUnits(suggestion.DownloadBytesPerSecond, _rateUnit).ToString(CultureInfo.InvariantCulture);
+        if (suggestion is { UploadBytesPerSecond: > 0 })
+            UploadBox.Text = PcLimitText.InputUnits(suggestion.UploadBytesPerSecond, _rateUnit).ToString(CultureInfo.InvariantCulture);
+        ShowHelp(PcLimitHelp.TextOf(suggestion));
+    }
+
+    private async void OnCheckRoundTrip(object sender, RoutedEventArgs e) => await CheckRoundTripAsync();
+
+    /// <summary>Runs the round trip check, or stops the one that's running. Closing the dialog stops it too.</summary>
+    internal async Task CheckRoundTripAsync()
+    {
+        if (_check is not null)
+        {
+            _check.Cancel();
+            return;
+        }
+        using var check = _check = new CancellationTokenSource();
+        CheckButton.Content = LocalizationManager.Text("PcLimit_CheckStop");
+        try
+        {
+            var report = await _help!.Check().RunAsync((step, quiet) => ShowHelp(PcLimitHelp.TextOf(step, quiet)), check.Token);
+            ShowHelp(PcLimitHelp.TextOf(report));
+        }
+        catch (OperationCanceledException)
+        {
+            ShowHelp(LocalizationManager.Format("PcLimit_CheckHint", RoundTripCheck.Server));
+        }
+        finally
+        {
+            _check = null;
+            CheckButton.Content = LocalizationManager.Text("PcLimit_Check");
+        }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _check?.Cancel();
+        base.OnClosed(e);
+    }
+
+    private void ShowHelp(string text)
+    {
+        HelpText.Text = text;
+        Announce.Now(HelpText);
     }
 
     /// <summary>The dialog for a program, filled in with the limit it has now.</summary>

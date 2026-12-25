@@ -967,11 +967,12 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
 
         bool kernel = processId == SocketOwners.SystemProcessId;
         var line = LineOf(_rateLimiter, processId, matchingRule, isOutbound, FlowIdOf(flowKey));
+        bool carriesAWindowsVpn = protection == ProcessProtection.Windows
+            && (CarriesAWindowsVpn(processId, remoteAddr)
+                || CarriesATransitionTunnel(processId, flowKey.Protocol, endpoints.LocalPort, remoteAddr));
         var fate = Charge(_rateLimiter, _scheduler, processId, protection, flowKey.Protocol, remotePort,
             payloadLength, closesFlow, isOutbound, remoteAddr, addr.Loopback, side, out var delay,
-            carriesAWindowsVpn: protection == ProcessProtection.Windows
-                && (CarriesAWindowsVpn(processId, remoteAddr)
-                    || CarriesATransitionTunnel(processId, flowKey.Protocol, endpoints.LocalPort, remoteAddr)),
+            carriesAWindowsVpn: carriesAWindowsVpn,
             tunnelOnLookupPort: kernel && _lookupPortTunnels.Saw(flowKey.Protocol, endpoints, payloadLength),
             matchingRule: matchingRule, waitsIn: line);
 
@@ -985,6 +986,10 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             connection.AddBytesReceived(counted);
         _trafficMonitor.RecordBytes(processId, processName, counted, isOutbound, connection.ProcessPath,
             connection.IdentifiedAt, namedAtMs);
+        // What the whole-PC limit would count, so the highest speed is in the limit's own terms.
+        if (counted > 0 && side != TunnelAdapters.Side.CountedOnItsCarrier && !carriesAWindowsVpn
+            && PcLimitScope.ScopeOf(remoteAddr, addr.Loopback, side == TunnelAdapters.Side.PastALink) == TrafficScope.Internet)
+            _trafficMonitor.RecordInternetBytes(counted, isOutbound);
 
         return Apply(fate, line, packet, addr, delay, _scheduler, payloadLength > 0 || closesFlow);
     }

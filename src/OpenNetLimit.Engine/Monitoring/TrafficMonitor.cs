@@ -39,6 +39,14 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     /// <summary>When <see cref="SampleRates"/> last ran, on <see cref="_tickMs"/>. Only used under <see cref="_sampleLock"/>.</summary>
     private long _lastSampleTickMs;
 
+    /// <summary>A shorter interval can hold one burst, which is faster than the line ever carries.</summary>
+    private const long ShortestLineSpeedMs = 5000;
+
+    private long _internetReceived;
+    private long _internetSent;
+    // When TakeUsage last ran. Only used under _usageLock.
+    private long _usageTakenTickMs;
+
     /// <summary>The process behind each entry, held until it exits. Only used under <see cref="_sampleLock"/>.</summary>
     private readonly Dictionary<uint, Held> _held = new();
 
@@ -108,7 +116,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         _flows = flows;
         _utcNow = utcNow ?? (() => DateTime.UtcNow);
         _tickMs = tickMs ?? (() => Environment.TickCount64);
-        _lastSampleTickMs = _tickMs();
+        _lastSampleTickMs = _usageTakenTickMs = _tickMs();
         _tokenCheck = tokenCheck;
         _adapterOf = adapterOf ?? AdapterWith;
         _snapshotTimer = sampleOnTimer
@@ -159,6 +167,24 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         if (!string.IsNullOrWhiteSpace(processPath))
             info.ProcessPath = processPath;
         info.LastActivityAt = DateTime.UtcNow;
+    }
+
+    public void RecordInternetBytes(int byteCount, bool isUpload) =>
+        Interlocked.Add(ref isUpload ? ref _internetSent : ref _internetReceived, byteCount);
+
+    /// <summary>How fast the internet line ran since the last call. A direction the whole-PC limit holds says nothing about the line.</summary>
+    private (long Down, long Up) TakeLineSpeed()
+    {
+        long now = _tickMs();
+        long ms = now - _usageTakenTickMs;
+        _usageTakenTickMs = now;
+        long received = Interlocked.Exchange(ref _internetReceived, 0);
+        long sent = Interlocked.Exchange(ref _internetSent, 0);
+        if (ms < ShortestLineSpeedMs)
+            return (0, 0);
+        var limit = _rateLimiter?.PcLimit;
+        return (limit?.DownloadBytesPerSecond > 0 ? 0 : received * 1000 / ms,
+            limit?.UploadBytesPerSecond > 0 ? 0 : sent * 1000 / ms);
     }
 
     /// <summary>
@@ -644,11 +670,14 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
             foreach (var info in _usageMarks.Keys.Where(info => !seen.Contains(info)).ToList())
                 _usageMarks.Remove(info);
 
+            var line = TakeLineSpeed();
             return new TrafficUsageDelta
             {
                 Processes = processes,
                 TotalBytesReceived = totalDown,
-                TotalBytesSent = totalUp
+                TotalBytesSent = totalUp,
+                LineDownloadBytesPerSecond = line.Down,
+                LineUploadBytesPerSecond = line.Up
             };
         }
     }

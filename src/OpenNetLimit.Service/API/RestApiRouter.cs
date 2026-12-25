@@ -162,6 +162,10 @@ public sealed class RestApiRouter
                     : RestApiResponse.Error(503, "engine control unavailable", JsonOptions),
             "/api/v1/pc-limit" when method == "GET" =>
                 RestApiResponse.Json(200, _controlPlane.GetPcLimit(), JsonOptions),
+            "/api/v1/pc-limit/suggestion" when method == "GET" =>
+                _controlPlane.StatsProvider is { } speeds
+                    ? RestApiResponse.Json(200, speeds.SuggestPcLimit(), JsonOptions)
+                    : RestApiResponse.Error(503, "stats unavailable", JsonOptions),
             "/api/v1/pc-limit" when method == "PUT" =>
                 SetPcLimit(request.Body),
             "/api/v1/pc-limit" when method == "PATCH" =>

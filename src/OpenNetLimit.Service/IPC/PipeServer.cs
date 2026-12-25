@@ -720,6 +720,7 @@ public class PipeServer
             "SET_VIRUSTOTAL_KEY" => Task.FromResult(SetKey(payload, "VirusTotal key", _controlPlane.VirusTotalKeys is { } keys ? keys.Set : null)),
             "CLEAR_VIRUSTOTAL_KEY" => Task.FromResult(ClearKey("VirusTotal key", _controlPlane.VirusTotalKeys is { } keys ? keys.Clear : null)),
             "PC_LIMIT" => Task.FromResult(JsonSerializer.Serialize(_controlPlane.GetPcLimit(), JsonOptions)),
+            "PC_LIMIT_SUGGESTION" => Task.FromResult(SuggestPcLimit()),
             "SET_PC_LIMIT" => Task.FromResult(SetPcLimit(payload)),
             "CHANGE_PC_LIMIT" => Task.FromResult(ChangePcLimit(payload)),
             "HISTORY" => Task.FromResult(JsonSerializer.Serialize(_controlPlane.GetHistoryRetention(), JsonOptions)),
@@ -1175,6 +1176,11 @@ public class PipeServer
         var entries = stats.GetTopProcesses(days);
         return JsonSerializer.Serialize(entries, JsonOptions);
     }
+
+    private string SuggestPcLimit() =>
+        _controlPlane.StatsProvider is { } stats
+            ? JsonSerializer.Serialize(stats.SuggestPcLimit(), JsonOptions)
+            : ErrorResponse("stats unavailable");
 
     private string GetQuotas()
     {

@@ -126,6 +126,11 @@ public sealed class TrafficStatsDb : IDisposable
                 bytes_sent INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (process_name, date_utc)
             );
+            CREATE TABLE IF NOT EXISTS line_speed_daily (
+                date_utc TEXT NOT NULL PRIMARY KEY,
+                highest_received INTEGER NOT NULL DEFAULT 0,
+                highest_sent INTEGER NOT NULL DEFAULT 0
+            );
             CREATE INDEX IF NOT EXISTS idx_hourly_hour ON traffic_hourly(hour_utc);
             CREATE INDEX IF NOT EXISTS idx_daily_date ON traffic_daily(date_utc);
             """;
@@ -182,6 +187,7 @@ public sealed class TrafficStatsDb : IDisposable
 
                 foreach (var usage in intervals)
                 {
+                    RecordLineSpeed(usage, transaction);
                     hHour.Value = HourKey(usage.Timestamp);
                     dDate.Value = DayKey(usage.Timestamp);
                     foreach (var proc in usage.Processes)
@@ -207,6 +213,45 @@ public sealed class TrafficStatsDb : IDisposable
                 transaction.Rollback();
                 throw;
             }
+        }
+    }
+
+    /// <summary>Keeps each day's highest line speed. It says nothing about which program ran.</summary>
+    private void RecordLineSpeed(TrafficUsageDelta usage, SqliteTransaction transaction)
+    {
+        if (usage.LineDownloadBytesPerSecond <= 0 && usage.LineUploadBytesPerSecond <= 0)
+            return;
+        using var cmd = _connection.CreateCommand();
+        cmd.Transaction = transaction;
+        cmd.CommandText = """
+            INSERT INTO line_speed_daily (date_utc, highest_received, highest_sent)
+            VALUES (@date, @recv, @sent)
+            ON CONFLICT(date_utc) DO UPDATE SET
+                highest_received = MAX(highest_received, @recv),
+                highest_sent = MAX(highest_sent, @sent);
+            """;
+        cmd.Parameters.AddWithValue("@date", DayKey(usage.Timestamp));
+        cmd.Parameters.AddWithValue("@recv", usage.LineDownloadBytesPerSecond);
+        cmd.Parameters.AddWithValue("@sent", usage.LineUploadBytesPerSecond);
+        cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>A whole-PC limit from the highest speeds in the history.</summary>
+    public PcLimitSuggestion SuggestPcLimit()
+    {
+        lock (_dbLock)
+        {
+            if (_disposed)
+                return new PcLimitSuggestion();
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT COALESCE(MAX(highest_received), 0), COALESCE(MAX(highest_sent), 0) FROM line_speed_daily";
+            using var reader = cmd.ExecuteReader();
+            reader.Read();
+            return new PcLimitSuggestion
+            {
+                HighestDownloadBytesPerSecond = reader.GetInt64(0),
+                HighestUploadBytesPerSecond = reader.GetInt64(1)
+            };
         }
     }
 
@@ -405,7 +450,10 @@ public sealed class TrafficStatsDb : IDisposable
                 {
                     using var cmd2 = _connection.CreateCommand();
                     cmd2.Transaction = transaction;
-                    cmd2.CommandText = "DELETE FROM traffic_daily WHERE date_utc < @dateCutoff";
+                    cmd2.CommandText = """
+                        DELETE FROM traffic_daily WHERE date_utc < @dateCutoff;
+                        DELETE FROM line_speed_daily WHERE date_utc < @dateCutoff;
+                        """;
                     cmd2.Parameters.AddWithValue("@dateCutoff", DayKey(now.AddDays(-keep.DailyDays)));
                     cmd2.ExecuteNonQuery();
                 }

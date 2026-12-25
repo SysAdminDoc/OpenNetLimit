@@ -483,6 +483,17 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         ShowIfNotSaved(reply);
     }
 
+    /// <summary>What the whole-PC limit's dialog offers to help pick one.</summary>
+    public PcLimitHelp PcLimitHelp => new(
+        async () =>
+        {
+            var reply = await _client.SendCommandAsync("PC_LIMIT_SUGGESTION");
+            return reply is null || RulesViewModel.ErrorOf(reply) is not null
+                ? null
+                : JsonSerializer.Deserialize<PcLimitSuggestion>(reply, JsonOptions);
+        },
+        () => new RoundTripCheck(RoundTripCheck.PingServerAsync, _ => Task.FromResult(_lastTotalDownloadBytes)));
+
     private DiagnosticInfo? _engineStatus;
 
     /// <summary>Latest non-secret service diagnostics reported by STATUS, or null while disconnected.</summary>

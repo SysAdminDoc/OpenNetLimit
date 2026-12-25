@@ -1,11 +1,13 @@
 using System.Net;
 using System.Text.Json;
+using OpenNetLimit.Core;
 using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.Engine.Interception;
 using OpenNetLimit.Engine.Monitoring;
 using OpenNetLimit.Engine.RateLimiting;
 using OpenNetLimit.Engine.Rules;
+using OpenNetLimit.Service.Storage;
 using OpenNetLimit.UI;
 using OpenNetLimit.UI.Services;
 using OpenNetLimit.UI.ViewModels;
@@ -1056,6 +1058,88 @@ public sealed class PcLimitTextTests
         }
         finally { dialog.Close(); }
     });
+
+    [Fact]
+    public void Suggest_FillsInNinetyPercentOfTheHighestSpeedInTheHistory()
+    {
+        long tick = 0;
+        var limiter = new ProcessRateLimiter();
+        using var monitor = new TrafficMonitor(TimeSpan.FromSeconds(1), limiter, sampleOnTimer: false, tickMs: () => tick);
+        TrafficUsageDelta Interval(int megabytes, long ms = 10_000)
+        {
+            monitor.RecordInternetBytes(megabytes * 1024 * 1024, isUpload: false);
+            tick += ms;
+            return monitor.TakeUsage();
+        }
+        var folder = Directory.CreateTempSubdirectory("onl-suggest").FullName;
+        try
+        {
+            using var db = new TrafficStatsDb(Path.Combine(folder, "traffic.db"));
+            db.RecordUsage(Interval(100));
+            db.RecordUsage(Interval(40));
+            // A burst read after a moment, and a line the limit was holding, say nothing about its speed.
+            db.RecordUsage(Interval(400, ms: 1000));
+            limiter.SetPcLimit(new WholePcLimit { DownloadBytesPerSecond = 1 });
+            db.RecordUsage(Interval(4000));
+
+            var suggestion = db.SuggestPcLimit();
+
+            Assert.Equal(10 * 1024 * 1024, suggestion.HighestDownloadBytesPerSecond);
+            Assert.Equal(9 * 1024 * 1024, suggestion.DownloadBytesPerSecond);
+            Assert.Equal(0, suggestion.HighestUploadBytesPerSecond);
+
+            WpfApp.Run(() =>
+            {
+                var help = new PcLimitHelp(() => Task.FromResult<PcLimitSuggestion?>(suggestion),
+                    () => throw new InvalidOperationException("the check only runs from its button"));
+                var dialog = SetLimitDialog.ForWholePc(new WholePcLimit { UploadBytesPerSecond = 256 * 1024 }, help);
+                try
+                {
+                    dialog.SuggestAsync().GetAwaiter().GetResult();
+
+                    Assert.Equal("9216", dialog.DownloadBox.Text);
+                    Assert.True(dialog.DownloadEdited);
+                    Assert.Equal("256", dialog.UploadBox.Text);
+                    Assert.False(dialog.UploadEdited);
+                    Assert.Equal(PcLimitHelp.TextOf(suggestion), dialog.HelpText.Text);
+                }
+                finally { dialog.Close(); }
+            });
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    [Fact]
+    public async Task RoundTripCheck_MeasuresTheQuietLine_ThenWaitsForTheUsersDownload()
+    {
+        const long fast = 12_000_000;
+        var steps = new List<RoundTripStep>();
+        long speed = fast;
+        int waits = 0, pings = 0;
+        var check = new RoundTripCheck(
+            _ => Task.FromResult<long?>(++pings % 7 == 0 ? null : speed >= fast ? 180 : 14),
+            _ => Task.FromResult(speed),
+            (_, _) =>
+            {
+                // The user stops one download, then starts another once asked.
+                if (steps[^1] == RoundTripStep.WaitingForQuiet && ++waits == 3)
+                    speed = 0;
+                if (steps[^1] == RoundTripStep.WaitingForDownload && ++waits == 9)
+                    speed = fast;
+                return Task.CompletedTask;
+            });
+
+        var report = await check.RunAsync((step, _) => steps.Add(step), TestContext.Current.CancellationToken);
+
+        Assert.Equal(new RoundTripReport(RoundTripOutcome.Done, 14, 180, fast), report);
+        Assert.Equal([RoundTripStep.WaitingForQuiet, RoundTripStep.MeasuringQuiet, RoundTripStep.WaitingForDownload, RoundTripStep.MeasuringDownload], steps);
+        Assert.Equal(40, pings);
+
+        speed = 0;
+        var alone = await new RoundTripCheck(_ => Task.FromResult<long?>(14), _ => Task.FromResult(speed), (_, _) => Task.CompletedTask)
+            .RunAsync((_, _) => { }, TestContext.Current.CancellationToken);
+        Assert.Equal(new RoundTripReport(RoundTripOutcome.NoDownload, 14), alone);
+    }
 
     [Fact]
     public void Off_SaysSo()

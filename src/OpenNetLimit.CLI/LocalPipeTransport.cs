@@ -199,6 +199,8 @@ internal static class LocalPipeTransport
                 return "PROFILES";
             if (path.Equals("/api/v1/pc-limit", StringComparison.OrdinalIgnoreCase))
                 return "PC_LIMIT";
+            if (path.Equals("/api/v1/pc-limit/suggestion", StringComparison.OrdinalIgnoreCase))
+                return "PC_LIMIT_SUGGESTION";
             if (path.Equals("/api/v1/history", StringComparison.OrdinalIgnoreCase))
                 return "HISTORY";
             // The pipe's stats commands always cover their default span, so any other one stays on REST.

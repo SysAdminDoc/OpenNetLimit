@@ -572,7 +572,7 @@ public partial class MainWindow : Window
 
     private async void OnSetPcLimit(object sender, RoutedEventArgs e)
     {
-        var dialog = SetLimitDialog.ForWholePc(_viewModel.PcLimit);
+        var dialog = SetLimitDialog.ForWholePc(_viewModel.PcLimit, _viewModel.PcLimitHelp);
         dialog.Owner = this;
         if (dialog.ShowDialog() != true)
             return;

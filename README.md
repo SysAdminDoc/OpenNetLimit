@@ -44,7 +44,7 @@ Use it when a download is wrecking a call or when a background app is chewing th
 | Usage history | Hourly or daily charts backed by a local database, with quotas and threshold alerts |
 | Repeatable rules | Schedules, app groups, rules that only apply on a metered connection or networks you name, import and export, plus a scriptable command-line client |
 | Local automation | A loopback REST API with keyed mutations and an explicit opt-in for remote access |
-| Private defaults | Rules and history remain on the PC. VirusTotal, GeoIP, webhooks, and remote access stay off until configured. The once-a-day update check can be switched off |
+| Private defaults | Rules and history remain on the PC. VirusTotal, GeoIP, webhooks, and remote access stay off until configured. The round trip check pings 1.1.1.1 only when you start it. The once-a-day update check can be switched off |
 
 ## Screenshots
 

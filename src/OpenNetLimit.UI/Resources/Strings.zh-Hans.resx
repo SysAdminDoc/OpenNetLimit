@@ -734,4 +734,19 @@
   <data name="Rules_GroupTurnedOff" xml:space="preserve"><value>已停用「{0}」分组中的所有规则。</value></data>
   <data name="Rules_GroupTurnedOn" xml:space="preserve"><value>已启用「{0}」分组中的所有规则。</value></data>
   <data name="Rules_SelectGroupHint" xml:space="preserve"><value>请先选择一条属于某个分组的规则。</value></data>
+  <data name="PcLimit_Suggest" xml:space="preserve"><value>建议</value></data>
+  <data name="PcLimit_Suggested" xml:space="preserve"><value>这是本机出现过的最高速度（{0}）的 90%。如果您的线路更快，请关闭限速，下载一个大文件后再试。</value></data>
+  <data name="PcLimit_SuggestNone" xml:space="preserve"><value>还没有记录到速度。请关闭限速，下载一个大文件一分钟后再试。</value></data>
+  <data name="PcLimit_SuggestUnavailable" xml:space="preserve"><value>服务无法读取流量历史。请稍后再试。</value></data>
+  <data name="PcLimit_Check" xml:space="preserve"><value>检测往返时间</value></data>
+  <data name="PcLimit_CheckStop" xml:space="preserve"><value>停止检测</value></data>
+  <data name="PcLimit_CheckHint" xml:space="preserve"><value>开始后，检测会向 {0}（Cloudflare）发送小型 ping，先在线路空闲时，再在您自己下载时。如果时间明显变长，限速会让通话和游戏更流畅。</value></data>
+  <data name="PcLimit_CheckWaitQuiet" xml:space="preserve"><value>有下载正在进行。请将其停止，检测会自动继续。</value></data>
+  <data name="PcLimit_CheckQuiet" xml:space="preserve"><value>正在线路空闲时测量，大约需要 10 秒。</value></data>
+  <data name="PcLimit_CheckWaitDownload" xml:space="preserve"><value>线路空闲时为 {0} 毫秒。现在请开始下载一个大文件，检测会自动继续。</value></data>
+  <data name="PcLimit_CheckDownload" xml:space="preserve"><value>正在您下载时测量，大约需要 10 秒。</value></data>
+  <data name="PcLimit_CheckDone" xml:space="preserve"><value>线路空闲时为 {0} 毫秒，以 {2} 下载时为 {1} 毫秒。</value></data>
+  <data name="PcLimit_CheckNoAnswer" xml:space="preserve"><value>{0} 没有响应。网络或防火墙可能阻止了 ping。</value></data>
+  <data name="PcLimit_CheckNeverQuiet" xml:space="preserve"><value>下载一直在进行，没有空闲时刻可供测量。请停止下载后再试。</value></data>
+  <data name="PcLimit_CheckNoDownload" xml:space="preserve"><value>没有进行大文件下载，因此只有线路空闲时的 {0} 毫秒。</value></data>
 </root>
