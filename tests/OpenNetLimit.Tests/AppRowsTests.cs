@@ -82,6 +82,29 @@ public sealed class AppRowsTests
     }
 
     [Fact]
+    public void AnAppsTotals_KeepWhatItsExitedProcessesMoved()
+    {
+        WpfApp.Run(() =>
+        {
+            using var vm = new MainViewModel();
+            vm.UpdateProcessList([Process(10, "msedge", EdgePath, 4000), Process(11, "msedge", EdgePath, 100)], poll: 1);
+            var edge = Assert.Single(vm.Processes);
+
+            // The first one exits and Windows gives its ID to a new one. Then that one exits too.
+            var reused = Process(10, "msedge", EdgePath, 7);
+            reused.FirstSeenAt = Start.AddMinutes(5);
+            vm.UpdateProcessList([Process(11, "msedge", EdgePath, 200), reused], poll: 2);
+            Assert.Equal(4_207_000, edge.TotalBytesReceived);
+            vm.UpdateProcessList([Process(11, "msedge", EdgePath, 200)], poll: 3);
+            vm.UpdateProcessList([Process(11, "msedge", EdgePath, 300)], poll: 4);
+
+            Assert.Same(edge, Assert.Single(vm.Processes));
+            Assert.Equal(4_307_000, edge.TotalBytesReceived);
+            Assert.Equal(ProcessViewModel.FormatTotalBytes(4_307_000), edge.TotalDownDisplay);
+        });
+    }
+
+    [Fact]
     public void Snapshot_SaysWhichProcessesHaveTheirLimitToThemselves()
     {
         var limiter = new ProcessRateLimiter();

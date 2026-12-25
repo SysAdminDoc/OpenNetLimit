@@ -40,9 +40,13 @@ public class ProcessViewModel : INotifyPropertyChanged
     public DateTime FirstSeenAt { get; set; }
 
     /// <summary>The path whose processes the row is for, null when it's for one process on its own.</summary>
-    internal string? SharedPath { get; set; }
+    internal string? SharedPath { get; private set; }
 
     private IReadOnlyList<ProcessTrafficInfo> _processes = [];
+
+    // What the app's exited processes had moved. The service only reports the ones still running.
+    private long _exitedReceived;
+    private long _exitedSent;
 
     /// <summary>The app runs more than one process, and the opened row lists them.</summary>
     public bool HasProcesses => _processes.Count > 1;
@@ -53,9 +57,30 @@ public class ProcessViewModel : INotifyPropertyChanged
     /// <summary>The app's processes while the row is open.</summary>
     public ObservableCollection<AppProcessRow> ProcessRows { get; } = [];
 
-    /// <summary>The processes the service reports for the app. Each one's speeds are only worded while the row is open.</summary>
-    internal void ShowProcesses(IReadOnlyList<ProcessTrafficInfo> processes)
+    /// <summary>
+    /// The processes the service reports for the app, and what they moved together with the ones
+    /// that have exited. Each one's speeds are only worded while the row is open.
+    /// </summary>
+    internal void ShowProcesses(AppTraffic app)
     {
+        var processes = app.Processes;
+        if (app.Path is null || !app.Path.Equals(SharedPath, StringComparison.OrdinalIgnoreCase))
+            _exitedReceived = _exitedSent = 0;
+        else
+        {
+            foreach (var exited in _processes.Where(was =>
+                !processes.Any(p => p.ProcessId == was.ProcessId && p.FirstSeenAt == was.FirstSeenAt)))
+            {
+                _exitedReceived += exited.TotalBytesReceived;
+                _exitedSent += exited.TotalBytesSent;
+            }
+        }
+        SharedPath = app.Path;
+        TotalBytesReceived = app.Total.TotalBytesReceived + _exitedReceived;
+        TotalBytesSent = app.Total.TotalBytesSent + _exitedSent;
+        TotalDownDisplay = FormatTotalBytes(TotalBytesReceived);
+        TotalUpDisplay = FormatTotalBytes(TotalBytesSent);
+
         var count = _processes.Count;
         _processes = processes;
         if (processes.Count != count)

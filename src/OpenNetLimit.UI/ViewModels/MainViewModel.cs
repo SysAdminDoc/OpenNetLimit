@@ -1348,22 +1348,17 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             if (existing is not null)
             {
                 shown.Add(existing);
-                existing.SharedPath = app.Path;
                 existing.ProcessId = proc.ProcessId;
                 existing.FirstSeenAt = proc.FirstSeenAt;
-                existing.ShowProcesses(app.Processes);
+                existing.ShowProcesses(app);
                 existing.DownloadBytesPerSecond = proc.CurrentDownloadBytesPerSecond;
                 existing.UploadBytesPerSecond = proc.CurrentUploadBytesPerSecond;
-                existing.TotalBytesReceived = proc.TotalBytesReceived;
-                existing.TotalBytesSent = proc.TotalBytesSent;
                 if (proc.CurrentDownloadBytesPerSecond > 0 || proc.CurrentUploadBytesPerSecond > 0)
                     existing.LastTrafficAt = DateTime.UtcNow;
                 else if (proc.LastActivityAt > existing.LastTrafficAt)
                     existing.LastTrafficAt = proc.LastActivityAt;
                 existing.DownloadDisplay = ProcessViewModel.FormatBytes(proc.CurrentDownloadBytesPerSecond);
                 existing.UploadDisplay = ProcessViewModel.FormatBytes(proc.CurrentUploadBytesPerSecond);
-                existing.TotalDownDisplay = ProcessViewModel.FormatTotalBytes(proc.TotalBytesReceived);
-                existing.TotalUpDisplay = ProcessViewModel.FormatTotalBytes(proc.TotalBytesSent);
                 existing.LimitDisplay = ProcessRowText.LimitText(proc);
                 existing.Services = proc.Services;
                 existing.ProcessPath = proc.ProcessPath ?? existing.ProcessPath;
@@ -1380,7 +1375,6 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             {
                 row = new ProcessViewModel
                 {
-                    SharedPath = app.Path,
                     ProcessId = proc.ProcessId,
                     ProcessName = proc.ProcessName,
                     FirstSeenAt = proc.FirstSeenAt,
@@ -1389,20 +1383,16 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
                     ProtectedReason = ProcessRowText.ProtectedReason(proc),
                     DownloadBytesPerSecond = proc.CurrentDownloadBytesPerSecond,
                     UploadBytesPerSecond = proc.CurrentUploadBytesPerSecond,
-                    TotalBytesReceived = proc.TotalBytesReceived,
-                    TotalBytesSent = proc.TotalBytesSent,
                     LastTrafficAt = proc.CurrentDownloadBytesPerSecond > 0 || proc.CurrentUploadBytesPerSecond > 0
                         ? DateTime.UtcNow
                         : proc.LastActivityAt,
                     DownloadDisplay = ProcessViewModel.FormatBytes(proc.CurrentDownloadBytesPerSecond),
                     UploadDisplay = ProcessViewModel.FormatBytes(proc.CurrentUploadBytesPerSecond),
-                    TotalDownDisplay = ProcessViewModel.FormatTotalBytes(proc.TotalBytesReceived),
-                    TotalUpDisplay = ProcessViewModel.FormatTotalBytes(proc.TotalBytesSent),
                     LimitDisplay = ProcessRowText.LimitText(proc),
                     PriorityPicked = OnPriorityPicked
                 };
                 shown.Add(row);
-                row.ShowProcesses(app.Processes);
+                row.ShowProcesses(app);
                 ShowRowControls(row, proc, poll);
                 if (held)
                     Processes.Add(row);
