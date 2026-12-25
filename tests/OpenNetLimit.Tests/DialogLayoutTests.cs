@@ -504,18 +504,11 @@ public sealed class DialogLayoutTests
             var viewModel = Assert.IsType<MainViewModel>(window.DataContext);
             viewModel.IsAdmin = true;
             viewModel.Processes.Add(new ProcessViewModel { ProcessId = 7, ProcessName = "steam" });
-            var cut = new List<string>();
-            foreach (TabItem tab in window.MainTabs.Items)
-            {
-                tab.IsSelected = true;
-                RunWhatsWaiting();
-                LayOutOnTheSmallScreen(window);
-                // A list shares its width out among the columns after its first layout.
-                RunWhatsWaiting();
-                window.PageScroll.UpdateLayout();
-                Assert.True(((FrameworkElement)tab.Content).ActualHeight > 100, "The tab wasn't laid out.");
-                cut.AddRange(CutOff(window.PageScroll).Select(text => $"{tab.Header}: {text}"));
-            }
+            var cut = CutOffInEveryTab(window, "");
+            // With the service out of reach every list says so over two lines, the tallest an empty
+            // one gets. Left to itself the window only gets here once its first connection gives up.
+            viewModel.OnDisconnected();
+            cut.AddRange(CutOffInEveryTab(window, " with no service"));
             return cut;
         }
         finally
@@ -523,6 +516,23 @@ public sealed class DialogLayoutTests
             window.RequestForceClose();
             window.Close();
         }
+    }
+
+    private static List<string> CutOffInEveryTab(MainWindow window, string state)
+    {
+        var cut = new List<string>();
+        foreach (TabItem tab in window.MainTabs.Items)
+        {
+            tab.IsSelected = true;
+            RunWhatsWaiting();
+            LayOutOnTheSmallScreen(window);
+            // A list shares its width out among the columns after its first layout.
+            RunWhatsWaiting();
+            window.PageScroll.UpdateLayout();
+            Assert.True(((FrameworkElement)tab.Content).ActualHeight > 100, "The tab wasn't laid out.");
+            cut.AddRange(CutOff(window.PageScroll).Select(text => $"{tab.Header}{state}: {text}"));
+        }
+        return cut;
     }
 
     private static void RunWhatsWaiting() =>

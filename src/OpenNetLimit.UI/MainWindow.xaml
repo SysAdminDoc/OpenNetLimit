@@ -924,10 +924,11 @@
                             <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
                         </Style>
                     </Grid.Resources>
+                    <!-- On a low page the alerts give up height, so the rules keep a few rows. -->
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="3*" MinHeight="150"/>
                         <RowDefinition Height="12"/>
-                        <RowDefinition Height="212"/>
+                        <RowDefinition Height="2*" MinHeight="130" MaxHeight="212"/>
                     </Grid.RowDefinitions>
 
                     <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="0">
@@ -1171,9 +1172,9 @@
 
                     <Grid Grid.Row="1">
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="*" MinHeight="160"/>
+                            <RowDefinition Height="*" MinHeight="120"/>
                             <RowDefinition Height="12"/>
-                            <RowDefinition Height="*" MinHeight="150"/>
+                            <RowDefinition Height="*" MinHeight="120"/>
                         </Grid.RowDefinitions>
 
                         <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="16,12">
