@@ -42,6 +42,8 @@
 - The rule form names the running programs a path or a pattern like `C:\Games\*` matches, or says that none do, so a typo shows before you save
 - A profile can carry its own whole-PC limit. It replaces the usual one while that profile is on, and the usual one comes back when a profile without its own takes over. The Set limit window says which of the two it's changing
 - `onl status` and `onl diagnose` say when Killer's network tool, Dell SmartByte, Lenovo Vantage or cFosSpeed is running, since those can hold apps back whatever OpenNetLimit is set to, and where to turn it off
+- A rule can hold in more than one stretch of the day, such as 08:00 to 12:00 and 13:00 to 17:00. **Add hours** in the rule form adds one, and `onl rules add` takes `--hours` once per stretch plus `--days`
+- When a signed program runs from a temp folder, the Ask window can make your answer cover anything the same publisher runs from there, so an updater that unpacks to a new folder every time doesn't ask again. An unsigned program, or one signed by someone else, is still asked about
 
 ### Changed
 - The whole app got a redesign pass, dark and light. Every dialog has the same header, rows and buttons, labels say what they do in fewer words, and speeds and sizes line up so you can compare them
@@ -63,6 +65,7 @@
 - The download is a little over half the size it was, and OpenNetLimit takes 185 MB on disk where 1.3.0 took 341 MB. The app, `onl` and the service now share one copy of .NET in the install folder. If you made an antivirus exclusion by path for `WinDivert64.sys` in the `service` folder, it needs the new path
 - The download carries the license of every component it ships, in a `licenses` folder, and `THIRD-PARTY-NOTICES.txt` now credits all of them: .NET, SkiaSharp and HarfBuzzSharp, Skia and HarfBuzz, LiveCharts2, OpenTK, SQLite and SQLitePCLRaw, beside WinDivert
 - The **Language** button opens a menu of every language the app comes in, each by its own name, with the current one checked. It used to step to the next language on each press
+- The whole-PC limit counts each packet at its size on the wire, headers included, and a download's ACKs count against the upload limit (up to three quarters of it). Calls, games and fast downloads no longer push a slow line past the limit. App limits, data caps and the speeds shown still count the data alone
 
 ### Security
 - Only administrators can change the files in `%ProgramData%\OpenNetLimit`. Any user of the PC could leave rules or an API key there before the service made its own, and the service trusted them. It now renames what another account left there to end in `.untrusted`, and never uses a file it can't rename. Webhook manifests in `plugins` and country databases (`.mmdb`) stay, since those are yours to add
@@ -131,6 +134,10 @@
 - Traffic between two programs on the same PC no longer adds to an app's totals, the history or a data cap. The live speed still shows it
 - A data cap on a rule with hours stands still outside those hours, and a cap on an **Internet only** or **Local only** rule counts just that side of the network. A cap on a rule for a port, protocol, address, domain or country still counts all of the app's traffic
 - With a VPN on, the PC's totals and the history count each byte once. They used to count the app's traffic and then the VPN program carrying it. The app's row and the VPN program's row each still show what went through them, and history from before this update keeps what it had
+- Traffic on the DHCP ports that isn't the address handshake itself is now limited, blocked and counted like anything else. Before, everything on UDP 67, 68, 546 and 547 went past untouched
+- A UDP datagram too large for one packet now counts against its app's limit in full. Only its first part did before, so an app receiving 8 KB datagrams got far more than its limit
+- Programs that have just closed no longer stay in the list of running programs
+- A connection's totals no longer miss a packet that was waiting for its limit when the connection closed or its program was looked up again
 
 ## 1.2.0 (2026-12-21)
 
