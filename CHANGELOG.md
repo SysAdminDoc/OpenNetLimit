@@ -23,6 +23,7 @@
 - The app can install an update. When a newer version is out, **Update** downloads the setup from this project's GitHub release, compares its SHA-256 with the one GitHub lists for the file, and starts it. A file that doesn't match, an older version or any other address is refused. `onl update` checks and `onl update install` does the same from a terminal. Nothing downloads until you ask, and `OPENNETLIMIT_NO_UPDATE_CHECK=1` still turns all of it off
 - When an app stays more than 25% over its limit for 10 seconds, its row says **Over its limit** with the speed it's really getting. `onl status` and the file from `onl diagnose` list the last 20 times that happened, with the rule and the network adapter
 - The Rules tab has a filter box. Type part of a program, group, profile or state and the list narrows to match, with a count like "12 of 80" beside the box
+- The tray icon's tooltip shows the PC's current download and upload speed beside the count of active limits, in your units and language
 
 ### Changed
 - The whole app got a redesign pass, dark and light. Every dialog has the same header, rows and buttons, labels say what they do in fewer words, and speeds and sizes line up so you can compare them
