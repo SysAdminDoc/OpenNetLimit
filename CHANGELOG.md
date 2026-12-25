@@ -143,6 +143,7 @@
 - A NAS or another PC on your own network, reached over its public IPv6 address, now counts as local. It was taken for the internet, so the whole-PC limit, **Internet only** rules and their caps held it back and the internet and local split showed it on the wrong side. VPN and tunnel adapters are left out, so the far side of a VPN still counts as the internet
 - **Include programs it starts** now also covers a program started through a helper that exits at once, such as a launcher that runs a script host. It used to miss anything whose starter was gone within half a second
 - The History tab, `onl stats` and **Suggest** no longer hang while another program has the history file open. A read used to wait behind a save that was itself waiting. If the file is locked even for reading, you get the reason within a second instead of no answer
+- When a data cap's reset day moves later, its use is recounted only from the hours its rule's schedule has it on, so a cap on an 08:00 to midnight rule no longer takes back traffic from the night
 
 ## 1.2.0 (2026-12-21)
 
