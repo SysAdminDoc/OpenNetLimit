@@ -116,6 +116,10 @@ public sealed class RestApiRouter
                 RestApiResponse.Json(200, _controlPlane.GetConnectionLog(), JsonOptions),
             "/api/v1/connections/open" when method == "GET" =>
                 GetOpenConnections(query),
+            "/api/v1/connections/close" when method == "POST" =>
+                _controlPlane.CloseConnection(request.Body) is { } notClosed
+                    ? RestApiResponse.Error(notClosed.Status, notClosed.Error, JsonOptions)
+                    : RestApiResponse.Json(200, new { ok = true }, JsonOptions),
             "/api/v1/ask" when method == "GET" =>
                 RestApiResponse.Json(200, _controlPlane.GetAskStatus(), JsonOptions),
             "/api/v1/ask" when method == "PUT" =>

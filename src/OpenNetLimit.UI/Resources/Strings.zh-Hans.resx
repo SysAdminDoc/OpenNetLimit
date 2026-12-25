@@ -701,4 +701,8 @@
   <data name="Update_Failed" xml:space="preserve"><value>更新未成功，未做任何更改：{0}</value></data>
   <data name="Row_OverLimit" xml:space="preserve"><value>超过限速：{0}</value></data>
   <data name="Row_OverLimitHint" xml:space="preserve"><value>它的速度已超过限速四分之一以上，持续至少 10 秒，说明限速没有生效。如需反馈，请用窗口底部的「诊断文件」按钮保存诊断文件。</value></data>
+  <data name="Connections_Close" xml:space="preserve"><value>关闭</value></data>
+  <data name="Connections_CloseHint" xml:space="preserve"><value>关闭此连接。应用可以重新建立连接，如需断网请使用「封禁」。</value></data>
+  <data name="Connections_CloseAutomation" xml:space="preserve"><value>关闭与 {0} 的连接</value></data>
+  <data name="Connections_Closing" xml:space="preserve"><value>正在关闭与 {0} 的连接。</value></data>
 </root>

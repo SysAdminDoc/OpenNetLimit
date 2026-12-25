@@ -42,6 +42,9 @@ public class FlowTracker : IFlowTracker
 
         /// <summary>Closed only for having been quiet, so its next packet opens it again as it was.</summary>
         public bool EndedQuiet { get; init; }
+
+        /// <summary>Where a TCP connection has got to, null for UDP. The same one for as long as it's the same connection.</summary>
+        public TcpState? Tcp { get; init; }
     }
 
     /// <summary>Whose flow it was and what was known of its names, for the flows open when the engine stopped.</summary>
@@ -87,6 +90,9 @@ public class FlowTracker : IFlowTracker
 
     /// <summary>Whether the flow was closed by <see cref="EndQuietFlow"/>, so a packet on it means it's open after all.</summary>
     internal static bool EndedQuiet(ConnectionInfo connection) => connection is Tracked { EndedQuiet: true };
+
+    /// <summary>Where the flow's TCP connection has got to, null for UDP.</summary>
+    internal static TcpState? TcpOf(ConnectionInfo connection) => (connection as Tracked)?.Tcp;
 
     /// <summary>
     /// <see cref="ConnectionInfo.IdentifiedAt"/> by <see cref="Environment.TickCount64"/>, for a
@@ -152,7 +158,8 @@ public class FlowTracker : IFlowTracker
             IdentifiedAt = namedAt,
             IdentifiedAtMs = namedAtMs,
             RemoteNames = kept?.RemoteNames,
-            NamesSettleAtMs = settleAtMs
+            NamesSettleAtMs = settleAtMs,
+            Tcp = flowKey.Protocol == TransportProtocol.Tcp ? new TcpState() : null
         };
         var stored = _flows.AddOrUpdate(flowKey, connection, (_, existing) =>
         {
@@ -181,7 +188,8 @@ public class FlowTracker : IFlowTracker
                 IdentifiedAtMs = namedAtMs,
                 // Closed and opened again, it can be for another name.
                 RemoteNames = sameConnection ? earlier.RemoteNames : kept?.RemoteNames,
-                NamesSettleAtMs = sameConnection ? earlier.NamesSettleAtMs : settleAtMs
+                NamesSettleAtMs = sameConnection ? earlier.NamesSettleAtMs : settleAtMs,
+                Tcp = sameConnection ? earlier.Tcp : connection.Tcp
             };
             updated.AddBytesSent(existing.BytesSent);
             updated.AddBytesReceived(existing.BytesReceived);
@@ -290,6 +298,7 @@ public class FlowTracker : IFlowTracker
                 IdentifiedAtMs = (existing as Tracked)?.IdentifiedAtMs,
                 RemoteNames = (existing as Tracked)?.RemoteNames,
                 NamesSettleAtMs = (existing as Tracked)?.NamesSettleAtMs ?? 0,
+                Tcp = TcpOf(existing),
                 EndedQuiet = quiet,
                 ClosedAt = _utcNow()
             };

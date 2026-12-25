@@ -1,3 +1,4 @@
+using System.Text.Json;
 using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.Engine.Rules;
@@ -69,6 +70,9 @@ public sealed class ControlPlaneState
     /// <summary>The open connections of one process, or every process's when it's null.</summary>
     public Func<uint?, IReadOnlyList<OpenConnection>>? OpenConnectionsProvider { get; set; }
 
+    /// <summary>Closes one open TCP connection. False when it isn't open.</summary>
+    public Func<OpenConnection, bool>? CloseConnectionHandler { get; set; }
+
     /// <summary>Whether Ask mode is on, and what's waiting for an answer.</summary>
     public Func<AskStatus>? AskStatusProvider { get; set; }
 
@@ -109,6 +113,25 @@ public sealed class ControlPlaneState
 
     public IReadOnlyList<OpenConnection> GetOpenConnections(uint? processId) =>
         OpenConnectionsProvider?.Invoke(processId) ?? [];
+
+    /// <summary>Closes the connection <paramref name="json"/> describes the way the open ones are listed. Null when it did, or the HTTP status and why not.</summary>
+    public (int Status, string Error)? CloseConnection(string json)
+    {
+        if (CloseConnectionHandler is not { } close)
+            return (503, "engine control unavailable");
+        OpenConnection? connection;
+        try
+        {
+            connection = JsonSerializer.Deserialize<OpenConnection>(json, JsonSerializerOptions.Web);
+        }
+        catch (JsonException ex)
+        {
+            return (400, $"invalid JSON: {ex.Message}");
+        }
+        if (connection is null || !connection.Protocol.Equals("Tcp", StringComparison.OrdinalIgnoreCase))
+            return (400, "only a TCP connection can be closed: send one as connections/open lists it");
+        return close(connection) ? null : (404, IpcProtocol.ConnectionNotOpen);
+    }
 
     public AutoPauseConfig GetAutoPauseConfig() => AutoPauseProvider?.Invoke() ?? new AutoPauseConfig();
 

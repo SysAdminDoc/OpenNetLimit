@@ -314,6 +314,8 @@ public static class Program
     {
         if (args.Length == 0 || args[0].Equals("log", StringComparison.OrdinalIgnoreCase))
             return await GetJson("/api/v1/connections");
+        if (args[0].Equals("close", StringComparison.OrdinalIgnoreCase))
+            return await CloseConnections(args[1..]);
         if (!args[0].Equals("open", StringComparison.OrdinalIgnoreCase))
             return NoSuchCommand($"connections {args[0]}");
         if (CommandOptions.Parse(args[1..], Console.Error, valued: ["--pid"]) is not { } options)
@@ -327,6 +329,49 @@ public static class Program
             return 1;
         }
         return await GetJson($"/api/v1/connections/open?pid={processId}");
+    }
+
+    /// <summary>Closes a process's TCP connections: all of them, or the ones on one local port.</summary>
+    private static async Task<int> CloseConnections(string[] args)
+    {
+        if (CommandOptions.Parse(args, Console.Error, valued: ["--pid", "--local-port"]) is not { } options)
+            return 1;
+        if (!uint.TryParse(options.Value("--pid"), NumberStyles.None, CultureInfo.InvariantCulture, out var processId))
+        {
+            Console.Error.WriteLine("Error: say whose connections with --pid <id>");
+            return 1;
+        }
+        ushort localPort = 0;
+        if (options.Value("--local-port") is { } port
+            && !ushort.TryParse(port, NumberStyles.None, CultureInfo.InvariantCulture, out localPort))
+        {
+            Console.Error.WriteLine($"Error: --local-port value '{port}' is not a port");
+            return 1;
+        }
+
+        var (listed, reply) = await SendWithPipeFallbackAsync(HttpMethod.Get, $"/api/v1/connections/open?pid={processId}", null);
+        if (!listed)
+        {
+            PrintFormatted(reply);
+            return 1;
+        }
+        var open = (JsonSerializer.Deserialize<List<OpenConnection>>(reply, JsonOptions) ?? [])
+            .Where(c => c.Protocol.Equals("Tcp", StringComparison.OrdinalIgnoreCase) && (localPort == 0 || c.LocalPort == localPort));
+        int closed = 0;
+        foreach (var connection in open)
+        {
+            var (succeeded, answer) = await SendWithPipeFallbackAsync(HttpMethod.Post, "/api/v1/connections/close",
+                JsonSerializer.Serialize(connection, JsonOptions));
+            // One that closed by itself meanwhile is what was asked for.
+            if (!succeeded && LocalPipeTransport.ErrorOf(answer) != IpcProtocol.ConnectionNotOpen)
+            {
+                PrintFormatted(answer);
+                return 1;
+            }
+            closed++;
+        }
+        Console.WriteLine(closed == 0 ? "No open TCP connections to close." : $"Closed {closed}.");
+        return 0;
     }
 
     private static async Task<int> HandleAutoPause(string[] args)
@@ -1309,6 +1354,9 @@ public static class Program
               quotas                          Quota states
               connections                     Recent connection log
               connections open [--pid <id>]   Open connections, of one process or all
+              connections close --pid <id> [--local-port <port>]
+                                              Close a process's TCP connections, or only
+                                              the ones on one local port
 
               ask                             Ask mode: on or off, and what's waiting
               ask on | ask off                Hold programs no rule names off the network

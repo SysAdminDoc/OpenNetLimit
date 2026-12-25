@@ -253,6 +253,8 @@ public sealed class LocalPipeTransportTests
         Assert.Equal("STATS_HOURLY steam", LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Get, "/api/v1/stats/hourly?processName=steam&hours=24"));
         Assert.Equal("PAUSE {\"stayPaused\":true}", LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Post, "/api/v1/engine/pause?stay=True"));
         Assert.Equal("RESUME", LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Post, "/api/v1/engine/resume"));
+        Assert.Equal("CLOSE_CONNECTION {\"processId\":7}",
+            LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Post, "/api/v1/connections/close", "{\"processId\":7}"));
         Assert.Equal("REMOVE_RULE abc-123", LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Delete, "/api/v1/rules/abc-123"));
         Assert.Equal("CHANGE_PC_LIMIT {\"downloadBytesPerSecond\":0,\"uploadBytesPerSecond\":0}",
             LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Delete, "/api/v1/pc-limit"));

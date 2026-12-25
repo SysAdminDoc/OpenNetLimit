@@ -528,6 +528,29 @@ public class PipeServerTests
     }
 
     [Fact]
+    public async Task CloseConnection_TakesOneAsTheListGivesIt()
+    {
+        OpenConnection? closed = null;
+        var controlPlane = new ControlPlaneState
+        {
+            OpenConnectionsProvider = _ => [new OpenConnection { ProcessId = 7, Protocol = "Tcp", LocalPort = 50123, RemotePort = 443 }],
+            CloseConnectionHandler = connection => { closed = connection; return connection.LocalPort == 50123; }
+        };
+        var server = CreateServer(new RuleEngine(), new RecordingLogger(), "unused", controlPlane);
+
+        var listed = await server.ProcessCommandAsync("CONNECTIONS", "7", CancellationToken.None);
+        var one = System.Text.Json.JsonDocument.Parse(listed).RootElement[0].GetRawText();
+        var done = await server.ProcessCommandAsync("CLOSE_CONNECTION", one, CancellationToken.None);
+        Assert.Equal((7u, 443), (closed!.ProcessId, closed.RemotePort));
+        var gone = await server.ProcessCommandAsync("CLOSE_CONNECTION", one.Replace("50123", "50124"), CancellationToken.None);
+        var udp = await server.ProcessCommandAsync("CLOSE_CONNECTION", one.Replace("Tcp", "Udp"), CancellationToken.None);
+
+        Assert.DoesNotContain("\"error\"", done);
+        Assert.Contains("isn\\u0027t open any more", gone);
+        Assert.Contains("only a TCP connection", udp);
+    }
+
+    [Fact]
     public async Task AClientPastTheCap_IsToldBusy_AndTheNextOneGetsInOnceThereIsRoom()
     {
         var pipeName = $"OpenNetLimit-test-{Guid.NewGuid():N}";

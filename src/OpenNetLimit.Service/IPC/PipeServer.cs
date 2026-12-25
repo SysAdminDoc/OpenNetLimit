@@ -725,6 +725,9 @@ public class PipeServer
             "HISTORY" => Task.FromResult(JsonSerializer.Serialize(_controlPlane.GetHistoryRetention(), JsonOptions)),
             "SET_HISTORY" => Task.FromResult(SetHistoryRetention(payload)),
             "CONNECTIONS" => Task.FromResult(GetOpenConnections(payload)),
+            "CLOSE_CONNECTION" => Task.FromResult(_controlPlane.CloseConnection(payload) is { } problem
+                ? ErrorResponse(problem.Error)
+                : JsonSerializer.Serialize(new { ok = true }, JsonOptions)),
             "ASK" => Task.FromResult(JsonSerializer.Serialize(_controlPlane.GetAskStatus(), JsonOptions)),
             "SET_ASK_MODE" => Task.FromResult(SetAskMode(payload)),
             "ASK_ANSWER" => Task.FromResult(AnswerAsk(payload)),

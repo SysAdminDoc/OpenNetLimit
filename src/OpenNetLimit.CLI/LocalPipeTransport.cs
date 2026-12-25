@@ -241,6 +241,8 @@ internal static class LocalPipeTransport
             }
             if (path.Equals("/api/v1/ask/answer", StringComparison.OrdinalIgnoreCase))
                 return $"ASK_ANSWER {CompactJson(jsonBody)}";
+            if (path.Equals("/api/v1/connections/close", StringComparison.OrdinalIgnoreCase))
+                return $"CLOSE_CONNECTION {CompactJson(jsonBody)}";
             if (path.Equals("/api/v1/engine/pause", StringComparison.OrdinalIgnoreCase))
             {
                 bool stay = query.TryGetValue("stay", out var stayVal)
@@ -345,7 +347,7 @@ internal static class LocalPipeTransport
     internal static bool IsErrorReply(string reply) => ErrorOf(reply) is not null;
 
     /// <summary>The error a reply carries (<c>{"error": "..."}</c>), or null when it isn't one.</summary>
-    private static string? ErrorOf(string? reply)
+    internal static string? ErrorOf(string? reply)
     {
         if (string.IsNullOrWhiteSpace(reply))
             return null;

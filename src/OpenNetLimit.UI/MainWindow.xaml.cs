@@ -578,6 +578,12 @@ public partial class MainWindow : Window
     private async void OnLeaveOutOfPcLimit(object sender, RoutedEventArgs e) =>
         await _viewModel.LeaveSelectedOutOfPcLimitAsync(!_viewModel.SelectionSkipsPcLimit);
 
+    private async void OnCloseConnection(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: ConnectionRow connection })
+            await _viewModel.CloseConnectionAsync(connection);
+    }
+
     private async void OnToggleBlock(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: ProcessViewModel row })

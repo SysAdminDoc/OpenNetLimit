@@ -655,7 +655,14 @@
                                                                     <TextBlock Grid.Column="4" Text="{Binding ReceivedDisplay}" Style="{StaticResource ConnectionNumber}" Width="{Binding Columns[5].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}" Foreground="{DynamicResource TextBrush}"/>
                                                                     <TextBlock Grid.Column="5" Text="{Binding SentDisplay}" Style="{StaticResource ConnectionNumber}" Width="{Binding Columns[6].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}" Foreground="{DynamicResource TextBrush}"/>
                                                                     <TextBlock Grid.Column="6" Text="{Binding LocalPort}" Style="{StaticResource ConnectionText}" Width="{Binding Columns[7].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
-                                                                    <Border Grid.Column="7" Width="{Binding Columns[8].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                                                    <Border Grid.Column="7" Width="{Binding Columns[8].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}">
+                                                                        <Button Style="{StaticResource CompactButton}" MinHeight="24" Height="24" Padding="8,1" HorizontalAlignment="Left"
+                                                                                Content="{loc:Loc Connections_Close}" Click="OnCloseConnection"
+                                                                                Visibility="{Binding CanClose, Converter={StaticResource BoolToVisibility}}"
+                                                                                IsEnabled="{Binding DataContext.CanEditLimits, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                                                ToolTip="{loc:Loc Connections_CloseHint}" ToolTipService.ShowOnDisabled="True"
+                                                                                AutomationProperties.Name="{Binding CloseAutomationName}"/>
+                                                                    </Border>
                                                                     <Border Grid.Column="8" Width="{Binding Columns[9].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
                                                                 </Grid>
                                                             </DataTemplate>

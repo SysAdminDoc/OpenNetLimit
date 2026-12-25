@@ -201,6 +201,7 @@ public class EngineWorker : BackgroundService
         _controlPlane.HistoryRetentionHandler = ChangeHistoryRetention;
         _controlPlane.LimitOverrunsProvider = _trafficMonitor.GetLimitOverruns;
         _controlPlane.OpenConnectionsProvider = _interceptor.GetOpenConnections;
+        _controlPlane.CloseConnectionHandler = _interceptor.CloseConnection;
         _controlPlane.AskStatusProvider = AskStatus;
         _controlPlane.AskModeHandler = SetAskMode;
         _controlPlane.AskAnswerHandler = AnswerAsk;
@@ -312,6 +313,7 @@ public class EngineWorker : BackgroundService
         };
         _reconciler = new RuleReconciler(_ruleEngine, _rateLimiter, _flowTracker, _quotaTracker, _serviceHosts,
             tokenCheck: ProtectedProcesses.CheckToken);
+        _reconciler.Reconciled += _interceptor.CloseBlocked;
         if (_signerCache is not null)
             _signerCache.PublisherVerified += OnPublisherVerified;
         if (_serviceHosts is not null)

@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using OpenNetLimit.Core.Models;
+using OpenNetLimit.UI.Services;
 
 namespace OpenNetLimit.UI.ViewModels;
 
@@ -11,6 +12,7 @@ public sealed class ConnectionRow : INotifyPropertyChanged
 {
     internal ConnectionRow(OpenConnection connection)
     {
+        Connection = connection;
         Key = KeyOf(connection);
         Protocol = connection.Protocol.ToUpperInvariant();
         Remote = RemoteOf(connection);
@@ -18,6 +20,14 @@ public sealed class ConnectionRow : INotifyPropertyChanged
         LocalPort = connection.LocalPort.ToString(CultureInfo.InvariantCulture);
         Since = connection.EstablishedAt.ToLocalTime().ToString("T", CultureInfo.CurrentCulture);
     }
+
+    /// <summary>The connection as the service listed it when the row was made, to name it when asking to close it.</summary>
+    internal OpenConnection Connection { get; }
+
+    /// <summary>UDP has no connection to close.</summary>
+    public bool CanClose => Protocol == "TCP";
+
+    public string CloseAutomationName => LocalizationManager.Format("Connections_CloseAutomation", Remote);
 
     internal string Key { get; }
     public string Protocol { get; }

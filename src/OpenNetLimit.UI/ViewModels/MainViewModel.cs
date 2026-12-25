@@ -1527,6 +1527,14 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>Closes one connection under an opened row. It leaves the list with the next read.</summary>
+    internal async Task CloseConnectionAsync(ConnectionRow row)
+    {
+        var reply = await _client.SendCommandAsync($"CLOSE_CONNECTION {JsonSerializer.Serialize(row.Connection, JsonOptions)}");
+        var error = RulesViewModel.WriteErrorOf(reply);
+        ShowLimitOutcome(new LimitOutcome(error ?? LocalizationManager.Format("Connections_Closing", row.Remote), IsError: error is not null));
+    }
+
     /// <summary>
     /// The limits in force on the row's program and its services, for the Set limit dialog to start
     /// from. Null when they can't be read, which the line beside the tabs then says.

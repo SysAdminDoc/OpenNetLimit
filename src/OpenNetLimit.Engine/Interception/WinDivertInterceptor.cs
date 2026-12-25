@@ -155,6 +155,143 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             })
             .ToList();
 
+    /// <summary>
+    /// Sends the resets, each a packet of its own: one in a batch the driver can't inject doesn't
+    /// say which. Tests collect them.
+    /// </summary>
+    internal PacketBatchSender SendReset { get; set; }
+
+    /// <summary>Has Windows close a connection whose numbers aren't known. Tests replace it.</summary>
+    internal Action<FlowKey> CloseInWindows { get; set; } = TcpReset.CloseInWindows;
+
+    /// <summary>
+    /// A block drops the packets, so an app would sit on dead connections until its own timeout.
+    /// This runs when what's blocked may have changed and closes the ones that are quiet. The rest
+    /// are closed by their next packet, dropped or not; see <see cref="AnswerWithResets"/>.
+    /// </summary>
+    public void CloseBlocked()
+    {
+        if (!_isRunning)
+            return;
+        try
+        {
+            CloseBlockedConnections();
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning($"Closing the connections a block covers failed, so their next packets will: {ex.Message}");
+        }
+    }
+
+    internal void CloseBlockedConnections()
+    {
+        foreach (var connection in _flowTracker.GetActiveConnections())
+        {
+            if (FlowTracker.TcpOf(connection) is not { } tcp)
+                continue;
+            var flow = connection.FlowKey;
+            var side = tcp.Seen ? _tunnelAdapters.SideOf(tcp.InterfaceIndex) : TunnelAdapters.Side.Ordinary;
+            var (rule, protection, _) = AttributionOf(connection, flow.RemoteAddress, flow.RemotePort,
+                ProtocolName(flow.Protocol), tcp.Loopback, side);
+            // With no packet seen on it, a private address could be past a VPN link, so a rule for
+            // only one side of the network waits for the next one to tell.
+            if (!tcp.Seen && rule is not null && rule.TrafficScope != TrafficScope.All)
+                continue;
+            if (Drops(protection, rule, _rateLimiter.IsBlocked(connection.ProcessId)))
+                Close(flow, tcp);
+        }
+    }
+
+    public bool CloseConnection(OpenConnection connection)
+    {
+        if (!_isRunning)
+            return false;
+        return CloseOpenConnection(connection);
+    }
+
+    internal bool CloseOpenConnection(OpenConnection connection)
+    {
+        if (!IPAddress.TryParse(connection.LocalAddress, out var local) || !IPAddress.TryParse(connection.RemoteAddress, out var remote))
+            return false;
+        var flow = new FlowKey(TransportProtocol.Tcp, local, (ushort)connection.LocalPort, remote, (ushort)connection.RemotePort);
+        if (_flowTracker.LookupConnection(flow) is not { IsActive: true } open || open.ProcessId != connection.ProcessId
+            || FlowTracker.TcpOf(open) is not { } tcp)
+            return false;
+        // Set first, so a packet that comes by meanwhile is answered and not let through.
+        tcp.Closing = true;
+        Close(open.FlowKey, tcp);
+        return true;
+    }
+
+    /// <summary>
+    /// Closes a connection now when it can be: with a reset each way once a packet has gone by on
+    /// it, or by asking Windows. An IPv6 one that's been quiet since the engine started has to
+    /// wait for its next packet, since Windows offers nothing for those.
+    /// </summary>
+    private void Close(in FlowKey flow, TcpState tcp)
+    {
+        if (!tcp.Seen)
+        {
+            CloseInWindows(flow);
+            return;
+        }
+        var addr = new WinDivertAddress
+        {
+            Layer = WinDivert.Layer.Network,
+            Loopback = tcp.Loopback,
+            IPv6 = flow.LocalAddress.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6,
+            Network = new WinDivertDataNetwork { IfIdx = tcp.InterfaceIndex, SubIfIdx = tcp.SubInterfaceIndex }
+        };
+        SendResets(new PacketEndpoints(flow.LocalAddress, flow.LocalPort, flow.RemoteAddress, flow.RemotePort),
+            tcp.LocalNext, tcp.RemoteNext, addr);
+    }
+
+    /// <summary>How long the far end has to stop before a packet it sends with nothing new in it gets another reset.</summary>
+    private const long ResetAgainAfterMs = 100;
+
+    /// <summary>
+    /// Answers a packet on a connection that's being closed with a reset each way. The packet goes
+    /// no further, so its own numbers are the ones both ends expect next, whatever was on its way
+    /// before. The app stops at the first one. The far end can have a whole window of packets on
+    /// its way, and one reset answers all that acknowledge the same data.
+    /// </summary>
+    private void AnswerWithResets(in TcpSegment segment, in PacketEndpoints ends, in WinDivertAddress addr, TcpState tcp)
+    {
+        if (!segment.CanBeAnswered)
+            return;
+        var (localNext, remoteNext) = addr.Outbound
+            ? (segment.Sequence, segment.Acknowledgment)
+            : (segment.Acknowledgment, segment.Sequence);
+        long now = Environment.TickCount64;
+        if (!addr.Outbound && localNext == tcp.AnsweredWith && now - tcp.AnsweredAtMs < ResetAgainAfterMs)
+            return;
+        tcp.AnsweredWith = localNext;
+        tcp.AnsweredAtMs = now;
+        SendResets(ends, localNext, remoteNext, addr);
+    }
+
+    /// <summary>
+    /// Tells the app and the far end the connection is over, each with a reset that comes from the
+    /// other. Only one of them hearing it would leave the other sending into nothing.
+    /// </summary>
+    private void SendResets(in PacketEndpoints ends, uint localNext, uint remoteNext, WinDivertAddress addr)
+    {
+        addr.IPChecksum = true;
+        addr.TCPChecksum = true;
+        // What never leaves the PC is outbound both ways.
+        addr.Outbound = addr.Loopback;
+        SendOne(TcpReset.Packet(ends.RemoteAddress, ends.RemotePort, ends.LocalAddress, ends.LocalPort, remoteNext, localNext), addr);
+        addr.Outbound = true;
+        SendOne(TcpReset.Packet(ends.LocalAddress, ends.LocalPort, ends.RemoteAddress, ends.RemotePort, localNext, remoteNext), addr);
+    }
+
+    private void SendOne(byte[] packet, in WinDivertAddress addr)
+    {
+        Exception? error = null;
+        if (!TrySend(SendReset, packet, new ReadOnlySpan<WinDivertAddress>(in addr), ref error))
+            _sendFailures.Warn($"Sending a reset to close a connection failed: {error?.Message}");
+    }
+
     public WinDivertInterceptor(
         IFlowTracker flowTracker,
         IRateLimiter rateLimiter,
@@ -194,6 +331,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             processId => new ProcessIdentity(ResolveProcessName(processId), ProcessImage.PathOf(processId)),
             HeldProcess.StartedAt);
         _flowTracker.ForgettingProcess += OnForgettingProcess;
+        SendReset = (packets, addrs) => _networkHandle?.SendEx(packets, addrs);
     }
 
     private void OnForgettingProcess(uint processId, DateTime? identifiedBefore, long? identifiedBeforeTickMs)
@@ -269,6 +407,8 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         {
             RefreshSocketOwners();
             _serviceHosts.Refresh();
+            // Blocks that were there before the engine started, and names learned since.
+            CloseBlocked();
         }, null, TimeSpan.Zero, SocketRefreshInterval);
 
         // Start DoH-resilient Windows DNS-Client ETW watcher alongside port-53 packet sniffing.
@@ -745,23 +885,27 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         // process's with the clock set since.
         long? namedAtMs = FlowTracker.IdentifiedAtTickMs(connection);
 
+        var tcp = FlowTracker.TcpOf(connection);
+        var segment = tcp is null ? default : TcpSegment.Read(packet.Span, payloadLength);
+        if (tcp is { Closing: true })
+        {
+            if (segment.IsReset)
+                return true;
+            if (segment.CanBeAnswered)
+            {
+                AnswerWithResets(segment, endpoints, addr, tcp);
+                return false;
+            }
+            // A new connection on the same ports.
+            tcp.Closing = false;
+        }
+
         var remoteAddr = endpoints.RemoteAddress;
         var remotePort = endpoints.RemotePort;
         var protocolStr = ProtocolName(flowKey.Protocol);
-        var resolvedDomains = _flowTracker is FlowTracker tracker
-            ? tracker.NamesOf(connection, _dnsCache, remoteAddr)
-            : _dnsCache.LookupDomains(remoteAddr);
-        var resolvedDomain = resolvedDomains is { Count: > 0 } ? resolvedDomains[0] : null;
-        var countryCode = _countryLookup is not null && (_ruleEngine as RuleEngine)?.HasCountryRules != false
-            ? _countryLookup(remoteAddr)
-            : null;
-        var tokenCheck = ProtectedProcesses.MayBeProtected(processName)
-            ? ProcessToken.CheckCached(processId)
-            : TokenCheck.NotChecked;
         var side = _tunnelAdapters.SideOf(addr.Network.IfIdx);
-        var (matchingRule, protection) = Attribute(_ruleEngine, _serviceHosts, processId, processName,
-            connection.ProcessPath, remoteAddr, remotePort, protocolStr, resolvedDomain, countryCode, tokenCheck,
-            resolvedDomains, addr.Loopback, pastALink: side == TunnelAdapters.Side.PastALink);
+        var (matchingRule, protection, resolvedDomain) = AttributionOf(connection, remoteAddr, remotePort, protocolStr,
+            addr.Loopback, side);
         bool blockedByRule = matchingRule?.Action == RuleAction.Block;
         if (matchingRule is null && _askGate is { Enabled: true } askGate)
         {
@@ -793,6 +937,9 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         }
         if (Drops(protection, matchingRule, _rateLimiter.IsBlocked(processId)))
         {
+            // It carries nothing and says the connection is over, so the end it's for gets to hear it.
+            if (segment.IsReset)
+                return true;
             Interlocked.Increment(ref _totalBlocked);
             // Dropped bytes never reached the app, so they don't count as its traffic or
             // fill its quota. Recording zero still lists the app.
@@ -812,6 +959,9 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
                     RuleName = blockedByRule ? matchingRule!.Name : "Quota used up"
                 });
             }
+            // It was open before the block, or its first packet would have been dropped.
+            if (tcp is not null)
+                AnswerWithResets(segment, endpoints, addr, tcp);
             return false;
         }
 
@@ -827,6 +977,8 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
 
         // One the limit drops isn't traffic either: the app sends or gets it again, and that one counts.
         var counted = fate == PacketFate.Drop ? 0 : payloadLength;
+        if (fate != PacketFate.Drop)
+            tcp?.Saw(segment, addr);
         if (isOutbound)
             connection.AddBytesSent(counted);
         else
@@ -835,6 +987,29 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             connection.IdentifiedAt, namedAtMs);
 
         return Apply(fate, line, packet, addr, delay, _scheduler, payloadLength > 0 || closesFlow);
+    }
+
+    /// <summary>
+    /// The rule a connection's packets fall under, how far rules may touch its process, and the name
+    /// its far end was looked up by.
+    /// </summary>
+    private (BandwidthRule? Rule, ProcessProtection Protection, string? ResolvedDomain) AttributionOf(
+        ConnectionInfo connection, IPAddress remote, int remotePort, string protocol, bool loopback, TunnelAdapters.Side side)
+    {
+        var resolvedDomains = _flowTracker is FlowTracker tracker
+            ? tracker.NamesOf(connection, _dnsCache, remote)
+            : _dnsCache.LookupDomains(remote);
+        var resolvedDomain = resolvedDomains is { Count: > 0 } ? resolvedDomains[0] : null;
+        var countryCode = _countryLookup is not null && (_ruleEngine as RuleEngine)?.HasCountryRules != false
+            ? _countryLookup(remote)
+            : null;
+        var tokenCheck = ProtectedProcesses.MayBeProtected(connection.ProcessName)
+            ? ProcessToken.CheckCached(connection.ProcessId)
+            : TokenCheck.NotChecked;
+        var (rule, protection) = Attribute(_ruleEngine, _serviceHosts, connection.ProcessId, connection.ProcessName,
+            connection.ProcessPath, remote, remotePort, protocol, resolvedDomain, countryCode, tokenCheck,
+            resolvedDomains, loopback, pastALink: side == TunnelAdapters.Side.PastALink);
+        return (rule, protection, resolvedDomain);
     }
 
     /// <summary>

@@ -81,7 +81,16 @@ public class RuleReconciler
         }
     }
 
+    /// <summary>Raised after every pass, when which rules are in force can have changed.</summary>
+    public event Action? Reconciled;
+
     public void Reconcile()
+    {
+        ReconcileLimits();
+        Reconciled?.Invoke();
+    }
+
+    private void ReconcileLimits()
     {
         lock (_lock)
         {
@@ -172,9 +181,10 @@ public class RuleReconciler
             var activeProfile = _ruleEngine.ActiveProfile;
             if (Inputs(rules, UsedUpQuotas(rules, network, activeProfile), network, activeProfile).SetEquals(_inputs))
                 return false;
-            Reconcile();
-            return true;
+            ReconcileLimits();
         }
+        Reconciled?.Invoke();
+        return true;
     }
 
     /// <summary>

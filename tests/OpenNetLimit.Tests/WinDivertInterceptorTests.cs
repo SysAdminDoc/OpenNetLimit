@@ -91,6 +91,120 @@ public class WinDivertInterceptorTests
         Assert.Empty(monitor.GetAllProcesses());
     }
 
+    private sealed record SentReset(bool Outbound, FlowKey From, uint Sequence, uint Acknowledgment);
+
+    /// <summary>Collects the resets the interceptor sends instead, after checking they're whole.</summary>
+    private static List<SentReset> CollectResets(WinDivertInterceptor interceptor)
+    {
+        var sent = new List<SentReset>();
+        interceptor.SendReset = (packet, addrs) =>
+        {
+            int headerLength = packet[0] >> 4 == 4 ? 20 : 40;
+            Assert.Equal(headerLength + 20, packet.Length);
+            if (headerLength == 20)
+                Assert.Equal(0, TcpReset.Checksum(packet[..20], 0));
+            Assert.Equal(0, TcpReset.Checksum(packet[(headerLength == 20 ? 12 : 8)..], 6 + 20));
+            var parsed = WinDivertInterceptor.ParsePacket(packet.ToArray())!.Value;
+            var segment = TcpSegment.Read(packet, parsed.payloadLength);
+            Assert.Equal(TcpSegment.Rst | TcpSegment.Ack, segment.Flags);
+            sent.Add(new SentReset(addrs[0].Outbound, parsed.flowKey, segment.Sequence, segment.Acknowledgment));
+        };
+        return sent;
+    }
+
+    private static byte[] Segment(FlowKey flow, bool outbound, uint sequence, uint acknowledgment, int payload)
+    {
+        var (from, fromPort, to, toPort) = outbound
+            ? (flow.LocalAddress, flow.LocalPort, flow.RemoteAddress, flow.RemotePort)
+            : (flow.RemoteAddress, flow.RemotePort, flow.LocalAddress, flow.LocalPort);
+        bool ipv6 = from.AddressFamily == AddressFamily.InterNetworkV6;
+        var packet = ipv6 ? Ipv6Tcp(from, fromPort, to, toPort, payload) : Ipv4Tcp(from, fromPort, to, toPort, payload);
+        BinaryPrimitives.WriteUInt32BigEndian(packet.AsSpan(ipv6 ? 44 : 24), sequence);
+        BinaryPrimitives.WriteUInt32BigEndian(packet.AsSpan(ipv6 ? 48 : 28), acknowledgment);
+        return packet;
+    }
+
+    [Theory]
+    [InlineData("192.168.1.27", "203.0.113.9")]
+    [InlineData("2001:db8:1::27", "2001:db8:2::9")]
+    public void ABlockThatStarts_ResetsBothEndsOfTheConnectionsItCovers(string pc, string server)
+    {
+        var flows = new FlowTracker();
+        var rules = new RuleEngine();
+        using var monitor = NewMonitor();
+        using var interceptor = new WinDivertInterceptor(flows, new ProcessRateLimiter(), rules, monitor,
+            new DriverPreflightTests.FakeDriverService(), new FakeServiceHosts());
+        var resets = CollectResets(interceptor);
+        var covered = new FlowKey(TransportProtocol.Tcp, IPAddress.Parse(pc), 50123, IPAddress.Parse(server), 443);
+        var other = covered with { LocalPort = 50124, RemotePort = 8080 };
+        foreach (var flow in new[] { covered, other })
+        {
+            flows.RegisterFlow(flow, 4242, "game", null);
+            Assert.True(interceptor.ProcessNetworkPacket(Segment(flow, outbound: true, 1000, 5000, 100), Network(outbound: true)));
+            Assert.True(interceptor.ProcessNetworkPacket(Segment(flow, outbound: false, 5000, 1100, 200), Network(outbound: false)));
+        }
+        interceptor.CloseBlockedConnections();
+        Assert.Empty(resets);
+
+        var block = new BandwidthRule { ProcessName = "game", Action = RuleAction.Block, RemotePortFilter = PortFilter.Parse("443") };
+        rules.AddRule(block);
+        interceptor.CloseBlockedConnections();
+
+        // Each from where the other end left off, so both take it at once.
+        var fromServer = new FlowKey(TransportProtocol.Tcp, covered.RemoteAddress, 443, covered.LocalAddress, 50123);
+        Assert.Equal([new SentReset(false, fromServer, 5200, 1100), new SentReset(true, covered, 1100, 5200)], resets);
+
+        // What was still on its way is answered too, once for all that acknowledges the same data.
+        resets.Clear();
+        Assert.False(interceptor.ProcessNetworkPacket(Segment(covered, outbound: false, 5300, 1100, 500), Network(outbound: false)));
+        Assert.False(interceptor.ProcessNetworkPacket(Segment(covered, outbound: false, 5800, 1100, 500), Network(outbound: false)));
+        Assert.Equal([new SentReset(false, fromServer, 5300, 1100), new SentReset(true, covered, 1100, 5300)], resets);
+
+        // The connection the rule doesn't match stays up, and taking the rule away closes nothing.
+        resets.Clear();
+        Assert.True(interceptor.ProcessNetworkPacket(Segment(other, outbound: false, 5200, 1100, 500), Network(outbound: false)));
+        rules.RemoveRule(block.Id);
+        interceptor.CloseBlockedConnections();
+        Assert.Empty(resets);
+    }
+
+    [Fact]
+    public void ClosingOneConnection_LeavesTheAppsOthersOpen()
+    {
+        var flows = new FlowTracker();
+        using var monitor = NewMonitor();
+        using var interceptor = new WinDivertInterceptor(flows, new ProcessRateLimiter(), new RuleEngine(), monitor,
+            new DriverPreflightTests.FakeDriverService(), new FakeServiceHosts());
+        var resets = CollectResets(interceptor);
+        var closedByWindows = new List<FlowKey>();
+        interceptor.CloseInWindows = closedByWindows.Add;
+        var one = new FlowKey(TransportProtocol.Tcp, Pc, 50123, Server, 443);
+        var other = one with { LocalPort = 50124 };
+        var quiet = one with { LocalPort = 50125 };
+        foreach (var flow in new[] { one, other, quiet })
+            flows.RegisterFlow(flow, 4242, "game", null);
+        Assert.True(interceptor.ProcessNetworkPacket(Segment(one, outbound: false, 5000, 1100, 200), Network(outbound: false)));
+        OpenConnection Listed(FlowKey flow) =>
+            Assert.Single(WinDivertInterceptor.OpenConnections(flows.GetActiveConnections(), interceptor.DnsCache),
+                c => c.LocalPort == flow.LocalPort);
+
+        Assert.True(interceptor.CloseOpenConnection(Listed(one)));
+        // Nothing has gone by on this one, so only Windows knows where it is.
+        Assert.True(interceptor.CloseOpenConnection(Listed(quiet)));
+        Assert.False(interceptor.CloseOpenConnection(new OpenConnection
+        {
+            ProcessId = 4242, Protocol = "Tcp", LocalAddress = Pc.ToString(), LocalPort = 50126, RemoteAddress = Server.ToString(), RemotePort = 443
+        }));
+
+        Assert.Equal([one.LocalPort, one.RemotePort], [resets[1].From.LocalPort, resets[1].From.RemotePort]);
+        Assert.Equal(2, resets.Count);
+        Assert.Equal([quiet], closedByWindows);
+        Assert.False(interceptor.ProcessNetworkPacket(Segment(one, outbound: true, 1100, 5200, 100), Network(outbound: true)));
+        Assert.Equal(4, resets.Count);
+        Assert.True(interceptor.ProcessNetworkPacket(Segment(other, outbound: true, 1100, 5200, 100), Network(outbound: true)));
+        Assert.Equal(4, resets.Count);
+    }
+
     [Fact]
     public void ADomainRule_HoldsForAConnectionThatOutlivesTheLookup()
     {

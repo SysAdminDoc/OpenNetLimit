@@ -18,4 +18,10 @@ public interface IPacketInterceptor : IDisposable
 
     /// <summary>The open connections of one process, or of every process when it's null.</summary>
     IReadOnlyList<OpenConnection> GetOpenConnections(uint? processId) => [];
+
+    /// <summary>Closes the open TCP connections a Block rule or a used-up data cap that blocks covers now.</summary>
+    void CloseBlocked() { }
+
+    /// <summary>Closes one open TCP connection. False when it isn't open.</summary>
+    bool CloseConnection(OpenConnection connection) => false;
 }
