@@ -28,6 +28,17 @@ public sealed class AskGate
     private readonly Func<string, string?>? _publisherResolver;
     private volatile bool _enabled;
 
+    /// <summary>
+    /// What the user set. <see cref="_enabled"/> is also true while a metered connection turns Ask
+    /// mode on. This and the next three are under <see cref="_lock"/>.
+    /// </summary>
+    private bool _setOn;
+    private bool _askWhenMetered;
+    private bool _metered;
+
+    /// <summary>The user set Ask mode after the connection became metered, and that stands until it stops being metered.</summary>
+    private bool _setWhileMetered;
+
     /// <summary>Counts answers that added a rule, so a check whose rule lookup one overlapped can tell. Under <see cref="_lock"/>.</summary>
     private int _rulesAnswered;
 
@@ -55,13 +66,49 @@ public sealed class AskGate
     {
         lock (_lock)
         {
-            _enabled = enabled;
+            _setOn = enabled;
+            _setWhileMetered = _metered;
+            Apply();
             if (!enabled)
-            {
-                _pending.Clear();
                 _allowedOnce.Clear();
-            }
         }
+    }
+
+    /// <summary>
+    /// Whether Ask mode comes on by itself while the connection is metered. Changing this on a
+    /// metered connection takes effect at once.
+    /// </summary>
+    public void SetAskWhenMetered(bool on)
+    {
+        lock (_lock)
+        {
+            if (on != _askWhenMetered)
+                _setWhileMetered = false;
+            _askWhenMetered = on;
+            Apply();
+        }
+    }
+
+    /// <summary>
+    /// Says whether the connection is metered. Once it isn't, Ask mode is what the user last set.
+    /// Programs that got Allow once keep it, since a phone hotspot can drop and come back at any time.
+    /// </summary>
+    public void SetMetered(bool metered)
+    {
+        lock (_lock)
+        {
+            _metered = metered;
+            if (!metered)
+                _setWhileMetered = false;
+            Apply();
+        }
+    }
+
+    private void Apply()
+    {
+        _enabled = _setOn || (_askWhenMetered && _metered && !_setWhileMetered);
+        if (!_enabled)
+            _pending.Clear();
     }
 
     /// <summary>What happens to a packet.</summary>
@@ -203,7 +250,20 @@ public sealed class AskGate
         return copies;
     }
 
-    public AskStatus Status() => new() { Enabled = _enabled, Pending = Pending() };
+    public AskStatus Status()
+    {
+        var pending = Pending();
+        lock (_lock)
+        {
+            return new()
+            {
+                Enabled = _enabled,
+                AskWhenMetered = _askWhenMetered,
+                OnForMetered = _enabled && !_setOn,
+                Pending = pending
+            };
+        }
+    }
 
     /// <summary>The prompt with this ID, if it's still waiting.</summary>
     public AskPrompt? Find(Guid id)

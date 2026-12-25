@@ -75,6 +75,39 @@ public sealed class DriverWarningTests
             }
         });
 
+    [Theory]
+    [InlineData("en", "Ask mode is on: metered connection")]
+    [InlineData("es", "Modo de pregunta activado: conexión de uso medido")]
+    [InlineData("zh-Hans", "询问模式已开启：当前连接按流量计费")]
+    public void TheStatusBar_SaysWhyAskModeCameOnByItself(string language, string text) =>
+        DialogLayoutTests.InLanguage(language, () =>
+        {
+            var window = new MainWindow { Width = 980, Height = 860 };
+            try
+            {
+                var viewModel = Assert.IsType<MainViewModel>(window.DataContext);
+                viewModel.AskMode.ApplyStatusReply("""{"enabled":true,"askWhenMetered":true,"onForMetered":false,"pending":[]}""");
+                LayOut(window);
+                double tabs = window.MainTabs.ActualHeight;
+                Assert.True(window.AskWhenMeteredCheck.IsChecked);
+                Assert.False(viewModel.HasAskOnReason);
+                Assert.Equal(Visibility.Collapsed, window.AskOnReasonText.Visibility);
+
+                viewModel.AskMode.ApplyStatusReply("""{"enabled":true,"askWhenMetered":true,"onForMetered":true,"pending":[]}""");
+                LayOut(window);
+                Assert.Equal(text, window.AskOnReasonText.Text);
+                Assert.Equal(Visibility.Visible, window.AskOnReasonText.Visibility);
+                // The buttons beside it may take one more line on the narrowest window, not a column of them.
+                Assert.True(tabs - window.MainTabs.ActualHeight <= 40,
+                    $"The tabs went from {tabs} to {window.MainTabs.ActualHeight} tall.");
+            }
+            finally
+            {
+                window.RequestForceClose();
+                window.Close();
+            }
+        });
+
     /// <summary>Lays the window out at the size it opens with, less its frame, without showing it.</summary>
     private static void LayOut(MainWindow window)
     {

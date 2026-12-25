@@ -29,6 +29,29 @@ public sealed class AskModeViewModel : INotifyPropertyChanged
         private set => SetField(ref _askModeEnabled, value);
     }
 
+    private bool _askWhenMetered;
+    public bool AskWhenMetered
+    {
+        get => _askWhenMetered;
+        private set => SetField(ref _askWhenMetered, value);
+    }
+
+    private bool _onForMetered;
+
+    /// <summary>Why Ask mode is on when nobody turned it on by hand, or null.</summary>
+    public string? AskOnReason => _onForMetered ? LocalizationManager.Text("Ask_OnForMetered") : null;
+
+    public bool HasAskOnReason => _onForMetered;
+
+    private void SetOnForMetered(bool on)
+    {
+        if (_onForMetered == on)
+            return;
+        _onForMetered = on;
+        OnPropertyChanged(nameof(AskOnReason));
+        OnPropertyChanged(nameof(HasAskOnReason));
+    }
+
     private IReadOnlyList<AskPrompt> _askPending = [];
     public IReadOnlyList<AskPrompt> AskPending
     {
@@ -50,6 +73,8 @@ public sealed class AskModeViewModel : INotifyPropertyChanged
     public bool CanChangeAskMode => _getEditHint() is null;
 
     public string AskModeHint => _getEditHint() ?? LocalizationManager.Text("Ask_ModeHint");
+
+    public string AskWhenMeteredHint => _getEditHint() ?? LocalizationManager.Text("Ask_MeteredHint");
 
     /// <summary>A program that wasn't waiting before is waiting for an answer now.</summary>
     public event Action? AskPromptsArrived;
@@ -86,6 +111,8 @@ public sealed class AskModeViewModel : INotifyPropertyChanged
             return;
 
         AskModeEnabled = status.Enabled;
+        AskWhenMetered = status.AskWhenMetered;
+        SetOnForMetered(status.OnForMetered);
         bool arrived = status.Pending.Any(p => !_seenAskIds.Contains(p.Id));
         _seenAskIds.Clear();
         _seenAskIds.UnionWith(status.Pending.Select(p => p.Id));
@@ -106,20 +133,29 @@ public sealed class AskModeViewModel : INotifyPropertyChanged
     }
 
     /// <summary>Turns Ask mode on or off and returns the status message to display on the Applications card.</summary>
-    internal async Task<LimitOutcome> SetAskModeAsync(bool enabled)
+    internal Task<LimitOutcome> SetAskModeAsync(bool enabled) =>
+        SetAsync(JsonSerializer.Serialize(new { enabled }, JsonOptions),
+            () => AskModeEnabled ? "Ask_TurnedOn" : "Ask_TurnedOff");
+
+    /// <summary>Sets whether Ask mode also comes on by itself on metered connections.</summary>
+    internal Task<LimitOutcome> SetAskWhenMeteredAsync(bool askWhenMetered) =>
+        SetAsync(JsonSerializer.Serialize(new { askWhenMetered }, JsonOptions),
+            () => AskWhenMetered ? "Ask_MeteredTurnedOn" : "Ask_MeteredTurnedOff");
+
+    private async Task<LimitOutcome> SetAsync(string body, Func<string> outcomeKey)
     {
-        var body = JsonSerializer.Serialize(new { enabled }, JsonOptions);
         var reply = _isConnected()
             ? await _sendCommand($"SET_ASK_MODE {body}")
             : null;
         var error = RulesViewModel.ErrorOf(reply);
         if (error is null)
             ApplyStatusReply(reply);
-        // The switch goes back to what the service has, whatever the click made it.
+        // The switches go back to what the service has, whatever the click made them.
         OnPropertyChanged(nameof(AskModeEnabled));
+        OnPropertyChanged(nameof(AskWhenMetered));
         return error is not null
             ? new LimitOutcome(error, IsError: true)
-            : new LimitOutcome(LocalizationManager.Text(AskModeEnabled ? "Ask_TurnedOn" : "Ask_TurnedOff"), IsError: false, reply);
+            : new LimitOutcome(LocalizationManager.Text(outcomeKey()), IsError: false, reply);
     }
 
     /// <summary>Sends an answer for a waiting program. Returns why it didn't go through, or null.</summary>
@@ -145,6 +181,7 @@ public sealed class AskModeViewModel : INotifyPropertyChanged
     public void Reset()
     {
         _seenAskIds.Clear();
+        SetOnForMetered(false);
         if (AskPending.Count > 0)
             AskPending = [];
     }
@@ -153,12 +190,15 @@ public sealed class AskModeViewModel : INotifyPropertyChanged
     {
         OnPropertyChanged(nameof(CanChangeAskMode));
         OnPropertyChanged(nameof(AskModeHint));
+        OnPropertyChanged(nameof(AskWhenMeteredHint));
     }
 
     public void Relocalize()
     {
         OnPropertyChanged(nameof(AskModeHint));
+        OnPropertyChanged(nameof(AskWhenMeteredHint));
         OnPropertyChanged(nameof(AskPendingDisplay));
+        OnPropertyChanged(nameof(AskOnReason));
     }
 
     private bool SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)

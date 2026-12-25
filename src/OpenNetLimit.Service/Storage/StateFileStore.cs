@@ -40,7 +40,8 @@ internal sealed class StateFileStore
         public List<SavedQuota?>? Quotas { get; set; }
     }
 
-    private sealed record AskModeFile(bool Enabled);
+    /// <param name="Enabled">What the user set, not that a metered connection has it on just now.</param>
+    private sealed record AskModeFile(bool Enabled, bool AskWhenMetered = false);
 
     internal sealed class TrackedFile(string path, string errorKey)
     {
@@ -54,6 +55,7 @@ internal sealed class StateFileStore
     private readonly ILogger _logger;
     private readonly ControlPlaneState _controlPlane;
     private readonly object _saveLock = new();
+    private AskModeFile _askMode = new(false);
     private readonly object _quotaSaveLock = new();
     private readonly object _lastErrorLock = new();
     private readonly Dictionary<string, string> _lastErrors = new(StringComparer.OrdinalIgnoreCase);
@@ -331,6 +333,8 @@ internal sealed class StateFileStore
         {
             var saved = JsonSerializer.Deserialize<AskModeFile>(ReadAllTextWithSharingRetry(AskModePath), PcLimitJson)
                 ?? throw new InvalidDataException("the file holds no setting");
+            _askMode = saved;
+            askGate.SetAskWhenMetered(saved.AskWhenMetered);
             if (!saved.Enabled)
                 return;
             if (AskModeRefusal is { } refused)
@@ -353,21 +357,38 @@ internal sealed class StateFileStore
         lock (_saveLock)
         {
             gate.SetEnabled(enabled);
-            var temp = AskModePath + ".tmp";
-            try
-            {
-                File.WriteAllText(temp, JsonSerializer.Serialize(new AskModeFile(enabled), PcLimitJson));
-                File.Move(temp, AskModePath, overwrite: true);
-                SaveWorked("ask-mode");
-                _logger.LogInformation("Ask mode turned {State}", enabled ? "on" : "off");
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                _logger.LogError(ex, "Failed to save Ask mode to {Path}", AskModePath);
-                SaveFailed("ask-mode", AskModePath, $"Ask mode is {(enabled ? "on" : "off")} but that wasn't saved, so a restart will lose it", ex.Message);
-            }
+            SaveAskMode(_askMode with { Enabled = enabled }, $"Ask mode is {(enabled ? "on" : "off")}");
         }
         return gate.Status();
+    }
+
+    public AskStatus SaveAskWhenMetered(AskGate gate, bool on)
+    {
+        lock (_saveLock)
+        {
+            gate.SetAskWhenMetered(on);
+            SaveAskMode(_askMode with { AskWhenMetered = on },
+                on ? "Ask mode comes on by itself on metered connections" : "Ask mode no longer comes on by itself");
+        }
+        return gate.Status();
+    }
+
+    private void SaveAskMode(AskModeFile file, string inForce)
+    {
+        _askMode = file;
+        var temp = AskModePath + ".tmp";
+        try
+        {
+            File.WriteAllText(temp, JsonSerializer.Serialize(file, PcLimitJson));
+            File.Move(temp, AskModePath, overwrite: true);
+            SaveWorked("ask-mode");
+            _logger.LogInformation("{State}", inForce);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogError(ex, "Failed to save Ask mode to {Path}", AskModePath);
+            SaveFailed("ask-mode", AskModePath, $"{inForce} but that wasn't saved, so a restart will lose it", ex.Message);
+        }
     }
 
     public AutoPauseConfig LoadAutoPauseConfig()

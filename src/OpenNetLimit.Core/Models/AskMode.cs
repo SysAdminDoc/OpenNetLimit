@@ -91,6 +91,13 @@ public sealed class AskAnswer
 public sealed class AskStatus
 {
     public bool Enabled { get; init; }
+
+    /// <summary>Whether Ask mode also comes on by itself while the connection is metered.</summary>
+    public bool AskWhenMetered { get; init; }
+
+    /// <summary>It's on only because the connection is metered, and goes off again when that ends.</summary>
+    public bool OnForMetered { get; init; }
+
     public IReadOnlyList<AskPrompt> Pending { get; init; } = [];
 }
 

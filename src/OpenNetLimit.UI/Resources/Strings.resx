@@ -708,4 +708,9 @@
   <data name="Rules_FilterAutomation" xml:space="preserve"><value>Filter rules</value></data>
   <data name="Rules_FilterCount" xml:space="preserve"><value>{0} of {1}</value></data>
   <data name="Rules_FilterNone" xml:space="preserve"><value>No rules match. Try another filter.</value></data>
+  <data name="Ask_MeteredLabel" xml:space="preserve"><value>Also ask on metered connections</value></data>
+  <data name="Ask_MeteredHint" xml:space="preserve"><value>Ask mode comes on by itself when the connection becomes metered, like a phone hotspot, and goes back to how you had it when that ends.</value></data>
+  <data name="Ask_MeteredTurnedOn" xml:space="preserve"><value>Ask mode will come on by itself on metered connections.</value></data>
+  <data name="Ask_MeteredTurnedOff" xml:space="preserve"><value>Ask mode won't come on by itself anymore.</value></data>
+  <data name="Ask_OnForMetered" xml:space="preserve"><value>Ask mode is on: metered connection</value></data>
 </root>

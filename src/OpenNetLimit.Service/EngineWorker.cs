@@ -54,6 +54,9 @@ public class EngineWorker : BackgroundService
     /// <summary>Answers to Ask mode prompts, one at a time.</summary>
     private readonly object _askAnswerLock = new();
 
+    /// <summary>Held from reading the network until Ask mode has it, so an older read never lands last.</summary>
+    private readonly object _askMeteredLock = new();
+
     private readonly object _profilesLock = new();
     private ProfilesState _profiles = new();
 
@@ -204,6 +207,7 @@ public class EngineWorker : BackgroundService
         _controlPlane.CloseConnectionHandler = _interceptor.CloseConnection;
         _controlPlane.AskStatusProvider = AskStatus;
         _controlPlane.AskModeHandler = SetAskMode;
+        _controlPlane.AskWhenMeteredHandler = SetAskWhenMetered;
         _controlPlane.AskAnswerHandler = AnswerAsk;
         _controlPlane.AutoPauseProvider = () => _autoPauseWatcher.GetConfig();
         _controlPlane.AutoPauseHandler = UpdateAutoPauseConfigAsync;
@@ -333,6 +337,8 @@ public class EngineWorker : BackgroundService
                 SaveQuotas();
             };
             concreteEngine.OnRulesChanged += SaveRules;
+            // After the save, which is what lets Ask mode on again when rules.json hadn't loaded.
+            concreteEngine.OnRulesChanged += UpdateAskMetered;
         }
         _alertTracker.OnRulesChanged += SaveAlerts;
 
@@ -367,6 +373,7 @@ public class EngineWorker : BackgroundService
         _rateLimiter.SetPcLimit(_pcLimit);
         _maintenance.SetRetention(_stateStore.LoadHistoryRetention());
         _stateStore.LoadAskMode(_askGate);
+        UpdateAskMetered();
         _autoPauseWatcher.SetConfig(_stateStore.LoadAutoPauseConfig());
         LoadPlugins();
         StartQuotaCounts();
@@ -424,6 +431,7 @@ public class EngineWorker : BackgroundService
             _ruleEngine.Network = network;
             _logger.LogInformation("The network changed: {Count} connected, metered {Metered}",
                 network?.NetworkNames.Length ?? 0, network?.Metered);
+            UpdateAskMetered();
             _reconciler?.ReconcileAfterRuleChange();
             SaveQuotas(onlyWhenDue: true);
         }
@@ -587,6 +595,34 @@ public class EngineWorker : BackgroundService
         if (enabled && _stateStore.AskModeRefusal is { } refused)
             throw new InvalidOperationException(refused);
         return _stateStore.SaveAskMode(gate, enabled);
+    }
+
+    private AskStatus SetAskWhenMetered(bool on)
+    {
+        var gate = _askGate ?? throw new InvalidOperationException("Ask mode isn't available in this service.");
+        if (on && _controlPlane.ChangesRefused is { } refused)
+            throw new InvalidOperationException(refused);
+        return _stateStore.SaveAskWhenMetered(gate, on);
+    }
+
+    /// <summary>
+    /// Tells Ask mode whether the connection is metered. It hears no while Ask mode is refused, so a
+    /// hotspot can't turn it on with no rules loaded. A network that couldn't be read changes nothing.
+    /// </summary>
+    private void UpdateAskMetered()
+    {
+        if (_askGate is null)
+            return;
+        lock (_askMeteredLock)
+        {
+            if (_network?.Current is not { } network)
+                return;
+            bool before = _askGate.Enabled;
+            _askGate.SetMetered(network.Metered && _stateStore.AskModeRefusal is null);
+            if (_askGate.Enabled != before)
+                _logger.LogInformation("Ask mode turned {State} by itself: the connection is {Metered}",
+                    before ? "off" : "on", network.Metered ? "metered" : "not metered");
+        }
     }
 
     private AskStatus AnswerAsk(AskAnswer answer)

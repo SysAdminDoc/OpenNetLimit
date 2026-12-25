@@ -488,12 +488,22 @@
                                             Margin="0,0,12,0"
                                             Visibility="{Binding HasAskPending, Converter={StaticResource BoolToVisibility}}"
                                             AutomationProperties.Name="{Binding AskPendingDisplay}"/>
-                                    <CheckBox x:Name="AskModeCheck" Content="{loc:Loc Ask_ModeLabel}"
-                                              IsChecked="{Binding AskModeEnabled, Mode=OneWay}"
-                                              IsEnabled="{Binding CanChangeAskMode}"
-                                              Click="OnToggleAskMode" VerticalAlignment="Center"
-                                              ToolTip="{Binding AskModeHint}"
-                                              ToolTipService.ShowOnDisabled="True"/>
+                                    <!-- One above the other, since side by side they'd leave the title no room on a narrow window.
+                                         The margin gives back the height the second one takes from the list. -->
+                                    <StackPanel VerticalAlignment="Center" Margin="0,-5">
+                                        <CheckBox x:Name="AskModeCheck" Content="{loc:Loc Ask_ModeLabel}"
+                                                  IsChecked="{Binding AskModeEnabled, Mode=OneWay}"
+                                                  IsEnabled="{Binding CanChangeAskMode}"
+                                                  Click="OnToggleAskMode"
+                                                  ToolTip="{Binding AskModeHint}"
+                                                  ToolTipService.ShowOnDisabled="True"/>
+                                        <CheckBox x:Name="AskWhenMeteredCheck" Content="{loc:Loc Ask_MeteredLabel}"
+                                                  IsChecked="{Binding AskWhenMetered, Mode=OneWay}"
+                                                  IsEnabled="{Binding CanChangeAskMode}"
+                                                  Click="OnToggleAskWhenMetered"
+                                                  ToolTip="{Binding AskWhenMeteredHint}"
+                                                  ToolTipService.ShowOnDisabled="True"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </Grid>
 
@@ -1324,6 +1334,10 @@
                             <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
                         </Style>
                     </WrapPanel.Resources>
+                    <!-- Nobody turned Ask mode on by hand, so this says what did. -->
+                    <TextBlock x:Name="AskOnReasonText" Text="{Binding AskOnReason}" Style="{StaticResource StatusItem}" Margin="8,2,4,2"
+                               Visibility="{Binding HasAskOnReason, Converter={StaticResource BoolToVisibility}}"
+                               loc:Announce.Text="{Binding AskOnReason}"/>
                     <Button Content="{Binding UpdateAvailableDisplay}" Click="OnOpenReleasePage"
                             BorderBrush="{DynamicResource AccentBrush}"
                             Visibility="{Binding IsUpdateAvailable, Converter={StaticResource BoolToVisibility}}"

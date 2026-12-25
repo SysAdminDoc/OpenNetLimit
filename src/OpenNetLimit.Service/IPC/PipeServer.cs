@@ -849,9 +849,12 @@ public class PipeServer
         try
         {
             var request = JsonSerializer.Deserialize<AskModeRequest>(payload, AnyCase);
-            if (request?.Enabled is not { } enabled)
-                return ErrorResponse("say whether Ask mode is on: {\"enabled\": true} or {\"enabled\": false}");
-            return JsonSerializer.Serialize(set(enabled), JsonOptions);
+            var status = request?.Enabled is { } enabled ? set(enabled) : null;
+            if (request?.AskWhenMetered is { } whenMetered)
+                status = _controlPlane.AskWhenMeteredHandler?.Invoke(whenMetered);
+            return status is null
+                ? ErrorResponse("say whether Ask mode is on, {\"enabled\": true}, or comes on by itself on metered connections, {\"askWhenMetered\": true}")
+                : JsonSerializer.Serialize(status, JsonOptions);
         }
         catch (JsonException ex)
         {
@@ -863,7 +866,7 @@ public class PipeServer
         }
     }
 
-    private sealed record AskModeRequest(bool? Enabled);
+    private sealed record AskModeRequest(bool? Enabled, bool? AskWhenMetered);
 
     private sealed record ProfileNameRequest(string? Name);
 

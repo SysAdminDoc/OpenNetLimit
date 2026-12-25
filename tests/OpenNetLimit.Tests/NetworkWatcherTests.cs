@@ -42,6 +42,7 @@ public sealed class NetworkWatcherTests : IDisposable
     private readonly RuleEngine _rules = new();
     private readonly ProcessRateLimiter _limiter = new();
     private readonly FlowTracker _flows = new();
+    private readonly ControlPlaneState _controlPlane = new();
 
     [Fact]
     public async Task JoiningAMeteredNetwork_PutsAMeteredOnlyRuleInForce_AndLeavingLiftsIt()
@@ -299,6 +300,74 @@ public sealed class NetworkWatcherTests : IDisposable
     }
 
     [Fact]
+    public async Task AMeteredConnection_TurnsAskModeOn_AndLeavingPutsItBack_UnlessItWasSetByHand()
+    {
+        var network = new FakeNetworkWatcher(HomeWifi);
+        var gate = new AskGate();
+        using var worker = CreateWorker(network, gate);
+        await worker.StartAsync(CancellationToken.None);
+        network.Set(Hotspot);
+        Assert.False(gate.Enabled);
+
+        // The option starts off, and turning it on counts for the hotspot the PC is on already.
+        var status = _controlPlane.AskWhenMeteredHandler!(true);
+        Assert.True(status is { Enabled: true, AskWhenMetered: true, OnForMetered: true });
+        AskGate.Verdict Try() => gate.Check(300, "tool", null, ProcessProtection.None, loopback: false,
+            IPAddress.Parse("93.184.216.34"), 443, "Tcp", null, () => false);
+        Try();
+        _controlPlane.AskAnswerHandler!(new AskAnswer
+        {
+            Id = Assert.Single(gate.Pending()).Id, Choice = AskChoice.AllowOnce
+        });
+
+        network.Set(null);
+        Assert.True(gate.Enabled);
+        network.Set(HomeWifi);
+        Assert.False(gate.Enabled);
+        // The hotspot dropped and came back, and the program that got Allow once is still running.
+        network.Set(Hotspot);
+        Assert.True(gate.Enabled);
+        Assert.Equal(AskGate.Verdict.Pass, Try());
+
+        // Turned off by hand, it stays off until the next metered connection.
+        Assert.False(_controlPlane.AskModeHandler!(false).Enabled);
+        network.Set(new NetworkState { Metered = true, NetworkNames = ["Phone hotspot", "VPN"] });
+        Assert.False(gate.Enabled);
+        network.Set(HomeWifi);
+        network.Set(Hotspot);
+        Assert.True(gate.Status().OnForMetered);
+
+        // Turned on by hand, it's the user's and outlives the hotspot.
+        Assert.False(_controlPlane.AskModeHandler!(true).OnForMetered);
+        network.Set(HomeWifi);
+        Assert.True(gate.Enabled);
+        await worker.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task AMeteredConnection_LeavesAskModeOff_UntilThereAreRulesToGoBy()
+    {
+        // rules.json didn't load, so no rule names any app and Ask mode would hold every one.
+        Directory.CreateDirectory(_dataDir);
+        File.WriteAllText(Path.Combine(_dataDir, "rules.json"), "{ bad json");
+        File.WriteAllText(Path.Combine(_dataDir, "ask-mode.json"), """{"enabled":false,"askWhenMetered":true}""");
+        var network = new FakeNetworkWatcher(Hotspot);
+        var gate = new AskGate();
+        using var worker = CreateWorker(network, gate);
+        await worker.StartAsync(CancellationToken.None);
+        network.Set(HomeWifi);
+        network.Set(Hotspot);
+        var refused = gate.Status();
+
+        _rules.AddRule(new BandwidthRule { ProcessName = "steam", DownloadBytesPerSecond = 131_072 });
+        var withARule = gate.Status();
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.True(refused is { Enabled: false, AskWhenMetered: true });
+        Assert.True(withARule.OnForMetered);
+    }
+
+    [Fact]
     public void ANetworkListWithoutACostManager_IsNotMetered()
     {
         // Windows Server again: the cast to the cost manager threw, so the read failed whole and
@@ -368,7 +437,7 @@ public sealed class NetworkWatcherTests : IDisposable
         return condition();
     }
 
-    private EngineWorker CreateWorker(INetworkWatcher network) => new(
+    private EngineWorker CreateWorker(INetworkWatcher network, AskGate? askGate = null) => new(
         new IdleInterceptor(),
         _rules,
         _limiter,
@@ -378,12 +447,13 @@ public sealed class NetworkWatcherTests : IDisposable
         new BandwidthAlertTracker(_monitor),
         new PluginManager(new PluginOptions { Enabled = false, PluginDirectory = Path.Combine(_dataDir, "plugins") },
             NullLogger<PluginManager>.Instance),
-        new ControlPlaneState(),
+        _controlPlane,
         NullLogger<EngineWorker>.Instance,
         _dataDir,
         () => true,
         new DriverUnloader(new DriverPreflightTests.FakeDriverService()),
-        network: network);
+        network: network,
+        askGate: askGate);
 
     public void Dispose()
     {

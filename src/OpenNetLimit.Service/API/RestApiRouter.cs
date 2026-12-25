@@ -353,7 +353,7 @@ public sealed class RestApiRouter
         return RestApiResponse.Json(200, _controlPlane.GetOpenConnections(processId), JsonOptions);
     }
 
-    private sealed record AskModeRequest(bool? Enabled);
+    private sealed record AskModeRequest(bool? Enabled, bool? AskWhenMetered);
 
     /// <summary>Field names in any case, like the whole-PC limit takes them.</summary>
     private static readonly JsonSerializerOptions AnyCase = new(JsonOptions) { PropertyNameCaseInsensitive = true };
@@ -365,9 +365,12 @@ public sealed class RestApiRouter
         try
         {
             var request = JsonSerializer.Deserialize<AskModeRequest>(body, AnyCase);
-            if (request?.Enabled is not { } enabled)
-                return RestApiResponse.Error(400, "say whether Ask mode is on: {\"enabled\": true} or {\"enabled\": false}", JsonOptions);
-            return RestApiResponse.Json(200, set(enabled), JsonOptions);
+            var status = request?.Enabled is { } enabled ? set(enabled) : null;
+            if (request?.AskWhenMetered is { } whenMetered)
+                status = _controlPlane.AskWhenMeteredHandler?.Invoke(whenMetered);
+            return status is null
+                ? RestApiResponse.Error(400, "say whether Ask mode is on, {\"enabled\": true}, or comes on by itself on metered connections, {\"askWhenMetered\": true}", JsonOptions)
+                : RestApiResponse.Json(200, status, JsonOptions);
         }
         catch (JsonException ex)
         {

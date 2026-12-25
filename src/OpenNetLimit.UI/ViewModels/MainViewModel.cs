@@ -935,11 +935,15 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     // Forwarded AskMode properties/events so existing XAML bindings and code-behind stay unchanged.
     public bool AskModeEnabled => AskMode.AskModeEnabled;
+    public bool AskWhenMetered => AskMode.AskWhenMetered;
+    public string? AskOnReason => AskMode.AskOnReason;
+    public bool HasAskOnReason => AskMode.HasAskOnReason;
     public IReadOnlyList<AskPrompt> AskPending => AskMode.AskPending;
     public bool HasAskPending => AskMode.HasAskPending;
     public string AskPendingDisplay => AskMode.AskPendingDisplay;
     public bool CanChangeAskMode => AskMode.CanChangeAskMode;
     public string AskModeHint => AskMode.AskModeHint;
+    public string AskWhenMeteredHint => AskMode.AskWhenMeteredHint;
 
     public event Action? AskPromptsArrived
     {
@@ -949,6 +953,9 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public async Task SetAskModeAsync(bool enabled) =>
         ShowLimitOutcome(await AskMode.SetAskModeAsync(enabled));
+
+    public async Task SetAskWhenMeteredAsync(bool on) =>
+        ShowLimitOutcome(await AskMode.SetAskWhenMeteredAsync(on));
 
     public Task<string?> AnswerAskAsync(AskAnswer answer) => AskMode.AnswerAskAsync(answer);
 

@@ -400,6 +400,7 @@ public sealed class EngineWorkerTests : IDisposable
     [InlineData("pc-limit.json", "SET_PC_LIMIT", """{"downloadBytesPerSecond":1048576}""", """{"downloadBytesPerSecond":2097152}""")]
     [InlineData("pc-limit.json", "CHANGE_PC_LIMIT", """{"uploadBytesPerSecond":1048576}""", """{"uploadBytesPerSecond":2097152}""")]
     [InlineData("ask-mode.json", "SET_ASK_MODE", """{"enabled":true}""", """{"enabled":false}""")]
+    [InlineData("ask-mode.json", "SET_ASK_MODE", """{"askWhenMetered":true}""", """{"askWhenMetered":false}""")]
     [InlineData("auto-pause.json", "SET_AUTO_PAUSE", """{"enabled":false,"processes":["game"]}""", """{"enabled":false,"processes":[]}""")]
     [InlineData("profiles.json", "ADD_PROFILE", """{"name":"Gaming"}""", """{"name":"Work"}""")]
     public async Task AChangeWhoseFileCantBeWritten_SaysItWontLast(string file, string command, string payload, string later)

@@ -709,4 +709,9 @@
   <data name="Rules_FilterAutomation" xml:space="preserve"><value>筛选规则</value></data>
   <data name="Rules_FilterCount" xml:space="preserve"><value>共 {1} 条，显示 {0} 条</value></data>
   <data name="Rules_FilterNone" xml:space="preserve"><value>没有匹配的规则。请换个筛选条件。</value></data>
+  <data name="Ask_MeteredLabel" xml:space="preserve"><value>按流量计费时也先询问</value></data>
+  <data name="Ask_MeteredHint" xml:space="preserve"><value>连接变为按流量计费时（例如手机热点），询问模式会自动开启；不再按流量计费后，会恢复到你原来的设置。</value></data>
+  <data name="Ask_MeteredTurnedOn" xml:space="preserve"><value>连接按流量计费时，询问模式会自动开启。</value></data>
+  <data name="Ask_MeteredTurnedOff" xml:space="preserve"><value>询问模式不会再自动开启。</value></data>
+  <data name="Ask_OnForMetered" xml:space="preserve"><value>询问模式已开启：当前连接按流量计费</value></data>
 </root>

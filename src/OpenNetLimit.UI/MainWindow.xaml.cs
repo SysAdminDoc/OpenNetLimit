@@ -657,6 +657,9 @@ public partial class MainWindow : Window
     private async void OnToggleAskMode(object sender, RoutedEventArgs e) =>
         await _viewModel.SetAskModeAsync(AskModeCheck.IsChecked == true);
 
+    private async void OnToggleAskWhenMetered(object sender, RoutedEventArgs e) =>
+        await _viewModel.SetAskWhenMeteredAsync(AskWhenMeteredCheck.IsChecked == true);
+
     private AskPromptWindow? _askWindow;
 
     private void OnShowAskPrompts(object sender, RoutedEventArgs e) => ShowAskPrompts(activate: true);

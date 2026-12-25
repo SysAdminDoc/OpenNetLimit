@@ -79,6 +79,9 @@ public sealed class ControlPlaneState
     /// <summary>Turns Ask mode on or off, keeps that for the next start and returns the new status.</summary>
     public Func<bool, AskStatus>? AskModeHandler { get; set; }
 
+    /// <summary>Sets whether Ask mode also comes on by itself on metered connections, keeps that and returns the new status.</summary>
+    public Func<bool, AskStatus>? AskWhenMeteredHandler { get; set; }
+
     /// <summary>
     /// Puts an answer in place (a rule, or Allow once) and returns the new status. Throws
     /// <see cref="KeyNotFoundException"/> for a prompt that's no longer waiting.

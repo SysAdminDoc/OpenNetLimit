@@ -708,4 +708,9 @@
   <data name="Rules_FilterAutomation" xml:space="preserve"><value>Filtrar reglas</value></data>
   <data name="Rules_FilterCount" xml:space="preserve"><value>{0} de {1}</value></data>
   <data name="Rules_FilterNone" xml:space="preserve"><value>Ninguna regla coincide. Prueba con otro filtro.</value></data>
+  <data name="Ask_MeteredLabel" xml:space="preserve"><value>Preguntar también con conexiones de uso medido</value></data>
+  <data name="Ask_MeteredHint" xml:space="preserve"><value>El modo de pregunta se activa solo cuando la conexión pasa a ser de uso medido, como la de un teléfono, y vuelve a como lo tenías cuando deja de serlo.</value></data>
+  <data name="Ask_MeteredTurnedOn" xml:space="preserve"><value>El modo de pregunta se activará solo con conexiones de uso medido.</value></data>
+  <data name="Ask_MeteredTurnedOff" xml:space="preserve"><value>El modo de pregunta ya no se activará solo.</value></data>
+  <data name="Ask_OnForMetered" xml:space="preserve"><value>Modo de pregunta activado: conexión de uso medido</value></data>
 </root>

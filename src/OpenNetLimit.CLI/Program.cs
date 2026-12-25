@@ -479,12 +479,33 @@ public static class Program
                 return await PutJson("/api/v1/ask", new Dictionary<string, object> { ["enabled"] = true });
             case "off":
                 return await PutJson("/api/v1/ask", new Dictionary<string, object> { ["enabled"] = false });
+            case "metered":
+                return AskWhenMeteredBody(args[1..], Console.Error) is { } metered
+                    ? await PutJson("/api/v1/ask", metered)
+                    : 1;
             case "answer":
                 return AskAnswerBody(args[1..], Console.Error) is { } body
                     ? await PostJson("/api/v1/ask/answer", body)
                     : 1;
             default:
                 return NoSuchCommand($"ask {args[0]}");
+        }
+    }
+
+    /// <summary>What <c>ask metered on|off</c> sends. Null, with why on <paramref name="error"/>, for anything else.</summary>
+    internal static Dictionary<string, object>? AskWhenMeteredBody(string[] args, TextWriter error)
+    {
+        if (CommandOptions.Parse(args, error, maxArguments: 1) is not { } options)
+            return null;
+        switch (options.Arguments.FirstOrDefault()?.ToLowerInvariant())
+        {
+            case "on":
+                return new() { ["askWhenMetered"] = true };
+            case "off":
+                return new() { ["askWhenMetered"] = false };
+            default:
+                error.WriteLine("Error: say on or off, like `onl ask metered on`.");
+                return null;
         }
     }
 
@@ -1361,6 +1382,7 @@ public static class Program
               ask                             Ask mode: on or off, and what's waiting
               ask on | ask off                Hold programs no rule names off the network
                                               until they're answered
+              ask metered on | off            Also do that by itself on a metered connection
               ask answer <id> allow|once|block|limit [--download <speed>] [--upload <speed>]
                                               Answer one: allow, block or limit adds a rule;
                                               once lets it through until it exits
