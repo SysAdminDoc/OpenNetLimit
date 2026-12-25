@@ -1150,14 +1150,14 @@
                                 </DataGrid.ContextMenu>
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="{loc:Loc Column_Program}" Binding="{Binding TargetShort}" SortMemberPath="Target" Width="1.15*" MinWidth="110" ElementStyle="{StaticResource CellProgram}"/>
-                                    <DataGridTextColumn x:Name="RuleNameColumn" Header="{loc:Loc Column_Name}" Binding="{Binding Name}" Width="0.9*" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn x:Name="RuleNameColumn" Header="{loc:Loc Column_Name}" Binding="{Binding Name}" Width="1*" ElementStyle="{StaticResource CellText}"/>
                                     <DataGridTextColumn Header="{loc:Loc Column_Action}" Binding="{Binding ActionDisplay}" Width="Auto" MinWidth="76" ElementStyle="{StaticResource CellText}"/>
                                     <DataGridTextColumn Header="{loc:Loc Column_Limit}" Binding="{Binding LimitDisplay}" Width="1.4*" ElementStyle="{StaticResource CellText}"/>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Schedule}" Binding="{Binding ScheduleDisplay}" Width="2*" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_Schedule}" Binding="{Binding ScheduleDisplay}" Width="1.95*" ElementStyle="{StaticResource CellText}"/>
                                     <DataGridTextColumn x:Name="RuleNetworkColumn" Header="{loc:Loc Column_Network}" Binding="{Binding NetworkDisplay}" Width="0.8*" ElementStyle="{StaticResource CellText}"/>
                                     <DataGridTextColumn x:Name="RuleGroupColumn" Header="{loc:Loc Column_Group}" Binding="{Binding GroupDisplay}" Width="0.7*" ElementStyle="{StaticResource CellText}"/>
                                     <DataGridTextColumn x:Name="RuleProfileColumn" Header="{loc:Loc Column_Profile}" Binding="{Binding ProfileDisplay}" Width="0.8*" MinWidth="92" ElementStyle="{StaticResource CellText}"/>
-                                    <DataGridTextColumn x:Name="RuleQuotaColumn" Header="{loc:Loc Column_Quota}" Binding="{Binding QuotaDisplay}" Width="1.55*" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn x:Name="RuleQuotaColumn" Header="{loc:Loc Column_Quota}" Binding="{Binding QuotaDisplay}" Width="1.5*" ElementStyle="{StaticResource CellText}"/>
                                     <DataGridTextColumn x:Name="RuleNoteColumn" Header="{loc:Loc Column_Note}" Binding="{Binding NoteDisplay}" Width="1.2*" ElementStyle="{StaticResource CellText}"/>
                                     <DataGridTextColumn Header="{loc:Loc Column_Matched}" Binding="{Binding MatchedDisplay}" SortMemberPath="MatchedConnections" Width="0.75*" ElementStyle="{StaticResource CellText}"/>
                                     <DataGridTextColumn x:Name="RuleStateColumn" Header="{loc:Loc Column_State}" Binding="{Binding StateDisplay}" Width="Auto" MinWidth="72" MaxWidth="190" ElementStyle="{StaticResource CellText}"/>
