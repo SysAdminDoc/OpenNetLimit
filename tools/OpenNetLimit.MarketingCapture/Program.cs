@@ -15,6 +15,7 @@ internal static class Program
     private const uint CreateNewProcessGroup = 0x00000200;
     private const uint WmClose = 0x0010;
     private const uint PwRenderFullContent = 0x00000002;
+    private const int DwmwaExtendedFrameBounds = 9;
     private const uint WaitTimeout = 0x00000102;
 
     private static readonly (string View, string FileName)[] MarketingViews =
@@ -228,7 +229,8 @@ internal static class Program
             if (!PrintWindow(window, memoryDc, PwRenderFullContent))
                 throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "PrintWindow failed.");
             using var image = Image.FromHbitmap(bitmapHandle);
-            using var bitmap = new Bitmap(image);
+            using var whole = new Bitmap(image);
+            using var bitmap = whole.Clone(WithoutBlackEdges(whole, VisibleFrame(window, rect)), whole.PixelFormat);
             var colors = new HashSet<int>();
             for (var y = 0; y < bitmap.Height; y += Math.Max(1, bitmap.Height / 28))
             {
@@ -236,7 +238,7 @@ internal static class Program
                     colors.Add(bitmap.GetPixel(x, y).ToArgb());
             }
             bitmap.Save(destination, ImageFormat.Png);
-            return (width, height, colors.Count);
+            return (bitmap.Width, bitmap.Height, colors.Count);
         }
         finally
         {
@@ -245,6 +247,56 @@ internal static class Program
             DeleteDC(memoryDc);
             ReleaseDC(window, windowDc);
         }
+    }
+
+    /// <summary>
+    /// The part of the window rect a person sees. GetWindowRect includes the invisible resize border
+    /// Windows 10 and 11 keep around a window, and PrintWindow paints that border black.
+    /// </summary>
+    private static Rectangle VisibleFrame(IntPtr window, RECT outer)
+    {
+        var whole = new Rectangle(0, 0, outer.Right - outer.Left, outer.Bottom - outer.Top);
+        if (DwmGetWindowAttribute(window, DwmwaExtendedFrameBounds, out var frame, Marshal.SizeOf<RECT>()) != 0)
+            return whole;
+        var visible = Rectangle.FromLTRB(frame.Left - outer.Left, frame.Top - outer.Top, frame.Right - outer.Left, frame.Bottom - outer.Top);
+        visible.Intersect(whole);
+        return visible.Width > 0 && visible.Height > 0 ? visible : whole;
+    }
+
+    /// <summary>
+    /// Drops up to two pixels from the left, right and bottom where the line is pure black: the thin
+    /// window border, which the screen draws gray but PrintWindow paints black. Beside the title bar
+    /// that border takes the title bar's color, so a side counts from an eighth of the way down.
+    /// No theme fills a whole edge with #000.
+    /// </summary>
+    private static Rectangle WithoutBlackEdges(Bitmap bitmap, Rectangle area)
+    {
+        bool Black(int x, int y) => (bitmap.GetPixel(x, y).ToArgb() & 0xFFFFFF) == 0;
+        bool Column(int x)
+        {
+            for (var y = area.Top + area.Height / 8; y < area.Bottom; y++)
+            {
+                if (!Black(x, y))
+                    return false;
+            }
+            return true;
+        }
+        bool Row(int y)
+        {
+            for (var x = area.Left; x < area.Right; x++)
+            {
+                if (!Black(x, y))
+                    return false;
+            }
+            return true;
+        }
+        for (var i = 0; i < 2 && area.Width > 2 && Column(area.Left); i++)
+            area = Rectangle.FromLTRB(area.Left + 1, area.Top, area.Right, area.Bottom);
+        for (var i = 0; i < 2 && area.Width > 2 && Column(area.Right - 1); i++)
+            area = Rectangle.FromLTRB(area.Left, area.Top, area.Right - 1, area.Bottom);
+        for (var i = 0; i < 2 && area.Height > 2 && Row(area.Bottom - 1); i++)
+            area = Rectangle.FromLTRB(area.Left, area.Top, area.Right, area.Bottom - 1);
+        return area;
     }
 
     private sealed record WindowInfo(IntPtr Handle, string Title);
@@ -338,6 +390,9 @@ internal static class Program
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool GetWindowRect(IntPtr window, out RECT rect);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out RECT value, int size);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern IntPtr GetWindowDC(IntPtr window);
