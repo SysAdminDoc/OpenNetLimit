@@ -215,7 +215,7 @@ public static class Program
             ? "App names/rules were included (--include-apps)."
             : "App names/paths and rules were omitted (pass --include-apps to include them).");
         foreach (var warning in result.Warnings)
-            Console.Error.WriteLine($"Note: {warning}");
+            Console.Error.WriteLine($"Note: {warning.Text}");
         foreach (var caution in result.Cautions)
             Console.Error.WriteLine($"Warning: {caution.Text}");
         return 0;

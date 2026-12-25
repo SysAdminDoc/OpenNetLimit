@@ -172,7 +172,7 @@ public sealed class DiagnoseBundleTests : IDisposable
         var result = await DiagnoseBundle.CreateAsync(zipPath, includeApps: false, Path.Combine(_tempDir, "no-data"),
             (endpoint, _) => Task.FromResult<string?>(endpoint == "/api/v1/status" ? status : null), Quiet());
 
-        Assert.DoesNotContain(result.Warnings, warning => warning.Contains("VirusTotal"));
+        Assert.DoesNotContain(result.Warnings, warning => warning.Text.Contains("VirusTotal"));
         using var zip = ZipFile.OpenRead(zipPath);
         using var manifest = JsonDocument.Parse(Read(zip, "manifest.json"));
         var listed = manifest.RootElement.GetProperty("cautions").EnumerateArray().Select(c => c.GetString()!).ToList();
@@ -520,7 +520,7 @@ public sealed class DiagnoseBundleTests : IDisposable
         Assert.NotNull(zip.GetEntry("environment.txt"));
         Assert.NotNull(zip.GetEntry("manifest.json"));
         foreach (var part in new[] { "service's entries in the event log", "Code Integrity event log", "sc qc WinDivert", "sc qc OpenNetLimit", "driver files", "Windows build", "Memory Integrity", "antivirus", "last self test" })
-            Assert.Contains(result.Warnings, w => w.Contains(part, StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(result.Warnings, w => w.Text.Contains(part, StringComparison.OrdinalIgnoreCase));
         using var manifest = JsonDocument.Parse(Read(zip, "manifest.json"));
         Assert.Equal(result.Warnings.Count, manifest.RootElement.GetProperty("warnings").GetArrayLength());
     }
@@ -536,7 +536,7 @@ public sealed class DiagnoseBundleTests : IDisposable
         using var zip = ZipFile.OpenRead(zipPath);
         Assert.Null(zip.GetEntry("last-selftest.txt"));
         Assert.Contains("onl selftest", Read(zip, "environment.txt"));
-        Assert.DoesNotContain(result.Warnings, w => w.Contains("self test", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(result.Warnings, w => w.Text.Contains("self test", StringComparison.OrdinalIgnoreCase));
     }
 
     [Theory]
@@ -574,7 +574,7 @@ public sealed class DiagnoseBundleTests : IDisposable
         Assert.Equal(["STATUS", "PC_LIMIT", "RULES"], asked);
         using var zip = ZipFile.OpenRead(result.OutputPath);
         Assert.Contains("\"activeRules\": 2", Read(zip, "service-status.json"));
-        Assert.Contains(result.Warnings, w => w.Contains("stats unavailable"));
+        Assert.Contains(result.Warnings, w => w.Text.Contains("stats unavailable"));
     }
 
     [Fact]
@@ -661,8 +661,8 @@ public sealed class DiagnoseBundleTests : IDisposable
             var env = Read(zip, "environment.txt");
             Assert.Contains("WinDivert64.sys status: present (unreadable)  signature: unreadable", env);
         }
-        Assert.Contains(resLocked.Warnings, w => w.Contains("WinDivert64.sys"));
-        Assert.DoesNotContain(resLocked.Warnings, w => w.Contains("secret-corp-folder", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(resLocked.Warnings, w => w.Text.Contains("WinDivert64.sys"));
+        Assert.DoesNotContain(resLocked.Warnings, w => w.Text.Contains("secret-corp-folder", StringComparison.OrdinalIgnoreCase));
 
         // 4. WinDivert64.sys quarantined while WinDivert.dll remains -> dll hash kept, quarantine status shown, 0 warnings.
         File.Delete(sysPath);

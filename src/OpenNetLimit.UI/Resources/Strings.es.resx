@@ -815,4 +815,22 @@
   <data name="Caution_VirusTotalKeyReadable" xml:space="preserve"><value>Cualquier cuenta de este PC puede leer la clave de VirusTotal en {0}. Guarda la clave con "onl virustotal-key set" en un terminal de administrador, luego quita la variable y reinicia el servicio.</value></data>
   <data name="Caution_VirusTotalKeyReadableSaved" xml:space="preserve"><value>Cualquier cuenta de este PC puede leer la clave de VirusTotal en {0}. El servicio usa la clave guardada e ignora esta, así que quita la variable.</value></data>
   <data name="ConnLog_RuleAskMode" xml:space="preserve"><value>Modo de pregunta</value></data>
+  <data name="DiagnoseWarning_Accounts" xml:space="preserve"><value>No se pudieron leer los nombres de las cuentas de este PC, así que búscalos en los archivos antes de compartirlos: {0}</value></data>
+  <data name="DiagnoseWarning_WindowsBuild" xml:space="preserve"><value>No se pudo leer la compilación de Windows: {0}</value></data>
+  <data name="DiagnoseWarning_MemoryIntegrity" xml:space="preserve"><value>No se pudo leer la opción Integridad de memoria: {0}</value></data>
+  <data name="DiagnoseWarning_Antivirus" xml:space="preserve"><value>No se pudieron leer los productos antivirus: {0}</value></data>
+  <data name="DiagnoseWarning_RunningServices" xml:space="preserve"><value>No se pudo saber qué servicios se están ejecutando: {0}</value></data>
+  <data name="DiagnoseWarning_ServiceState" xml:space="preserve"><value>No se pudo ejecutar sc query {0}: {1}</value></data>
+  <data name="DiagnoseWarning_ServiceConfig" xml:space="preserve"><value>No se pudo ejecutar sc qc {0}: {1}</value></data>
+  <data name="DiagnoseWarning_ServiceEvents" xml:space="preserve"><value>No se pudieron leer las entradas del servicio en el registro de eventos: {0}</value></data>
+  <data name="DiagnoseWarning_DriverBlockEvents" xml:space="preserve"><value>No se pudo leer el registro de eventos de Code Integrity: {0}</value></data>
+  <data name="DiagnoseWarning_NoAnswer" xml:space="preserve"><value>El servicio no respondió a {0}.</value></data>
+  <data name="DiagnoseWarning_ErrorAnswer" xml:space="preserve"><value>El servicio respondió a {0} con un error: {1}</value></data>
+  <data name="DiagnoseWarning_Fetch" xml:space="preserve"><value>No se pudo obtener {0}: {1}</value></data>
+  <data name="DiagnoseWarning_File" xml:space="preserve"><value>No se pudo leer {0}: {1}</value></data>
+  <data name="DiagnoseWarning_DriverFilesNotFound" xml:space="preserve"><value>No se encontraron los archivos del controlador WinDivert. Ni sc qc WinDivert ni sc qc OpenNetLimit llevaron a ellos.</value></data>
+  <data name="DiagnoseWarning_DriverFileNotFound" xml:space="preserve"><value>No se pudo leer el archivo del controlador {0}: no se encontró.</value></data>
+  <data name="DiagnoseWarning_DriverFileDenied" xml:space="preserve"><value>No se pudo leer el archivo del controlador {0}: acceso denegado.</value></data>
+  <data name="DiagnoseWarning_DriverFileLocked" xml:space="preserve"><value>No se pudo leer el archivo del controlador {0}: error de E/S o archivo bloqueado.</value></data>
+  <data name="DiagnoseWarning_SelfTest" xml:space="preserve"><value>No se pudo leer la última autoprueba: {0}</value></data>
 </root>

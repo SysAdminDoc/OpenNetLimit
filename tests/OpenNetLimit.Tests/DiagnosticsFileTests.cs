@@ -132,6 +132,28 @@ public sealed class DiagnosticsFileTests : IDisposable
     }
 
     [Fact]
+    public async Task WhatCouldntBeRead_IsSaidInTheLanguagePicked_WithNoEnglishLeft()
+    {
+        var original = LocalizationManager.CurrentCultureCode;
+        LocalizationManager.SetCulture("es", save: false);
+        try
+        {
+            // No service to answer, and no driver files to be found.
+            var outcome = await Create(NoService).CreateAsync();
+
+            Assert.Contains("El servicio no respondió a STATUS.", outcome.Warnings);
+            Assert.Contains("El servicio no respondió a RULES.", outcome.Warnings);
+            Assert.Contains(LocalizationManager.Text("DiagnoseWarning_DriverFilesNotFound"), outcome.Warnings);
+            foreach (var english in new[] { "Could not", "didn't answer", "Neither sc qc", "driver files", "/api/v1/" })
+                Assert.DoesNotContain(english, outcome.Message, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            LocalizationManager.SetCulture(original, save: false);
+        }
+    }
+
+    [Fact]
     public async Task AFolderItCantWriteTo_SaysWhyAndShowsNothing()
     {
         // A file where the folder should be.

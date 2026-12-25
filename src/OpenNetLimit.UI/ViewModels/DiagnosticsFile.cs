@@ -42,9 +42,10 @@ internal sealed class DiagnosticsFile(
             return new DiagnosticsOutcome(LocalizationManager.Format("Diagnose_Failed", ex.Message), IsError: true, []);
         }
 
-        var saved = result.Warnings.Count == 0
+        IReadOnlyList<string> warnings = [.. result.Warnings.Select(DiagnoseWarningText.For)];
+        var saved = warnings.Count == 0
             ? LocalizationManager.Format("Diagnose_Saved", result.OutputPath)
-            : LocalizationManager.Format("Diagnose_SavedWithWarnings", result.OutputPath, string.Join(" ", result.Warnings));
+            : LocalizationManager.Format("Diagnose_SavedWithWarnings", result.OutputPath, string.Join(" ", warnings));
         IReadOnlyList<string> cautions = [.. result.Cautions.Select(DiagnoseCautionText.For)];
         if (cautions.Count > 0)
             saved += " " + LocalizationManager.Format("Diagnose_Cautions", string.Join(" ", cautions));
@@ -55,9 +56,31 @@ internal sealed class DiagnosticsFile(
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException)
         {
             return new DiagnosticsOutcome($"{saved} {LocalizationManager.Format("Diagnose_CantShow", ex.Message)}",
-                IsError: true, result.Warnings, cautions);
+                IsError: true, warnings, cautions);
         }
-        return new DiagnosticsOutcome(saved, IsError: false, result.Warnings, cautions);
+        return new DiagnosticsOutcome(saved, IsError: false, warnings, cautions);
+    }
+}
+
+/// <summary>
+/// Says a part the diagnostics bundle left out in the language picked. Core hands over what kind it
+/// is, what couldn't be read and what Windows or the service said, and keeps its English for
+/// <c>onl diagnose</c>.
+/// </summary>
+internal static class DiagnoseWarningText
+{
+    public static string For(DiagnoseWarning warning)
+    {
+        var key = "DiagnoseWarning_" + warning.Kind;
+        var text = LocalizationManager.Text(key);
+        // One the app has no words for is said in the English it came with.
+        if (text == key)
+            return warning.Text;
+        // A kind that names what couldn't be read has it first, then what went wrong, which stays as it came.
+        object[] values = warning.Subject is { } subject
+            ? [subject, warning.Detail ?? string.Empty]
+            : [warning.Detail ?? string.Empty];
+        return LocalizationManager.Format(key, values);
     }
 }
 

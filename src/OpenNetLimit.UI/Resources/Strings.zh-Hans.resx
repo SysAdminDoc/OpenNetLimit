@@ -816,4 +816,22 @@
   <data name="Caution_VirusTotalKeyReadable" xml:space="preserve"><value>本机的任何账户都能读取 {0} 中的 VirusTotal 密钥。请在管理员终端中用「onl virustotal-key set」保存密钥，然后删除该变量并重启服务。</value></data>
   <data name="Caution_VirusTotalKeyReadableSaved" xml:space="preserve"><value>本机的任何账户都能读取 {0} 中的 VirusTotal 密钥。服务使用已保存的密钥并忽略此密钥，因此请删除该变量。</value></data>
   <data name="ConnLog_RuleAskMode" xml:space="preserve"><value>询问模式</value></data>
+  <data name="DiagnoseWarning_Accounts" xml:space="preserve"><value>无法读取此电脑上的账户名称，分享前请先在文件中查找这些名称：{0}</value></data>
+  <data name="DiagnoseWarning_WindowsBuild" xml:space="preserve"><value>无法读取 Windows 版本号：{0}</value></data>
+  <data name="DiagnoseWarning_MemoryIntegrity" xml:space="preserve"><value>无法读取「内存完整性」设置：{0}</value></data>
+  <data name="DiagnoseWarning_Antivirus" xml:space="preserve"><value>无法读取防病毒产品：{0}</value></data>
+  <data name="DiagnoseWarning_RunningServices" xml:space="preserve"><value>无法读取正在运行的服务：{0}</value></data>
+  <data name="DiagnoseWarning_ServiceState" xml:space="preserve"><value>无法运行 sc query {0}：{1}</value></data>
+  <data name="DiagnoseWarning_ServiceConfig" xml:space="preserve"><value>无法运行 sc qc {0}：{1}</value></data>
+  <data name="DiagnoseWarning_ServiceEvents" xml:space="preserve"><value>无法读取事件日志中该服务的条目：{0}</value></data>
+  <data name="DiagnoseWarning_DriverBlockEvents" xml:space="preserve"><value>无法读取 Code Integrity 事件日志：{0}</value></data>
+  <data name="DiagnoseWarning_NoAnswer" xml:space="preserve"><value>服务没有响应 {0}。</value></data>
+  <data name="DiagnoseWarning_ErrorAnswer" xml:space="preserve"><value>服务对 {0} 返回了错误：{1}</value></data>
+  <data name="DiagnoseWarning_Fetch" xml:space="preserve"><value>无法获取 {0}：{1}</value></data>
+  <data name="DiagnoseWarning_File" xml:space="preserve"><value>无法读取 {0}：{1}</value></data>
+  <data name="DiagnoseWarning_DriverFilesNotFound" xml:space="preserve"><value>找不到 WinDivert 驱动文件。sc qc WinDivert 和 sc qc OpenNetLimit 都没有指向它们。</value></data>
+  <data name="DiagnoseWarning_DriverFileNotFound" xml:space="preserve"><value>无法读取驱动文件 {0}：找不到文件。</value></data>
+  <data name="DiagnoseWarning_DriverFileDenied" xml:space="preserve"><value>无法读取驱动文件 {0}：访问被拒绝。</value></data>
+  <data name="DiagnoseWarning_DriverFileLocked" xml:space="preserve"><value>无法读取驱动文件 {0}：I/O 错误或文件被锁定。</value></data>
+  <data name="DiagnoseWarning_SelfTest" xml:space="preserve"><value>无法读取上次自检结果：{0}</value></data>
 </root>

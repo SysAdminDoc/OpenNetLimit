@@ -107,7 +107,7 @@ public static partial class DiagnoseBundle
         if (!string.IsNullOrEmpty(outDir))
             Directory.CreateDirectory(outDir);
 
-        var warnings = new List<string>();
+        var warnings = new List<DiagnoseWarning>();
         var cautions = new List<DiagnoseCaution>();
 
         // A file already at the path is replaced, as with any other output file.
@@ -117,7 +117,8 @@ public static partial class DiagnoseBundle
 
         var accounts = await ReadPartAsync(() => sources.Accounts(ct), ct);
         if (accounts.Value is null)
-            warnings.Add($"Could not read the names of the accounts on this PC, so look for them in the files before you share this: {RedactText(accounts.Error ?? string.Empty)}");
+            warnings.Add(LeftOut(DiagnoseWarningKind.Accounts,
+                "Could not read the names of the accounts on this PC, so look for them in the files before you share this", accounts.Error));
         var zip = new BundleZip(archive, LocalAccounts.Pattern(accounts.Value ?? []));
 
         // Read side by side, since most of these wait on a program of Windows' own.
@@ -138,12 +139,12 @@ public static partial class DiagnoseBundle
         envBuilder.AppendLine($"Made by: {Assembly.GetEntryAssembly()?.GetName().Name ?? "unknown"}");
         envBuilder.AppendLine($"Generated UTC: {DateTime.UtcNow:O}");
         envBuilder.AppendLine($"OS: {RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})");
-        envBuilder.AppendLine($"Windows build: {Show(await build, "Could not read the Windows build", warnings)}");
-        envBuilder.AppendLine($"Memory Integrity: {Show(await memoryIntegrity, "Could not read the Memory Integrity setting", warnings)}");
-        envBuilder.AppendLine($"Antivirus: {Show(await antivirus, "Could not read the antivirus products", warnings)}");
+        envBuilder.AppendLine($"Windows build: {Show(await build, DiagnoseWarningKind.WindowsBuild, "Could not read the Windows build", warnings)}");
+        envBuilder.AppendLine($"Memory Integrity: {Show(await memoryIntegrity, DiagnoseWarningKind.MemoryIntegrity, "Could not read the Memory Integrity setting", warnings)}");
+        envBuilder.AppendLine($"Antivirus: {Show(await antivirus, DiagnoseWarningKind.Antivirus, "Could not read the antivirus products", warnings)}");
         var (running, shapersError) = await shapers;
         var shaperNames = running is { Count: > 0 } ? string.Join(", ", running.Select(shaper => shaper.Shaper)) : "none running";
-        envBuilder.AppendLine($"Other traffic shapers: {Show((shaperNames, shapersError), "Could not read which services are running", warnings)}");
+        envBuilder.AppendLine($"Other traffic shapers: {Show((shaperNames, shapersError), DiagnoseWarningKind.RunningServices, "Could not read which services are running", warnings)}");
         cautions.AddRange(running ?? []);
         envBuilder.AppendLine($"Framework: {RuntimeInformation.FrameworkDescription}");
         envBuilder.AppendLine($"OPENNETLIMIT_API_URL set: {!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENNETLIMIT_API_URL"))}");
@@ -154,11 +155,11 @@ public static partial class DiagnoseBundle
         var serviceConfigText = (await serviceConfig).Value;
         var driverConfigText = (await driverConfig).Value;
         envBuilder.AppendLine($"--- Service: {ServiceName} ---");
-        envBuilder.AppendLine(RedactText(Show(await serviceState, $"Could not run sc query {ServiceName}", warnings)));
-        envBuilder.AppendLine(RedactText(Show(await serviceConfig, $"Could not run sc qc {ServiceName}", warnings)));
+        envBuilder.AppendLine(RedactText(Show(await serviceState, DiagnoseWarningKind.ServiceState, $"Could not run sc query {ServiceName}", warnings, ServiceName)));
+        envBuilder.AppendLine(RedactText(Show(await serviceConfig, DiagnoseWarningKind.ServiceConfig, $"Could not run sc qc {ServiceName}", warnings, ServiceName)));
         envBuilder.AppendLine($"--- Driver: {DriverName} ---");
-        envBuilder.AppendLine(RedactText(Show(await driverState, $"Could not run sc query {DriverName}", warnings)));
-        envBuilder.AppendLine(RedactText(Show(await driverConfig, $"Could not run sc qc {DriverName}", warnings)));
+        envBuilder.AppendLine(RedactText(Show(await driverState, DiagnoseWarningKind.ServiceState, $"Could not run sc query {DriverName}", warnings, DriverName)));
+        envBuilder.AppendLine(RedactText(Show(await driverConfig, DiagnoseWarningKind.ServiceConfig, $"Could not run sc qc {DriverName}", warnings, DriverName)));
         envBuilder.AppendLine("--- Driver files ---");
         var driverCandidates = DriverCandidatePaths(driverConfigText, serviceConfigText);
         AppendDriverFiles(envBuilder, driverCandidates.Where(File.Exists).ToList(),
@@ -170,7 +171,7 @@ public static partial class DiagnoseBundle
         // The service's warnings and errors, newest first, and what onl selftest said last.
         var eventsPart = await events;
         if (eventsPart.Error is not null)
-            warnings.Add($"Could not read the service's entries in the event log: {RedactText(eventsPart.Error)}");
+            warnings.Add(LeftOut(DiagnoseWarningKind.ServiceEvents, "Could not read the service's entries in the event log", eventsPart.Error));
         else
             zip.Write("service-events.txt", string.IsNullOrWhiteSpace(eventsPart.Value)
                 ? "The Application event log has no entries from OpenNetLimit."
@@ -179,7 +180,7 @@ public static partial class DiagnoseBundle
         // Whether Windows refused to load the driver, or would have, and which policy it was
         var blocksPart = await driverBlocks;
         if (blocksPart.Value is null)
-            warnings.Add($"Could not read the Code Integrity event log: {RedactText(blocksPart.Error ?? string.Empty)}");
+            warnings.Add(LeftOut(DiagnoseWarningKind.DriverBlockEvents, "Could not read the Code Integrity event log", blocksPart.Error));
         else
             zip.Write("driver-block-events.txt", RedactText(Capped(
                 DriverBlockEvents.Describe(DriverBlockEvents.Match(blocksPart.Value, ServiceDriverPaths(serviceConfigText))), MaxEventsText)));
@@ -205,7 +206,11 @@ public static partial class DiagnoseBundle
             if (File.Exists(localRules))
             {
                 try { rulesJson = await File.ReadAllTextAsync(localRules, ct); }
-                catch (Exception ex) { warnings.Add($"Could not read {Path.GetFileName(localRules)}: {RedactText(ex.Message)}"); }
+                catch (Exception ex)
+                {
+                    var name = Path.GetFileName(localRules);
+                    warnings.Add(LeftOut(DiagnoseWarningKind.File, $"Could not read {name}", ex.Message, name));
+                }
             }
         }
         if (rulesJson is not null)
@@ -246,7 +251,7 @@ public static partial class DiagnoseBundle
                 "The PC's name, and the names and SIDs of its accounts"
             },
             entries = zip.Entries,
-            warnings,
+            warnings = warnings.Select(warning => warning.Text).ToList(),
             cautions = cautions.Select(caution => caution.Text).ToList()
         };
         zip.Write("manifest.json", JsonSerializer.Serialize(manifest, IndentedJson));
@@ -541,7 +546,7 @@ public static partial class DiagnoseBundle
         string endpoint,
         bool includeApps,
         Func<string, CancellationToken, Task<string?>> fetchEndpoint,
-        List<string> warnings,
+        List<DiagnoseWarning> warnings,
         CancellationToken ct)
     {
         var body = await SafeFetchAsync(endpoint, fetchEndpoint, warnings, ct);
@@ -552,16 +557,26 @@ public static partial class DiagnoseBundle
     private static async Task<string?> SafeFetchAsync(
         string endpoint,
         Func<string, CancellationToken, Task<string?>> fetchEndpoint,
-        List<string> warnings,
+        List<DiagnoseWarning> warnings,
         CancellationToken ct)
     {
         try
         {
             return await fetchEndpoint(endpoint, ct);
         }
+        catch (PipeReplyException ex)
+        {
+            warnings.Add(new DiagnoseWarning(ex.Error is null ? DiagnoseWarningKind.NoAnswer : DiagnoseWarningKind.ErrorAnswer,
+                $"Could not fetch {endpoint}: {RedactText(ex.Message)}")
+            {
+                Subject = ex.Command,
+                Detail = ex.Error is null ? null : RedactText(ex.Error)
+            });
+            return null;
+        }
         catch (Exception ex)
         {
-            warnings.Add($"Could not fetch {endpoint}: {RedactText(ex.Message)}");
+            warnings.Add(LeftOut(DiagnoseWarningKind.Fetch, $"Could not fetch {endpoint}", ex.Message, endpoint));
             return null;
         }
     }
@@ -571,7 +586,7 @@ public static partial class DiagnoseBundle
         string filePath,
         string entryName,
         bool includeApps,
-        List<string> warnings,
+        List<DiagnoseWarning> warnings,
         CancellationToken ct)
     {
         if (!File.Exists(filePath))
@@ -583,7 +598,7 @@ public static partial class DiagnoseBundle
         }
         catch (Exception ex)
         {
-            warnings.Add($"Could not read {entryName}: {RedactText(ex.Message)}");
+            warnings.Add(LeftOut(DiagnoseWarningKind.File, $"Could not read {entryName}", ex.Message, entryName));
         }
     }
 
@@ -592,7 +607,7 @@ public static partial class DiagnoseBundle
         string filePath,
         string entryName,
         bool includeApps,
-        List<string> warnings,
+        List<DiagnoseWarning> warnings,
         CancellationToken ct)
     {
         if (!File.Exists(filePath))
@@ -604,7 +619,7 @@ public static partial class DiagnoseBundle
         }
         catch (Exception ex)
         {
-            warnings.Add($"Could not read {entryName}: {RedactText(ex.Message)}");
+            warnings.Add(LeftOut(DiagnoseWarningKind.File, $"Could not read {entryName}", ex.Message, entryName));
         }
     }
 
@@ -685,14 +700,22 @@ public static partial class DiagnoseBundle
     }
 
     /// <summary>A part as environment.txt shows it, or <see cref="Unreadable"/> with a warning that says why.</summary>
-    private static string Show((string? Value, string? Error) part, string failure, List<string> warnings)
+    private static string Show((string? Value, string? Error) part, DiagnoseWarningKind kind, string failure,
+        List<DiagnoseWarning> warnings, string? subject = null)
     {
         if (part.Error is not null)
         {
-            warnings.Add($"{failure}: {RedactText(part.Error)}");
+            warnings.Add(LeftOut(kind, failure, part.Error, subject));
             return Unreadable;
         }
         return string.IsNullOrWhiteSpace(part.Value) ? "(nothing reported)" : part.Value.Trim();
+    }
+
+    /// <summary>A part left out, said in English as what failed and why, with the why kept apart for the app.</summary>
+    private static DiagnoseWarning LeftOut(DiagnoseWarningKind kind, string failure, string? error, string? subject = null)
+    {
+        var detail = RedactText(error ?? string.Empty);
+        return new DiagnoseWarning(kind, $"{failure}: {detail}") { Subject = subject, Detail = detail };
     }
 
     private static string Capped(string text, int maxLength) =>
@@ -735,7 +758,7 @@ public static partial class DiagnoseBundle
 
     /// <summary>Each driver file's size, SHA-256, and Authenticode signer/expiry status, without echoing install paths.</summary>
     private static void AppendDriverFiles(StringBuilder envBuilder, List<string> files, bool anyCandidateChecked,
-        Func<string, string?> readDriverSignature, List<string> warnings)
+        Func<string, string?> readDriverSignature, List<DiagnoseWarning> warnings)
     {
         if (files.Count == 0)
         {
@@ -743,7 +766,8 @@ public static partial class DiagnoseBundle
                 ? "WinDivert64.sys status: missing (may have been quarantined by antivirus)"
                 : "WinDivert64.sys status: unknown (no driver or service path configured)");
             envBuilder.AppendLine(Unreadable);
-            warnings.Add("Could not find the WinDivert driver files. Neither sc qc WinDivert nor sc qc OpenNetLimit led to them.");
+            warnings.Add(new DiagnoseWarning(DiagnoseWarningKind.DriverFilesNotFound,
+                "Could not find the WinDivert driver files. Neither sc qc WinDivert nor sc qc OpenNetLimit led to them."));
             return;
         }
         bool hasSys = false;
@@ -770,21 +794,24 @@ public static partial class DiagnoseBundle
                 envBuilder.AppendLine($"{fileName}  {Unreadable}");
                 if (isSys)
                     envBuilder.AppendLine($"{fileName} status: missing (may have been quarantined by antivirus)");
-                warnings.Add($"Could not read the driver file {fileName}: file not found.");
+                warnings.Add(new DiagnoseWarning(DiagnoseWarningKind.DriverFileNotFound,
+                    $"Could not read the driver file {fileName}: file not found.") { Subject = fileName });
             }
             catch (UnauthorizedAccessException)
             {
                 envBuilder.AppendLine($"{fileName}  {Unreadable}");
                 if (isSys)
                     envBuilder.AppendLine($"{fileName} status: present (unreadable)  signature: unreadable");
-                warnings.Add($"Could not read the driver file {fileName}: access denied.");
+                warnings.Add(new DiagnoseWarning(DiagnoseWarningKind.DriverFileDenied,
+                    $"Could not read the driver file {fileName}: access denied.") { Subject = fileName });
             }
             catch (IOException)
             {
                 envBuilder.AppendLine($"{fileName}  {Unreadable}");
                 if (isSys)
                     envBuilder.AppendLine($"{fileName} status: present (unreadable)  signature: unreadable");
-                warnings.Add($"Could not read the driver file {fileName}: I/O error or file locked.");
+                warnings.Add(new DiagnoseWarning(DiagnoseWarningKind.DriverFileLocked,
+                    $"Could not read the driver file {fileName}: I/O error or file locked.") { Subject = fileName });
             }
         }
         if (!hasSys)
@@ -792,7 +819,7 @@ public static partial class DiagnoseBundle
     }
 
     /// <summary>The last self test's result, or null when there's none or it couldn't be read.</summary>
-    private static async Task<string?> ReadSelfTestAsync(string path, StringBuilder envBuilder, List<string> warnings, CancellationToken ct)
+    private static async Task<string?> ReadSelfTestAsync(string path, StringBuilder envBuilder, List<DiagnoseWarning> warnings, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(path) || !File.Exists(path))
         {
@@ -808,7 +835,7 @@ public static partial class DiagnoseBundle
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             envBuilder.AppendLine(Unreadable);
-            warnings.Add($"Could not read the last self test: {RedactText(ex.Message)}");
+            warnings.Add(LeftOut(DiagnoseWarningKind.SelfTest, "Could not read the last self test", ex.Message));
             return null;
         }
     }
@@ -932,10 +959,19 @@ public static partial class DiagnoseBundle
     {
         var command = PipeCommands[endpoint];
         var reply = await sendPipeCommand(command)
-            ?? throw new InvalidOperationException($"The service didn't answer {command}.");
+            ?? throw new PipeReplyException(command, error: null);
         if (PipeError(reply) is { } error)
-            throw new InvalidOperationException($"The service answered {command} with an error: {error}");
+            throw new PipeReplyException(command, error);
         return reply;
+    }
+
+    /// <summary>The service didn't answer a pipe command, or answered it with an error, which the bundle's warning names.</summary>
+    private sealed class PipeReplyException(string command, string? error) : InvalidOperationException(error is null
+        ? $"The service didn't answer {command}."
+        : $"The service answered {command} with an error: {error}")
+    {
+        public string Command { get; } = command;
+        public string? Error { get; } = error;
     }
 
     /// <summary>The text of a pipe reply that's only <c>{"error":"..."}</c>, or null for any other reply.</summary>
@@ -974,7 +1010,7 @@ public static partial class DiagnoseBundle
 public sealed record DiagnoseResult(
     string OutputPath,
     IReadOnlyList<string> Entries,
-    IReadOnlyList<string> Warnings)
+    IReadOnlyList<DiagnoseWarning> Warnings)
 {
     /// <summary>What the bundle's maker should fix or check on this PC, unlike <see cref="Warnings"/>, which name the parts left out.</summary>
     public IReadOnlyList<DiagnoseCaution> Cautions { get; init; } = [];
