@@ -64,6 +64,7 @@
 - `onl` checks who holds the service's local port before it sends an API key. While the service was stopped, another program could listen on `127.0.0.1:47719` and get the key. The service now reserves its address with Windows for the system account and administrators, and `onl` sends a key only there. Anything else gets no key and is named in the error. If you reach the API through an SSH tunnel, set `OPENNETLIMIT_API_TUNNEL=1`
 - Setup and `Install-Service.ps1` check the folders above the install folder too. An account that can rename or replace one of them could swap the whole install folder while the service is stopped, so both refuse and say which folder and which account. `C:\Program Files` and a new folder on a data drive still work
 - The diagnostics file hides every account on the PC, each one's `DOMAIN\name` and profile folder, where it only hid the PC's name and whoever made the file. People post these files in public issues
+- The charts' drawing library, SkiaSharp, is now 3.119.4, which carries newer copies of libexpat and libpng
 
 ### Fixed
 - **Set limit** opens with the limit the app has, a rule on its folder included. It opened at 0 and 0, so changing the download took the upload limit off
