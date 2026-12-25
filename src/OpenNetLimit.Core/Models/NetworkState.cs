@@ -9,8 +9,12 @@ public sealed class NetworkState : IEquatable<NetworkState>
     /// <summary>
     /// Windows counts the connection the PC's traffic goes out on as metered: a fixed or variable
     /// cost, roaming, or over its data limit. Settings sets it per network with "Metered connection".
+    /// It's also true on a network the user said counts as metered, which <see cref="MeteredByUser"/> names.
     /// </summary>
     public bool Metered { get; init; }
+
+    /// <summary>The connected network the user said counts as metered, or null when it isn't on their list.</summary>
+    public string? MeteredByUser { get; init; }
 
     /// <summary>
     /// The names of the network profiles the PC is connected to, as Settings shows them: a Wi-Fi
@@ -39,7 +43,7 @@ public sealed class NetworkState : IEquatable<NetworkState>
     }
 
     public bool Equals(NetworkState? other) =>
-        other is not null && Metered == other.Metered
+        other is not null && Metered == other.Metered && MeteredByUser == other.MeteredByUser
         && NetworkNames.Length == other.NetworkNames.Length
         && NetworkNames.Order(StringComparer.Ordinal).SequenceEqual(other.NetworkNames.Order(StringComparer.Ordinal), StringComparer.Ordinal);
 
@@ -49,6 +53,7 @@ public sealed class NetworkState : IEquatable<NetworkState>
     {
         var hash = new HashCode();
         hash.Add(Metered);
+        hash.Add(MeteredByUser);
         foreach (var name in NetworkNames.Order(StringComparer.Ordinal))
             hash.Add(name);
         return hash.ToHashCode();

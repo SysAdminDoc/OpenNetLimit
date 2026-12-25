@@ -195,6 +195,8 @@ internal static class LocalPipeTransport
                 return "ASK";
             if (path.Equals("/api/v1/auto-pause", StringComparison.OrdinalIgnoreCase))
                 return "AUTO_PAUSE";
+            if (path.Equals("/api/v1/metered-networks", StringComparison.OrdinalIgnoreCase))
+                return "METERED_NETWORKS";
             if (path.Equals("/api/v1/profiles", StringComparison.OrdinalIgnoreCase))
                 return "PROFILES";
             if (path.Equals("/api/v1/pc-limit", StringComparison.OrdinalIgnoreCase))
@@ -262,6 +264,8 @@ internal static class LocalPipeTransport
                 return $"SET_ASK_MODE {CompactJson(jsonBody)}";
             if (path.Equals("/api/v1/auto-pause", StringComparison.OrdinalIgnoreCase))
                 return $"SET_AUTO_PAUSE {CompactJson(jsonBody)}";
+            if (path.Equals("/api/v1/metered-networks", StringComparison.OrdinalIgnoreCase))
+                return $"SET_METERED_NETWORKS {CompactJson(jsonBody)}";
             if (path.Equals("/api/v1/profiles/active", StringComparison.OrdinalIgnoreCase))
                 return $"USE_PROFILE {CompactJson(jsonBody)}";
             if (path.StartsWith("/api/v1/profiles/", StringComparison.OrdinalIgnoreCase)

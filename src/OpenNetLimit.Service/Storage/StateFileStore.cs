@@ -79,6 +79,7 @@ internal sealed class StateFileStore
     public string RuleMatchesPath { get; }
     public string AutoPausePath { get; }
     public string ProfilesPath { get; }
+    public string MeteredNetworksPath { get; }
 
     public TrackedFile RulesFile { get; }
     public TrackedFile AlertsFile { get; }
@@ -108,6 +109,7 @@ internal sealed class StateFileStore
         RuleMatchesPath = Path.Combine(dataDir, "rule-matches.json");
         AutoPausePath = Path.Combine(dataDir, "auto-pause.json");
         ProfilesPath = Path.Combine(dataDir, "profiles.json");
+        MeteredNetworksPath = Path.Combine(dataDir, "metered-networks.json");
     }
 
     public void EnsureDataDirectory()
@@ -480,6 +482,48 @@ internal sealed class StateFileStore
             {
                 _logger.LogError(ex, "Failed to save profiles to {Path}", ProfilesPath);
                 SaveFailed("profiles", ProfilesPath, "Profile changes are active but weren't saved, so a restart will lose them", ex.Message);
+            }
+        }
+        return normalized;
+    }
+
+    /// <summary>The networks that count as metered because the user said so. The log leaves out their names, which can say where the PC is.</summary>
+    public MeteredNetworks LoadMeteredNetworks()
+    {
+        if (!File.Exists(MeteredNetworksPath))
+            return new MeteredNetworks();
+        try
+        {
+            var networks = MeteredNetworks.Parse(ReadAllTextWithSharingRetry(MeteredNetworksPath));
+            _logger.LogInformation("{Count} networks count as metered because the user said so", networks.Names.Count);
+            return networks;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            _logger.LogError(ex, "Failed to load the networks that count as metered from {Path}; going by Windows alone", MeteredNetworksPath);
+            RecordLastError("metered-networks", $"Failed to load the networks you set as metered, so only what Windows says counts until they're set again: {ex.Message}");
+            return new MeteredNetworks();
+        }
+    }
+
+    public MeteredNetworks SaveMeteredNetworks(MeteredNetworks networks, Action<MeteredNetworks> applyInMemory)
+    {
+        var normalized = networks.Normalized();
+        lock (_saveLock)
+        {
+            applyInMemory(normalized);
+            var temp = MeteredNetworksPath + ".tmp";
+            try
+            {
+                File.WriteAllText(temp, JsonSerializer.Serialize(normalized, PcLimitJson));
+                File.Move(temp, MeteredNetworksPath, overwrite: true);
+                SaveWorked("metered-networks");
+                _logger.LogInformation("Saved {Count} networks that count as metered to {Path}", normalized.Names.Count, MeteredNetworksPath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogError(ex, "Failed to save the networks that count as metered to {Path}", MeteredNetworksPath);
+                SaveFailed("metered-networks", MeteredNetworksPath, "The networks that count as metered changed but weren't saved, so a restart will lose that", ex.Message);
             }
         }
         return normalized;

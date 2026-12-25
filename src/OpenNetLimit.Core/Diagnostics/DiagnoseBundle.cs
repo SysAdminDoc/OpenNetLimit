@@ -71,7 +71,7 @@ public static partial class DiagnoseBundle
     /// </summary>
     private static readonly HashSet<string> NetworkNameKeys = new(StringComparer.OrdinalIgnoreCase)
     {
-        "networkNames", "networkName"
+        "networkNames", "networkName", "meteredByUser"
     };
 
     /// <summary>Comments and trailing commas are allowed, as in the files people edit by hand.</summary>

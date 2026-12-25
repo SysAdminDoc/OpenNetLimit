@@ -112,6 +112,18 @@ public sealed class CliEngineControlTests
         Assert.Contains("docs/enterprise-driver-deployment.md#", _error.ToString());
     }
 
+    [Fact]
+    public void Status_OnANetworkTheUserSetAsMetered_SaysTheUserSetIt()
+    {
+        Cli.NoteMeteredByUser("""{"network":{"metered":true,"networkNames":["Home WiFi"]}}""", _error);
+        Cli.NoteMeteredByUser("""{"network":null}""", _error);
+        Assert.Empty(_error.ToString());
+
+        Cli.NoteMeteredByUser("""{"network":{"metered":true,"meteredByUser":"Home WiFi","networkNames":["Home WiFi"]}}""", _error);
+
+        Assert.StartsWith("Note: 'Home WiFi' counts as metered because you set it.", _error.ToString());
+    }
+
     [Theory]
     [InlineData("""{"running":true,"driverBlockWarnedAt":null}""")]
     [InlineData("""{"running":false,"driverBlockWarnedAt":"2026-12-20T08:00:00Z"}""")]

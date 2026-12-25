@@ -553,6 +553,35 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         return null;
     }
 
+    /// <summary>The networks set as metered, or null when the service doesn't say, like one from before they could be.</summary>
+    public async Task<MeteredNetworks?> GetMeteredNetworksAsync() =>
+        MeteredNetworksIn(await _client.SendCommandAsync("METERED_NETWORKS"));
+
+    public async Task SaveMeteredNetworksAsync(MeteredNetworks networks)
+    {
+        var reply = await _client.SendCommandAsync($"SET_METERED_NETWORKS {JsonSerializer.Serialize(networks, JsonOptions)}");
+        if (reply is null)
+            ShowError(LocalizationManager.Text("Engine_ConnectionLost"));
+        else if (MeteredNetworksIn(reply) is null)
+            ShowError(RulesViewModel.ErrorOf(reply) ?? LocalizationManager.Text("Settings_InvalidServiceResponse"));
+        else
+            ShowIfNotSaved(reply);
+    }
+
+    private static MeteredNetworks? MeteredNetworksIn(string? reply)
+    {
+        if (reply is null || RulesViewModel.ErrorOf(reply) is not null)
+            return null;
+        try
+        {
+            return MeteredNetworks.Parse(reply);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>How long the service keeps history, which Settings shows and changes.</summary>
     internal HistoryRetentionEditor HistorySettings { get; }
 
@@ -821,6 +850,10 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     /// <summary>The network the service last said the PC is on. Null until it has said.</summary>
     public NetworkState? CurrentNetwork => _engineStatus?.Network;
+
+    /// <summary>Which network counts as metered because the user said so. Null when none does.</summary>
+    public string? MeteredReason => CurrentNetwork?.MeteredByUser is { } name ? LocalizationManager.Format("Status_MeteredByUser", name) : null;
+    public bool HasMeteredReason => MeteredReason is not null;
     public bool CanControlEngine => IsAdmin && (_client.State == ConnectionState.Connected || MarketingCapture.IsEnabled) && !_engineCommandRunning;
     public string PauseResumeDisplay => LocalizationManager.Text(IsPaused ? "Action_Resume" : "Action_Pause");
     public string PauseResumeTooltip => IsAdmin
@@ -970,6 +1003,11 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             EngineStateChanged?.Invoke();
         }
         OnPropertyChanged(nameof(CanControlEngine));
+        if (previous?.Network?.MeteredByUser != status?.Network?.MeteredByUser)
+        {
+            OnPropertyChanged(nameof(MeteredReason));
+            OnPropertyChanged(nameof(HasMeteredReason));
+        }
         if (previous?.DriverBlockWarnedAt != status?.DriverBlockWarnedAt)
             OnDriverWarningChanged();
         if (status is not null && status.ChangesRefused != _changesRefused)
@@ -1885,6 +1923,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         UpdateRulesAccess();
         RulesViewModel.Relocalize();
         OnPropertyChanged(nameof(ProfileReason));
+        OnPropertyChanged(nameof(MeteredReason));
         PermissionDisplay = IsAdmin
             ? LocalizationManager.Text("Mode_Administrator")
             : LocalizationManager.Text("Mode_ReadOnly");

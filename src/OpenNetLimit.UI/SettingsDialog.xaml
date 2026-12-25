@@ -72,6 +72,22 @@
 
                 <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
                     <StackPanel>
+                        <TextBlock Text="{loc:Loc Settings_SectionMetered}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
+                        <TextBlock Text="{loc:Loc Profile_TriggersNetworks}" Style="{StaticResource FieldLabel}"/>
+                        <!-- One name per line: a Wi-Fi name can hold a comma, so commas don't split names. -->
+                        <TextBox x:Name="MeteredNetworksBox" Height="56"
+                                 AcceptsReturn="True" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                                 ToolTipService.ShowOnDisabled="True"
+                                 AutomationProperties.Name="{loc:Loc Profile_TriggersNetworks}"
+                                 AutomationProperties.HelpText="{loc:Loc Settings_MeteredHint}"/>
+                        <Button x:Name="AddMeteredButton" Content="{loc:Loc Settings_MeteredAdd}" Style="{StaticResource CompactButton}"
+                                HorizontalAlignment="Left" Margin="0,6,0,0" Click="OnAddMetered" ToolTipService.ShowOnDisabled="True"/>
+                        <TextBlock x:Name="MeteredHintText" Text="{loc:Loc Settings_MeteredHint}" Style="{StaticResource FieldHint}"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                    <StackPanel>
                         <TextBlock Text="{loc:Loc Settings_RetentionLabel}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
                         <DockPanel Margin="0,0,0,8">
                             <ComboBox x:Name="HourlyKeptCombo" DockPanel.Dock="Right" Width="160" ToolTipService.ShowOnDisabled="True"

@@ -2,6 +2,7 @@ using System.Windows;
 using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.UI.Services;
+using OpenNetLimit.UI.ViewModels;
 
 namespace OpenNetLimit.UI;
 
@@ -14,12 +15,18 @@ public partial class SettingsDialog : Window
     /// <summary>What was picked for how long history is kept, or null when it's as it was.</summary>
     public HistoryRetentionChange? ResultHistoryChange { get; private set; }
 
+    /// <summary>The networks to count as metered from now on, or null when the list is as it was.</summary>
+    public MeteredNetworks? ResultMeteredNetworks { get; private set; }
+
     private static readonly int[] HourlyChoices = [30, 60, 90, 180, 365];
     private static readonly int[] DailyChoices = [90, 180, 365, 730, HistoryRetention.Keep];
 
     private readonly bool _canEditAutoPause;
     private readonly HistoryRetention? _editedHistory;
+    private readonly MeteredNetworks? _editedMetered;
+    private readonly NetworkState? _network;
 
+    /// <param name="meteredNetworks">The networks set as metered, or null when the service doesn't say.</param>
     public SettingsDialog(
         UiPreferencesData preferences,
         bool startMinimized,
@@ -27,7 +34,9 @@ public partial class SettingsDialog : Window
         AutoPauseConfig? autoPauseConfig = null,
         bool canEditAutoPause = false,
         HistoryRetentionStatus? history = null,
-        bool canEditHistory = false)
+        bool canEditHistory = false,
+        MeteredNetworks? meteredNetworks = null,
+        bool canEditMetered = false)
     {
         LocalizationManager.ApplyFlowDirection(this);
         InitializeComponent();
@@ -69,7 +78,32 @@ public partial class SettingsDialog : Window
         if (_editedHistory is null)
             HistoryHintText.Text = LocalizationManager.Text("Settings_AutoPauseReadOnly");
 
+        MeteredNetworksBox.Text = string.Join(Environment.NewLine, meteredNetworks?.Names ?? []);
+        if (canEditMetered)
+            _editedMetered = meteredNetworks;
+        _network = diagnostics?.Network;
+        MeteredNetworksBox.IsEnabled = _editedMetered is not null;
+        AddMeteredButton.IsEnabled = _editedMetered is not null && _network is { NetworkNames.Length: > 0 };
+        AddMeteredButton.ToolTip = AddMeteredButton.IsEnabled
+            ? string.Join(", ", _network!.NetworkNames)
+            : LocalizationManager.Text(_editedMetered is null ? "Settings_AutoPauseReadOnly" : "RuleEditor_AddNetworkDisabledHint");
+        if (_editedMetered is null)
+            MeteredHintText.Text = LocalizationManager.Text("Settings_AutoPauseReadOnly");
+
         PopulateIntegrationStatus(diagnostics);
+    }
+
+    /// <summary>Adds the networks the PC is on, as the service last read them, to the list.</summary>
+    private void OnAddMetered(object sender, RoutedEventArgs e)
+    {
+        if (_network is not null)
+            MeteredNetworksBox.Text = RuleDraft.AddNetworks(MeteredNetworksBox.Text, _network.NetworkNames);
+    }
+
+    internal MeteredNetworks? PickedMeteredNetworks()
+    {
+        var typed = new MeteredNetworks { Names = [.. RuleDraft.NetworkLines(MeteredNetworksBox.Text)] };
+        return _editedMetered is null || typed.Names.SequenceEqual(_editedMetered.Names) ? null : typed;
     }
 
     internal sealed record TextSizeChoice(int Percent)
@@ -190,6 +224,7 @@ public partial class SettingsDialog : Window
             };
         }
         ResultHistoryChange = PickedHistoryChange();
+        ResultMeteredNetworks = PickedMeteredNetworks();
         DialogResult = true;
     }
 }

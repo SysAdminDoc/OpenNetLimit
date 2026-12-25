@@ -290,7 +290,7 @@
   <data name="RuleEditor_ScheduleHint" xml:space="preserve"><value>Horas en formato de 24 horas, como 09:00. Sin horas se aplica todo el día, y sin días marcados, todos los días. Las horas después de medianoche cuentan para el día en que empieza el horario.</value></data>
   <data name="RuleEditor_DaysLabel" xml:space="preserve"><value>Días</value></data>
   <data name="RuleEditor_MeteredOnly" xml:space="preserve"><value>Solo con una conexión de uso medido</value></data>
-  <data name="RuleEditor_MeteredHint" xml:space="preserve"><value>De uso medido quiere decir que la red tiene activada "Conexión de uso medido" en la Configuración de Windows, o que es un plan de datos con costo, o itinerancia.</value></data>
+  <data name="RuleEditor_MeteredHint" xml:space="preserve"><value>De uso medido quiere decir que la red tiene activada "Conexión de uso medido" en la Configuración de Windows, o que es un plan de datos con costo, o itinerancia. También puedes marcar una red como de uso medido en la Configuración de esta app.</value></data>
   <data name="RuleEditor_NetworksLabel" xml:space="preserve"><value>Solo en estas redes</value></data>
   <data name="RuleEditor_AddNetwork" xml:space="preserve"><value>Agregar la red actual</value></data>
   <data name="RuleEditor_NetworkHint" xml:space="preserve"><value>Un nombre por línea, tal como lo muestra Windows. Déjalo vacío para cualquier red. Fuera de estas redes la regla espera.</value></data>
@@ -774,4 +774,8 @@
   <data name="History_Split" xml:space="preserve"><value>Internet: {0}. Red local: {1}.</value></data>
   <data name="History_SplitWithOlder" xml:space="preserve"><value>Internet: {0}. Red local: {1}. Anterior, sin separar: {2}.</value></data>
   <data name="History_NotSplit" xml:space="preserve"><value>Internet y red local juntos: {0}. El tráfico anterior no está separado.</value></data>
+  <data name="Settings_SectionMetered" xml:space="preserve"><value>Redes de uso medido</value></data>
+  <data name="Settings_MeteredAdd" xml:space="preserve"><value>Tratar esta red como de uso medido</value></data>
+  <data name="Settings_MeteredHint" xml:space="preserve"><value>Las reglas para conexiones de uso medido y el modo de pregunta tratan estas redes como de uso medido aunque Windows no lo haga. Quita una línea para volver a lo que diga Windows.</value></data>
+  <data name="Status_MeteredByUser" xml:space="preserve"><value>{0} cuenta como de uso medido porque tú lo indicaste</value></data>
 </root>

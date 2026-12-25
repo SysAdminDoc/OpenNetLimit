@@ -66,6 +66,39 @@ public sealed class NetworkWatcherTests : IDisposable
     }
 
     [Fact]
+    public async Task ANetworkTheUserSetAsMetered_TurnsMeteredRulesAndAskModeOn_ThroughARestart()
+    {
+        var gate = new AskGate();
+        gate.SetAskWhenMetered(true);
+        var network = new FakeNetworkWatcher(HomeWifi);
+        _rules.AddRule(new BandwidthRule { ProcessName = "steam", MeteredOnly = true, DownloadBytesPerSecond = 65_536 });
+        _flows.RegisterFlow(Flow(), 200, "steam", @"C:\Steam\steam.exe");
+        var seen = new List<(bool Limit, bool Ask, string? SetByUser)>();
+        void See(EngineWorker worker) =>
+            seen.Add((_limiter.HasLimit(200), gate.Enabled, worker.GetDiagnosticInfo().Network?.MeteredByUser));
+        using (var worker = CreateWorker(network, gate))
+        {
+            await worker.StartAsync(CancellationToken.None);
+            See(worker);
+            _controlPlane.MeteredNetworksHandler!(MeteredNetworks.Parse("""{"names": [" home wifi "]}"""));
+            See(worker);
+            network.Set(new NetworkState { NetworkNames = ["Network 2"] });
+            See(worker);
+            await worker.StopAsync(CancellationToken.None);
+        }
+
+        network.Set(HomeWifi);
+        using var restarted = CreateWorker(network, gate);
+        await restarted.StartAsync(CancellationToken.None);
+        See(restarted);
+        _controlPlane.MeteredNetworksHandler!(new MeteredNetworks());
+        See(restarted);
+        await restarted.StopAsync(CancellationToken.None);
+
+        Assert.Equal([(false, false, null), (true, true, "home wifi"), (false, false, null), (true, true, "home wifi"), (false, false, null)], seen);
+    }
+
+    [Fact]
     public async Task ARuleOnANamedNetwork_FollowsThatNetworkWhateverTheCase()
     {
         var network = new FakeNetworkWatcher(Hotspot);

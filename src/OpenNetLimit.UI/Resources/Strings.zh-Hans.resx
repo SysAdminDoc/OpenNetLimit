@@ -280,7 +280,7 @@
   <data name="RuleEditor_ScheduleHint" xml:space="preserve"><value>24 小时制时间，如 09:00。不填时段则全天生效，不勾选星期则每天都生效。午夜之后的时段算作开始那天的。</value></data>
   <data name="RuleEditor_DaysLabel" xml:space="preserve"><value>星期</value></data>
   <data name="RuleEditor_MeteredOnly" xml:space="preserve"><value>仅在按流量计费的连接上生效</value></data>
-  <data name="RuleEditor_MeteredHint" xml:space="preserve"><value>按流量计费指在 Windows 设置中为该网络打开了「按流量计费的连接」，或是有费用的数据套餐，或处于漫游。</value></data>
+  <data name="RuleEditor_MeteredHint" xml:space="preserve"><value>按流量计费指在 Windows 设置中为该网络打开了「按流量计费的连接」，或是有费用的数据套餐，或处于漫游。你也可以在本应用的设置中将网络设为按流量计费。</value></data>
   <data name="RuleEditor_NetworksLabel" xml:space="preserve"><value>仅在这些网络上生效</value></data>
   <data name="RuleEditor_AddNetwork" xml:space="preserve"><value>添加当前网络</value></data>
   <data name="RuleEditor_NetworkHint" xml:space="preserve"><value>每行一个名称，与 Windows 中显示的一致。留空表示任意网络。离开这些网络时规则暂停。</value></data>
@@ -775,4 +775,8 @@
   <data name="History_Split" xml:space="preserve"><value>互联网：{0}。局域网：{1}。</value></data>
   <data name="History_SplitWithOlder" xml:space="preserve"><value>互联网：{0}。局域网：{1}。较早的流量未区分：{2}。</value></data>
   <data name="History_NotSplit" xml:space="preserve"><value>互联网与局域网合计：{0}。较早的流量未区分。</value></data>
+  <data name="Settings_SectionMetered" xml:space="preserve"><value>按流量计费的网络</value></data>
+  <data name="Settings_MeteredAdd" xml:space="preserve"><value>将此网络视为按流量计费</value></data>
+  <data name="Settings_MeteredHint" xml:space="preserve"><value>即使 Windows 不这样认为，仅限按流量计费连接的规则和询问模式也会把这些网络视为按流量计费。删除一行即可恢复以 Windows 的判断为准。</value></data>
+  <data name="Status_MeteredByUser" xml:space="preserve"><value>「{0}」按流量计费：由你设置</value></data>
 </root>

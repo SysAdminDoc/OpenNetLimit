@@ -74,6 +74,7 @@ public sealed class RestApiRouter
              path.Equals("/api/v1/pc-limit", StringComparison.OrdinalIgnoreCase) ||
              path.Equals("/api/v1/history", StringComparison.OrdinalIgnoreCase) ||
              path.Equals("/api/v1/auto-pause", StringComparison.OrdinalIgnoreCase) ||
+             path.Equals("/api/v1/metered-networks", StringComparison.OrdinalIgnoreCase) ||
              path.StartsWith("/api/v1/profiles", StringComparison.OrdinalIgnoreCase)))
             return RestApiResponse.Error(503, refused, JsonOptions);
 
@@ -130,6 +131,10 @@ public sealed class RestApiRouter
                 RestApiResponse.Json(200, _controlPlane.GetAutoPauseConfig(), JsonOptions),
             "/api/v1/auto-pause" when method == "PUT" =>
                 await SetAutoPauseAsync(request.Body),
+            "/api/v1/metered-networks" when method == "GET" =>
+                RestApiResponse.Json(200, _controlPlane.GetMeteredNetworks(), JsonOptions),
+            "/api/v1/metered-networks" when method == "PUT" =>
+                SetMeteredNetworks(request.Body),
             "/api/v1/profiles" when method == "GET" =>
                 RestApiResponse.Json(200, _controlPlane.GetProfiles(), JsonOptions),
             "/api/v1/profiles" when method == "POST" =>
@@ -274,6 +279,20 @@ public sealed class RestApiRouter
             return RestApiResponse.Error(400, error ?? "invalid auto-pause configuration", JsonOptions);
         var saved = await set(config);
         return RestApiResponse.Json(200, saved, JsonOptions);
+    }
+
+    private RestApiResponse SetMeteredNetworks(string body)
+    {
+        if (_controlPlane.MeteredNetworksHandler is not { } set)
+            return RestApiResponse.Error(503, "engine control unavailable", JsonOptions);
+        try
+        {
+            return RestApiResponse.Json(200, set(MeteredNetworks.Parse(body)), JsonOptions);
+        }
+        catch (ArgumentException ex)
+        {
+            return RestApiResponse.Error(400, ex.Message, JsonOptions);
+        }
     }
 
     private sealed record ProfileNameBody(string? Name, bool? Automatic = null);

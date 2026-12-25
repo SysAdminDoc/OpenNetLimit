@@ -54,7 +54,7 @@ public sealed class ProfileTriggers
         }.Normalized();
     }
 
-    private static List<string> NormalizeNetworks(IEnumerable<string>? names) =>
+    internal static List<string> NormalizeNetworks(IEnumerable<string>? names) =>
         [.. (names ?? []).Where(name => !string.IsNullOrWhiteSpace(name)).Select(name => name.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxEntries)];
 

@@ -672,7 +672,8 @@ public class PipeServer
     private static readonly HashSet<string> RuleChanges = new(StringComparer.OrdinalIgnoreCase)
     {
         "ADD_RULE", "REMOVE_RULE", "UPDATE_RULE", "IMPORT_RULES", "ADD_ALERT_RULE", "UPDATE_ALERT_RULE", "REMOVE_ALERT_RULE",
-        "SET_PC_LIMIT", "CHANGE_PC_LIMIT", "SET_AUTO_PAUSE", "ADD_PROFILE", "USE_PROFILE", "DELETE_PROFILE", "SET_PROFILE_TRIGGERS", "SET_HISTORY"
+        "SET_PC_LIMIT", "CHANGE_PC_LIMIT", "SET_AUTO_PAUSE", "ADD_PROFILE", "USE_PROFILE", "DELETE_PROFILE", "SET_PROFILE_TRIGGERS", "SET_HISTORY",
+        "SET_METERED_NETWORKS"
     };
 
     internal async Task<string> ProcessCommandAsync(string action, string payload, CancellationToken ct)
@@ -734,6 +735,8 @@ public class PipeServer
             "ASK_ANSWER" => Task.FromResult(AnswerAsk(payload)),
             "AUTO_PAUSE" => Task.FromResult(JsonSerializer.Serialize(_controlPlane.GetAutoPauseConfig(), JsonOptions)),
             "SET_AUTO_PAUSE" => SetAutoPause(payload),
+            "METERED_NETWORKS" => Task.FromResult(JsonSerializer.Serialize(_controlPlane.GetMeteredNetworks(), JsonOptions)),
+            "SET_METERED_NETWORKS" => Task.FromResult(SetMeteredNetworks(payload)),
             "PROFILES" => Task.FromResult(JsonSerializer.Serialize(_controlPlane.GetProfiles(), JsonOptions)),
             "ADD_PROFILE" => Task.FromResult(HandleProfileMutation(payload, _controlPlane.ProfileCreateHandler)),
             "USE_PROFILE" => Task.FromResult(UseProfile(payload)),
@@ -959,6 +962,20 @@ public class PipeServer
             return ErrorResponse(error ?? "invalid auto-pause configuration");
         var saved = await set(config);
         return JsonSerializer.Serialize(saved, JsonOptions);
+    }
+
+    private string SetMeteredNetworks(string payload)
+    {
+        if (_controlPlane.MeteredNetworksHandler is not { } set)
+            return ErrorResponse("engine control unavailable");
+        try
+        {
+            return JsonSerializer.Serialize(set(MeteredNetworks.Parse(payload)), JsonOptions);
+        }
+        catch (ArgumentException ex)
+        {
+            return ErrorResponse(ex.Message);
+        }
     }
 
     private string SetPcLimit(string payload)

@@ -86,7 +86,9 @@ public partial class App : System.Windows.Application
                         autoPauseConfig: MarketingFixtures.AutoPauseFixture,
                         canEditAutoPause: true,
                         history: MarketingFixtures.HistoryRetentionFixture,
-                        canEditHistory: true).Show();
+                        canEditHistory: true,
+                        meteredNetworks: MarketingFixtures.MeteredNetworksFixture,
+                        canEditMetered: true).Show();
                     return;
                 case "rule-editor":
                     new RuleEditorDialog(

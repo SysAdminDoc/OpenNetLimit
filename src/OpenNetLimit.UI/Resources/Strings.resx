@@ -290,7 +290,7 @@
   <data name="RuleEditor_ScheduleHint" xml:space="preserve"><value>24-hour times, like 09:00. No hours means all day, and no days checked means every day. Hours past midnight belong to the day they start on.</value></data>
   <data name="RuleEditor_DaysLabel" xml:space="preserve"><value>Days</value></data>
   <data name="RuleEditor_MeteredOnly" xml:space="preserve"><value>Only on a metered connection</value></data>
-  <data name="RuleEditor_MeteredHint" xml:space="preserve"><value>Metered means "Metered connection" is turned on for the network in Windows Settings, or it's a data plan with a cost, or roaming.</value></data>
+  <data name="RuleEditor_MeteredHint" xml:space="preserve"><value>Metered means "Metered connection" is turned on for the network in Windows Settings, or it's a data plan with a cost, or roaming. You can also set a network as metered in this app's Settings.</value></data>
   <data name="RuleEditor_NetworksLabel" xml:space="preserve"><value>Only on these networks</value></data>
   <data name="RuleEditor_AddNetwork" xml:space="preserve"><value>Add current network</value></data>
   <data name="RuleEditor_NetworkHint" xml:space="preserve"><value>One name per line, as Windows shows it. Leave it empty for any network. Away from these networks the rule waits.</value></data>
@@ -774,4 +774,8 @@
   <data name="History_Split" xml:space="preserve"><value>Internet: {0}. Local network: {1}.</value></data>
   <data name="History_SplitWithOlder" xml:space="preserve"><value>Internet: {0}. Local network: {1}. Older, not split: {2}.</value></data>
   <data name="History_NotSplit" xml:space="preserve"><value>Internet and local network together: {0}. Older traffic isn't split.</value></data>
+  <data name="Settings_SectionMetered" xml:space="preserve"><value>Metered networks</value></data>
+  <data name="Settings_MeteredAdd" xml:space="preserve"><value>Treat this network as metered</value></data>
+  <data name="Settings_MeteredHint" xml:space="preserve"><value>Metered-only rules and Ask mode treat these networks as metered even if Windows doesn't. Take a line out to go by Windows again.</value></data>
+  <data name="Status_MeteredByUser" xml:space="preserve"><value>{0} counts as metered because you set it</value></data>
 </root>

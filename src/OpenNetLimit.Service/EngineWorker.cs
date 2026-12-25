@@ -51,6 +51,7 @@ public class EngineWorker : BackgroundService
     private bool _prerequisitesMet;
     private readonly CancellationTokenSource _shutdown = new();
     private volatile WholePcLimit _pcLimit = WholePcLimit.Off;
+    private volatile MeteredNetworks _meteredNetworks = new();
 
     /// <summary>Answers to Ask mode prompts, one at a time.</summary>
     private readonly object _askAnswerLock = new();
@@ -225,6 +226,8 @@ public class EngineWorker : BackgroundService
         _controlPlane.ProfileAutomaticHandler = UseAutomaticProfile;
         _controlPlane.ProfileTriggersHandler = SetProfileTriggers;
         _controlPlane.ProfileChoiceProvider = () => _profileChoice;
+        _controlPlane.MeteredNetworksProvider = () => _meteredNetworks;
+        _controlPlane.MeteredNetworksHandler = SetMeteredNetworks;
         return base.StartAsync(cancellationToken);
     }
 
@@ -342,11 +345,12 @@ public class EngineWorker : BackgroundService
             _serviceHosts.Changed += OnServicesChanged;
         if (_families is not null)
             _families.Changed += OnFamiliesChanged;
+        _meteredNetworks = _stateStore.LoadMeteredNetworks();
         if (_network is not null)
         {
             // Subscribed before the first read is handed over, so a change in between isn't missed.
             _network.Changed += OnNetworkChanged;
-            _ruleEngine.Network = _network.Current;
+            _ruleEngine.Network = CurrentNetwork;
         }
         if (_ruleEngine is RuleEngine concreteEngine)
         {
@@ -458,21 +462,35 @@ public class EngineWorker : BackgroundService
         }
     }
 
+    /// <summary>The network as Windows reports it, metered as well when the user said it is.</summary>
+    private NetworkState? CurrentNetwork => _meteredNetworks.ApplyTo(_network?.Current);
+
+    private MeteredNetworks SetMeteredNetworks(MeteredNetworks networks)
+    {
+        var saved = _stateStore.SaveMeteredNetworks(networks, normalized => _meteredNetworks = normalized);
+        OnNetworkChanged();
+        return saved;
+    }
+
     /// <summary>
-    /// The PC joined or left a network, or the connection's cost changed. Rules that follow the
-    /// network go on or off to match. The log leaves out the networks' names, which can say where
-    /// the PC is.
+    /// The PC joined or left a network, the connection's cost changed, or the user changed which
+    /// networks count as metered. Rules that follow the network go on or off to match. The log
+    /// leaves out the networks' names, which can say where the PC is.
     /// </summary>
     private void OnNetworkChanged()
     {
         try
         {
-            var network = _network?.Current;
-            _ruleEngine.Network = network;
+            NetworkState? network;
             lock (_profilesLock)
+            {
+                // Read with the lock held, so of two changes at once the later one stays.
+                network = CurrentNetwork;
+                _ruleEngine.Network = network;
                 ApplyProfile();
-            _logger.LogInformation("The network changed: {Count} connected, metered {Metered}",
-                network?.NetworkNames.Length ?? 0, network?.Metered);
+            }
+            _logger.LogInformation("The network changed: {Count} connected, metered {Metered}, set by the user {ByUser}",
+                network?.NetworkNames.Length ?? 0, network?.Metered, network?.MeteredByUser is not null);
             UpdateAskMetered();
             _reconciler?.ReconcileAfterRuleChange();
             SaveQuotas(onlyWhenDue: true);
@@ -696,7 +714,7 @@ public class EngineWorker : BackgroundService
             return;
         lock (_askMeteredLock)
         {
-            if (_network?.Current is not { } network)
+            if (CurrentNetwork is not { } network)
                 return;
             bool before = _askGate.Enabled;
             _askGate.SetMetered(network.Metered && _stateStore.AskModeRefusal is null);

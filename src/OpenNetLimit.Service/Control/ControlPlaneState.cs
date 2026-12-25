@@ -92,6 +92,10 @@ public sealed class ControlPlaneState
     public Func<AutoPauseConfig>? AutoPauseProvider { get; set; }
     public Func<AutoPauseConfig, Task<AutoPauseConfig>>? AutoPauseHandler { get; set; }
 
+    /// <summary>Gets or replaces the networks that count as metered because the user said so.</summary>
+    public Func<MeteredNetworks>? MeteredNetworksProvider { get; set; }
+    public Func<MeteredNetworks, MeteredNetworks>? MeteredNetworksHandler { get; set; }
+
     /// <summary>Gets, creates, switches, or deletes named rule profiles.</summary>
     public Func<ProfilesSnapshot>? ProfilesProvider { get; set; }
     public Func<string, ProfilesSnapshot>? ProfileCreateHandler { get; set; }
@@ -149,6 +153,8 @@ public sealed class ControlPlaneState
     }
 
     public AutoPauseConfig GetAutoPauseConfig() => AutoPauseProvider?.Invoke() ?? new AutoPauseConfig();
+
+    public MeteredNetworks GetMeteredNetworks() => MeteredNetworksProvider?.Invoke() ?? new MeteredNetworks();
 
     public ProfilesSnapshot GetProfiles() => ProfilesProvider?.Invoke() ?? new ProfilesSnapshot
     {

@@ -57,6 +57,7 @@ public static class Program
                 "pause" => await PauseEngine(args[1..]),
                 "resume" => await ResumeEngine(),
                 "auto-pause" => await HandleAutoPause(args[1..]),
+                "metered" => await HandleMetered(args[1..]),
                 "profile" or "profiles" => await HandleProfiles(args[1..]),
                 "pc-limit" => await HandlePcLimit(args[1..]),
                 "history" => await HandleHistory(args[1..]),
@@ -103,6 +104,7 @@ public static class Program
             ("connections", "log") => 2,
             ("ask", "status" or "on" or "off") => 2,
             ("auto-pause", "list" or "status") => 2,
+            ("metered", "list") => 2,
             ("profile" or "profiles", "list") => 2,
             ("pc-limit", "show" or "off" or "suggest" or "check") => 2,
             ("data", "remove") => 2,
@@ -134,8 +136,22 @@ public static class Program
         if (!succeeded)
             return 1;
         NotePlannedDriverBlock(body, Console.Error);
+        NoteMeteredByUser(body, Console.Error);
         return 0;
     }
+
+    /// <summary>Says when the connection counts as metered because the user said so, on stderr like the driver's note.</summary>
+    internal static void NoteMeteredByUser(string statusJson, TextWriter error)
+    {
+        if (NetworkIn(statusJson)?.MeteredByUser is { } name)
+            error.WriteLine($"Note: '{name}' counts as metered because you set it. `onl metered remove` goes back to what Windows says.");
+    }
+
+    /// <summary>The network in the status, or null when the service couldn't read one.</summary>
+    private static NetworkState? NetworkIn(string statusJson) =>
+        TryParseStatus(statusJson, TextWriter.Null, out var status) && status.TryGetProperty("network", out var network)
+            ? network.Deserialize<NetworkState>(JsonSerializerOptions.Web)
+            : null;
 
     /// <summary>
     /// Says in words what <c>driverBlockWarnedAt</c> in the status means, while the engine runs. It
@@ -467,6 +483,50 @@ public static class Program
                 error.WriteLine($"Error: unknown auto-pause subcommand '{args[0]}'. Use list, on, off, add, remove, set, or clear.");
                 return null;
         }
+    }
+
+    private static async Task<int> HandleMetered(string[] args)
+    {
+        const string path = "/api/v1/metered-networks";
+        if (args.Length == 0 || args[0].Equals("list", StringComparison.OrdinalIgnoreCase))
+            return await GetJson(path);
+        var verb = args[0].ToLowerInvariant();
+        if (verb is not ("add" or "remove"))
+            return NoSuchCommand($"metered {args[0]}");
+        if (CommandOptions.Parse(args[1..], Console.Error, maxArguments: 1) is not { } options)
+            return 1;
+
+        IReadOnlyList<string> names = options.Arguments;
+        if (names.Count == 0)
+        {
+            var (answered, status) = await SendWithPipeFallbackAsync(HttpMethod.Get, "/api/v1/status", null);
+            if (!answered)
+            {
+                PrintFormatted(status);
+                return 1;
+            }
+            names = NetworkIn(status)?.NetworkNames ?? [];
+            if (names.Count == 0)
+            {
+                Console.Error.WriteLine("Error: the PC isn't on a network the service can name. Give the name Windows shows, like `onl metered add \"My phone\"`.");
+                return 1;
+            }
+        }
+
+        var (ok, body) = await SendWithPipeFallbackAsync(HttpMethod.Get, path, null);
+        if (!ok)
+        {
+            PrintFormatted(body);
+            return 1;
+        }
+        return await PutJson(path, new { names = ChangeMeteredNames(MeteredNetworks.Parse(body), names, add: verb == "add").Names });
+    }
+
+    /// <summary>The list with <paramref name="names"/> on it, or off it.</summary>
+    internal static MeteredNetworks ChangeMeteredNames(MeteredNetworks current, IReadOnlyList<string> names, bool add)
+    {
+        var others = current.Names.Where(name => !names.Contains(name, StringComparer.OrdinalIgnoreCase));
+        return new MeteredNetworks { Names = add ? [.. others, .. names] : [.. others] }.Normalized();
     }
 
     private static async Task<int> HandleAsk(string[] args)
@@ -1369,6 +1429,9 @@ public static class Program
               resume                          Start limiting again
               auto-pause [on|off|add|remove|set|clear]
                                               Manage the anti-cheat auto-pause process watchlist
+              metered                         List the networks you set as metered
+              metered add [<name>]            Treat a network as metered whatever Windows says,
+              metered remove [<name>]         or stop. Without a name it's the connected one
 
               profile list                    List rule profiles and the active profile
               profile add <name>              Create a named rule profile

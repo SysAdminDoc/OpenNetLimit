@@ -1411,6 +1411,11 @@
                     <TextBlock x:Name="AskOnReasonText" Text="{Binding AskOnReason}" Style="{StaticResource StatusItem}" Margin="8,2,4,2"
                                Visibility="{Binding HasAskOnReason, Converter={StaticResource BoolToVisibility}}"
                                loc:Announce.Text="{Binding AskOnReason}"/>
+                    <!-- Windows doesn't say so itself, so this says who did. -->
+                    <TextBlock x:Name="MeteredReasonText" Text="{Binding MeteredReason}" Style="{StaticResource StatusItem}" Margin="8,2,4,2"
+                               MaxWidth="360" TextTrimming="CharacterEllipsis" loc:TrimmedText.ShowInFullOnHover="True"
+                               Visibility="{Binding HasMeteredReason, Converter={StaticResource BoolToVisibility}}"
+                               loc:Announce.Text="{Binding MeteredReason}"/>
                     <TextBlock x:Name="ProfileReasonText" Text="{Binding ProfileReason}" Style="{StaticResource StatusItem}" Margin="8,2,4,2"
                                MaxWidth="360" TextTrimming="CharacterEllipsis" loc:TrimmedText.ShowInFullOnHover="True"
                                Visibility="{Binding HasProfileReason, Converter={StaticResource BoolToVisibility}}"

@@ -796,9 +796,12 @@ public partial class MainWindow : Window
                 ? await _viewModel.HistorySettings.ReadAsync()
                 : null;
             bool canEditHistory = _viewModel.IsAdmin && _viewModel.EngineDiagnostics is { ChangesRefused: null };
+            var metered = !MarketingCapture.IsEnabled && _viewModel.EngineDiagnostics is not null
+                ? await _viewModel.GetMeteredNetworksAsync()
+                : null;
 
             var dialog = new SettingsDialog(currentPrefs, currentStartup, _viewModel.EngineDiagnostics, autoPause, canEditAutoPause,
-                history, canEditHistory)
+                history, canEditHistory, metered, canEditMetered: canEditHistory)
             {
                 Owner = this
             };
@@ -827,6 +830,9 @@ public partial class MainWindow : Window
                 if (error is not null)
                     _viewModel.ShowError(error);
             }
+
+            if (dialog.ResultMeteredNetworks is { } updatedMetered)
+                await _viewModel.SaveMeteredNetworksAsync(updatedMetered);
         }
         finally
         {

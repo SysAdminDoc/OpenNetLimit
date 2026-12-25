@@ -137,7 +137,7 @@ Check **Ask before new apps connect** on the Applications card, and any app that
 
 Windows' own programs, svchost, OpenNetLimit itself and traffic that stays on the PC never wait. A prompt nobody answers goes away after 30 minutes, and the app asks again the next time it tries. Turning Ask mode on or off and answering need the app running as administrator. It stays on through restarts.
 
-On a phone hotspot or another data plan that costs money, check **Also ask on metered connections** instead. Ask mode then comes on within a few seconds of the connection becoming metered, the status bar says why it's on, and it goes back to how you had it once the connection isn't metered anymore. Apps you allowed stay allowed. If you turn Ask mode on or off yourself in the meantime, it stays that way. Windows decides what counts as metered, and you can turn **Metered connection** on for any network in Windows Settings.
+On a phone hotspot or another data plan that costs money, check **Also ask on metered connections** instead. Ask mode then comes on within a few seconds of the connection becoming metered, the status bar says why it's on, and it goes back to how you had it once the connection isn't metered anymore. Apps you allowed stay allowed. If you turn Ask mode on or off yourself in the meantime, it stays that way. Windows decides what counts as metered, and you can turn **Metered connection** on for any network in Windows Settings. For one Windows doesn't count, a wired line with a data cap for example, press **Treat this network as metered** in OpenNetLimit's **Settings** while you're on it. Rules for metered connections follow that too, and the status bar says you set it.
 
 ### Manage rules and alerts
 
@@ -182,6 +182,7 @@ To skip the clicking, open **Settings** and list your games under **Pause while 
 ./onl.exe pc-limit set --download 1024
 ./onl.exe connections open --pid 1234
 ./onl.exe ask on
+./onl.exe metered add
 ./onl.exe selftest
 ./onl.exe pause --stay-paused
 ./onl.exe resume

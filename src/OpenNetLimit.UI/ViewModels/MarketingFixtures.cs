@@ -35,6 +35,8 @@ internal static class MarketingFixtures
         Processes = ["EasyAntiCheat_EOS", "vgc"]
     };
 
+    public static MeteredNetworks MeteredNetworksFixture { get; } = new() { Names = ["Phone hotspot"] };
+
     public static NetworkState NetworkStateFixture { get; } = new()
     {
         NetworkNames = ["Home Fiber 5G"],
