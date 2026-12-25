@@ -113,6 +113,8 @@
 - Traffic the service couldn't write to the history, because the disk was full or the file was in use, is kept and saved with the next write that works, in the hour it moved. If that goes on for days, `onl status` says which hours were lost
 - If the traffic history can't be opened when the service starts, the service keeps trying and picks it up within a minute of the file opening. History used to stay off until a restart. What's counted in the meantime is kept
 - `onl rules explain` and the Rules tab say when the engine is paused. They named the rule that decides while nothing was being limited. Now they say nothing is limited until the engine resumes, and which rule would decide then
+- Address renewals (DHCP and DHCPv6) no longer pass through the service's packet handling, where a lost one could leave a PC unable to renew its address while limits were on
+- A blocked app's new connections are refused at once. They used to hang for about 20 seconds before the app gave up
 
 ## 1.2.0 (2026-12-21)
 
