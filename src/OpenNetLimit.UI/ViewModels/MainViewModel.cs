@@ -251,7 +251,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     /// <summary>
-    /// That Windows is going to block the driver, for as long as limits still work. A pause or an
+    /// That Windows' driver policy would block the driver, for as long as limits work. A pause or an
     /// engine that's down has the strip to itself. Null when there's nothing to warn about.
     /// </summary>
     public string? DriverWarning => _engineStatus?.DriverBlockWarnedAt is null || HasStatusDetail

@@ -170,7 +170,7 @@
             </DockPanel>
         </Border>
 
-        <!-- Windows is going to block the driver. It shares the row above, since only one of the two ever shows. -->
+        <!-- Windows' driver policy would block the driver. It shares the row above, since only one of the two ever shows. -->
         <Border Grid.Row="1" x:Name="DriverWarningBanner" Style="{StaticResource Banner}" Padding="14,6"
                 BorderBrush="{DynamicResource WarningBrush}"
                 Visibility="{Binding HasDriverWarning, Converter={StaticResource BoolToVisibility}}">

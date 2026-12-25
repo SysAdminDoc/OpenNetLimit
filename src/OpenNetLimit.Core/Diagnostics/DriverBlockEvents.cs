@@ -43,15 +43,20 @@ public static class DriverBlockEvents
     public static readonly TimeSpan Recent = TimeSpan.FromMinutes(2);
 
     /// <summary>
-    /// How far back a running engine looks for a block that's still to come. Windows logs it each
-    /// time the driver loads, so an older one is about a driver or a policy that has changed since.
+    /// How far back a running engine looks for a warning that Windows would block the driver. It logs
+    /// one each time the driver loads, so an older one is about a driver or a policy that has changed since.
     /// </summary>
     public static readonly TimeSpan PlannedBlockWindow = TimeSpan.FromDays(30);
 
-    /// <summary>What a planned block means and what to do about it, for the command line and the logs.</summary>
+    /// <summary>
+    /// What such a warning means and what to do about it, for the command line and the logs.
+    /// The numbers are from Microsoft's page, as is that the countdown starts over.
+    /// </summary>
     public const string PlannedBlockText =
-        "Windows plans to block the WinDivert driver that OpenNetLimit uses. Limits work for now, but they'll stop once it does. " +
-        "Keep OpenNetLimit up to date. What to do: " + PlannedBlockGuide;
+        "Windows recorded that its driver policy would block the WinDivert driver OpenNetLimit uses. Limits keep working while " +
+        "it only records, and its countdown to blocking starts over each time it sees the driver load. Only a PC that gets " +
+        "through the whole countdown (30 days and 250 hours of use) without the driver, or one that already blocks, can refuse it. " +
+        "What to do: " + PlannedBlockGuide;
 
     /// <summary>The driver guide's section about it.</summary>
     public const string PlannedBlockGuide =
@@ -153,9 +158,9 @@ public static class DriverBlockEvents
     /// <summary>
     /// When the Windows Driver Policy last logged that it would have blocked our driver, or null
     /// when it hasn't, going by <paramref name="events"/> after <see cref="Match"/>. That policy
-    /// watches for some weeks and then blocks by itself. Any other that only watches stays that
-    /// way until someone changes it, so it's no reason for a warning. Neither is one from before
-    /// Windows blocked the driver for real.
+    /// can go from watching to blocking by itself. Any other that only watches stays that way until
+    /// someone changes it, so it's no reason for a warning. Neither is one from before Windows
+    /// blocked the driver for real.
     /// </summary>
     public static DateTime? PlannedBlock(IReadOnlyList<DriverBlockEvent> events)
     {

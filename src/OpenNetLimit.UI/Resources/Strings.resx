@@ -619,7 +619,7 @@
   <data name="Problem_QuotaUse" xml:space="preserve"><value>How much of each data cap is used couldn't be saved to {0}, so a restart would bring back an older count: {1}</value></data>
   <data name="Problem_History" xml:space="preserve"><value>What apps used couldn't be written to {0}, so History leaves it out: {1}</value></data>
   <data name="Problem_RoutedTraffic" xml:space="preserve"><value>Traffic this PC passes on for other devices doesn't count toward the whole-PC limit, because OpenNetLimit can't watch it: {0}</value></data>
-  <data name="DriverWarning_Text" xml:space="preserve"><value>Windows plans to block the driver OpenNetLimit uses. Your limits work for now, but they'll stop once it does. Keep OpenNetLimit up to date.</value></data>
+  <data name="DriverWarning_Text" xml:space="preserve"><value>Windows recorded that it would block the driver OpenNetLimit uses. Limits keep working while it only records, and its countdown to blocking starts over each time the driver loads. Only a PC that went the whole countdown without it, or already blocks, can refuse it.</value></data>
   <data name="DriverWarning_Help" xml:space="preserve"><value>What to do</value></data>
   <data name="Status_NotTheService" xml:space="preserve"><value>Not the service</value></data>
   <data name="Status_NotTheService_Detail" xml:space="preserve"><value>{0} is using the OpenNetLimit service's connection name, so nothing was sent to it. Close it, and if the service is stopped, start it from an administrator PowerShell with: Start-Service OpenNetLimit. A service run from source has to run as administrator.</value></data>

@@ -4,10 +4,10 @@ using OpenNetLimit.Engine.Interception;
 namespace OpenNetLimit.Service.Control;
 
 /// <summary>
-/// Looks for the warning Windows logs before it starts to block OpenNetLimit's driver. The
-/// Windows Driver Policy only watches at first, so the driver loads and limits hold until the day
-/// it blocks. Looks a moment after each engine start, which is when Windows judges the driver, and
-/// once a day.
+/// Looks for the warning Windows logs when its driver policy would block OpenNetLimit's driver. The
+/// Windows Driver Policy only watches at first, so the driver loads and limits hold, and its count
+/// towards blocking starts over. Looks a moment after each engine start, which is when Windows
+/// judges the driver, and once a day.
 /// </summary>
 internal sealed class DriverBlockWatch
 {
@@ -33,9 +33,9 @@ internal sealed class DriverBlockWatch
     }
 
     /// <summary>
-    /// When Windows last logged that it's going to block the driver (UTC), or null when it hasn't.
+    /// When Windows last logged that it would block the driver (UTC), or null when it hasn't.
     /// Kept for as long as the service runs. Windows logs it when the driver loads, so on a PC
-    /// that stays on, a later look can find nothing while the block is still coming.
+    /// that stays on, a later look can find nothing though the policy hasn't changed.
     /// </summary>
     public DateTime? WarnedAt =>
         Interlocked.Read(ref _warnedAtTicks) is > 0 and var ticks ? new DateTime(ticks, DateTimeKind.Utc) : null;

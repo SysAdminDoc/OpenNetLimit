@@ -106,8 +106,9 @@ public sealed class CliEngineControlTests
     {
         Cli.NotePlannedDriverBlock("""{"running":true,"driverBlockWarnedAt":"2026-12-20T08:00:00Z"}""", _error);
 
-        Assert.StartsWith("Note: Windows plans to block the WinDivert driver", _error.ToString());
-        Assert.Contains("Limits work for now", _error.ToString());
+        Assert.StartsWith("Note: Windows recorded that its driver policy would block the WinDivert driver", _error.ToString());
+        Assert.Contains("Limits keep working while it only records", _error.ToString());
+        Assert.Contains("starts over each time it sees the driver load", _error.ToString());
         Assert.Contains("docs/enterprise-driver-deployment.md#", _error.ToString());
     }
 

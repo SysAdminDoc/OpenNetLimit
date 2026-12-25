@@ -619,7 +619,7 @@
   <data name="Problem_QuotaUse" xml:space="preserve"><value>No se pudo guardar en {0} cuánto se ha usado de cada límite de datos, así que un reinicio volvería a una cuenta anterior: {1}</value></data>
   <data name="Problem_History" xml:space="preserve"><value>No se pudo escribir en {0} lo que usaron las aplicaciones, así que falta en el Historial: {1}</value></data>
   <data name="Problem_RoutedTraffic" xml:space="preserve"><value>El tráfico que este PC reenvía para otros dispositivos no cuenta para el límite de todo el PC, porque OpenNetLimit no puede verlo: {0}</value></data>
-  <data name="DriverWarning_Text" xml:space="preserve"><value>Windows tiene previsto bloquear el controlador que usa OpenNetLimit. Tus límites funcionan por ahora, pero dejarán de hacerlo cuando lo bloquee. Mantén OpenNetLimit actualizado.</value></data>
+  <data name="DriverWarning_Text" xml:space="preserve"><value>Windows ha registrado que bloquearía el controlador que usa OpenNetLimit. Los límites siguen funcionando mientras solo lo registre, y su cuenta atrás para bloquear se reinicia cada vez que se carga. Solo puede rechazarlo un equipo que la pase entera sin él o que ya bloquee.</value></data>
   <data name="DriverWarning_Help" xml:space="preserve"><value>Qué hacer</value></data>
   <data name="Status_NotTheService" xml:space="preserve"><value>No es el servicio</value></data>
   <data name="Status_NotTheService_Detail" xml:space="preserve"><value>{0} está usando el nombre de conexión del servicio OpenNetLimit, así que no se le envió nada. Ciérralo y, si el servicio está detenido, inícialo desde PowerShell como administrador con: Start-Service OpenNetLimit. Un servicio ejecutado desde el código fuente debe ejecutarse como administrador.</value></data>

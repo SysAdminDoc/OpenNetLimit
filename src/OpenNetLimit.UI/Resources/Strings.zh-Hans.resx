@@ -620,7 +620,7 @@
   <data name="Problem_QuotaUse" xml:space="preserve"><value>无法将各流量上限的已用量保存到 {0}，重启后会恢复为较早的数值：{1}</value></data>
   <data name="Problem_History" xml:space="preserve"><value>无法将应用的流量用量写入 {0}，「历史」中会缺少这部分：{1}</value></data>
   <data name="Problem_RoutedTraffic" xml:space="preserve"><value>此电脑为其他设备转发的流量未计入全机限速，因为 OpenNetLimit 无法监视它：{0}</value></data>
-  <data name="DriverWarning_Text" xml:space="preserve"><value>Windows 计划阻止 OpenNetLimit 使用的驱动。限速目前仍然有效，但驱动被阻止后就会失效。请及时更新 OpenNetLimit。</value></data>
+  <data name="DriverWarning_Text" xml:space="preserve"><value>Windows 记录到其驱动策略会阻止 OpenNetLimit 使用的驱动。在 Windows 只做记录期间，限速仍然有效，而且每次看到该驱动加载，开始阻止前的倒计时都会重新开始。只有在整个倒计时期间都没有加载过该驱动的电脑，或已经在阻止驱动的电脑，才可能拒绝加载它。</value></data>
   <data name="DriverWarning_Help" xml:space="preserve"><value>该怎么办</value></data>
   <data name="Status_NotTheService" xml:space="preserve"><value>不是本服务</value></data>
   <data name="Status_NotTheService_Detail" xml:space="preserve"><value>{0} 正在占用 OpenNetLimit 服务的连接名称，因此没有向它发送任何内容。请关闭它；若服务已停止，请以管理员身份打开 PowerShell 执行：Start-Service OpenNetLimit。从源代码运行的服务必须以管理员身份运行。</value></data>

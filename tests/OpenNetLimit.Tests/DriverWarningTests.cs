@@ -8,7 +8,7 @@ using Xunit;
 
 namespace OpenNetLimit.Tests;
 
-/// <summary>The strip that says Windows is going to block the driver.</summary>
+/// <summary>The strip that says Windows' driver policy would block the driver.</summary>
 [Collection(CultureSwitchingCollection.Name)]
 public sealed class DriverWarningTests
 {
@@ -47,9 +47,9 @@ public sealed class DriverWarningTests
     });
 
     [Theory]
-    [InlineData("en", "Windows plans to block the driver", "What to do")]
-    [InlineData("es", "Windows tiene previsto bloquear el controlador", "Qué hacer")]
-    [InlineData("zh-Hans", "Windows 计划阻止", "该怎么办")]
+    [InlineData("en", "Limits keep working while it only records, and its countdown to blocking starts over", "What to do")]
+    [InlineData("es", "Los límites siguen funcionando mientras solo lo registre, y su cuenta atrás para bloquear se reinicia", "Qué hacer")]
+    [InlineData("zh-Hans", "限速仍然有效，而且每次看到该驱动加载，开始阻止前的倒计时都会重新开始", "该怎么办")]
     public void TheStrip_ShowsOnlyWithAWarning_AndLeavesTheChartItsRoom(string language, string text, string button) =>
         DialogLayoutTests.InLanguage(language, () =>
         {
@@ -65,7 +65,7 @@ public sealed class DriverWarningTests
                 Report(viewModel, Warned);
                 LayOut(window);
                 Assert.Equal(Visibility.Visible, window.DriverWarningBanner.Visibility);
-                Assert.StartsWith(text, viewModel.DriverWarning);
+                Assert.Contains(text, viewModel.DriverWarning);
                 Assert.Equal(button, window.DriverWarningHelp.Content);
                 Assert.True(window.ChartCard.Visibility == Visibility.Visible,
                     $"The strip is {window.DriverWarningBanner.ActualHeight} tall and leaves the tabs {window.MainTabs.ActualHeight}, too little for the chart.");

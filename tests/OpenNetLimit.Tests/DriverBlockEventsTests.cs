@@ -347,7 +347,7 @@ public class DriverBlockEventsTests
         {
             var logged = Assert.Single(Matched(other));
             Assert.Null(DriverBlockEvents.PlannedBlock([logged]));
-            Assert.DoesNotContain("plans to block", DriverBlockEvents.Describe([logged]));
+            Assert.DoesNotContain(DriverBlockEvents.PlannedBlockText, DriverBlockEvents.Describe([logged]));
         });
         Assert.Null(DriverBlockEvents.PlannedBlock([]));
     }
