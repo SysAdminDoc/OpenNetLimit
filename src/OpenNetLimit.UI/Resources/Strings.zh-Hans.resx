@@ -148,9 +148,9 @@
   <data name="Tray_Show" xml:space="preserve"><value>显示</value></data>
   <data name="Tray_StayPaused" xml:space="preserve"><value>重启后保持暂停</value></data>
   <data name="Tray_TooltipPaused" xml:space="preserve"><value>OpenNetLimit（已暂停）</value></data>
-  <data name="Tray_TooltipLimits" xml:space="preserve"><value>OpenNetLimit（{0} 个限速生效中）</value></data>
-  <data name="Tray_TooltipOneLimit" xml:space="preserve"><value>OpenNetLimit（1 个限速生效中）</value></data>
-  <data name="Tray_TooltipNoLimits" xml:space="preserve"><value>OpenNetLimit（没有生效的限速）</value></data>
+  <data name="Tray_TooltipLimits" xml:space="preserve"><value>OpenNetLimit：下载 {0}，上传 {1}，{2} 个限速生效中</value></data>
+  <data name="Tray_TooltipOneLimit" xml:space="preserve"><value>OpenNetLimit：下载 {0}，上传 {1}，1 个限速生效中</value></data>
+  <data name="Tray_TooltipNoLimits" xml:space="preserve"><value>OpenNetLimit：下载 {0}，上传 {1}，没有生效的限速</value></data>
   <data name="Tray_TooltipStopped" xml:space="preserve"><value>OpenNetLimit（引擎已停止）</value></data>
   <data name="Tray_TooltipNotConnected" xml:space="preserve"><value>OpenNetLimit（未连接到服务）</value></data>
   <data name="Tray_EngineStopped_Title" xml:space="preserve"><value>OpenNetLimit 已停止限速</value></data>

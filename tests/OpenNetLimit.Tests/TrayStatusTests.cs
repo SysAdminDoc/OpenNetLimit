@@ -27,15 +27,18 @@ public sealed class TrayStatusTests
     };
 
     [Fact]
-    public void Tooltip_SaysHowManyLimitsHold_OrThatTheEngineIsPausedOrStopped()
+    public void Tooltip_SaysTheSpeedsAndHowManyLimitsHold_OrThatTheEngineIsPausedOrStopped()
     {
-        Assert.Equal(LocalizationManager.Format("Tray_TooltipLimits", 3), TrayStatus.Tooltip(true, Running, 3));
-        Assert.Equal(LocalizationManager.Text("Tray_TooltipOneLimit"), TrayStatus.Tooltip(true, Running, 1));
-        Assert.Equal(LocalizationManager.Text("Tray_TooltipNoLimits"), TrayStatus.Tooltip(true, Running, 0));
-        Assert.Equal(LocalizationManager.Text("Tray_TooltipPaused"), TrayStatus.Tooltip(true, Paused, 3));
-        Assert.Equal(LocalizationManager.Text("Tray_TooltipStopped"), TrayStatus.Tooltip(true, Failed, 3));
-        Assert.Equal(LocalizationManager.Text("Tray_TooltipNotConnected"), TrayStatus.Tooltip(false, null, 3));
-        Assert.Contains("3", LocalizationManager.Format("Tray_TooltipLimits", 3));
+        const long down = 2_200_000, up = 300_000;
+        string downText = ProcessViewModel.FormatBytes(down), upText = ProcessViewModel.FormatBytes(up);
+        Assert.Equal(LocalizationManager.Format("Tray_TooltipLimits", downText, upText, 3), TrayStatus.Tooltip(true, Running, 3, down, up));
+        Assert.Equal(LocalizationManager.Format("Tray_TooltipOneLimit", downText, upText), TrayStatus.Tooltip(true, Running, 1, down, up));
+        Assert.Equal(LocalizationManager.Format("Tray_TooltipNoLimits", downText, upText), TrayStatus.Tooltip(true, Running, 0, down, up));
+        Assert.Equal(LocalizationManager.Text("Tray_TooltipPaused"), TrayStatus.Tooltip(true, Paused, 3, down, up));
+        Assert.Equal(LocalizationManager.Text("Tray_TooltipStopped"), TrayStatus.Tooltip(true, Failed, 3, down, up));
+        Assert.Equal(LocalizationManager.Text("Tray_TooltipNotConnected"), TrayStatus.Tooltip(false, null, 3, down, up));
+        foreach (var part in new[] { downText, upText, "3" })
+            Assert.Contains(part, TrayStatus.Tooltip(true, Running, 3, down, up));
     }
 
     [Fact]
@@ -47,9 +50,12 @@ public sealed class TrayStatusTests
             try
             {
                 LocalizationManager.SetCulture(culture, save: false);
+                // 999.99 GB/s each way, or 8,589.85 Gbps.
+                const long most = 1_073_731_086_581;
                 foreach (var text in new[]
                 {
-                    TrayStatus.Tooltip(true, Running, 1000), TrayStatus.Tooltip(true, Failed, 0),
+                    TrayStatus.Tooltip(true, Running, 1000, most, most), TrayStatus.Tooltip(true, Running, 0, most, most),
+                    TrayStatus.Tooltip(true, Failed, 0),
                     TrayStatus.Tooltip(false, null, 0), TrayStatus.Tooltip(true, Paused, 0)
                 })
                     Assert.True(text.Length <= TrayStatus.MaxTooltipLength, $"{culture}: {text}");

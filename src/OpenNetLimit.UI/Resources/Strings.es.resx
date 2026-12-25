@@ -147,9 +147,9 @@
   <data name="Tray_Show" xml:space="preserve"><value>Mostrar</value></data>
   <data name="Tray_StayPaused" xml:space="preserve"><value>Seguir en pausa tras reiniciar</value></data>
   <data name="Tray_TooltipPaused" xml:space="preserve"><value>OpenNetLimit (en pausa)</value></data>
-  <data name="Tray_TooltipLimits" xml:space="preserve"><value>OpenNetLimit ({0} límites activos)</value></data>
-  <data name="Tray_TooltipOneLimit" xml:space="preserve"><value>OpenNetLimit (1 límite activo)</value></data>
-  <data name="Tray_TooltipNoLimits" xml:space="preserve"><value>OpenNetLimit (ningún límite activo)</value></data>
+  <data name="Tray_TooltipLimits" xml:space="preserve"><value>OpenNetLimit: bajada {0}, subida {1}, {2} límites activos</value></data>
+  <data name="Tray_TooltipOneLimit" xml:space="preserve"><value>OpenNetLimit: bajada {0}, subida {1}, 1 límite activo</value></data>
+  <data name="Tray_TooltipNoLimits" xml:space="preserve"><value>OpenNetLimit: bajada {0}, subida {1}, ningún límite activo</value></data>
   <data name="Tray_TooltipStopped" xml:space="preserve"><value>OpenNetLimit (motor detenido)</value></data>
   <data name="Tray_TooltipNotConnected" xml:space="preserve"><value>OpenNetLimit (sin conexión con el servicio)</value></data>
   <data name="Tray_EngineStopped_Title" xml:space="preserve"><value>OpenNetLimit dejó de limitar</value></data>

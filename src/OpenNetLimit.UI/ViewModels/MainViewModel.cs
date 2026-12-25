@@ -860,7 +860,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private string _trayTooltip = TrayStatus.Tooltip(connected: false, status: null, limitsInForce: 0);
 
-    /// <summary>What the tray icon says: how many limits hold, or that the engine is paused or stopped.</summary>
+    /// <summary>What the tray icon says: the PC's speeds and how many limits hold, or that the engine is paused or stopped.</summary>
     public string TrayTooltip
     {
         get => _trayTooltip;
@@ -871,7 +871,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     private void UpdateTrayTooltip() => TrayTooltip = TrayStatus.Tooltip(
         connected: _engineStatus is not null || _statusTracker.Current.State == ConnectionState.Connected,
         _engineStatus,
-        TrayStatus.LimitsInForce(_lastProcesses, PcLimit));
+        TrayStatus.LimitsInForce(_lastProcesses, PcLimit),
+        _lastTotalDownloadBytes, _lastTotalUploadBytes);
 
     /// <summary>
     /// A notice for each data cap used up since the last look, read every few polls. The Rules tab
@@ -1789,6 +1790,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         foreach (var row in Processes)
             row.RefreshRateDisplays();
         OnPcLimitChanged();
+        UpdateTrayTooltip();
         RulesViewModel.Relocalize();
         NotifyPowerWatchChanged();
     }

@@ -7,8 +7,8 @@ using OpenNetLimit.UI.Services;
 namespace OpenNetLimit.UI.ViewModels;
 
 /// <summary>
-/// What the tray icon says while the window is closed: how many limits hold, or that the engine
-/// is paused or stopped. It also raises one notice when a data cap is used up and one when the
+/// What the tray icon says while the window is closed: the PC's speeds and how many limits hold,
+/// or that the engine is paused or stopped. It also raises one notice when a data cap is used up and one when the
 /// engine stops without being paused, rather than one on every poll.
 /// </summary>
 public sealed class TrayStatus
@@ -23,19 +23,20 @@ public sealed class TrayStatus
     };
 
     /// <summary>
-    /// The tooltip: not connected, paused, stopped, or how many limits hold. A status that isn't
-    /// known while connected counts as running, the way the status pill shows it.
+    /// The tooltip: not connected, paused, stopped, or the PC's speeds and how many limits hold. A
+    /// status that isn't known while connected counts as running, the way the status pill shows it.
     /// </summary>
-    public static string Tooltip(bool connected, DiagnosticInfo? status, int limitsInForce) =>
+    public static string Tooltip(bool connected, DiagnosticInfo? status, int limitsInForce,
+        long downloadBytesPerSecond = 0, long uploadBytesPerSecond = 0) =>
         !connected ? LocalizationManager.Text("Tray_TooltipNotConnected")
         : status is { Paused: true } ? LocalizationManager.Text("Tray_TooltipPaused")
         : status is { Running: false } ? LocalizationManager.Text("Tray_TooltipStopped")
-        : limitsInForce switch
+        : LocalizationManager.Format(limitsInForce switch
         {
-            0 => LocalizationManager.Text("Tray_TooltipNoLimits"),
-            1 => LocalizationManager.Text("Tray_TooltipOneLimit"),
-            _ => LocalizationManager.Format("Tray_TooltipLimits", limitsInForce)
-        };
+            0 => "Tray_TooltipNoLimits",
+            1 => "Tray_TooltipOneLimit",
+            _ => "Tray_TooltipLimits"
+        }, DisplayUnits.FormatRate(downloadBytesPerSecond), DisplayUnits.FormatRate(uploadBytesPerSecond), limitsInForce);
 
     /// <summary>
     /// The limits holding now: each app the service limits or blocks, counted once however many
