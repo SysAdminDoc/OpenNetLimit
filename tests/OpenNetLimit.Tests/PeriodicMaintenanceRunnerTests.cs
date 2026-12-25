@@ -249,6 +249,33 @@ public sealed class PeriodicMaintenanceRunnerTests : IDisposable
         Assert.Contains("traffic.db wouldn't open", _controlPlane.GetDiagnostics().HistoryProblem);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ADatabaseThatOpensLater_IsUsed_WithTheTrafficCountedMeanwhile(bool trafficMoved)
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(DbPath, "this isn't a database, and it's long enough for SQLite to see that at once");
+        var runner = Start();
+        if (trafficMoved)
+            _monitor.Next(Now.AddHours(-1), ("steam", 1000, 100));
+        runner.RecordStats();
+        Assert.Contains("traffic.db wouldn't open", _controlPlane.HistoryProblem);
+        Assert.NotNull(_controlPlane.SaveProblems.Newest);
+
+        // Nothing may keep the file open between tries, or this fails.
+        File.Delete(DbPath);
+        if (trafficMoved)
+            _monitor.Next(Now, ("steam", 2000, 200));
+        runner.RecordStats();
+
+        Assert.Null(_controlPlane.HistoryProblem);
+        Assert.Null(_controlPlane.SaveProblems.Newest);
+        Assert.Equal(trafficMoved ? [1000, 2000] : [], _controlPlane.StatsProvider!.GetHourlyStats("steam", 3).Select(hour => hour.BytesReceived));
+        Assert.Equal(_now.AddHours(1), runner.RetentionStatus.NextCleanupAt);
+        Assert.Single(_log.Lines, line => line.Level == LogLevel.Warning);
+    }
+
     [Fact]
     public void OldHistory_GoesAnHourAfterTheStart_ThenOnceADay()
     {

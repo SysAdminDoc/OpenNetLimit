@@ -23,12 +23,21 @@ public sealed class TrafficStatsDb : IDisposable
             Directory.CreateDirectory(dir);
 
         _connection = new SqliteConnection($"Data Source={dbPath}");
-        _connection.Open();
-        // Windows names apps case-insensitively, so "Steam" and "steam" are one app. The
-        // collation lives on the connection only; the file stays readable by any sqlite tool.
-        _connection.CreateCollation(NameCollation, (a, b) => string.Compare(a, b, StringComparison.OrdinalIgnoreCase));
-        InitializeSchema();
-        RewriteLocalCalendarDates();
+        try
+        {
+            _connection.Open();
+            // Windows names apps case-insensitively, so "Steam" and "steam" are one app. The
+            // collation lives on the connection only; the file stays readable by any sqlite tool.
+            _connection.CreateCollation(NameCollation, (a, b) => string.Compare(a, b, StringComparison.OrdinalIgnoreCase));
+            InitializeSchema();
+            RewriteLocalCalendarDates();
+        }
+        catch
+        {
+            // Or the file stays open, and nobody can replace it before the next try.
+            Dispose();
+            throw;
+        }
     }
 
     /// <summary>

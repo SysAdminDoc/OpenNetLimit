@@ -44,7 +44,8 @@ internal sealed class PeriodicMaintenanceRunner
 
     private readonly object _statsDbLock = new();
     private TrafficStatsDb? _statsDb;
-    // These three are only touched under _statsDbLock.
+    // These four are only touched under _statsDbLock.
+    private bool _keepsHistory;
     private readonly UnsavedHistory _unsaved;
     private DateTime? _historyFailingSince;
     private bool _historyDropLogged;
@@ -100,30 +101,21 @@ internal sealed class PeriodicMaintenanceRunner
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
 
-        try
+        lock (_statsDbLock)
         {
-            // SQLite reads the files beside the database as part of it.
-            foreach (var suffix in new[] { "", "-wal", "-journal" })
-                _controlPlane.RefuseUntrusted(_statsDbPath + suffix);
-            lock (_statsDbLock)
+            _keepsHistory = true;
+            try
             {
-                _statsDb = new TrafficStatsDb(_statsDbPath, _utcNow);
-                _controlPlane.StatsProvider = _statsDb;
+                OpenHistory();
             }
-            lock (_cleanupLock)
-                _nextCleanupMs = _tickMs() + (long)CleanupInitialDelay.TotalMilliseconds;
-            _logger.LogInformation("Traffic statistics database initialized at {Path}", _statsDbPath);
-
-            _loops.Add(RunPeriodicAsync(StatsInterval, RecordStats, _logger, ct));
-            _loops.Add(RunPeriodicAsync(CleanupCheckInterval, RemoveOldHistoryIfDue, _logger, ct));
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to initialize stats database; statistics will be unavailable");
-            HistoryFailed(ex);
-            _controlPlane.HistoryProblem = $"The traffic history is off until the service restarts, because {_statsDbPath} wouldn't open: {ex.Message}";
+            catch (Exception ex)
+            {
+                HistoryFailed(ex, _utcNow());
+            }
         }
 
+        _loops.Add(RunPeriodicAsync(StatsInterval, RecordStats, _logger, ct));
+        _loops.Add(RunPeriodicAsync(CleanupCheckInterval, RemoveOldHistoryIfDue, _logger, ct));
         _loops.Add(RunPeriodicAsync(FlowPurgeInterval, PurgeStaleFlows, _logger, ct));
         _loops.Add(RunPeriodicAsync(QuotaTimerTick, UpdateQuotasIfDue, _logger, ct));
         _loops.Add(RunScheduleLoopAsync(ct));
@@ -166,6 +158,7 @@ internal sealed class PeriodicMaintenanceRunner
             if (_unsaved.Rows > 0)
                 _logger.LogWarning("The service is stopping with {Rows} rows of traffic history it couldn't save, from {First:u} on",
                     _unsaved.Rows, _unsaved.ByHour().First().Timestamp);
+            _keepsHistory = false;
             _controlPlane.StatsProvider = null;
             _statsDb?.Dispose();
             _statsDb = null;
@@ -335,15 +328,29 @@ internal sealed class PeriodicMaintenanceRunner
         }
     }
 
+    /// <summary>Opens traffic.db, or throws and leaves the history off until <see cref="RecordStats"/> tries again.</summary>
+    private void OpenHistory()
+    {
+        // SQLite reads the files beside the database as part of it.
+        foreach (var suffix in new[] { "", "-wal", "-journal" })
+            _controlPlane.RefuseUntrusted(_statsDbPath + suffix);
+        _statsDb = new TrafficStatsDb(_statsDbPath, _utcNow);
+        _controlPlane.StatsProvider = _statsDb;
+        lock (_cleanupLock)
+            _nextCleanupMs = _tickMs() + (long)CleanupInitialDelay.TotalMilliseconds;
+        _logger.LogInformation("Traffic statistics database initialized at {Path}", _statsDbPath);
+    }
+
     /// <summary>
-    /// Writes what moved since the last call to the history. Taking it clears the counters, so an
-    /// interval that can't be written is kept and goes in with the next write that works.
+    /// Writes what moved since the last call to the history, opening it first when it wouldn't open
+    /// before. Taking it clears the counters, so an interval that can't be written is kept and goes
+    /// in with the next write that works.
     /// </summary>
     internal void RecordStats()
     {
         lock (_statsDbLock)
         {
-            if (_statsDb is null)
+            if (!_keepsHistory)
                 return;
             TrafficUsageDelta usage;
             try
@@ -358,29 +365,28 @@ internal sealed class PeriodicMaintenanceRunner
             // With nothing to write it works on a database that can't be written too, so only a
             // write that carried something says the history is saved again.
             bool carriesSomething = _unsaved.Rows > 0 || usage.Processes.Any(app => app.BytesReceived != 0 || app.BytesSent != 0);
+            bool wasClosed = _statsDb is null;
             try
             {
-                WriteUsage(_statsDb, [.. _unsaved.ByHour(), usage]);
+                if (_statsDb is null)
+                    OpenHistory();
+                WriteUsage(_statsDb!, [.. _unsaved.ByHour(), usage]);
             }
             catch (Exception ex)
             {
                 _unsaved.Add(usage);
-                OnHistoryNotSaved(ex, usage.Timestamp);
-                HistoryFailed(ex);
+                HistoryFailed(ex, usage.Timestamp);
                 return;
             }
             // First thing after the write: anything that threw in between would send it all again.
             _unsaved.Clear();
-            if (carriesSomething)
+            if (carriesSomething || wasClosed)
             {
                 OnHistorySaved();
                 _controlPlane.SaveProblems.Saved("history");
             }
         }
     }
-
-    private void HistoryFailed(Exception ex) =>
-        _controlPlane.SaveProblems.Failed("history", ServiceProblem.Of(ServiceProblemKinds.History, _statsDbPath, ex.Message));
 
     /// <summary>
     /// What the programs <paramref name="rule"/> could cover used since midnight on
@@ -405,13 +411,19 @@ internal sealed class PeriodicMaintenanceRunner
         }
     }
 
-    /// <summary>Logged when it starts failing and when the oldest hours start to go, not at every try.</summary>
-    private void OnHistoryNotSaved(Exception ex, DateTime at)
+    /// <summary>
+    /// The history wouldn't open or take a write. Logged when it starts failing and when the oldest
+    /// hours start to go, not at every try.
+    /// </summary>
+    private void HistoryFailed(Exception ex, DateTime at)
     {
+        _controlPlane.SaveProblems.Failed("history", ServiceProblem.Of(ServiceProblemKinds.History, _statsDbPath, ex.Message));
         bool isNew = _historyFailingSince is null;
         var since = _historyFailingSince ??= at;
-        _controlPlane.HistoryProblem =
-            $"The traffic history hasn't been saved since {Utc(since)}: {ex.Message.TrimEnd('.')}. What moved since then is kept in memory until a write works.{MissingHours()}";
+        _controlPlane.HistoryProblem = (_statsDb is null
+            ? $"The traffic history is off, because {_statsDbPath} wouldn't open: {ex.Message.TrimEnd('.')}. The service keeps trying, and what moved since {Utc(since)} is kept in memory until it opens."
+            : $"The traffic history hasn't been saved since {Utc(since)}: {ex.Message.TrimEnd('.')}. What moved since then is kept in memory until a write works.")
+            + MissingHours();
         if (isNew)
             _logger.LogWarning(ex, "Couldn't save the traffic history; it's kept in memory and tried again every {Seconds} seconds",
                 StatsInterval.TotalSeconds);
