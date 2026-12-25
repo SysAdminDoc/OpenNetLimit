@@ -685,7 +685,7 @@ public static class Program
         {
             var (succeeded, body) = await SendWithPipeFallbackAsync(HttpMethod.Get, "/api/v1/snapshot", null);
             return succeeded && JsonSerializer.Deserialize<TrafficSnapshot>(body, JsonOptions) is { } snapshot
-                ? snapshot.TotalDownloadBytesPerSecond
+                ? snapshot.InternetDownloadBytesPerSecond
                 : throw new HttpRequestException(body);
         });
         Console.Error.WriteLine($"This sends small pings to {RoundTripCheck.Server} (Cloudflare) while it runs.");

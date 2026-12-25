@@ -278,6 +278,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private long _lastTotalDownloadBytes;
     private long _lastTotalUploadBytes;
+    private long _lastInternetDownloadBytes;
 
     private string _totalDownload = ProcessViewModel.FormatBytes(0);
     public string TotalDownload
@@ -492,7 +493,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
                 ? null
                 : JsonSerializer.Deserialize<PcLimitSuggestion>(reply, JsonOptions);
         },
-        () => new RoundTripCheck(RoundTripCheck.PingServerAsync, _ => Task.FromResult(_lastTotalDownloadBytes)));
+        () => new RoundTripCheck(RoundTripCheck.PingServerAsync, _ => Task.FromResult(_lastInternetDownloadBytes)));
 
     private DiagnosticInfo? _engineStatus;
 
@@ -1357,6 +1358,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
                 _lastTotalDownloadBytes = snapshot.TotalDownloadBytesPerSecond;
                 _lastTotalUploadBytes = snapshot.TotalUploadBytesPerSecond;
+                _lastInternetDownloadBytes = snapshot.InternetDownloadBytesPerSecond;
                 TotalDownload = ProcessViewModel.FormatBytes(_lastTotalDownloadBytes);
                 TotalUpload = ProcessViewModel.FormatBytes(_lastTotalUploadBytes);
                 Chart.AddSample(snapshot.TotalDownloadBytesPerSecond, snapshot.TotalUploadBytesPerSecond);
@@ -1911,6 +1913,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         ActiveRuleCount = 0;
         _lastTotalDownloadBytes = 0;
         _lastTotalUploadBytes = 0;
+        _lastInternetDownloadBytes = 0;
         TotalDownload = ProcessViewModel.FormatBytes(0);
         TotalUpload = ProcessViewModel.FormatBytes(0);
         HistoryViewModel.Clear();

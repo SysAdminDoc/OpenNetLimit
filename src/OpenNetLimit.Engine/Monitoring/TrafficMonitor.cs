@@ -43,10 +43,15 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     /// <summary>A shorter interval can hold one burst, which is faster than the line ever carries.</summary>
     private const long ShortestLineSpeedMs = 5000;
 
+    // What the internet line moved since the start.
     private long _internetReceived;
     private long _internetSent;
-    // When TakeUsage last ran. Only used under _usageLock.
+    // When TakeUsage last ran, and what the line had moved by then. Only used under _usageLock.
     private long _usageTakenTickMs;
+    private (long Received, long Sent) _internetAtUsage;
+    // What the line had received by the last sample. Only used under _sampleLock.
+    private long _internetReceivedAtSample;
+    private long _internetDownloadBytesPerSecond;
 
     /// <summary>The process behind each entry, held until it exits. Only used under <see cref="_sampleLock"/>.</summary>
     private readonly Dictionary<uint, Held> _held = new();
@@ -181,8 +186,10 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         long now = _tickMs();
         long ms = now - _usageTakenTickMs;
         _usageTakenTickMs = now;
-        long received = Interlocked.Exchange(ref _internetReceived, 0);
-        long sent = Interlocked.Exchange(ref _internetSent, 0);
+        var total = (Received: Interlocked.Read(ref _internetReceived), Sent: Interlocked.Read(ref _internetSent));
+        long received = total.Received - _internetAtUsage.Received;
+        long sent = total.Sent - _internetAtUsage.Sent;
+        _internetAtUsage = total;
         if (ms < ShortestLineSpeedMs)
             return (0, 0);
         var limit = _rateLimiter?.PcLimit;
@@ -354,6 +361,10 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
             long nowMs = _tickMs();
             double seconds = Math.Max(_intervalSeconds, (nowMs - _lastSampleTickMs) / 1000.0);
             _lastSampleTickMs = nowMs;
+            long internetReceived = Interlocked.Read(ref _internetReceived);
+            Interlocked.Exchange(ref _internetDownloadBytesPerSecond,
+                (long)Math.Round((internetReceived - _internetReceivedAtSample) / seconds));
+            _internetReceivedAtSample = internetReceived;
             foreach (var (pid, info) in _processes)
             {
                 long down = 0, up = 0;
@@ -661,7 +672,8 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         {
             Processes = processes,
             TotalDownloadBytesPerSecond = totalDown,
-            TotalUploadBytesPerSecond = totalUp
+            TotalUploadBytesPerSecond = totalUp,
+            InternetDownloadBytesPerSecond = Interlocked.Read(ref _internetDownloadBytesPerSecond)
         };
     }
 

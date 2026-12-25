@@ -30,7 +30,10 @@ public sealed record RoundTripReport(RoundTripOutcome Outcome, long? QuietMs = n
 /// that queue short. It contacts nothing until <see cref="RunAsync"/>, and it downloads nothing itself.
 /// </summary>
 /// <param name="ping">One round trip in milliseconds, or null when nothing came back.</param>
-/// <param name="downloadSpeed">How fast this PC is downloading, in bytes a second.</param>
+/// <param name="downloadSpeed">
+/// How fast this PC is downloading from the internet, in bytes a second. A copy from another PC
+/// at home doesn't fill the line.
+/// </param>
 /// <param name="delay">Waits between two looks. Tests don't.</param>
 public sealed class RoundTripCheck(
     Func<CancellationToken, Task<long?>> ping,

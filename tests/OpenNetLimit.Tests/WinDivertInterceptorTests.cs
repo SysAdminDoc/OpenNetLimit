@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
+using OpenNetLimit.Core;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.Engine.Interception;
 using OpenNetLimit.Engine.Monitoring;
@@ -89,6 +90,36 @@ public class WinDivertInterceptorTests
         Assert.Equal(2, interceptor.TotalDelayed);
         // No app gets it on its row.
         Assert.Empty(monitor.GetAllProcesses());
+    }
+
+    [Theory]
+    [InlineData("192.168.1.50", RoundTripOutcome.NoDownload)]
+    [InlineData("203.0.113.9", RoundTripOutcome.Done)]
+    public async Task TheRoundTripCheck_WaitsForADownloadFromTheInternet(string from, RoundTripOutcome outcome)
+    {
+        var flow = new FlowKey(TransportProtocol.Tcp, Pc, 50123, IPAddress.Parse(from), 443);
+        var flows = new FlowTracker();
+        flows.RegisterFlow(flow, 4242, "robocopy", null);
+        using var monitor = NewMonitor();
+        using var interceptor = new WinDivertInterceptor(flows, new ProcessRateLimiter(), new RuleEngine(), monitor,
+            new DriverPreflightTests.FakeDriverService(), new FakeServiceHosts());
+        var packet = Segment(flow, outbound: false, 1, 1, payload: 60_000);
+        var step = RoundTripStep.WaitingForQuiet;
+        var check = new RoundTripCheck(_ => Task.FromResult<long?>(14),
+            _ => Task.FromResult(monitor.TakeSnapshot().InternetDownloadBytesPerSecond),
+            (_, _) =>
+            {
+                for (int i = 0; i < 10 && step >= RoundTripStep.WaitingForDownload; i++)
+                    Assert.True(interceptor.ProcessNetworkPacket(packet, Network(outbound: false)));
+                monitor.SampleRates();
+                return Task.CompletedTask;
+            });
+
+        var report = await check.RunAsync((next, _) => step = next, TestContext.Current.CancellationToken);
+
+        Assert.Equal(outcome, report.Outcome);
+        // The app's own speed is all of it, wherever it comes from.
+        Assert.True(monitor.TakeSnapshot().TotalDownloadBytesPerSecond > RoundTripCheck.DownloadRuns);
     }
 
     private sealed record SentReset(bool Outbound, FlowKey From, uint Sequence, uint Acknowledgment);
