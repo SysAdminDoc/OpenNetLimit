@@ -309,13 +309,19 @@ public static class EtwDnsParser
 internal readonly record struct EtwSessionStartResult(bool Started, uint ErrorCode, string? DegradedReason)
 {
     public static EtwSessionStartResult Ok() => new(true, 0, null);
-    public static EtwSessionStartResult Failed(uint errorCode, string reason) => new(false, errorCode, reason);
+    public static EtwSessionStartResult Failed(uint errorCode, string? reason = null) => new(false, errorCode, reason);
 }
 
-internal delegate void EtwRawEventHandler(ushort eventId, ReadOnlySpan<byte> userData);
+/// <param name="version">Which of the event's layouts <paramref name="userData"/> has.</param>
+internal delegate void EtwRawEventHandler(ushort eventId, byte version, ReadOnlySpan<byte> userData);
+
+/// <summary>What a session listens to.</summary>
+/// <param name="Keyword">The kinds of event the provider sends, 0 for all of them.</param>
+/// <param name="EventIds">The events passed on. The rest are dropped.</param>
+internal sealed record EtwProvider(string SessionName, Guid Id, ulong Keyword, params ushort[] EventIds);
 
 /// <summary>Abstraction over the native Windows ETW real-time trace session for deterministic unit testing.</summary>
-internal interface IEtwDnsSession : IDisposable
+internal interface IEtwSession : IDisposable
 {
     EtwSessionStartResult Start(EtwRawEventHandler onEvent);
     void Stop();
@@ -330,14 +336,15 @@ internal interface IEtwDnsSession : IDisposable
 public sealed class EtwDnsWatcher : IDisposable
 {
     public const string EnableEnvVar = "OPENNETLIMIT_ETW_DNS";
-    internal const string DefaultSessionName = "OpenNetLimit-DnsClient";
+    private static readonly EtwProvider DnsClient = new("OpenNetLimit-DnsClient", EtwDnsParser.DnsClientProviderId, Keyword: 0,
+        EtwDnsParser.EventIdQueryInitiated, EtwDnsParser.EventIdQueryCompleted);
 
     private readonly DnsDomainCache _dnsCache;
-    private readonly Func<IEtwDnsSession> _sessionFactory;
+    private readonly Func<IEtwSession> _sessionFactory;
     private readonly bool _enabled;
     private readonly object _gate = new();
 
-    private IEtwDnsSession? _session;
+    private IEtwSession? _session;
     private volatile bool _isRunning;
     private volatile string? _degradedReason;
     private long _queriesObserved;
@@ -350,11 +357,11 @@ public sealed class EtwDnsWatcher : IDisposable
     public long MappingsRecorded => Volatile.Read(ref _mappingsRecorded);
 
     public EtwDnsWatcher(DnsDomainCache dnsCache)
-        : this(dnsCache, () => new WindowsEtwDnsSession(DefaultSessionName), IsEnabledFromEnvironment())
+        : this(dnsCache, () => new WindowsEtwSession(DnsClient), IsEnabledFromEnvironment())
     {
     }
 
-    internal EtwDnsWatcher(DnsDomainCache dnsCache, Func<IEtwDnsSession> sessionFactory, bool enabled = true)
+    internal EtwDnsWatcher(DnsDomainCache dnsCache, Func<IEtwSession> sessionFactory, bool enabled = true)
     {
         _dnsCache = dnsCache;
         _sessionFactory = sessionFactory;
@@ -394,11 +401,11 @@ public sealed class EtwDnsWatcher : IDisposable
                 return false;
             }
 
-            IEtwDnsSession? session = null;
+            IEtwSession? session = null;
             try
             {
                 session = _sessionFactory();
-                var result = session.Start(HandleEvent);
+                var result = session.Start((eventId, _, userData) => HandleEvent(eventId, userData));
                 if (result.Started)
                 {
                     _session = session;
@@ -494,11 +501,12 @@ public sealed class EtwDnsWatcher : IDisposable
     }
 }
 
-/// <summary>Native real-time Windows ETW consumer for <c>Microsoft-Windows-DNS-Client</c>.</summary>
-internal sealed class WindowsEtwDnsSession : IEtwDnsSession
+/// <summary>Native real-time Windows ETW consumer for one provider's events.</summary>
+internal sealed class WindowsEtwSession : IEtwSession
 {
     private const int LoggerNameBufferChars = 128;
 
+    private readonly EtwProvider _provider;
     private readonly string _sessionName;
     private ulong _sessionHandle;
     private ulong _traceHandle = WindowsEtwNative.InvalidProcessedTraceHandle;
@@ -513,9 +521,10 @@ internal sealed class WindowsEtwDnsSession : IEtwDnsSession
     private WindowsEtwNative.EventRecordCallback? _eventCallback;
     private WindowsEtwNative.EventTraceBufferCallback? _bufferCallback;
 
-    public WindowsEtwDnsSession(string sessionName)
+    public WindowsEtwSession(EtwProvider provider)
     {
-        _sessionName = sessionName;
+        _provider = provider;
+        _sessionName = provider.SessionName;
     }
 
     public EtwSessionStartResult Start(EtwRawEventHandler onEvent)
@@ -532,17 +541,17 @@ internal sealed class WindowsEtwDnsSession : IEtwDnsSession
         }
 
         if (status != 0)
-            return EtwSessionStartResult.Failed(status, EtwDnsWatcher.DescribeEtwError(status));
+            return EtwSessionStartResult.Failed(status);
 
         _sessionHandle = sessionHandle;
 
-        var providerId = EtwDnsParser.DnsClientProviderId;
+        var providerId = _provider.Id;
         status = WindowsEtwNative.EnableTraceEx2(
             _sessionHandle,
             ref providerId,
             WindowsEtwNative.EventControlCodeEnableProvider,
             WindowsEtwNative.TraceLevelInformation,
-            matchAnyKeyword: 0,
+            matchAnyKeyword: _provider.Keyword,
             matchAllKeyword: 0,
             timeout: 0,
             enableParameters: IntPtr.Zero);
@@ -550,7 +559,7 @@ internal sealed class WindowsEtwDnsSession : IEtwDnsSession
         if (status != 0)
         {
             Stop();
-            return EtwSessionStartResult.Failed(status, EtwDnsWatcher.DescribeEtwError(status));
+            return EtwSessionStartResult.Failed(status);
         }
 
         _eventCallback = OnEventRecord;
@@ -570,14 +579,14 @@ internal sealed class WindowsEtwDnsSession : IEtwDnsSession
         {
             uint openErr = (uint)Marshal.GetLastWin32Error();
             Stop();
-            return EtwSessionStartResult.Failed(openErr, EtwDnsWatcher.DescribeEtwError(openErr));
+            return EtwSessionStartResult.Failed(openErr);
         }
 
         _traceHandle = traceHandle;
         _consumerThread = new Thread(RunConsumerLoop)
         {
             IsBackground = true,
-            Name = "OpenNetLimit-EtwDns"
+            Name = _sessionName
         };
         _consumerThread.Start();
         _consumerStarted = true;
@@ -597,7 +606,7 @@ internal sealed class WindowsEtwDnsSession : IEtwDnsSession
         }
         catch (Exception ex)
         {
-            Trace.TraceWarning($"ETW DNS consumer loop exited with error: {ex.Message}");
+            Trace.TraceWarning($"The {_sessionName} ETW consumer loop exited with error: {ex.Message}");
         }
         finally
         {
@@ -614,18 +623,18 @@ internal sealed class WindowsEtwDnsSession : IEtwDnsSession
         try
         {
             var record = *(WindowsEtwNative.EVENT_RECORD*)eventRecordPtr;
-            if (record.EventHeader.ProviderId != EtwDnsParser.DnsClientProviderId)
+            if (record.EventHeader.ProviderId != _provider.Id)
                 return;
 
-            ushort eventId = record.EventHeader.EventDescriptor.Id;
-            if (eventId is not (EtwDnsParser.EventIdQueryInitiated or EtwDnsParser.EventIdQueryCompleted))
+            var described = record.EventHeader.EventDescriptor;
+            if (!_provider.EventIds.AsSpan().Contains(described.Id))
                 return;
 
             if (record.UserData == IntPtr.Zero || record.UserDataLength == 0)
                 return;
 
             var data = new ReadOnlySpan<byte>((void*)record.UserData, record.UserDataLength);
-            _onEvent?.Invoke(eventId, data);
+            _onEvent?.Invoke(described.Id, described.Version, data);
         }
         catch
         {

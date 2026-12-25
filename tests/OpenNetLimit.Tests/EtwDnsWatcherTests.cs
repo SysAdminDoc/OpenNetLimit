@@ -308,7 +308,7 @@ public sealed class EtwDnsWatcherTests
         ms.Write(buf);
     }
 
-    private sealed class FakeEtwSession(EtwSessionStartResult startResult) : IEtwDnsSession
+    internal sealed class FakeEtwSession(EtwSessionStartResult startResult) : IEtwSession
     {
         private EtwRawEventHandler? _handler;
         public bool Stopped { get; private set; }
@@ -319,14 +319,14 @@ public sealed class EtwDnsWatcherTests
             return startResult;
         }
 
-        public void Emit(ushort eventId, ReadOnlySpan<byte> userData) => _handler?.Invoke(eventId, userData);
+        public void Emit(ushort eventId, ReadOnlySpan<byte> userData, byte version = 0) => _handler?.Invoke(eventId, version, userData);
 
         public void Stop() => Stopped = true;
 
         public void Dispose() => Stopped = true;
     }
 
-    private sealed class ThrowingEtwSession(bool throwOnStart, bool throwOnStop) : IEtwDnsSession
+    private sealed class ThrowingEtwSession(bool throwOnStart, bool throwOnStop) : IEtwSession
     {
         public bool Disposed { get; private set; }
 

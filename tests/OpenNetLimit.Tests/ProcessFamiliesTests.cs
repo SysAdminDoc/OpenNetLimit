@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using OpenNetLimit.CLI;
 using OpenNetLimit.Core.Interfaces;
@@ -28,10 +29,13 @@ public sealed class ProcessFamiliesTests : IDisposable
     private readonly HashSet<uint> _held = [];
     private long _started = DateTime.UtcNow.ToFileTimeUtc();
 
+    /// <summary>Tells of each start. It can't open unless a test says so, which leaves the looks to find who started whom.</summary>
+    private EtwDnsWatcherTests.FakeEtwSession _session = new(EtwSessionStartResult.Failed(WindowsEtwNative.ErrorAccessDenied));
+
     public ProcessFamiliesTests()
     {
         _families = new ProcessFamilies(_rules, () => [.. _running.Values], id => $@"C:\Apps\{_running[id].Name}.exe", Hold,
-            Timeout.InfiniteTimeSpan);
+            Timeout.InfiniteTimeSpan, () => _session);
         _limiter = new ProcessRateLimiter(() => _nowMs);
         _reconciler = new RuleReconciler(_rules, _limiter, _flows, families: _families);
         _families.Changed += _reconciler.Reconcile;
@@ -135,6 +139,87 @@ public sealed class ProcessFamiliesTests : IDisposable
         // With no rule asking for it, nothing is limited or held.
         _rules.RemoveRule(rule.Id);
         Assert.All((uint[])[12, 13], id => Assert.False(_limiter.HasLimit(id)));
+        Assert.Empty(_held);
+    }
+
+    /// <summary>What Windows sends when a process starts, in one of the event's layouts.</summary>
+    private static byte[] StartEvent(RunningProcess process, byte version)
+    {
+        using var payload = new MemoryStream();
+        using var writer = new BinaryWriter(payload, Encoding.Unicode);
+        writer.Write(process.ProcessId);
+        if (version >= 3)
+            writer.Write(7UL); // Its sequence number.
+        writer.Write(process.StartedAt);
+        writer.Write(process.ParentId);
+        if (version >= 3)
+            writer.Write(5UL);
+        writer.Write(1u); // The session it's in.
+        if (version >= 1)
+            writer.Write(0u);
+        if (version >= 3)
+        {
+            writer.Write(1u);
+            writer.Write(1u);
+            writer.Write([1, 1, 0, 0, 0, 0, 0, 16, 0, 0x20, 0, 0]); // S-1-16-8192, medium integrity.
+        }
+        writer.Write($@"\Device\Mup\server\{process.Name}.exe".ToCharArray());
+        writer.Write('\0');
+        return payload.ToArray();
+    }
+
+    [Theory]
+    [InlineData((byte)0)]
+    [InlineData((byte)2)]
+    [InlineData((byte)4)]
+    public void AStarterNoLookSaw_StillLinksWhatItStarted(byte version)
+    {
+        _session = new(EtwSessionStartResult.Ok());
+        var late = new List<byte[]>();
+        void ComeAndGo(uint processId, string name, uint by) =>
+            late.Add(StartEvent(new RunningProcess(processId, by, _started += 10_000, name), version));
+        void HearOfThem()
+        {
+            foreach (var payload in late)
+            {
+                // One that's cut short says nothing, and does no harm.
+                for (int length = 0; length < payload.Length; length++)
+                    _session.Emit(EtwProcessWatcher.EventIdProcessStart, payload.AsSpan(0, length), version);
+                _session.Emit(EtwProcessWatcher.EventIdProcessStart, payload, version);
+            }
+            late.Clear();
+            _families.Refresh();
+        }
+
+        Start(10, "launcher", by: 1);
+        var rule = new BandwidthRule { ProcessName = "launcher", DownloadBytesPerSecond = Limit, IncludeChildren = true };
+        _rules.AddRule(rule);
+
+        // It starts a helper through two others that are gone before the next look, and closes too.
+        // Windows tells of them only after that look has found the helper.
+        ComeAndGo(11, "stub", by: 10);
+        ComeAndGo(12, "setup", by: 11);
+        Start(13, "helper", by: 12);
+        Exit(10);
+        _families.Refresh();
+        Assert.Null(HeadOf(13));
+        HearOfThem();
+        Assert.Equal("launcher", HeadOf(13));
+        Assert.True(_limiter.HasLimit(13));
+
+        // The IDs go to programs that have nothing to do with it, one of which no look sees either.
+        ComeAndGo(10, "shell", by: 1);
+        Start(14, "editor", by: 10);
+        Start(12, "game", by: 1);
+        Start(15, "patcher", by: 12);
+        _families.Refresh();
+        Assert.All((uint[])[12, 14, 15], id => Assert.Null(HeadOf(id)));
+        HearOfThem();
+        Assert.All((uint[])[12, 14, 15], id => Assert.Null(HeadOf(id)));
+        Assert.Equal("launcher", HeadOf(13));
+
+        _rules.RemoveRule(rule.Id);
+        Assert.True(_session.Stopped);
         Assert.Empty(_held);
     }
 
