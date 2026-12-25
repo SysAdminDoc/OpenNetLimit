@@ -77,8 +77,9 @@ public partial class SetupWizard : Window
         ShowLine(ServiceMark, ServiceState, service);
         _serviceFix = service.Fix;
         ServiceFixButton.Visibility = service.Fix == ServiceFix.None ? Visibility.Collapsed : Visibility.Visible;
-        ServiceFixButton.SetBinding(ContentControl.ContentProperty,
-            Localized(service.Fix == ServiceFix.Install ? "Setup_InstallService" : "Action_StartService"));
+        var fixKey = service.Fix == ServiceFix.Install ? "Setup_InstallService" : "Action_StartService";
+        ServiceFixButton.SetBinding(ContentControl.ContentProperty, Localized(fixKey));
+        ServiceFixButton.SetBinding(AutomationProperties.NameProperty, Localized(fixKey));
         ServiceFixButton.IsEnabled = !_fixing;
     }
 
