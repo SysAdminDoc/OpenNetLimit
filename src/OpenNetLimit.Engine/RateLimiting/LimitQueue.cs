@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using OpenNetLimit.Core.Models;
 using OpenNetLimit.Engine.Interception;
 
 namespace OpenNetLimit.Engine.RateLimiting;
@@ -13,7 +14,15 @@ namespace OpenNetLimit.Engine.RateLimiting;
 /// </summary>
 internal readonly record struct PacketLine(long Owner, Guid RuleId, bool IsOutbound, int Flow);
 
-internal readonly struct QueuedPacket(byte[] data, int length, WinDivertAddress address, long epoch, long queuedAt = 0)
+/// <summary>
+/// The payload bytes of a packet, which is what its limits are charged and what it adds to its
+/// app's traffic once it's out. A packet no process owns has no connection and counts for no app.
+/// <paramref name="IsInternet"/> says the whole-PC limit would count it as internet traffic.
+/// </summary>
+internal readonly record struct PacketTraffic(int Bytes, ConnectionInfo? Connection = null, bool IsInternet = false);
+
+internal readonly struct QueuedPacket(byte[] data, int length, WinDivertAddress address, long epoch, long queuedAt = 0,
+    PacketTraffic traffic = default)
 {
     public readonly byte[] Data = data;
     public readonly int Length = length;
@@ -24,6 +33,8 @@ internal readonly struct QueuedPacket(byte[] data, int length, WinDivertAddress 
 
     /// <summary>When it was queued, on the clock its limit's moments go by.</summary>
     public readonly long QueuedAt = queuedAt;
+
+    public readonly PacketTraffic Traffic = traffic;
 }
 
 internal enum EnqueueResult { Added, Full, Retired }
@@ -165,7 +176,10 @@ internal sealed class LimitQueue(ConcurrentDictionary<(int Flow, bool IsOutbound
         /// </summary>
         public long Moment;
 
-        /// <summary>Bytes of dropped packets, whose slots are still here for packets to come.</summary>
+        /// <summary>
+        /// What the limits were charged for dropped packets, whose slots are still here for packets
+        /// to come. In payload bytes, like every charge.
+        /// </summary>
         public long Unspent;
 
         public readonly Queue<FlowLine> NewTurns = new();
@@ -403,7 +417,7 @@ internal sealed class LimitQueue(ConcurrentDictionary<(int Flow, bool IsOutbound
                 if (WaitedTooLong(lane, next, head))
                 {
                     packet = Remove(lane, next);
-                    lane.Unspent += packet.Length;
+                    lane.Unspent += packet.Traffic.Bytes;
                     return true;
                 }
 

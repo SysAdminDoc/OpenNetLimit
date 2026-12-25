@@ -89,6 +89,10 @@ public sealed class RefusedPacketTests
         Assert.Equal(connections, queued + interceptor.Scheduler.TotalDropped);
         Assert.InRange(interceptor.Scheduler.TotalDropped, 1, connections);
         Assert.Equal(queued * Payload, Next(1).Ticks - 1);
+        // They count as they leave.
+        Assert.Equal(0, monitor.GetUsageTotals().Sum(u => u.TotalBytesReceived));
+        interceptor.Scheduler.SetSender((_, _) => { });
+        interceptor.Scheduler.Detach();
         Assert.Equal(queued * Payload, monitor.GetUsageTotals().Sum(u => u.TotalBytesReceived));
     }
 

@@ -432,29 +432,45 @@ public class WinDivertInterceptorTests
     }
 
     [Fact]
-    public void APacketTheLimitDrops_CountsForNothing()
+    public void APacketTheLimitDrops_CountsForNothing_AtTheDoorOrOutOfTheQueue()
     {
+        var flow = new FlowKey(TransportProtocol.Tcp, Pc, 50123, Server, 443);
         var flows = new FlowTracker();
-        flows.RegisterFlow(new FlowKey(TransportProtocol.Tcp, Pc, 50123, Server, 443), 4242, "game", null);
+        flows.RegisterFlow(flow, 4242, "game", null);
         var limiter = new ProcessRateLimiter();
-        limiter.SetLimit(4242, 1_000, 1_000);
-        using var monitor = NewMonitor();
+        limiter.SetLimit(4242, 1_000_000, 0);
+        long tick = 0;
+        using var monitor = new TrafficMonitor(TimeSpan.FromSeconds(1), null, sampleOnTimer: false, tickMs: () => tick);
         using var interceptor = new WinDivertInterceptor(flows, limiter, new RuleEngine(), monitor,
             new DriverPreflightTests.FakeDriverService(), new FakeServiceHosts());
+        var scheduler = interceptor.Scheduler;
+        long released = 0;
+        scheduler.SetSender((_, sent) => Interlocked.Add(ref released, sent.Length));
         var packet = Ipv4Tcp(Server, 443, Pc, 50123, 1400);
 
-        long let = 0;
-        for (int i = 0; i < 400; i++)
-        {
-            long dropped = interceptor.TotalDropped;
-            interceptor.ProcessNetworkPacket(packet, Network(outbound: false));
-            if (interceptor.TotalDropped == dropped)
-                let++;
-        }
+        // More than the queue takes at once, so some are dropped at the door. What it took waits
+        // 200 ms, and past 100 ms it loses some of those too.
+        long atOnce = 0;
+        for (int i = 0; i < 1000; i++)
+            if (interceptor.ProcessNetworkPacket(packet, Network(outbound: false)))
+                atOnce++;
+        long atTheDoor = interceptor.TotalDropped;
+        scheduler.CommitStaged();
+        // Named again while its packets wait.
+        flows.RegisterFlow(flow, 4242, "game", null);
+        Assert.True(SpinWait.SpinUntil(() => scheduler.TotalSent + interceptor.TotalDropped - atTheDoor == scheduler.TotalDelayed,
+            TimeSpan.FromSeconds(10)));
 
-        Assert.InRange(let, 1, 399);
-        Assert.Equal(let * 1400, Assert.Single(monitor.GetAllProcesses()).TotalBytesReceived);
-        Assert.Equal(let * 1400, Assert.Single(flows.GetActiveConnections()).BytesReceived);
+        Assert.InRange(atTheDoor, 1, 999);
+        Assert.True(interceptor.TotalDropped > atTheDoor, "The queue dropped nothing.");
+        long bytes = (atOnce + Interlocked.Read(ref released)) * 1400;
+        Assert.Equal(bytes, Assert.Single(flows.GetActiveConnections()).BytesReceived);
+        Assert.Equal(bytes, Assert.Single(monitor.GetUsageTotals()).TotalBytesReceived);
+        monitor.SampleRates();
+        Assert.Equal(bytes, Assert.Single(monitor.GetAllProcesses()).CurrentDownloadBytesPerSecond);
+        tick = 10_000;
+        var usage = monitor.TakeUsage();
+        Assert.Equal((bytes, bytes / 10), (usage.TotalBytesReceived, usage.LineDownloadBytesPerSecond));
     }
 
     [Fact]

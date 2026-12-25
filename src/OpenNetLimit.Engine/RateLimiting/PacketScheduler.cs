@@ -56,6 +56,12 @@ public sealed class PacketScheduler : IDisposable
     private readonly ThrottledTrace _sendFailures = new(TimeSpan.FromMinutes(1));
 
     /// <summary>
+    /// Called with what a packet carries, and whether it's outbound, when it leaves its queue to be
+    /// sent. One that's dropped never gets here, so it isn't counted. Runs on the pacer.
+    /// </summary>
+    internal Action<PacketTraffic, bool>? Leaving { get; set; }
+
+    /// <summary>
     /// Small packets that can wait for one limit in one direction. Bigger ones fill the line sooner,
     /// since it's capped in bytes (<see cref="LimitQueue.MaxBytes"/>). Each direction has its own
     /// cap, so an upload that fills its line doesn't get the same app's downloads dropped.
@@ -215,7 +221,7 @@ public sealed class PacketScheduler : IDisposable
     public void Enqueue(uint processId, ReadOnlySpan<byte> packetData, ReadOnlySpan<WinDivertAddress> addr, TimeSpan delay)
     {
         if (!TryAdd(new PacketLine(processId, Guid.Empty, addr[0].Outbound, Flow: 0), packetData, addr[0], delay,
-                epoch: 0, out long sendAt, out _, out _))
+                epoch: 0, traffic: default, out long sendAt, out _, out _))
             return;
 
         Interlocked.Increment(ref _enqueueSeq);
@@ -235,9 +241,10 @@ public sealed class PacketScheduler : IDisposable
     internal void Stage(uint processId, ReadOnlySpan<byte> packetData, in WinDivertAddress addr, TimeSpan delay) =>
         Stage(new PacketLine(processId, Guid.Empty, addr.Outbound, Flow: 0), packetData, addr, delay);
 
-    internal void Stage(in PacketLine line, ReadOnlySpan<byte> packetData, in WinDivertAddress addr, TimeSpan delay)
+    internal void Stage(in PacketLine line, ReadOnlySpan<byte> packetData, in WinDivertAddress addr, TimeSpan delay,
+        PacketTraffic traffic = default)
     {
-        if (TryAdd(line, packetData, addr, delay, Volatile.Read(ref _committedEpoch) + 1, out long sendAt,
+        if (TryAdd(line, packetData, addr, delay, Volatile.Read(ref _committedEpoch) + 1, traffic, out long sendAt,
                 out var queue, out var flow))
             Staged(queue, line.IsOutbound, flow, sendAt);
     }
@@ -247,12 +254,13 @@ public sealed class PacketScheduler : IDisposable
     /// those go too: the limit they waited for is gone, or another rule took its place. False when
     /// none of them wait, so the packet can leave with its batch.
     /// </summary>
-    internal bool StageBehindItsOwn(in PacketLine line, ReadOnlySpan<byte> packetData, in WinDivertAddress addr)
+    internal bool StageBehindItsOwn(in PacketLine line, ReadOnlySpan<byte> packetData, in WinDivertAddress addr,
+        PacketTraffic traffic = default)
     {
         if (line.Flow == 0 || !_waitingIn.TryGetValue((line.Flow, line.IsOutbound), out var queue))
             return false;
 
-        var packet = Copy(packetData, addr, Volatile.Read(ref _committedEpoch) + 1);
+        var packet = Copy(packetData, addr, Volatile.Read(ref _committedEpoch) + 1, traffic);
         if (!queue.TryAddReleased(packet, line.IsOutbound, line.Flow, out var flow))
         {
             ArrayPool<byte>.Shared.Return(packet.Data);
@@ -260,7 +268,7 @@ public sealed class PacketScheduler : IDisposable
                 return false;
             // The queue went with its process while the pacer had the connection's last packet on
             // its way out. This one follows it from a new queue.
-            Stage(line, packetData, addr, TimeSpan.Zero);
+            Stage(line, packetData, addr, TimeSpan.Zero, traffic);
             return true;
         }
         Interlocked.Increment(ref _totalDelayed);
@@ -294,15 +302,15 @@ public sealed class PacketScheduler : IDisposable
             SignalWake();
     }
 
-    private static QueuedPacket Copy(ReadOnlySpan<byte> packetData, in WinDivertAddress addr, long epoch)
+    private static QueuedPacket Copy(ReadOnlySpan<byte> packetData, in WinDivertAddress addr, long epoch, PacketTraffic traffic)
     {
         var rented = ArrayPool<byte>.Shared.Rent(packetData.Length);
         packetData.CopyTo(rented);
-        return new QueuedPacket(rented, packetData.Length, addr, epoch, Stopwatch.GetTimestamp());
+        return new QueuedPacket(rented, packetData.Length, addr, epoch, Stopwatch.GetTimestamp(), traffic);
     }
 
     private bool TryAdd(in PacketLine line, ReadOnlySpan<byte> packetData, in WinDivertAddress addr, TimeSpan delay,
-        long epoch, out long sendAt, [NotNullWhen(true)] out LimitQueue? queue, [NotNullWhen(true)] out FlowLine? flow)
+        long epoch, PacketTraffic traffic, out long sendAt, [NotNullWhen(true)] out LimitQueue? queue, [NotNullWhen(true)] out FlowLine? flow)
     {
         sendAt = 0;
         queue = null;
@@ -317,7 +325,7 @@ public sealed class PacketScheduler : IDisposable
         long delayTicks = delay > TimeSpan.Zero ? ToStopwatchTicks(delay) : 0;
         sendAt = now + delayTicks;
 
-        var packet = Copy(packetData, addr, epoch);
+        var packet = Copy(packetData, addr, epoch, traffic);
         var key = new QueueKey(line.Owner, line.RuleId);
         queue = QueueOf(line);
         while (true)
@@ -469,6 +477,7 @@ public sealed class PacketScheduler : IDisposable
         _batchTaken[batchCount] = taken;
         batchByteOffset += packet.Length;
         batchCount++;
+        Leaving?.Invoke(packet.Traffic, packet.Address.Outbound);
     }
 
     /// <summary>

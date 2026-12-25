@@ -17,9 +17,10 @@ public sealed class QueueWaitTests
     private readonly LimitQueue _queue = new(new());
     private readonly long _committed = 0;
 
-    private void Add(long number, long now, long? sendAt) =>
-        Assert.Equal(EnqueueResult.Added, _queue.TryEnqueue(new QueuedPacket(ArrayPool<byte>.Shared.Rent(Packet), Packet,
-            new() { Timestamp = number }, epoch: 0, now), isOutbound: false, Flow, sendAt, out _));
+    private void Add(long number, long now, long? sendAt, int payload = Payload) =>
+        Assert.Equal(EnqueueResult.Added, _queue.TryEnqueue(new QueuedPacket(ArrayPool<byte>.Shared.Rent(Packet),
+            Packet - Payload + payload, new() { Timestamp = number }, epoch: 0, now, new PacketTraffic(payload)),
+            isOutbound: false, Flow, sendAt, out _));
 
     /// <summary>What leaves the queue by a moment. A dropped packet comes back too.</summary>
     private IEnumerable<(long Number, long Waited, bool Dropped)> Leaving(long now)
@@ -51,6 +52,21 @@ public sealed class QueueWaitTests
         Assert.True(_queue.TakeDropped(isOutbound: false, Payload));
         Assert.True(_queue.TakeDropped(isOutbound: false, Payload));
         Assert.False(_queue.TakeDropped(isOutbound: false, Payload));
+    }
+
+    [Fact]
+    public void OneTinyPacketDropped_FreesOnePlace()
+    {
+        long late = PacketScheduler.ToStopwatchTicks(PacketScheduler.MaxDelay) + 1;
+        Add(1, now: 0, sendAt: late, payload: 1);
+        Add(2, now: late, sendAt: 2 * late, payload: 1);
+        Add(3, now: late, sendAt: 2 * late, payload: 1);
+
+        // The second leaves at the first one's moment, and the third still waits.
+        Assert.Equal([(1L, true), (2L, false)], Leaving(late).Select(p => (p.Number, p.Dropped)));
+
+        Assert.True(_queue.TakeDropped(isOutbound: false, bytes: 1));
+        Assert.False(_queue.TakeDropped(isOutbound: false, bytes: 1));
     }
 
     [Theory]

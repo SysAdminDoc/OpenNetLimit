@@ -336,6 +336,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             HeldProcess.StartedAt);
         _flowTracker.ForgettingProcess += OnForgettingProcess;
         SendReset = (packets, addrs) => _networkHandle?.SendEx(packets, addrs);
+        _scheduler.Leaving = CountDelayed;
     }
 
     private void OnForgettingProcess(uint processId, DateTime? identifiedBefore, long? identifiedBeforeTickMs)
@@ -880,7 +881,8 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
                 out var wait, carriesAWindowsVpn: _tunnelAdapters.IsWindowsVpnServer(endpoints.RemoteAddress),
                 tunnelOnLookupPort: _lookupPortTunnels.Saw(flowKey.Protocol, endpoints, payloadLength),
                 flow: unownedLine.Flow);
-            return Apply(unowned, unownedLine, packet, addr, wait, _scheduler, payloadLength > 0 || closesFlow);
+            return Apply(unowned, unownedLine, packet, addr, wait, _scheduler, payloadLength > 0 || closesFlow,
+                new PacketTraffic(payloadLength));
         }
 
         uint processId = connection.ProcessId;
@@ -982,22 +984,46 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             tunnelOnLookupPort: kernel && _lookupPortTunnels.Saw(flowKey.Protocol, endpoints, payloadLength),
             matchingRule: matchingRule, waitsIn: line);
 
-        // One the limit drops isn't traffic either: the app sends or gets it again, and that one counts.
-        var counted = fate == PacketFate.Drop ? 0 : payloadLength;
         if (fate != PacketFate.Drop)
             tcp?.Saw(segment, addr);
-        if (isOutbound)
-            connection.AddBytesSent(counted);
-        else
-            connection.AddBytesReceived(counted);
-        _trafficMonitor.RecordBytes(processId, processName, counted, isOutbound, connection.ProcessPath,
-            connection.IdentifiedAt, namedAtMs);
         // What the whole-PC limit would count, so the highest speed is in the limit's own terms.
-        if (counted > 0 && side != TunnelAdapters.Side.CountedOnItsCarrier && !carriesAWindowsVpn
-            && PcLimitScope.ScopeOf(remoteAddr, addr.Loopback, side == TunnelAdapters.Side.PastALink) == TrafficScope.Internet)
-            _trafficMonitor.RecordInternetBytes(counted, isOutbound);
+        bool isInternet = payloadLength > 0 && side != TunnelAdapters.Side.CountedOnItsCarrier && !carriesAWindowsVpn
+            && PcLimitScope.ScopeOf(remoteAddr, addr.Loopback, side == TunnelAdapters.Side.PastALink) == TrafficScope.Internet;
+        var traffic = new PacketTraffic(payloadLength, connection, isInternet);
+        if (Apply(fate, line, packet, addr, delay, _scheduler, payloadLength > 0 || closesFlow, traffic))
+        {
+            Count(connection, traffic, isOutbound);
+            return true;
+        }
+        // One the limit drops isn't traffic either: the app sends or gets it again, and that one
+        // counts. One that waits can still be dropped, so it counts when it leaves (CountDelayed).
+        _trafficMonitor.RecordBytes(processId, processName, 0, isOutbound, connection.ProcessPath,
+            connection.IdentifiedAt, namedAtMs);
+        return false;
+    }
 
-        return Apply(fate, line, packet, addr, delay, _scheduler, payloadLength > 0 || closesFlow);
+    /// <summary>
+    /// Counts a packet that waited for a limit as it leaves. Its flow has a new entry if it closed
+    /// or was named again meanwhile, and that one carries on from what the old one moved.
+    /// </summary>
+    private void CountDelayed(PacketTraffic traffic, bool isOutbound)
+    {
+        if (traffic.Connection is { } connection)
+            Count(_flowTracker.LookupConnection(connection.FlowKey) ?? connection, traffic, isOutbound);
+    }
+
+    /// <summary>Counts a packet that's sent on for its app, and on its flow's <paramref name="entry"/>.</summary>
+    private void Count(ConnectionInfo entry, PacketTraffic traffic, bool isOutbound)
+    {
+        var connection = traffic.Connection!;
+        if (isOutbound)
+            entry.AddBytesSent(traffic.Bytes);
+        else
+            entry.AddBytesReceived(traffic.Bytes);
+        _trafficMonitor.RecordBytes(connection.ProcessId, connection.ProcessName, traffic.Bytes, isOutbound,
+            connection.ProcessPath, connection.IdentifiedAt, FlowTracker.IdentifiedAtTickMs(connection));
+        if (traffic.IsInternet)
+            _trafficMonitor.RecordInternetBytes(traffic.Bytes, isOutbound);
     }
 
     /// <summary>
@@ -1053,7 +1079,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     /// carries data or closes its connection, so it mustn't pass what that connection has waiting.
     /// </summary>
     private static bool Apply(PacketFate fate, in PacketLine line, Memory<byte> packet, in WinDivertAddress addr,
-        TimeSpan delay, PacketScheduler scheduler, bool holdsItsPlace)
+        TimeSpan delay, PacketScheduler scheduler, bool holdsItsPlace, PacketTraffic traffic)
     {
         if (fate == PacketFate.Drop)
         {
@@ -1063,10 +1089,10 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         if (fate == PacketFate.Delay)
         {
             // Held until this batch's own packets are out; see HandleBatch.
-            scheduler.Stage(line, packet.Span, addr, delay);
+            scheduler.Stage(line, packet.Span, addr, delay, traffic);
             return false;
         }
-        return !holdsItsPlace || !scheduler.StageBehindItsOwn(line, packet.Span, addr);
+        return !holdsItsPlace || !scheduler.StageBehindItsOwn(line, packet.Span, addr, traffic);
     }
 
     /// <summary>
@@ -1122,7 +1148,8 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         var fate = ChargeUnowned(_rateLimiter, _forwardScheduler, endpoints.RemotePort, payloadLength, closesFlow,
             upload, endpoints.RemoteAddress, loopback: false, _tunnelAdapters.SideOf(addr.Network.IfIdx), out var delay,
             tunnelOnLookupPort: _lookupPortTunnels.Saw(flowKey.Protocol, endpoints, payloadLength), flow: line.Flow);
-        return Apply(fate, line, packet, addr, delay, _forwardScheduler, payloadLength > 0 || closesFlow);
+        return Apply(fate, line, packet, addr, delay, _forwardScheduler, payloadLength > 0 || closesFlow,
+            new PacketTraffic(payloadLength));
     }
 
     private static bool IsRoutedUpload(IPAddress source, IPAddress destination) =>
@@ -1148,7 +1175,8 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         bool isOutbound = forwarded ? IsRoutedUpload(source, destination) : addr.Outbound;
         var fate = ChargeUnowned(_rateLimiter, scheduler, remotePort: 0, payloadLength, closesFlow: false, isOutbound,
             isOutbound ? destination : source, addr.Loopback, _tunnelAdapters.SideOf(addr.Network.IfIdx), out var delay);
-        return Apply(fate, UnownedLine(isOutbound, flow: 0), packet, addr, delay, scheduler, holdsItsPlace: true);
+        return Apply(fate, UnownedLine(isOutbound, flow: 0), packet, addr, delay, scheduler, holdsItsPlace: true,
+            new PacketTraffic(payloadLength));
     }
 
     /// <summary>
