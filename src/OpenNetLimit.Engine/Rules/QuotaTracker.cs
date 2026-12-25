@@ -46,8 +46,9 @@ public class QuotaTracker
     private bool _started;
 
     /// <summary>
-    /// What the programs a rule covers used since midnight on a day, from the saved traffic
-    /// history, or null when the history can't say. It may count more than the rule does.
+    /// What the programs a rule covers used since midnight on a day in the rule's own hours, from
+    /// the saved traffic history, or null when the history can't say. It may count more than the
+    /// rule does.
     /// </summary>
     public Func<BandwidthRule, DateOnly, long?>? UsedSince { get; set; }
 

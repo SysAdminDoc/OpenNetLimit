@@ -412,10 +412,12 @@ public sealed class TrafficStatsDb : IDisposable
 
     /// <summary>
     /// Bytes both ways since <paramref name="sinceUtc"/> for the programs <paramref name="counts"/>
-    /// takes by name, from the start of that hour. Null when the history doesn't go back that far,
+    /// takes by name, from the start of that hour, and only in the hours <paramref name="countsHour"/>
+    /// takes by their start in UTC when it's given. Null when the history doesn't go back that far,
     /// or when only <paramref name="scope"/>'s side of the network counts and some of it isn't split.
     /// </summary>
-    public long? GetUsageSince(DateTime sinceUtc, Func<string, bool> counts, TrafficScope scope = TrafficScope.All)
+    public long? GetUsageSince(DateTime sinceUtc, Func<string, bool> counts, TrafficScope scope = TrafficScope.All,
+        Func<DateTime, bool>? countsHour = null)
     {
         return Read<long?>(null, cmd =>
         {
@@ -431,21 +433,23 @@ public sealed class TrafficStatsDb : IDisposable
                 TrafficScope.Local => "local_received + local_sent",
                 _ => "bytes_received + bytes_sent"
             };
+            // One row per program and hour, so each hour can be asked about.
             cmd.CommandText = $"""
-                SELECT process_name, SUM({bytes}), COUNT(*) - COUNT({bytes})
+                SELECT process_name, hour_utc, {bytes}
                 FROM traffic_hourly
-                WHERE hour_utc >= @since
-                GROUP BY process_name;
+                WHERE hour_utc >= @since;
                 """;
             using var reader = cmd.ExecuteReader();
             long total = 0;
             while (reader.Read())
             {
-                if (!counts(reader.GetString(0)))
+                if (!counts(reader.GetString(0)) || countsHour?.Invoke(DateTime.ParseExact(reader.GetString(1),
+                        "yyyy-MM-dd'T'HH", CultureInfo.InvariantCulture,
+                        DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal)) == false)
                     continue;
-                if (reader.GetInt64(2) > 0)
+                if (reader.IsDBNull(2))
                     return null;
-                total += reader.GetInt64(1);
+                total += reader.GetInt64(2);
             }
             return total;
         });

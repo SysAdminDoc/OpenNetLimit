@@ -25,6 +25,26 @@ public sealed class PeriodicMaintenanceRunnerTests : IDisposable
     private string DbPath => Path.Combine(_dir, "traffic.db");
 
     [Fact]
+    public void ACapsRecount_CountsOnlyTheHoursItsRuleIsOn()
+    {
+        var runner = Start();
+        var day = new DateOnly(2026, 12, 14);
+        var midnight = day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Local);
+        // A byte in every hour of that day and the next, by the PC's own clock.
+        for (int hour = 0; hour < 48; hour++)
+        {
+            var key = midnight.AddHours(hour).ToUniversalTime().ToString("yyyy-MM-dd'T'HH", CultureInfo.InvariantCulture);
+            Sql($"INSERT INTO traffic_hourly (process_name, hour_utc, bytes_received, bytes_sent) VALUES ('steam', '{key}', 1, 0);");
+        }
+        var rule = new BandwidthRule { Name = "steam", ProcessName = "steam" };
+
+        Assert.Equal(48, runner.UsedSince(rule, day));
+        // 08:00 to midnight is 16 hours a day.
+        rule.Schedule = new RuleSchedule { StartTime = new TimeOnly(8, 0), EndTime = new TimeOnly(0, 0) };
+        Assert.Equal(32, runner.UsedSince(rule, day));
+    }
+
+    [Fact]
     public void AWriteThatFailsOnce_GoesInWithTheNextOne()
     {
         var runner = Start();

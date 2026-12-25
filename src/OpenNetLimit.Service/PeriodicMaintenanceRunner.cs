@@ -390,8 +390,8 @@ internal sealed class PeriodicMaintenanceRunner
 
     /// <summary>
     /// What the programs <paramref name="rule"/> could cover used since midnight on
-    /// <paramref name="day"/>, or null when the history can't say. It goes by name, so it can
-    /// count more than the rule does.
+    /// <paramref name="day"/> in the rule's own hours, or null when the history can't say. It goes
+    /// by name, so it can count more than the rule does.
     /// </summary>
     internal long? UsedSince(BandwidthRule rule, DateOnly day)
     {
@@ -401,8 +401,10 @@ internal sealed class PeriodicMaintenanceRunner
             RecordStats();
             try
             {
+                // The history is hourly, so an hour counts when the rule's hours have it on at its middle.
                 return _statsDb?.GetUsageSince(day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Local).ToUniversalTime(),
-                    rule.CouldCoverName, rule.TrafficScope);
+                    rule.CouldCoverName, rule.TrafficScope,
+                    rule.Schedule is { } schedule ? hour => schedule.IsActiveAt(hour.AddMinutes(30)) : null);
             }
             catch (Exception ex)
             {
