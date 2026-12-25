@@ -48,13 +48,44 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     /// <summary>
     /// Orders the app list by a column heading's click. It's put in order now, unless a row is being
-    /// edited, and stays that way across polls until another heading is clicked.
+    /// edited, and stays that way across polls and restarts until another heading is clicked.
     /// </summary>
     public void SortAppsBy(string column, ListSortDirection direction)
     {
         _order.SortBy(column, direction);
+        UiPreferences.Save(UiPreferences.Load() with { AppSortColumn = column, AppSortDirection = direction });
+        OrderAppsNow();
+    }
+
+    private void OrderAppsNow()
+    {
         if (!ProcessListOrder.Holds(Processes, pointerOnList: false))
             _order.Apply(Processes);
+    }
+
+    // By the name in the list, which has a svchost's services in it, so pinning one doesn't pin them all.
+    private readonly HashSet<string> _pinnedApps = new(StringComparer.OrdinalIgnoreCase);
+
+    public bool CanPinApps => Selection.Count > 0;
+
+    /// <summary>The check mark on Pin to top: every selected app is pinned.</summary>
+    public bool SelectionIsPinned => Selection is { Count: > 0 } rows && rows.All(row => row.IsPinned);
+
+    /// <summary>Keeps the selected apps at the top of the list, or lets them go back to their place in it.</summary>
+    public void PinSelected(bool pin)
+    {
+        foreach (var row in Selection)
+        {
+            if (pin)
+                _pinnedApps.Add(row.DisplayName);
+            else
+                _pinnedApps.Remove(row.DisplayName);
+        }
+        foreach (var row in Processes)
+            row.IsPinned = _pinnedApps.Contains(row.DisplayName);
+        UiPreferences.Save(UiPreferences.Load() with { PinnedApps = [.. _pinnedApps.Order(StringComparer.OrdinalIgnoreCase)] });
+        OnPropertyChanged(nameof(SelectionIsPinned));
+        OrderAppsNow();
     }
 
     public TrafficChartViewModel Chart { get; } = new();
@@ -474,6 +505,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     private void OnLimitMenuChanged()
     {
         OnPropertyChanged(nameof(SelectionSkipsPcLimit));
+        OnPropertyChanged(nameof(CanPinApps));
+        OnPropertyChanged(nameof(SelectionIsPinned));
         OnPropertyChanged(nameof(CanEditLimits));
         OnPropertyChanged(nameof(LimitMenuHint));
         OnPropertyChanged(nameof(CanStartPowerWatch));
@@ -1166,6 +1199,11 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         DetectAdmin();
         if (!MarketingCapture.IsEnabled)
         {
+            var saved = UiPreferences.Load();
+            _pinnedApps.UnionWith(saved.PinnedApps ?? []);
+            if (saved.AppSortColumn is { } column)
+                _order.SortBy(column, saved.AppSortDirection);
+
             _updates = new UpdateChecker(UpdateHttp, UiPaths.SettingsFile("update-check.json"), UpdateChecker.PolicyDisablesChecks);
             if (!_updates.DisabledByPolicy)
             {
@@ -1648,6 +1686,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         row.InlineHint = ProcessRowText.InlineHint(proc, EditHint);
         row.StartedBy = proc.StartedBy;
+        row.IsPinned = _pinnedApps.Contains(row.DisplayName);
         if (row.IsBusy || poll < row.HeldUntilPoll || DateTime.UtcNow < row.HeldUntil)
             return;
         row.IsBlocked = proc.IsBlocked;

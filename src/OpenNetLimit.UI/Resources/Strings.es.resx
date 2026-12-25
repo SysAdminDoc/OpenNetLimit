@@ -778,4 +778,6 @@
   <data name="Settings_MeteredAdd" xml:space="preserve"><value>Tratar esta red como de uso medido</value></data>
   <data name="Settings_MeteredHint" xml:space="preserve"><value>Las reglas para conexiones de uso medido y el modo de pregunta tratan estas redes como de uso medido aunque Windows no lo haga. Quita una línea para volver a lo que diga Windows.</value></data>
   <data name="Status_MeteredByUser" xml:space="preserve"><value>{0} cuenta como de uso medido porque tú lo indicaste</value></data>
+  <data name="Menu_PinToTop" xml:space="preserve"><value>Fijar arriba</value></data>
+  <data name="Row_PinnedHint" xml:space="preserve"><value>Fijada en la parte superior de la lista</value></data>
 </root>

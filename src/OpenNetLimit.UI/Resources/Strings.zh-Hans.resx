@@ -779,4 +779,6 @@
   <data name="Settings_MeteredAdd" xml:space="preserve"><value>将此网络视为按流量计费</value></data>
   <data name="Settings_MeteredHint" xml:space="preserve"><value>即使 Windows 不这样认为，仅限按流量计费连接的规则和询问模式也会把这些网络视为按流量计费。删除一行即可恢复以 Windows 的判断为准。</value></data>
   <data name="Status_MeteredByUser" xml:space="preserve"><value>「{0}」按流量计费：由你设置</value></data>
+  <data name="Menu_PinToTop" xml:space="preserve"><value>置顶</value></data>
+  <data name="Row_PinnedHint" xml:space="preserve"><value>已置顶</value></data>
 </root>

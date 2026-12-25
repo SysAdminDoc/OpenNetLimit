@@ -223,9 +223,23 @@ public class ProcessViewModel : INotifyPropertyChanged
             ? LocalizationManager.Format("Process_CountHint", _processes.Count)
             : LocalizationManager.Format("Process_IdHint", ProcessId),
         ProcessPath,
+        IsPinned ? LocalizationManager.Text("Row_PinnedHint") : null,
         StartedByHint,
         IsOverLimit ? LocalizationManager.Text("Row_OverLimitHint") : null
     }.Where(line => !string.IsNullOrEmpty(line)));
+
+    private bool _isPinned;
+
+    /// <summary>The user keeps the app at the top of the list.</summary>
+    public bool IsPinned
+    {
+        get => _isPinned;
+        set
+        {
+            if (SetField(ref _isPinned, value))
+                OnPropertyChanged(nameof(NameHint));
+        }
+    }
 
     private string? _startedBy;
 

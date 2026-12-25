@@ -591,6 +591,8 @@ public partial class MainWindow : Window
     private async void OnLeaveOutOfPcLimit(object sender, RoutedEventArgs e) =>
         await _viewModel.LeaveSelectedOutOfPcLimitAsync(!_viewModel.SelectionSkipsPcLimit);
 
+    private void OnPinToTop(object sender, RoutedEventArgs e) => _viewModel.PinSelected(!_viewModel.SelectionIsPinned);
+
     private async void OnCloseConnection(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: ConnectionRow connection })
@@ -808,8 +810,13 @@ public partial class MainWindow : Window
             if (dialog.ShowDialog() != true)
                 return;
 
-            // An Ask prompt that came up while the dialog was open saved its own choice.
-            UiPreferences.Save(dialog.ResultPreferences with { AskDuration = UiPreferences.Load().AskDuration });
+            // Only what the dialog has a choice for. The Ask window and the app list save theirs on their own.
+            UiPreferences.Save(UiPreferences.Load() with
+            {
+                CloseToTray = dialog.ResultPreferences.CloseToTray,
+                UseBitsPerSecond = dialog.ResultPreferences.UseBitsPerSecond,
+                TextSizePercent = dialog.ResultPreferences.TextSizePercent
+            });
             DisplayUnits.SetUseBitsPerSecond(dialog.ResultPreferences.UseBitsPerSecond);
             if (dialog.ResultPreferences.TextSizePercent is not null)
                 TextScale.Set(TextScale.For(dialog.ResultPreferences));

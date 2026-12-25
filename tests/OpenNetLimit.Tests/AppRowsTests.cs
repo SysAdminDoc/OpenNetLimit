@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.Engine.Monitoring;
 using OpenNetLimit.Engine.RateLimiting;
@@ -26,6 +27,48 @@ public sealed class AppRowsTests
         DownloadLimitBytesPerSecond = limit,
         HasOwnLimit = ownLimit
     };
+
+    [Fact]
+    public void PinnedApps_StayOnTopUnderEverySort_AndBothAreBackAfterARestart()
+    {
+        WpfApp.Run(() =>
+        {
+            ProcessTrafficInfo[] running =
+            [
+                Process(10, "chrome", @"C:\Apps\chrome.exe", 4000),
+                Process(20, "steam", @"C:\Games\steam.exe", 3000),
+                Process(30, "zoom", @"C:\Apps\zoom.exe", 5)
+            ];
+            try
+            {
+                using (var vm = new MainViewModel())
+                {
+                    vm.UpdateProcessList(running, poll: 1);
+                    vm.SelectedProcesses = [vm.Processes.Single(r => r.ProcessName == "steam")];
+                    vm.PinSelected(true);
+                    Assert.True(vm.SelectionIsPinned);
+                    Assert.Equal(["steam", "chrome", "zoom"], vm.Processes.Select(r => r.ProcessName));
+
+                    vm.SortAppsBy(nameof(ProcessViewModel.DisplayName), ListSortDirection.Descending);
+                    Assert.Equal(["steam", "zoom", "chrome"], vm.Processes.Select(r => r.ProcessName));
+                }
+
+                using var next = new MainViewModel();
+                next.UpdateProcessList(running, poll: 1);
+                Assert.Equal(nameof(ProcessViewModel.DisplayName), next.AppOrderColumn);
+                Assert.Equal(ListSortDirection.Descending, next.AppOrderDirection);
+                Assert.Equal(["steam", "zoom", "chrome"], next.Processes.Select(r => r.ProcessName));
+
+                next.SelectedProcesses = [next.Processes[0]];
+                next.PinSelected(false);
+                Assert.Equal(["zoom", "steam", "chrome"], next.Processes.Select(r => r.ProcessName));
+            }
+            finally
+            {
+                UiPreferences.Save(new UiPreferencesData());
+            }
+        });
+    }
 
     [Fact]
     public void AnAppsProcesses_ShareARow_ThatStaysTheSameFromPollToPoll()

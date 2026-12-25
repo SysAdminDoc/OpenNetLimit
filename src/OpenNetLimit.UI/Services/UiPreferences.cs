@@ -26,6 +26,13 @@ public sealed record UiPreferencesData
 
     /// <summary>How long the last answer in the Ask window was for, which the next prompt starts on.</summary>
     public RuleDurationPreset AskDuration { get; init; } = RuleDurationPreset.Forever;
+
+    /// <summary>The programs kept at the top of the app list, by the name each has in it.</summary>
+    public IReadOnlyList<string> PinnedApps { get; init; } = [];
+
+    /// <summary>The column the app list was last sorted by. Null until a heading is clicked, which is fastest first.</summary>
+    public string? AppSortColumn { get; init; }
+    public ListSortDirection AppSortDirection { get; init; }
 }
 
 /// <summary>

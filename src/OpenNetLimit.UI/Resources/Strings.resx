@@ -778,4 +778,6 @@
   <data name="Settings_MeteredAdd" xml:space="preserve"><value>Treat this network as metered</value></data>
   <data name="Settings_MeteredHint" xml:space="preserve"><value>Metered-only rules and Ask mode treat these networks as metered even if Windows doesn't. Take a line out to go by Windows again.</value></data>
   <data name="Status_MeteredByUser" xml:space="preserve"><value>{0} counts as metered because you set it</value></data>
+  <data name="Menu_PinToTop" xml:space="preserve"><value>Pin to top</value></data>
+  <data name="Row_PinnedHint" xml:space="preserve"><value>Pinned to the top of the list</value></data>
 </root>

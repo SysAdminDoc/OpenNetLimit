@@ -740,6 +740,8 @@
                                                   ToolTipService.ShowOnDisabled="True"
                                                   ToolTip="{Binding LimitMenuHint}"/>
                                         <Separator/>
+                                        <MenuItem Header="{loc:Loc Menu_PinToTop}" Click="OnPinToTop" IsEnabled="{Binding CanPinApps}"
+                                                  IsCheckable="True" IsChecked="{Binding SelectionIsPinned, Mode=OneWay}"/>
                                         <MenuItem Header="{loc:Loc Menu_WhenTransferFinishes}" Click="OnConfigurePowerWatch"
                                                   IsEnabled="{Binding CanStartPowerWatch}"
                                                   ToolTipService.ShowOnDisabled="True"
@@ -792,26 +794,35 @@
                                                         </ToggleButton.Template>
                                                     </ToggleButton>
                                                     <!-- The program's own icon, or an empty window outline without one. The name is right beside
-                                                         it, so it's drawn with elements a screen reader isn't shown. -->
-                                                    <Border Width="18" Height="18" Margin="4,0,0,0" VerticalAlignment="Center"
-                                                            RenderOptions.BitmapScalingMode="HighQuality">
-                                                        <Border.Background>
-                                                            <ImageBrush ImageSource="{Binding AppIcon}" Stretch="Uniform"/>
-                                                        </Border.Background>
-                                                        <Path Data="M2,3.5 H16 V14.5 H2 Z M2,6.5 H16" StrokeThickness="1" Opacity="0.6"
-                                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=DataGridCell}}">
-                                                            <Path.Style>
-                                                                <Style TargetType="Path">
-                                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding AppIcon}" Value="{x:Null}">
-                                                                            <Setter Property="Visibility" Value="Visible"/>
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </Path.Style>
-                                                        </Path>
-                                                    </Border>
+                                                         it, so it's drawn with elements a screen reader isn't shown. A pinned app has a
+                                                         pin on the icon's corner, and the name's tooltip says so. -->
+                                                    <Grid Margin="4,0,0,0" VerticalAlignment="Center">
+                                                        <Border Width="18" Height="18" RenderOptions.BitmapScalingMode="HighQuality">
+                                                            <Border.Background>
+                                                                <ImageBrush ImageSource="{Binding AppIcon}" Stretch="Uniform"/>
+                                                            </Border.Background>
+                                                            <Path Data="M2,3.5 H16 V14.5 H2 Z M2,6.5 H16" StrokeThickness="1" Opacity="0.6"
+                                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=DataGridCell}}">
+                                                                <Path.Style>
+                                                                    <Style TargetType="Path">
+                                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding AppIcon}" Value="{x:Null}">
+                                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Path.Style>
+                                                            </Path>
+                                                        </Border>
+                                                        <Border Width="13" Height="13" CornerRadius="6.5" Margin="0,-5,-2,0"
+                                                                HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                                Background="{DynamicResource GridBackgroundBrush}"
+                                                                Visibility="{Binding IsPinned, Converter={StaticResource BoolToVisibility}}">
+                                                            <TextBlock Text="&#xE840;" Style="{StaticResource Glyph}" FontSize="9"
+                                                                       Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center"/>
+                                                        </Border>
+                                                    </Grid>
                                                 </StackPanel>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>

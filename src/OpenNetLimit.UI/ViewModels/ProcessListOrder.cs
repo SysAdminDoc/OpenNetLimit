@@ -5,7 +5,7 @@ namespace OpenNetLimit.UI.ViewModels;
 
 /// <summary>
 /// The order of the app list: fastest download first, then by name, until a column heading picks
-/// another. Rows move into place one at a time, never by rebuilding the list, which would take the
+/// another, with the pinned apps above the rest. Rows move into place one at a time, never by rebuilding the list, which would take the
 /// cursor out of a limit box and close an open priority list. Ties go by name, then process ID,
 /// so two polls with the same numbers give the same order.
 /// </summary>
@@ -27,6 +27,9 @@ internal sealed class ProcessListOrder
 
     public int Compare(ProcessViewModel a, ProcessViewModel b)
     {
+        // Pinned apps stay on top whichever way the column goes.
+        if (a.IsPinned != b.IsPinned)
+            return a.IsPinned ? -1 : 1;
         var byColumn = Column switch
         {
             nameof(ProcessViewModel.DisplayName) => ByName(a, b),
