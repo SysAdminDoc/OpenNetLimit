@@ -29,6 +29,8 @@
 - Settings has a text size: 100%, 115%, 130% or 150%. Until you pick one, the app starts from the text size set in Windows' Accessibility settings. Every window and dialog grows with it (#8)
 - The Data cap column says whether a cap will last. Once a fifth of its period has gone by, it shows the day the cap would run out at the pace so far, or that it will last. `GET /api/v1/quotas` has the same as `willLast` and `runsOutAt`
 - **Limit Windows downloads** on the Rules tab puts one speed on Windows Update, Delivery Optimization, BITS, the Microsoft Store and OneDrive in one go. Services that aren't installed are skipped and named. The rules share a group, and the new **Turn off group** switches every rule in a group off at once
+- **Suggest** in the whole-PC limit window fills in 90% of the highest speed this PC has reached, taken from the traffic history. **Check round trip** times a ping with the line quiet and again during a download of yours, so you can see whether a limit will help calls and games. It pings 1.1.1.1 only when you start it. From the command line it's `onl pc-limit suggest` and `onl pc-limit check`, and the API has `GET /api/v1/pc-limit/suggestion`
+- The Rules tab shows how many connections each rule has decided and when the last one was, so a rule that never matches stands out. `GET /api/v1/rules` has the same
 
 ### Changed
 - The whole app got a redesign pass, dark and light. Every dialog has the same header, rows and buttons, labels say what they do in fewer words, and speeds and sizes line up so you can compare them
