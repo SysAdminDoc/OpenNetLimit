@@ -148,6 +148,9 @@
 - When a data cap's reset day moves later, its use is recounted only from the hours its rule's schedule has it on, so a cap on an 08:00 to midnight rule no longer takes back traffic from the night
 - Answering an Ask prompt now also clears the other waiting prompts its new rule covers, such as a publisher's other updaters. They used to wait until answered or for 30 minutes, and answering one added a second rule
 - The app's **Diagnostics file** button now ends its message with the same cautions `onl diagnose` prints, such as another traffic shaper that's running. Only the command line showed them before
+- In Spanish and Chinese, the message after the **Diagnostics file** button now gives its cautions, and says which parts couldn't be read, in that language instead of in English
+- The speed boxes in the app list are wider, so a gigabit limit in Kbps or a typed "20 Mbps" no longer runs past the edge
+- The connection log shows a connection held by Ask mode in the app's language, and a search in that language finds it. Spanish and Chinese users saw "Ask mode" in English in the Rule column
 
 ## 1.2.0 (2026-12-21)
 
