@@ -286,6 +286,64 @@ public sealed class RuleProfilesTests
     }
 
     [Fact]
+    public async Task AProfilesOwnPcLimit_HoldsWhileItsActive_AndTheUsualOneComesBack()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"onl-profile-pc-limit-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var rules = new RuleEngine();
+            var limiter = new ProcessRateLimiter();
+            var monitor = new TrafficMonitor();
+            var control = new ControlPlaneState();
+            using (var worker = CreateWorker(dir, rules, limiter, new FlowTracker(), monitor, control))
+            {
+                await worker.StartAsync(CancellationToken.None);
+                worker.CreateProfile("Gaming");
+                var pipe = new PipeServer(monitor, rules, new BandwidthAlertTracker(monitor), control, new NullVerifier(), new NullGeoIp(),
+                    new PluginManager(new PluginOptions(), NullLogger<PluginManager>.Instance), NullLogger<PipeServer>.Instance);
+                async Task Send(HttpMethod method, string path, object? body)
+                {
+                    var command = OpenNetLimit.CLI.LocalPipeTransport.TryMapToPipeCommand(
+                        method, path, body is null ? null : JsonSerializer.Serialize(body))!.Split(' ', 2);
+                    Assert.DoesNotContain("\"error\"", await pipe.ProcessCommandAsync(command[0], command[1], CancellationToken.None));
+                }
+
+                await Send(HttpMethod.Put, "/api/v1/pc-limit", new { downloadBytesPerSecond = 5_000_000 });
+                var (name, limit) = Cli.ProfilePcLimit(["Gaming", "--download", "1024", "--include-lan"], TextWriter.Null)!.Value;
+                await Send(HttpMethod.Put, $"/api/v1/profiles/{name}/pc-limit", limit);
+                Assert.Equal(5_000_000, limiter.PcLimit?.DownloadBytesPerSecond);
+
+                worker.SwitchProfile("Gaming");
+                Assert.Equal(new WholePcLimit { DownloadBytesPerSecond = 1_048_576, IncludeLan = true }, limiter.PcLimit);
+                // The usual one changes behind it, and comes back changed.
+                await Send(HttpMethod.Put, "/api/v1/pc-limit", new { downloadBytesPerSecond = 3_000_000 });
+                Assert.Equal(1_048_576, limiter.PcLimit?.DownloadBytesPerSecond);
+                worker.SwitchProfile("Default");
+                Assert.Equal(new WholePcLimit { DownloadBytesPerSecond = 3_000_000 }, limiter.PcLimit);
+                worker.SwitchProfile("Gaming");
+                await worker.StopAsync(CancellationToken.None);
+            }
+
+            var restarted = new ProcessRateLimiter();
+            using (var worker = CreateWorker(dir, new RuleEngine(), restarted, new FlowTracker(), new TrafficMonitor(), new ControlPlaneState()))
+            {
+                await worker.StartAsync(CancellationToken.None);
+                Assert.Equal(1_048_576, restarted.PcLimit?.DownloadBytesPerSecond);
+                worker.SetProfilePcLimit("Gaming", null);
+                Assert.Equal(3_000_000, restarted.PcLimit?.DownloadBytesPerSecond);
+                await worker.StopAsync(CancellationToken.None);
+            }
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task RestApiAndPipeServer_ExposeProfileCrudAndEnforceAuth()
     {
         var dir = Path.Combine(Path.GetTempPath(), $"onl-prof-api-{Guid.NewGuid():N}");

@@ -75,26 +75,62 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
     /// <summary>The local network box ended up different from how it showed.</summary>
     public bool IncludeLanChanged => IncludeLan != _shownIncludeLan;
 
+    private WholePcLimit _sharedPcLimit = WholePcLimit.Off;
+    private WholePcLimit? _profilePcLimit;
+    private string? _profile;
+
+    /// <summary>The whole-PC limit is for the one profile the dialog was opened with, not for every profile without its own.</summary>
+    public bool IsForProfile => ProfileBox.IsChecked == true;
+
     /// <summary>The dialog for the limit every app shares, filled in with the one in effect.</summary>
     /// <param name="help">Offers a limit from the history and the round trip check. Without it neither button shows.</param>
-    public static SetLimitDialog ForWholePc(WholePcLimit current, PcLimitHelp? help = null)
+    /// <param name="profile">The active profile, which can have a limit of its own. Null leaves out the choice.</param>
+    /// <param name="own">The limit it has now, or null when it goes by <paramref name="current"/>.</param>
+    public static SetLimitDialog ForWholePc(WholePcLimit current, PcLimitHelp? help = null, string? profile = null, WholePcLimit? own = null)
     {
-        var dialog = new SetLimitDialog { _label = LocalizationManager.Text("PcLimit_Subtitle") };
+        var dialog = new SetLimitDialog { _sharedPcLimit = current, _profilePcLimit = own, _profile = profile };
         dialog.Title = dialog.HeaderTitle.Text = LocalizationManager.Text("PcLimit_Title");
         dialog.ZeroHintText.Text = LocalizationManager.Text("PcLimit_ZeroHint");
-        dialog.DownloadBox.Text = PcLimitText.InputUnits(current.DownloadBytesPerSecond, dialog.RateUnit).ToString(CultureInfo.InvariantCulture);
-        dialog.UploadBox.Text = PcLimitText.InputUnits(current.UploadBytesPerSecond, dialog.RateUnit).ToString(CultureInfo.InvariantCulture);
-        dialog.IncludeLanBox.IsChecked = current.IncludeLan;
         dialog.IncludeLanBox.Visibility = Visibility.Visible;
         dialog.DurationLabel.Visibility = Visibility.Collapsed;
         dialog.DurationCombo.Visibility = Visibility.Collapsed;
         dialog.DurationRow.Visibility = Visibility.Collapsed;
-        dialog._shownIncludeLan = current.IncludeLan;
         dialog._help = help;
         dialog.HelpPanel.Visibility = help is null ? Visibility.Collapsed : Visibility.Visible;
         dialog.HelpText.Text = LocalizationManager.Format("PcLimit_CheckHint", RoundTripCheck.Server);
-        dialog._trackEdits = true;
+        dialog.ProfileBox.Visibility = profile is null ? Visibility.Collapsed : Visibility.Visible;
+        dialog.ProfileBox.Content = LocalizationManager.Format("PcLimit_OnlyProfile", profile ?? string.Empty);
+        dialog.ProfileBox.IsChecked = own is not null;
+        dialog.ShowPcLimit();
         return dialog;
+    }
+
+    private void OnProfileBoxChanged(object sender, RoutedEventArgs e)
+    {
+        if (_trackEdits)
+            ShowPcLimit();
+    }
+
+    /// <summary>
+    /// Fills in the limit the profile box picks and says which one it is. What was typed already
+    /// is meant for the one picked after it, so that stays.
+    /// </summary>
+    private void ShowPcLimit()
+    {
+        var limit = IsForProfile ? _profilePcLimit ?? _sharedPcLimit : _sharedPcLimit;
+        bool lanPicked = _trackEdits && IncludeLanChanged;
+        _trackEdits = false;
+        if (!DownloadEdited)
+            DownloadBox.Text = PcLimitText.InputUnits(limit.DownloadBytesPerSecond, _rateUnit).ToString(CultureInfo.InvariantCulture);
+        if (!UploadEdited)
+            UploadBox.Text = PcLimitText.InputUnits(limit.UploadBytesPerSecond, _rateUnit).ToString(CultureInfo.InvariantCulture);
+        if (!lanPicked)
+            IncludeLanBox.IsChecked = limit.IncludeLan;
+        _shownIncludeLan = limit.IncludeLan;
+        _label = IsForProfile ? LocalizationManager.Format("PcLimit_ProfileSubtitle", _profile!)
+            : LocalizationManager.Text(_profile is null ? "PcLimit_Subtitle" : "PcLimit_SharedSubtitle");
+        OnPropertyChanged(nameof(ProcessLabel));
+        _trackEdits = true;
     }
 
     private bool _needsASpeed;

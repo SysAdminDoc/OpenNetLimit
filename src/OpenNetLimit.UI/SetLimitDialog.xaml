@@ -61,6 +61,8 @@
                     </DockPanel>
                     <CheckBox x:Name="IncludeLanBox" Margin="142,12,0,0" HorizontalAlignment="Left" Visibility="Collapsed"
                               Content="{loc:Loc PcLimit_IncludeLan}"/>
+                    <CheckBox x:Name="ProfileBox" Margin="142,10,0,0" HorizontalAlignment="Left" Visibility="Collapsed"
+                              Checked="OnProfileBoxChanged" Unchecked="OnProfileBoxChanged"/>
                     <StackPanel x:Name="HelpPanel" Margin="142,14,0,0" Visibility="Collapsed">
                         <WrapPanel>
                             <Button x:Name="SuggestButton" Content="{loc:Loc PcLimit_Suggest}" Style="{StaticResource CompactButton}"

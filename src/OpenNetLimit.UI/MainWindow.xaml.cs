@@ -575,15 +575,26 @@ public partial class MainWindow : Window
 
     private async void OnSetPcLimit(object sender, RoutedEventArgs e)
     {
-        var dialog = SetLimitDialog.ForWholePc(_viewModel.PcLimit, _viewModel.PcLimitHelp);
+        // Kept from here on, since the profile can switch by itself while the window is open.
+        var shared = _viewModel.SharedPcLimit;
+        var profile = _viewModel.ActiveProfile;
+        var own = _viewModel.ProfilePcLimit;
+        var dialog = SetLimitDialog.ForWholePc(shared, _viewModel.PcLimitHelp, _viewModel.Profiles.Count > 1 || own is not null ? profile : null, own);
         dialog.Owner = this;
         if (dialog.ShowDialog() != true)
             return;
         // Only what was typed in. The service keeps the rest as it is when the change arrives.
-        await _viewModel.ChangePcLimitAsync(PcLimitText.FromDialog(
+        var change = PcLimitText.FromDialog(
             dialog.DownloadEdited ? dialog.DownloadBytesPerSecond : null,
             dialog.UploadEdited ? dialog.UploadBytesPerSecond : null,
-            dialog.IncludeLanChanged ? dialog.IncludeLan : null));
+            dialog.IncludeLanChanged ? dialog.IncludeLan : null);
+        if (dialog.IsForProfile)
+        {
+            if (own is null || !change.IsEmpty)
+                await _viewModel.SetProfilePcLimitAsync(profile, change.ApplyTo(own ?? shared));
+        }
+        else if (own is null || await _viewModel.SetProfilePcLimitAsync(profile, null))
+            await _viewModel.ChangePcLimitAsync(change);
     }
 
     private async void OnRemoveLimit(object sender, RoutedEventArgs e) => await _viewModel.RemoveSelectedLimitsAsync();

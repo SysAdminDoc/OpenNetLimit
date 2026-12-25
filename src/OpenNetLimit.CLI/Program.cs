@@ -624,6 +624,13 @@ public static class Program
             return ProfileTriggersBody(args[1..], Console.Error) is { } change
                 ? await PutJson($"/api/v1/profiles/{Uri.EscapeDataString(change.Name)}/triggers", change.Body)
                 : 1;
+        if (args[0].Equals("pc-limit", StringComparison.OrdinalIgnoreCase))
+        {
+            if (ProfilePcLimit(args[1..], Console.Error) is not { } own)
+                return 1;
+            var path = $"/api/v1/profiles/{Uri.EscapeDataString(own.Name)}/pc-limit";
+            return own.Body is { } limit ? await PutJson(path, limit) : await DeleteJson(path);
+        }
 
         if (CommandOptions.Parse(args[1..], Console.Error, maxArguments: 1) is null)
             return 1;
@@ -688,16 +695,16 @@ public static class Program
     private static async Task<int> HandlePcLimit(string[] args)
     {
         if (args.Length == 0 || args[0].Equals("show", StringComparison.OrdinalIgnoreCase))
-            return await GetJson("/api/v1/pc-limit");
+            return await WithProfileNote(GetJson("/api/v1/pc-limit"));
 
         switch (args[0].ToLowerInvariant())
         {
             case "set":
                 return PcLimitBody(args[1..], Console.Error) is { } body
-                    ? await PutJson("/api/v1/pc-limit", body)
+                    ? await WithProfileNote(PutJson("/api/v1/pc-limit", body))
                     : 1;
             case "off":
-                return await DeleteJson("/api/v1/pc-limit");
+                return await WithProfileNote(DeleteJson("/api/v1/pc-limit"));
             case "suggest":
                 return await GetJson("/api/v1/pc-limit/suggestion");
             case "check":
@@ -705,6 +712,42 @@ public static class Program
             default:
                 return NoSuchCommand($"pc-limit {args[0]}");
         }
+    }
+
+    /// <summary>Shows or changes the limit for every profile, then says when the active one goes by its own.</summary>
+    private static async Task<int> WithProfileNote(Task<int> request)
+    {
+        int outcome = await request;
+        if (outcome == 1)
+            return outcome;
+        var (succeeded, profiles) = await SendWithPipeFallbackAsync(HttpMethod.Get, "/api/v1/profiles", null);
+        if (succeeded)
+            NoteProfilePcLimit(profiles, Console.Error);
+        return outcome;
+    }
+
+    internal static void NoteProfilePcLimit(string profilesJson, TextWriter error)
+    {
+        var active = JsonSerializer.Deserialize<ProfilesSnapshot>(profilesJson, JsonOptions)?.Profiles.Find(p => p.IsActive);
+        if (active?.PcLimit is not null)
+            error.WriteLine($"Note: the profile {active.Name} is active and has its own whole-PC limit, so this one waits until another profile takes over. `onl profile list` shows it.");
+    }
+
+    /// <summary>
+    /// What <c>profile pc-limit &lt;name&gt; --download x --upload y</c> sends. Without a body it takes
+    /// the profile's own limit away, for <c>--clear</c>. Null, with why on <paramref name="error"/>,
+    /// when the arguments don't make a limit.
+    /// </summary>
+    internal static (string Name, Dictionary<string, object>? Body)? ProfilePcLimit(string[] args, TextWriter error)
+    {
+        if (args.Length < 2 || args[0].StartsWith('-'))
+        {
+            error.WriteLine("Error: give a profile and its limit, like `onl profile pc-limit Gaming --download 1024`. --clear takes its own limit away.");
+            return null;
+        }
+        if (args is [_, var only] && only.Equals("--clear", StringComparison.OrdinalIgnoreCase))
+            return (args[0], null);
+        return PcLimitBody(args[1..], error) is { } body ? (args[0], body) : null;
     }
 
     /// <summary>
@@ -1440,6 +1483,11 @@ public static class Program
                 [--program <name>]              Program to switch on. Give it again for more
                 [--network <name>]              Network to switch on. Give it again for more
                 [--clear]                       Empty the lists you don't give
+              profile pc-limit <name>         Give it a whole-PC limit of its own, used instead
+                [--download <speed>]            of the one from `pc-limit set` while it's
+                [--upload <speed>]              active. 0 both ways is no limit
+                [--include-lan]                 Count the local network too
+                [--clear]                       Go back to the one from `pc-limit set`
               profile automatic               Let programs and networks switch the profile
                                               again after you picked one
               profile delete <name>           Delete a named rule profile (except Default)

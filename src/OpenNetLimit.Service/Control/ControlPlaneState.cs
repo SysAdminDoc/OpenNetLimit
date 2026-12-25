@@ -49,8 +49,11 @@ public sealed class ControlPlaneState
     /// <summary>Starts the engine again and returns the new status.</summary>
     public Func<CancellationToken, Task<DiagnosticInfo>>? ResumeHandler { get; set; }
 
-    /// <summary>The whole-PC limit as last set, on or off.</summary>
+    /// <summary>The whole-PC limit for every profile without one of its own, as last set, on or off.</summary>
     public Func<WholePcLimit>? PcLimitProvider { get; set; }
+
+    /// <summary>The whole-PC limit in force, the active profile's own when it has one. Null while there's none.</summary>
+    public Func<WholePcLimit?>? PcLimitInForceProvider { get; set; }
 
     /// <summary>Sets the whole-PC limit, keeps it for the next start and returns it.</summary>
     public Func<WholePcLimit, WholePcLimit>? PcLimitHandler { get; set; }
@@ -110,6 +113,12 @@ public sealed class ControlPlaneState
     /// JSON. Throws <see cref="ArgumentException"/> or <see cref="KeyNotFoundException"/> like the others.
     /// </summary>
     public Func<string, string, ProfilesSnapshot>? ProfileTriggersHandler { get; set; }
+
+    /// <summary>
+    /// Gives a profile a whole-PC limit of its own, or takes it away with null. Throws like
+    /// <see cref="ProfileTriggersHandler"/>.
+    /// </summary>
+    public Func<string, WholePcLimit?, ProfilesSnapshot>? ProfilePcLimitHandler { get; set; }
 
     /// <summary>What chose the active profile, for <see cref="DiagnosticInfo.ProfileChoice"/>.</summary>
     public Func<ProfileChoice>? ProfileChoiceProvider { get; set; }

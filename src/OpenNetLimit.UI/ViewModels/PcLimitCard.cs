@@ -1,5 +1,6 @@
 using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
+using OpenNetLimit.UI.Services;
 
 namespace OpenNetLimit.UI.ViewModels;
 
@@ -9,19 +10,41 @@ namespace OpenNetLimit.UI.ViewModels;
 /// </summary>
 internal sealed class PcLimitCard
 {
-    /// <summary>The limit every app shares, as the service last reported it.</summary>
+    /// <summary>The limit every app shares in every profile without one of its own, as the service last reported it.</summary>
     public WholePcLimit Limit { get; private set; } = WholePcLimit.Off;
+
+    /// <summary>The active profile's own limit, or null when it has none.</summary>
+    public WholePcLimit? ProfileLimit { get; private set; }
+
+    private string? _profile;
+
+    public WholePcLimit InForce => ProfileLimit ?? Limit;
 
     /// <summary>Why the last change didn't take, or null.</summary>
     public string? Error { get; private set; }
 
-    public string Display => PcLimitText.Rates(Limit);
+    public string Display => PcLimitText.Rates(InForce);
 
     /// <summary>How many apps in the list are left out of it.</summary>
     public int LeftOut { get; private set; }
 
-    /// <summary>Which traffic it counts and how many apps it leaves out, or why the last change didn't take.</summary>
-    public string Hint => Error ?? PcLimitText.Scope(Limit, LeftOut);
+    /// <summary>
+    /// Which traffic it counts, how many apps it leaves out and whether it's the profile's own, or
+    /// why the last change didn't take.
+    /// </summary>
+    public string Hint => Error ?? (ProfileLimit is null ? PcLimitText.Scope(Limit, LeftOut)
+        : LocalizationManager.Format("PcLimit_OfProfile", _profile!, PcLimitText.Scope(ProfileLimit, LeftOut)));
+
+    /// <summary>Takes the active profile's own limit, if it has one. True when the card changed.</summary>
+    public bool ReportProfile(ProfileSummary? active)
+    {
+        if (ProfileLimit == active?.PcLimit && (ProfileLimit is null || _profile == active!.Name))
+            return false;
+        ProfileLimit = active?.PcLimit;
+        _profile = active?.Name;
+        Error = null;
+        return true;
+    }
 
     /// <summary>Counts the apps left out, each once however many processes it runs. True when that changed.</summary>
     public bool ReportLeftOut(IEnumerable<ProcessTrafficInfo> processes)

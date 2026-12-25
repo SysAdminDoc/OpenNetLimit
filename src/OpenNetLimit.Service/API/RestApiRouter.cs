@@ -191,6 +191,9 @@ public sealed class RestApiRouter
                     : RestApiResponse.Error(503, "engine control unavailable", JsonOptions),
             _ => path.StartsWith("/api/v1/groups/", StringComparison.OrdinalIgnoreCase) && method == "GET"
                 ? HandleGroupByName(path)
+                : path.StartsWith("/api/v1/profiles/", StringComparison.OrdinalIgnoreCase)
+                    && path.EndsWith("/pc-limit", StringComparison.OrdinalIgnoreCase) && method is "PUT" or "DELETE"
+                    ? SetProfilePcLimit(path, method == "PUT" ? request.Body : null)
                 : path.StartsWith("/api/v1/profiles/", StringComparison.OrdinalIgnoreCase) && method == "DELETE"
                     ? DeleteProfile(path)
                 : path.StartsWith("/api/v1/profiles/", StringComparison.OrdinalIgnoreCase)
@@ -355,6 +358,30 @@ public sealed class RestApiRouter
         try
         {
             return RestApiResponse.Json(200, set(name, body), JsonOptions);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return RestApiResponse.Error(404, ex.Message, JsonOptions);
+        }
+        catch (ArgumentException ex)
+        {
+            return RestApiResponse.Error(400, ex.Message, JsonOptions);
+        }
+    }
+
+    /// <param name="body">The profile's own whole-PC limit, or null to take it away.</param>
+    private RestApiResponse SetProfilePcLimit(string path, string? body)
+    {
+        if (_controlPlane.ProfilePcLimitHandler is not { } set)
+            return RestApiResponse.Error(503, "engine control unavailable", JsonOptions);
+        string? problem = null;
+        var limit = body is null ? null : WholePcLimit.Parse(body, out problem);
+        if (problem is not null)
+            return RestApiResponse.Error(400, problem, JsonOptions);
+        var name = Uri.UnescapeDataString(path["/api/v1/profiles/".Length..^"/pc-limit".Length]);
+        try
+        {
+            return RestApiResponse.Json(200, set(name, limit), JsonOptions);
         }
         catch (KeyNotFoundException ex)
         {

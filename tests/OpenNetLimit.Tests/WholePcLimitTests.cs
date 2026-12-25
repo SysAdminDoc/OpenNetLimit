@@ -1060,6 +1060,28 @@ public sealed class PcLimitTextTests
     });
 
     [Fact]
+    public void Dialog_SaysWhichLimitItChanges_AndShowsThatOne() => WpfApp.Run(() =>
+    {
+        var usual = new WholePcLimit { DownloadBytesPerSecond = 2_048_000 };
+        var gaming = new WholePcLimit { DownloadBytesPerSecond = 512_000, IncludeLan = true };
+        var dialog = SetLimitDialog.ForWholePc(usual, profile: "Gaming", own: gaming);
+        try
+        {
+            Assert.True(dialog.IsForProfile);
+            Assert.Equal("500", dialog.DownloadBox.Text);
+            Assert.Contains("Gaming", dialog.ProcessLabel);
+
+            dialog.ProfileBox.IsChecked = false;
+            Assert.Equal("2000", dialog.DownloadBox.Text);
+            Assert.False(dialog.IncludeLan);
+            Assert.DoesNotContain("Gaming", dialog.ProcessLabel);
+            // Filling in the other limit isn't typing one.
+            Assert.False(dialog.DownloadEdited || dialog.IncludeLanChanged);
+        }
+        finally { dialog.Close(); }
+    });
+
+    [Fact]
     public void Suggest_FillsInNinetyPercentOfTheHighestSpeedInTheHistory()
     {
         long tick = 0;

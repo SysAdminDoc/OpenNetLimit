@@ -673,7 +673,7 @@ public class PipeServer
     {
         "ADD_RULE", "REMOVE_RULE", "UPDATE_RULE", "IMPORT_RULES", "ADD_ALERT_RULE", "UPDATE_ALERT_RULE", "REMOVE_ALERT_RULE",
         "SET_PC_LIMIT", "CHANGE_PC_LIMIT", "SET_AUTO_PAUSE", "ADD_PROFILE", "USE_PROFILE", "DELETE_PROFILE", "SET_PROFILE_TRIGGERS", "SET_HISTORY",
-        "SET_METERED_NETWORKS"
+        "SET_METERED_NETWORKS", "SET_PROFILE_PC_LIMIT"
     };
 
     internal async Task<string> ProcessCommandAsync(string action, string payload, CancellationToken ct)
@@ -743,6 +743,8 @@ public class PipeServer
             "DELETE_PROFILE" => Task.FromResult(HandleProfileMutation(payload, _controlPlane.ProfileDeleteHandler)),
             "SET_PROFILE_TRIGGERS" => Task.FromResult(HandleProfileMutation(payload,
                 _controlPlane.ProfileTriggersHandler is { } setTriggers ? name => setTriggers(name, payload) : null)),
+            "SET_PROFILE_PC_LIMIT" => Task.FromResult(HandleProfileMutation(payload,
+                _controlPlane.ProfilePcLimitHandler is { } setLimit ? name => setLimit(name, ProfilePcLimitIn(payload)) : null)),
             _ => Task.FromResult(ErrorResponse("unknown command"))
         };
     }
@@ -928,6 +930,22 @@ public class PipeServer
         {
             return ErrorResponse(ex.Message);
         }
+    }
+
+    private sealed record ProfilePcLimitRequest(JsonElement Limit);
+
+    /// <summary>The limit in <c>{"name":"Gaming","limit":{...}}</c>, or null when it's sent as null to take the profile's own away.</summary>
+    private static WholePcLimit? ProfilePcLimitIn(string payload)
+    {
+        var limit = payload.TrimStart().StartsWith('{')
+            ? JsonSerializer.Deserialize<ProfilePcLimitRequest>(payload, AnyCase)!.Limit
+            : default;
+        return limit.ValueKind switch
+        {
+            JsonValueKind.Null => null,
+            JsonValueKind.Undefined => throw new ArgumentException("send the profile's limit, or null for none of its own: {\"name\":\"Gaming\",\"limit\":{\"downloadBytesPerSecond\":1048576}}"),
+            _ => WholePcLimit.Parse(limit.GetRawText(), out var problem) ?? throw new ArgumentException(problem)
+        };
     }
 
     /// <summary>Field names in any case, like the whole-PC limit takes them.</summary>

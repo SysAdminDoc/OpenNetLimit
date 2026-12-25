@@ -783,4 +783,8 @@
   <data name="RuleEditor_PathMatches" xml:space="preserve"><value>Running programs it matches: {0}</value></data>
   <data name="RuleEditor_PathMatchesMore" xml:space="preserve"><value>Running programs it matches: {0} and {1} more</value></data>
   <data name="RuleEditor_PathMatchesNone" xml:space="preserve"><value>No running program matches this path.</value></data>
+  <data name="PcLimit_OnlyProfile" xml:space="preserve"><value>Only while the profile {0} is active</value></data>
+  <data name="PcLimit_ProfileSubtitle" xml:space="preserve"><value>You're changing the limit of the profile {0}. It takes the place of the usual one while that profile is active.</value></data>
+  <data name="PcLimit_SharedSubtitle" xml:space="preserve"><value>You're changing the usual limit, the one cap that every app shares. It holds in every profile without a limit of its own.</value></data>
+  <data name="PcLimit_OfProfile" xml:space="preserve"><value>Limit of the profile {0}. {1}</value></data>
 </root>

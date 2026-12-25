@@ -275,6 +275,8 @@ internal static class LocalPipeTransport
                 triggers["name"] = Uri.UnescapeDataString(path["/api/v1/profiles/".Length..^"/triggers".Length]);
                 return $"SET_PROFILE_TRIGGERS {triggers.ToJsonString()}";
             }
+            if (ProfileOfPcLimitPath(path) is { } limited)
+                return $"SET_PROFILE_PC_LIMIT {{\"name\":{JsonSerializer.Serialize(limited)},\"limit\":{CompactJson(jsonBody)}}}";
             if (path.Equals("/api/v1/pc-limit", StringComparison.OrdinalIgnoreCase))
                 return $"SET_PC_LIMIT {CompactJson(jsonBody)}";
             if (path.Equals("/api/v1/history", StringComparison.OrdinalIgnoreCase))
@@ -289,6 +291,8 @@ internal static class LocalPipeTransport
                 var id = Uri.UnescapeDataString(path["/api/v1/rules/".Length..]);
                 return string.IsNullOrWhiteSpace(id) ? null : $"REMOVE_RULE {id}";
             }
+            if (ProfileOfPcLimitPath(path) is { } limited)
+                return $"SET_PROFILE_PC_LIMIT {{\"name\":{JsonSerializer.Serialize(limited)},\"limit\":null}}";
             if (path.StartsWith("/api/v1/profiles/", StringComparison.OrdinalIgnoreCase))
             {
                 var name = Uri.UnescapeDataString(path["/api/v1/profiles/".Length..]);
@@ -301,6 +305,13 @@ internal static class LocalPipeTransport
 
         return null;
     }
+
+    /// <summary>The profile whose own whole-PC limit the path is, or null for any other path.</summary>
+    private static string? ProfileOfPcLimitPath(string path) =>
+        path.StartsWith("/api/v1/profiles/", StringComparison.OrdinalIgnoreCase)
+            && path.EndsWith("/pc-limit", StringComparison.OrdinalIgnoreCase)
+            ? Uri.UnescapeDataString(path["/api/v1/profiles/".Length..^"/pc-limit".Length])
+            : null;
 
     /// <summary>
     /// Sends one command and reads its one-line reply. Throws <see cref="TimeoutException"/> when

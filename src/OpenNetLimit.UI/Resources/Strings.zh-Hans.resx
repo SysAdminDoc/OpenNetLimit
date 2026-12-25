@@ -784,4 +784,8 @@
   <data name="RuleEditor_PathMatches" xml:space="preserve"><value>匹配的正在运行的程序：{0}</value></data>
   <data name="RuleEditor_PathMatchesMore" xml:space="preserve"><value>匹配的正在运行的程序：{0}，另有 {1} 个</value></data>
   <data name="RuleEditor_PathMatchesNone" xml:space="preserve"><value>没有正在运行的程序匹配此路径。</value></data>
+  <data name="PcLimit_OnlyProfile" xml:space="preserve"><value>仅在配置文件「{0}」启用时生效</value></data>
+  <data name="PcLimit_ProfileSubtitle" xml:space="preserve"><value>正在更改配置文件「{0}」的限速。该配置文件启用期间，它会取代平时的全机限速。</value></data>
+  <data name="PcLimit_SharedSubtitle" xml:space="preserve"><value>正在更改平时的全机限速，即所有应用共享的总上限。它适用于所有没有自己限速的配置文件。</value></data>
+  <data name="PcLimit_OfProfile" xml:space="preserve"><value>配置文件「{0}」的限速。{1}</value></data>
 </root>

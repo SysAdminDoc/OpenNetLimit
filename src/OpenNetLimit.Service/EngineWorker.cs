@@ -206,6 +206,7 @@ public class EngineWorker : BackgroundService
         _controlPlane.PauseHandler = PauseAsync;
         _controlPlane.ResumeHandler = ResumeAsync;
         _controlPlane.PcLimitProvider = () => _pcLimit;
+        _controlPlane.PcLimitInForceProvider = () => _rateLimiter.PcLimit;
         _controlPlane.PcLimitHandler = SetPcLimit;
         _controlPlane.PcLimitChangeHandler = ChangePcLimit;
         _controlPlane.HistoryRetentionProvider = () => _maintenance.RetentionStatus;
@@ -225,6 +226,7 @@ public class EngineWorker : BackgroundService
         _controlPlane.ProfileDeleteHandler = DeleteProfile;
         _controlPlane.ProfileAutomaticHandler = UseAutomaticProfile;
         _controlPlane.ProfileTriggersHandler = SetProfileTriggers;
+        _controlPlane.ProfilePcLimitHandler = SetProfilePcLimit;
         _controlPlane.ProfileChoiceProvider = () => _profileChoice;
         _controlPlane.MeteredNetworksProvider = () => _meteredNetworks;
         _controlPlane.MeteredNetworksHandler = SetMeteredNetworks;
@@ -391,11 +393,10 @@ public class EngineWorker : BackgroundService
         _stateStore.LoadAlerts(_alertTracker);
         lock (_profilesLock)
         {
+            _pcLimit = _stateStore.LoadPcLimit();
             _profiles = _stateStore.LoadProfiles();
             ApplyProfile();
         }
-        _pcLimit = _stateStore.LoadPcLimit();
-        _rateLimiter.SetPcLimit(_pcLimit);
         _maintenance.SetRetention(_stateStore.LoadHistoryRetention());
         _stateStore.LoadAskMode(_askGate);
         UpdateAskMetered();
@@ -538,7 +539,8 @@ public class EngineWorker : BackgroundService
                 IsDefault = ProfilesState.IsDefaultName(name),
                 RuleCount = counts.GetValueOrDefault(name),
                 Programs = copy.TriggersOf(name).Programs,
-                Networks = copy.TriggersOf(name).Networks
+                Networks = copy.TriggersOf(name).Networks,
+                PcLimit = copy.PcLimitOf(name)
             }).ToList()
         };
     }
@@ -566,8 +568,8 @@ public class EngineWorker : BackgroundService
 
     /// <summary>
     /// Puts the profile in force that a running program or a connected network switches to, or the
-    /// one last picked when none does. Call it with <see cref="_profilesLock"/> held, then reconcile
-    /// when it says the profile changed.
+    /// one last picked when none does, and the whole-PC limit that goes with it. Call it with
+    /// <see cref="_profilesLock"/> held, then reconcile when it says the profile changed.
     /// </summary>
     private bool ApplyProfile()
     {
@@ -575,6 +577,9 @@ public class EngineWorker : BackgroundService
         _profileChoice = triggered?.Choice
             ?? new ProfileChoice(_profiles.IsAutomatic ? ProfileChooser.Nothing : ProfileChooser.Hand);
         var profile = triggered?.Profile ?? _profiles.ActiveProfile;
+        var pcLimit = _profiles.PcLimitOf(profile) ?? _pcLimit;
+        if (pcLimit != (_rateLimiter.PcLimit ?? WholePcLimit.Off))
+            _rateLimiter.SetPcLimit(pcLimit);
         if (profile.Equals(_ruleEngine.ActiveProfile, StringComparison.OrdinalIgnoreCase))
             return false;
         _ruleEngine.ActiveProfile = profile;
@@ -618,6 +623,21 @@ public class EngineWorker : BackgroundService
         return ChangeProfiles(next => next.Triggers[FindProfile(next, name)] = ProfileTriggers.Apply(json, next.TriggersOf(name)));
     }
 
+    /// <param name="limit">Null takes the profile's own limit away, so it goes by the one for every profile again.</param>
+    internal ProfilesSnapshot SetProfilePcLimit(string rawName, WholePcLimit? limit)
+    {
+        if (!ProfilesState.TryNormalizeName(rawName, out var name, out var error))
+            throw new ArgumentException(error ?? "Invalid profile name.");
+        return ChangeProfiles(next =>
+        {
+            var profile = FindProfile(next, name);
+            if (limit is null)
+                next.PcLimits.Remove(profile);
+            else
+                next.PcLimits[profile] = limit;
+        });
+    }
+
     /// <summary>The profile's name as it was made.</summary>
     private static string FindProfile(ProfilesState state, string name) =>
         state.Profiles.FirstOrDefault(p => p.Equals(name, StringComparison.OrdinalIgnoreCase))
@@ -648,6 +668,7 @@ public class EngineWorker : BackgroundService
             var removed = FindProfile(next, name);
             next.Profiles.Remove(removed);
             next.Triggers.Remove(removed);
+            next.PcLimits.Remove(removed);
             if (!next.ActiveProfile.Equals(removed, StringComparison.OrdinalIgnoreCase))
                 return;
             next.ActiveProfile = ProfilesState.DefaultProfileName;
@@ -755,15 +776,22 @@ public class EngineWorker : BackgroundService
 
     private WholePcLimit ChangePcLimit(WholePcLimitChange change) => UpdatePcLimit(change.ApplyTo);
 
-    private WholePcLimit UpdatePcLimit(Func<WholePcLimit, WholePcLimit> update) =>
-        _stateStore.UpdatePcLimit(
-            () => _pcLimit,
-            update,
-            limit =>
-            {
-                _rateLimiter.SetPcLimit(limit);
-                _pcLimit = limit;
-            });
+    /// <summary>Changes the limit for every profile. While the active one has its own, that stays in force.</summary>
+    private WholePcLimit UpdatePcLimit(Func<WholePcLimit, WholePcLimit> update)
+    {
+        lock (_profilesLock)
+        {
+            return _stateStore.UpdatePcLimit(
+                () => _pcLimit,
+                update,
+                limit =>
+                {
+                    _pcLimit = limit;
+                    if (_profiles.PcLimitOf(_ruleEngine.ActiveProfile) is null)
+                        _rateLimiter.SetPcLimit(limit);
+                });
+        }
+    }
 
     private HistoryRetentionStatus ChangeHistoryRetention(HistoryRetentionChange change)
     {

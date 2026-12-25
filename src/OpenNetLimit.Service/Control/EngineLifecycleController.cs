@@ -471,7 +471,7 @@ internal sealed class EngineLifecycleController
     /// nothing wrong to report.
     /// </summary>
     private ServiceProblem? RoutedTrafficProblem(bool running) =>
-        running && _interceptor.ForwardLayerError is { } reason && !_controlPlane.GetPcLimit().IsOff
+        running && _interceptor.ForwardLayerError is { } reason && _controlPlane.PcLimitInForceProvider?.Invoke() is not null
             ? ServiceProblem.Of(ServiceProblemKinds.RoutedTraffic, file: null, reason)
             : null;
 

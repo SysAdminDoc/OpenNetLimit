@@ -516,8 +516,14 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly PcLimitCard _pcLimitCard = new();
     private readonly AppLimitActions _appLimits;
 
-    /// <summary>The limit every app shares, as the service last reported it.</summary>
-    public WholePcLimit PcLimit => _pcLimitCard.Limit;
+    /// <summary>The limit every app shares now, as the service last reported it: the active profile's own when it has one.</summary>
+    public WholePcLimit PcLimit => _pcLimitCard.InForce;
+
+    /// <summary>The limit for every profile without one of its own.</summary>
+    internal WholePcLimit SharedPcLimit => _pcLimitCard.Limit;
+
+    /// <summary>The active profile's own limit, or null when it has none.</summary>
+    internal WholePcLimit? ProfilePcLimit => _pcLimitCard.ProfileLimit;
     public string PcLimitDisplay => IsServiceConnected ? _pcLimitCard.Display : LocalizationManager.Text("PcLimit_Unknown");
     public string PcLimitHint => IsServiceConnected ? _pcLimitCard.Hint
         : _pcLimitCard.Error ?? LocalizationManager.Text("Metric_Waiting");
@@ -546,6 +552,20 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPcLimitChanged();
         ShowIfNotSaved(reply);
     }
+
+    /// <summary>Gives a profile a whole-PC limit of its own, or takes it away with null. False, with why shown, when it didn't take.</summary>
+    public async Task<bool> SetProfilePcLimitAsync(string name, WholePcLimit? limit)
+    {
+        var (error, reply) = await SendProfileCommandAsync(ProfilePcLimitCommand(name, limit));
+        if (error is not null)
+            ShowError(error);
+        else
+            ShowIfNotSaved(reply);
+        return error is null;
+    }
+
+    private static string ProfilePcLimitCommand(string name, WholePcLimit? limit) =>
+        $"SET_PROFILE_PC_LIMIT {JsonSerializer.Serialize(new { name, limit }, JsonOptions)}";
 
     /// <summary>What the whole-PC limit's dialog offers to help pick one.</summary>
     public PcLimitHelp PcLimitHelp => new(
@@ -754,6 +774,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         _activeProfile = nextActive;
         bool automaticChanged = snapshot.Automatic != _profilesSnapshot.Automatic;
         _profilesSnapshot = snapshot;
+        OnPcLimitChanged(_pcLimitCard.ReportProfile(snapshot.Profiles.Find(p => p.IsActive)));
         bool choicesChanged = ShowProfileChoices();
         if (listChanged || activeChanged || automaticChanged || choicesChanged)
         {
@@ -842,6 +863,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             (error, reply) = await SendProfileCommandAsync(
                 $"SET_PROFILE_TRIGGERS {JsonSerializer.Serialize(new { name, was.Programs, was.Networks }, JsonOptions)}");
         }
+        if (error is null && before.Profiles.Find(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.PcLimit is { } limit)
+            (error, reply) = await SendProfileCommandAsync(ProfilePcLimitCommand(name, limit));
         if (error is null && before.Automatic && !switchedTo)
             (error, reply) = await UseProfileAsync(ProfileText.Automatic);
         Notice.Show(ViewModels.Notice.ForChange(error ?? LocalizationManager.Format("Profile_Restored", name), reply, isError: error is not null));
@@ -2027,6 +2050,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         _powerWatch.OnServiceDisconnected();
         NotifyPowerWatchChanged();
         _profilesSnapshot = new ProfilesSnapshot();
+        OnPcLimitChanged(_pcLimitCard.ReportProfile(null));
         Profiles.Clear();
         Profiles.Add(ProfilesState.DefaultProfileName);
         ActiveProfile = ProfilesState.DefaultProfileName;

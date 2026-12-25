@@ -783,4 +783,8 @@
   <data name="RuleEditor_PathMatches" xml:space="preserve"><value>Programas en ejecución que coinciden: {0}</value></data>
   <data name="RuleEditor_PathMatchesMore" xml:space="preserve"><value>Programas en ejecución que coinciden: {0} y {1} más</value></data>
   <data name="RuleEditor_PathMatchesNone" xml:space="preserve"><value>Ningún programa en ejecución coincide con esta ruta.</value></data>
+  <data name="PcLimit_OnlyProfile" xml:space="preserve"><value>Solo mientras el perfil {0} esté activo</value></data>
+  <data name="PcLimit_ProfileSubtitle" xml:space="preserve"><value>Estás cambiando el límite del perfil {0}. Sustituye al habitual mientras ese perfil está activo.</value></data>
+  <data name="PcLimit_SharedSubtitle" xml:space="preserve"><value>Estás cambiando el límite habitual, el tope que comparten todas las apps. Vale en todos los perfiles que no tienen un límite propio.</value></data>
+  <data name="PcLimit_OfProfile" xml:space="preserve"><value>Límite del perfil {0}. {1}</value></data>
 </root>
