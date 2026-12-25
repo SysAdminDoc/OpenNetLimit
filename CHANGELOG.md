@@ -46,6 +46,7 @@
 - When a signed program runs from a temp folder, the Ask window can make your answer cover anything the same publisher runs from there, so an updater that unpacks to a new folder every time doesn't ask again. An unsigned program, or one signed by someone else, is still asked about
 - A domain rule now holds for a browser that has secure DNS on. When no lookup named a connection, the rule goes by the site name an HTTPS connection starts with. It works over TCP only, so QUIC (HTTP/3) and sites with Encrypted Client Hello still need secure DNS off
 - Settings can save your whole setup to one file and bring it back, on this PC or another. That covers rules, alerts, profiles, the whole-PC limit, auto-pause, Ask mode and metered networks. Keys, webhook addresses and history stay out of it. Restoring checks the whole file before it changes anything, and **Undo** puts things back. `onl backup` and `onl restore` do the same, and `onl restore --preview` says what would change
+- **Follow the line's speed** in the Set limit window (or `onl pc-limit set --follow-line`) lets the whole-PC limit come down when a line like LTE or Starlink slows and climb back when it recovers, never past what you set or under a fifth of it. It's off by default. While it's on, the service sends small pings to 1.1.1.1 to notice
 
 ### Changed
 - The whole app got a redesign pass, dark and light. Every dialog has the same header, rows and buttons, labels say what they do in fewer words, and speeds and sizes line up so you can compare them
@@ -144,6 +145,8 @@
 - **Include programs it starts** now also covers a program started through a helper that exits at once, such as a launcher that runs a script host. It used to miss anything whose starter was gone within half a second
 - The History tab, `onl stats` and **Suggest** no longer hang while another program has the history file open. A read used to wait behind a save that was itself waiting. If the file is locked even for reading, you get the reason within a second instead of no answer
 - When a data cap's reset day moves later, its use is recounted only from the hours its rule's schedule has it on, so a cap on an 08:00 to midnight rule no longer takes back traffic from the night
+- Answering an Ask prompt now also clears the other waiting prompts its new rule covers, such as a publisher's other updaters. They used to wait until answered or for 30 minutes, and answering one added a second rule
+- The app's **Diagnostics file** button now ends its message with the same cautions `onl diagnose` prints, such as another traffic shaper that's running. Only the command line showed them before
 
 ## 1.2.0 (2026-12-21)
 
