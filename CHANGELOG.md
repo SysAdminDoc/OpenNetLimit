@@ -115,6 +115,7 @@
 - `onl rules explain` and the Rules tab say when the engine is paused. They named the rule that decides while nothing was being limited. Now they say nothing is limited until the engine resumes, and which rule would decide then
 - Address renewals (DHCP and DHCPv6) no longer pass through the service's packet handling, where a lost one could leave a PC unable to renew its address while limits were on
 - A blocked app's new connections are refused at once. They used to hang for about 20 seconds before the app gave up
+- Traffic between two programs on the same PC no longer adds to an app's totals, the history or a data cap. The live speed still shows it
 
 ## 1.2.0 (2026-12-21)
 
