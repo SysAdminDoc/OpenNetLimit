@@ -106,7 +106,7 @@ public class WinDivertInterceptorTests
         var packet = Segment(flow, outbound: false, 1, 1, payload: 60_000);
         var step = RoundTripStep.WaitingForQuiet;
         var check = new RoundTripCheck(_ => Task.FromResult<long?>(14),
-            _ => Task.FromResult(monitor.TakeSnapshot().InternetDownloadBytesPerSecond),
+            _ => Task.FromResult(monitor.TakeSnapshot().InternetDownloadBytesPerSecond ?? 0),
             (_, _) =>
             {
                 for (int i = 0; i < 10 && step >= RoundTripStep.WaitingForDownload; i++)

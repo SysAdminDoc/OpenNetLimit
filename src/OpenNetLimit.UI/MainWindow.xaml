@@ -377,7 +377,7 @@
                                     <TextBlock Text="{loc:Loc Metric_Download}" Style="{StaticResource EyebrowText}" Foreground="{DynamicResource DownloadBrush}"/>
                                     <TextBlock Text="{Binding TotalDownload, Mode=OneWay}" Style="{StaticResource DownloadValue}"
                                                AutomationProperties.Name="{Binding DownloadSpeedName}"/>
-                                    <TextBlock Text="{Binding SpeedHint}" Style="{StaticResource CardHint}"/>
+                                    <TextBlock Text="{Binding DownloadHint}" Style="{StaticResource CardHint}"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -393,7 +393,7 @@
                                     <TextBlock Text="{loc:Loc Metric_Upload}" Style="{StaticResource EyebrowText}" Foreground="{DynamicResource UploadBrush}"/>
                                     <TextBlock Text="{Binding TotalUpload, Mode=OneWay}" Style="{StaticResource UploadValue}"
                                                AutomationProperties.Name="{Binding UploadSpeedName}"/>
-                                    <TextBlock Text="{Binding SpeedHint}" Style="{StaticResource CardHint}"/>
+                                    <TextBlock Text="{Binding UploadHint}" Style="{StaticResource CardHint}"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -1166,7 +1166,7 @@
                             </Grid.RowDefinitions>
                             <StackPanel x:Name="HistoryHeading" VerticalAlignment="Center" Margin="0,0,12,0">
                                 <TextBlock Text="{loc:Loc History_Title}" Style="{StaticResource SectionTitle}" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Text="{loc:Loc History_Subtitle}" Style="{StaticResource SectionSubtitle}"
+                                <TextBlock Text="{Binding Subtitle}" Style="{StaticResource SectionSubtitle}"
                                            TextTrimming="CharacterEllipsis" loc:TrimmedText.ShowInFullOnHover="True"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">

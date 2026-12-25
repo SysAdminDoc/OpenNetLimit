@@ -771,4 +771,8 @@
   <data name="Row_StartedByHint" xml:space="preserve"><value>此应用由「{0}」启动，因此按其规则执行。要更改，请为此应用添加规则。</value></data>
   <data name="Rules_NoNamesSeen" xml:space="preserve"><value>开，但尚无匹配。该应用建立的连接没有可供判断的域名。开启了安全 DNS 的浏览器会私下查询域名，请在浏览器中将其关闭，或使用不带域名的规则。</value></data>
   <data name="Column_Note" xml:space="preserve"><value>备注</value></data>
+  <data name="Metric_PlusLocal" xml:space="preserve"><value>另有本地流量 {0}</value></data>
+  <data name="History_Split" xml:space="preserve"><value>互联网：{0}。局域网：{1}。</value></data>
+  <data name="History_SplitWithOlder" xml:space="preserve"><value>互联网：{0}。局域网：{1}。较早的流量未区分：{2}。</value></data>
+  <data name="History_NotSplit" xml:space="preserve"><value>互联网与局域网合计：{0}。较早的流量未区分。</value></data>
 </root>

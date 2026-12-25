@@ -656,13 +656,18 @@ public sealed class RestApiRouter
     internal static string FormatStatsCsv(IReadOnlyList<Storage.TrafficStatEntry> entries)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("process_name,period,bytes_received,bytes_sent");
+        sb.AppendLine("process_name,period,bytes_received,bytes_sent,internet_received,internet_sent,local_received,local_sent");
         foreach (var entry in entries)
         {
             sb.Append(EscapeCsv(entry.ProcessName)).Append(',')
               .Append(EscapeCsv(entry.Period)).Append(',')
               .Append(entry.BytesReceived).Append(',')
-              .Append(entry.BytesSent).AppendLine();
+              .Append(entry.BytesSent).Append(',')
+              // Empty where the period isn't split.
+              .Append(entry.InternetBytesReceived).Append(',')
+              .Append(entry.InternetBytesSent).Append(',')
+              .Append(entry.LocalBytesReceived).Append(',')
+              .Append(entry.LocalBytesSent).AppendLine();
         }
         return sb.ToString();
     }

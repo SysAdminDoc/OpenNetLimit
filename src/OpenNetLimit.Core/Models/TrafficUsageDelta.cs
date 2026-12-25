@@ -22,8 +22,12 @@ public sealed class TrafficUsageDelta
     public long LineUploadBytesPerSecond { get; init; }
 }
 
+/// <param name="LocalBytesReceived">The part of <paramref name="BytesReceived"/> that came from the local network.</param>
+/// <param name="LocalBytesSent">The part of <paramref name="BytesSent"/> that went to the local network.</param>
 public sealed record ProcessUsageDelta(
     uint ProcessId,
     string ProcessName,
     long BytesReceived,
-    long BytesSent);
+    long BytesSent,
+    long LocalBytesReceived = 0,
+    long LocalBytesSent = 0);

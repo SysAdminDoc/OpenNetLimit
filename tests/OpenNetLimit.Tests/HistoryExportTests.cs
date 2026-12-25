@@ -10,9 +10,11 @@ namespace OpenNetLimit.Tests;
 /// The History tab's CSV export and chart labels. The service counts traffic in UTC hours and
 /// days, and these turn them into the PC's own time.
 /// </summary>
+[Collection(CultureSwitchingCollection.Name)]
 public sealed class HistoryExportTests
 {
-    private const string Header = "process_name,period_utc,start_local,end_local,bytes_received,bytes_sent\r\n";
+    private const string Header = "process_name,period_utc,start_local,end_local,bytes_received,bytes_sent,"
+        + "internet_received,internet_sent,local_received,local_sent\r\n";
 
     /// <summary>Five hours behind UTC all year, so the answers don't move with daylight saving.</summary>
     private static readonly TimeZoneInfo FiveBehind =
@@ -79,7 +81,7 @@ public sealed class HistoryExportTests
     {
         var csv = HistoryViewModel.FormatCsv([Entry("steam", "2026-12-18T14")], hourly: true, FiveBehind);
 
-        Assert.Equal(Header + "steam,2026-12-18T14,2026-12-18 09:00,2026-12-18 10:00,1000,200\r\n", csv);
+        Assert.Equal(Header + "steam,2026-12-18T14,2026-12-18 09:00,2026-12-18 10:00,1000,200,,,,\r\n", csv);
     }
 
     [Fact]
@@ -87,7 +89,7 @@ public sealed class HistoryExportTests
     {
         var csv = HistoryViewModel.FormatCsv([Entry("ALL", "2026-12-18T03", 5, 6)], hourly: true, FiveBehind);
 
-        Assert.Equal(Header + "ALL,2026-12-18T03,2026-12-17 22:00,2026-12-17 23:00,5,6\r\n", csv);
+        Assert.Equal(Header + "ALL,2026-12-18T03,2026-12-17 22:00,2026-12-17 23:00,5,6,,,,\r\n", csv);
     }
 
     [Fact]
@@ -95,7 +97,7 @@ public sealed class HistoryExportTests
     {
         var csv = HistoryViewModel.FormatCsv([Entry("steam", "2026-12-18")], hourly: false, FiveBehind);
 
-        Assert.Equal(Header + "steam,2026-12-18,2026-12-17 19:00,2026-12-18 19:00,1000,200\r\n", csv);
+        Assert.Equal(Header + "steam,2026-12-18,2026-12-17 19:00,2026-12-18 19:00,1000,200,,,,\r\n", csv);
     }
 
     [Fact]
@@ -103,7 +105,7 @@ public sealed class HistoryExportTests
     {
         var csv = HistoryViewModel.FormatCsv([Entry("steam", "2026-12")], hourly: false, FiveBehind);
 
-        Assert.Equal(Header + "steam,2026-12,2026-11-30 19:00,2026-12-31 19:00,1000,200\r\n", csv);
+        Assert.Equal(Header + "steam,2026-12,2026-11-30 19:00,2026-12-31 19:00,1000,200,,,,\r\n", csv);
     }
 
     [Fact]
@@ -124,7 +126,43 @@ public sealed class HistoryExportTests
     {
         var csv = HistoryViewModel.FormatCsv([Entry("steam", "+later")], hourly: true, FiveBehind);
 
-        Assert.Equal(Header + "steam,'+later,,,1000,200\r\n", csv);
+        Assert.Equal(Header + "steam,'+later,,,1000,200,,,,\r\n", csv);
+    }
+
+    [Fact]
+    public void TheHeader_KeepsInternetAndLocalTrafficApart_AndOlderTrafficOutOfBoth()
+    {
+        WpfApp.RunAndWait(async () =>
+        {
+            object[] split = [new { processName = "ALL", period = "2026-12-24", bytesReceived = 5000L, bytesSent = 1000L,
+                internetBytesReceived = 900L, internetBytesSent = 100L, localBytesReceived = 4100L, localBytesSent = 900L }];
+            object[] older = [new { processName = "ALL", period = "2026-12-23", bytesReceived = 600L, bytesSent = 10L,
+                internetBytesReceived = (long?)null }];
+            var days = split;
+            using var history = new HistoryViewModel(command => Task.FromResult<string?>(
+                command.StartsWith("STATS_DAILY", StringComparison.Ordinal) ? JsonSerializer.Serialize(days) : "[]"), () => true);
+
+            // 12 months adds days up into months, which keeps the split.
+            history.SelectedSpan = HistorySpan.Last12Months;
+            await history.LoadDataAsync();
+            Assert.Equal(LocalizationManager.Format("History_Split", "1000 B", "4.9 KB"), history.Subtitle);
+
+            days = [.. older, .. split];
+            await history.LoadDataAsync();
+            Assert.Equal(LocalizationManager.Format("History_SplitWithOlder", "1000 B", "4.9 KB", "610 B"), history.Subtitle);
+
+            days = older;
+            await history.LoadDataAsync();
+            Assert.Equal(LocalizationManager.Format("History_NotSplit", "610 B"), history.Subtitle);
+
+            // The speeds at the top do the same.
+            using var main = new MainViewModel();
+            main.ApplyEngineStatus(new Core.IPC.DiagnosticInfo { Running = true }, announceUnload: false);
+            main.ApplySpeeds(new Core.Models.TrafficSnapshot { TotalDownloadBytesPerSecond = 5000, InternetDownloadBytesPerSecond = 900,
+                InternetUploadBytesPerSecond = 0 });
+            Assert.Equal(ProcessViewModel.FormatBytes(900), main.TotalDownload);
+            Assert.Equal(LocalizationManager.Format("Metric_PlusLocal", ProcessViewModel.FormatBytes(4100)), main.DownloadHint);
+        });
     }
 
     [Fact]

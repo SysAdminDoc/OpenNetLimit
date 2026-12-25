@@ -932,7 +932,7 @@ public sealed class EngineWorkerTests : IDisposable
         {
             raw.Open();
             using var insert = raw.CreateCommand();
-            insert.CommandText = "INSERT INTO traffic_hourly VALUES ('chrome', @hour, 5000, 0);";
+            insert.CommandText = "INSERT INTO traffic_hourly (process_name, hour_utc, bytes_received, bytes_sent) VALUES ('chrome', @hour, 5000, 0);";
             insert.Parameters.AddWithValue("@hour", DateTime.UtcNow.AddDays(-3).ToString("yyyy-MM-dd'T'HH", System.Globalization.CultureInfo.InvariantCulture));
             insert.ExecuteNonQuery();
         }

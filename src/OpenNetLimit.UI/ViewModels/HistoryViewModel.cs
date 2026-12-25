@@ -114,7 +114,7 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
 
     internal void OnStateChanged()
     {
-        foreach (var name in new[] { nameof(IsLoadingChart), nameof(IsLoadingTop), nameof(ChartEmptyText), nameof(TopEmptyText) })
+        foreach (var name in new[] { nameof(IsLoadingChart), nameof(IsLoadingTop), nameof(ChartEmptyText), nameof(TopEmptyText), nameof(Subtitle) })
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }
 
@@ -122,6 +122,29 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
     private bool _isAllSelected = true;
 
     public bool HasChartData => _shown.Count > 0;
+
+    /// <summary>
+    /// How much of what the chart shows went over the internet and how much stayed on the local
+    /// network. What a version older than the split counted is a figure of its own.
+    /// </summary>
+    public string Subtitle
+    {
+        get
+        {
+            if (_shown.Count == 0)
+                return LocalizationManager.Text("History_Subtitle");
+            var total = _shown.Sum(e => e.BytesReceived + e.BytesSent);
+            if (_shown.All(e => e.InternetBytesReceived is null))
+                return LocalizationManager.Format("History_NotSplit", ByteFormatting.FormatBytes(total));
+            var internet = _shown.Sum(e => (e.InternetBytesReceived ?? 0) + (e.InternetBytesSent ?? 0));
+            var local = _shown.Sum(e => (e.LocalBytesReceived ?? 0) + (e.LocalBytesSent ?? 0));
+            var older = total - internet - local;
+            return older > 0
+                ? LocalizationManager.Format("History_SplitWithOlder", ByteFormatting.FormatBytes(internet),
+                    ByteFormatting.FormatBytes(local), ByteFormatting.FormatBytes(older))
+                : LocalizationManager.Format("History_Split", ByteFormatting.FormatBytes(internet), ByteFormatting.FormatBytes(local));
+        }
+    }
 
     private ObservableCollection<string> _processNames = [AllProcessesLabel];
     public ObservableCollection<string> ProcessNames
@@ -482,7 +505,11 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
                 ProcessName = "ALL",
                 Period = start.ToString("yyyy-MM-dd'T'HH", CultureInfo.InvariantCulture),
                 BytesReceived = (long)(received[i] * 1024 * 1024),
-                BytesSent = (long)(sent[i] * 1024 * 1024)
+                BytesSent = (long)(sent[i] * 1024 * 1024),
+                InternetBytesReceived = (long)(received[i] * 0.9 * 1024 * 1024),
+                InternetBytesSent = (long)(sent[i] * 0.9 * 1024 * 1024),
+                LocalBytesReceived = (long)(received[i] * 1024 * 1024) - (long)(received[i] * 0.9 * 1024 * 1024),
+                LocalBytesSent = (long)(sent[i] * 1024 * 1024) - (long)(sent[i] * 0.9 * 1024 * 1024)
             });
         }
         Show(entries, HistorySpan.Last24Hours);
@@ -714,13 +741,22 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
             ProcessName = month.First().ProcessName,
             Period = month.Key,
             BytesReceived = month.Sum(day => day.BytesReceived),
-            BytesSent = month.Sum(day => day.BytesSent)
+            BytesSent = month.Sum(day => day.BytesSent),
+            InternetBytesReceived = SumOfSplit(month, day => day.InternetBytesReceived),
+            InternetBytesSent = SumOfSplit(month, day => day.InternetBytesSent),
+            LocalBytesReceived = SumOfSplit(month, day => day.LocalBytesReceived),
+            LocalBytesSent = SumOfSplit(month, day => day.LocalBytesSent)
         })
         .ToList();
 
+    /// <summary>Null when none of the days is split, as the service says it for a day.</summary>
+    private static long? SumOfSplit(IEnumerable<HistoryEntry> days, Func<HistoryEntry, long?> bytes) =>
+        days.Any(day => bytes(day) is not null) ? days.Sum(bytes) : null;
+
     private const string MonthFormat = "yyyy-MM";
 
-    private const string CsvHeader = "process_name,period_utc,start_local,end_local,bytes_received,bytes_sent";
+    private const string CsvHeader = "process_name,period_utc,start_local,end_local,bytes_received,bytes_sent,"
+        + "internet_received,internet_sent,local_received,local_sent";
 
     /// <summary>
     /// The entries as CSV: the service's own columns (its <c>?format=csv</c>) plus when each
@@ -739,7 +775,11 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
                 .Append(span is { } start ? LocalText(start.Start) : string.Empty).Append(',')
                 .Append(span is { } end ? LocalText(end.End) : string.Empty).Append(',')
                 .Append(entry.BytesReceived.ToString(CultureInfo.InvariantCulture)).Append(',')
-                .Append(entry.BytesSent.ToString(CultureInfo.InvariantCulture)).Append("\r\n");
+                .Append(entry.BytesSent.ToString(CultureInfo.InvariantCulture));
+            // Empty where the period isn't split.
+            foreach (var part in new[] { entry.InternetBytesReceived, entry.InternetBytesSent, entry.LocalBytesReceived, entry.LocalBytesSent })
+                csv.Append(',').Append(part?.ToString(CultureInfo.InvariantCulture));
+            csv.Append("\r\n");
         }
         return csv.ToString();
     }
@@ -862,6 +902,12 @@ public class HistoryViewModel : INotifyPropertyChanged, IDisposable
         public string Period { get; set; } = string.Empty;
         public long BytesReceived { get; set; }
         public long BytesSent { get; set; }
+
+        /// <summary>How much of the two above is split, all four null when none of it is.</summary>
+        public long? InternetBytesReceived { get; set; }
+        public long? InternetBytesSent { get; set; }
+        public long? LocalBytesReceived { get; set; }
+        public long? LocalBytesSent { get; set; }
     }
 
     internal sealed class TopEntry

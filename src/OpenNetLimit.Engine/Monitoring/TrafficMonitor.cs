@@ -18,7 +18,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     private readonly IProcessFamilies? _families;
     private readonly double _intervalSeconds;
     private readonly object _usageLock = new();
-    private readonly Dictionary<ProcessTrafficInfo, (long Received, long Sent)> _usageMarks =
+    private readonly Dictionary<ProcessTrafficInfo, (long Received, long Sent, long LocalReceived, long LocalSent)> _usageMarks =
         new(ReferenceEqualityComparer.Instance);
 
     private readonly HoldProcess? _holdProcess;
@@ -49,9 +49,6 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     // When TakeUsage last ran, and what the line had moved by then. Only used under _usageLock.
     private long _usageTakenTickMs;
     private (long Received, long Sent) _internetAtUsage;
-    // What the line had received by the last sample. Only used under _sampleLock.
-    private long _internetReceivedAtSample;
-    private long _internetDownloadBytesPerSecond;
 
     /// <summary>The process behind each entry, held until it exits. Only used under <see cref="_sampleLock"/>.</summary>
     private readonly Dictionary<uint, Held> _held = new();
@@ -140,6 +137,8 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
             Interlocked.Add(ref counter.UploadBytes, byteCount);
         else
             Interlocked.Add(ref counter.DownloadBytes, byteCount);
+        if (scope == TrafficScope.Internet)
+            Interlocked.Add(ref isUpload ? ref counter.InternetUploadBytes : ref counter.InternetDownloadBytes, byteCount);
         // The speed is all that shows what one program on the PC sends another.
         if (scope == TrafficScope.All)
             byteCount = 0;
@@ -367,10 +366,6 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
             long nowMs = _tickMs();
             double seconds = Math.Max(_intervalSeconds, (nowMs - _lastSampleTickMs) / 1000.0);
             _lastSampleTickMs = nowMs;
-            long internetReceived = Interlocked.Read(ref _internetReceived);
-            Interlocked.Exchange(ref _internetDownloadBytesPerSecond,
-                (long)Math.Round((internetReceived - _internetReceivedAtSample) / seconds));
-            _internetReceivedAtSample = internetReceived;
             foreach (var (pid, info) in _processes)
             {
                 long down = 0, up = 0;
@@ -378,6 +373,11 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
                 {
                     down = (long)Math.Round(Interlocked.Exchange(ref counter.DownloadBytes, 0) / seconds);
                     up = (long)Math.Round(Interlocked.Exchange(ref counter.UploadBytes, 0) / seconds);
+                    // Never past the whole: a packet can be counted between the two reads.
+                    counter.InternetDownloadRate = Math.Min(down,
+                        (long)Math.Round(Interlocked.Exchange(ref counter.InternetDownloadBytes, 0) / seconds));
+                    counter.InternetUploadRate = Math.Min(up,
+                        (long)Math.Round(Interlocked.Exchange(ref counter.InternetUploadBytes, 0) / seconds));
                 }
                 ReadHead(info);
                 if (HasExited(pid, info))
@@ -663,15 +663,20 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     /// <summary>The speeds from the last closed window. Reading it changes nothing.</summary>
     public TrafficSnapshot TakeSnapshot()
     {
-        long totalDown = 0, totalUp = 0;
+        long totalDown = 0, totalUp = 0, internetDown = 0, internetUp = 0;
         var processes = new List<ProcessTrafficInfo>();
 
-        foreach (var info in _processes.Values)
+        foreach (var (pid, info) in _processes)
         {
             long down = info.CurrentDownloadBytesPerSecond;
             long up = info.CurrentUploadBytesPerSecond;
             totalDown += down;
             totalUp += up;
+            if (_counters.TryGetValue(pid, out var counter))
+            {
+                internetDown += Math.Min(down, Volatile.Read(ref counter.InternetDownloadRate));
+                internetUp += Math.Min(up, Volatile.Read(ref counter.InternetUploadRate));
+            }
             processes.Add(Copy(info, down, up));
         }
 
@@ -680,7 +685,8 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
             Processes = processes,
             TotalDownloadBytesPerSecond = totalDown,
             TotalUploadBytesPerSecond = totalUp,
-            InternetDownloadBytesPerSecond = Interlocked.Read(ref _internetDownloadBytesPerSecond)
+            InternetDownloadBytesPerSecond = internetDown,
+            InternetUploadBytesPerSecond = internetUp
         };
     }
 
@@ -713,10 +719,13 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
                 var mark = _usageMarks.GetValueOrDefault(info);
                 long down = received >= mark.Received ? received - mark.Received : received;
                 long up = sent >= mark.Sent ? sent - mark.Sent : sent;
-                _usageMarks[info] = (received, sent);
+                // Read after the totals, so a packet counted in between waits for the next take.
+                long localDown = Math.Min(down, info.LocalBytesReceived - mark.LocalReceived);
+                long localUp = Math.Min(up, info.LocalBytesSent - mark.LocalSent);
+                _usageMarks[info] = (received, sent, mark.LocalReceived + localDown, mark.LocalSent + localUp);
                 totalDown += down;
                 totalUp += up;
-                processes.Add(new ProcessUsageDelta(info.ProcessId, info.ProcessName, down, up));
+                processes.Add(new ProcessUsageDelta(info.ProcessId, info.ProcessName, down, up, localDown, localUp));
             }
 
             foreach (var info in _usageMarks.Keys.Where(info => !seen.Contains(info)).ToList())
@@ -752,6 +761,8 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         CurrentUploadBytesPerSecond = up,
         TotalBytesReceived = info.TotalBytesReceived,
         TotalBytesSent = info.TotalBytesSent,
+        LocalBytesReceived = info.LocalBytesReceived,
+        LocalBytesSent = info.LocalBytesSent,
         DownloadLimitBytesPerSecond = info.DownloadLimitBytesPerSecond,
         UploadLimitBytesPerSecond = info.UploadLimitBytesPerSecond,
         HasOwnLimit = info.HasOwnLimit,
@@ -788,5 +799,11 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     {
         public long DownloadBytes;
         public long UploadBytes;
+
+        /// <summary>The internet's part of the two above, and its speed in the last closed window.</summary>
+        public long InternetDownloadBytes;
+        public long InternetUploadBytes;
+        public long InternetDownloadRate;
+        public long InternetUploadRate;
     }
 }

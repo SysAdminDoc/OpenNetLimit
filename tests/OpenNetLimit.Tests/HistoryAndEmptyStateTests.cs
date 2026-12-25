@@ -20,6 +20,7 @@ using Xunit;
 
 namespace OpenNetLimit.Tests;
 
+[Collection(CultureSwitchingCollection.Name)]
 public sealed class HistoryAndEmptyStateTests
 {
     [Fact]

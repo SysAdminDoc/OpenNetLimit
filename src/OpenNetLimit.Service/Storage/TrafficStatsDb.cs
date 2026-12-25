@@ -67,11 +67,13 @@ public sealed class TrafficStatsDb : IDisposable
                 using var move = _connection.CreateCommand();
                 move.Transaction = transaction;
                 move.CommandText = $"""
-                    INSERT INTO {table} (process_name, {column}, bytes_received, bytes_sent)
-                    SELECT process_name, @new, bytes_received, bytes_sent FROM {table} WHERE {column} = @old
+                    INSERT INTO {table} (process_name, {column}, bytes_received, bytes_sent, local_received, local_sent)
+                    SELECT process_name, @new, bytes_received, bytes_sent, local_received, local_sent FROM {table} WHERE {column} = @old
                     ON CONFLICT(process_name, {column}) DO UPDATE SET
                         bytes_received = bytes_received + excluded.bytes_received,
-                        bytes_sent = bytes_sent + excluded.bytes_sent;
+                        bytes_sent = bytes_sent + excluded.bytes_sent,
+                        local_received = local_received + excluded.local_received,
+                        local_sent = local_sent + excluded.local_sent;
                     DELETE FROM {table} WHERE {column} = @old;
                     """;
                 move.Parameters.AddWithValue("@new", key.Contains('T') ? HourKey(time) : DayKey(time));
@@ -135,11 +137,52 @@ public sealed class TrafficStatsDb : IDisposable
             CREATE INDEX IF NOT EXISTS idx_daily_date ON traffic_daily(date_utc);
             """;
         cmd.ExecuteNonQuery();
+        AddLocalColumns();
 
         using var walCmd = _connection.CreateCommand();
         walCmd.CommandText = "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000;";
         walCmd.ExecuteNonQuery();
     }
+
+    /// <summary>
+    /// The local network's part of each row. It's NULL in a row an older version wrote, which was
+    /// never split, and stays NULL when more is added to that row: the hour and the day of the
+    /// update aren't split either.
+    /// </summary>
+    private void AddLocalColumns()
+    {
+        using var transaction = _connection.BeginTransaction();
+        foreach (var table in new[] { "traffic_hourly", "traffic_daily" })
+        {
+            foreach (var column in new[] { "local_received", "local_sent" })
+            {
+                using var cmd = _connection.CreateCommand();
+                cmd.Transaction = transaction;
+                cmd.CommandText = $"SELECT EXISTS(SELECT 1 FROM pragma_table_info('{table}') WHERE name = '{column}');";
+                if (cmd.ExecuteScalar() is 1L)
+                    continue;
+                cmd.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} INTEGER;";
+                cmd.ExecuteNonQuery();
+            }
+        }
+        transaction.Commit();
+    }
+
+    /// <summary>
+    /// What a period moved, and how much of it was internet and local traffic. SUM leaves out the
+    /// rows that aren't split, and is NULL when none of them is.
+    /// </summary>
+    private const string SumColumns = """
+        SUM(bytes_received),
+        SUM(bytes_sent),
+        SUM(bytes_received - local_received),
+        SUM(bytes_sent - local_sent),
+        SUM(local_received),
+        SUM(local_sent)
+        """;
+
+    private static long? NullableInt64(SqliteDataReader reader, int column) =>
+        reader.IsDBNull(column) ? null : reader.GetInt64(column);
 
     public void RecordUsage(TrafficUsageDelta usage) => RecordUsage([usage]);
 
@@ -160,30 +203,38 @@ public sealed class TrafficStatsDb : IDisposable
                 using var hourlyCmd = _connection.CreateCommand();
                 hourlyCmd.Transaction = transaction;
                 hourlyCmd.CommandText = """
-                    INSERT INTO traffic_hourly (process_name, hour_utc, bytes_received, bytes_sent)
-                    VALUES (@name, @hour, @recv, @sent)
+                    INSERT INTO traffic_hourly (process_name, hour_utc, bytes_received, bytes_sent, local_received, local_sent)
+                    VALUES (@name, @hour, @recv, @sent, @localRecv, @localSent)
                     ON CONFLICT(process_name, hour_utc) DO UPDATE SET
                         bytes_received = bytes_received + @recv,
-                        bytes_sent = bytes_sent + @sent;
+                        bytes_sent = bytes_sent + @sent,
+                        local_received = local_received + @localRecv,
+                        local_sent = local_sent + @localSent;
                     """;
                 var hName = hourlyCmd.Parameters.Add("@name", SqliteType.Text);
                 var hHour = hourlyCmd.Parameters.Add("@hour", SqliteType.Text);
                 var hRecv = hourlyCmd.Parameters.Add("@recv", SqliteType.Integer);
                 var hSent = hourlyCmd.Parameters.Add("@sent", SqliteType.Integer);
+                var hLocalRecv = hourlyCmd.Parameters.Add("@localRecv", SqliteType.Integer);
+                var hLocalSent = hourlyCmd.Parameters.Add("@localSent", SqliteType.Integer);
 
                 using var dailyCmd = _connection.CreateCommand();
                 dailyCmd.Transaction = transaction;
                 dailyCmd.CommandText = """
-                    INSERT INTO traffic_daily (process_name, date_utc, bytes_received, bytes_sent)
-                    VALUES (@name, @date, @recv, @sent)
+                    INSERT INTO traffic_daily (process_name, date_utc, bytes_received, bytes_sent, local_received, local_sent)
+                    VALUES (@name, @date, @recv, @sent, @localRecv, @localSent)
                     ON CONFLICT(process_name, date_utc) DO UPDATE SET
                         bytes_received = bytes_received + @recv,
-                        bytes_sent = bytes_sent + @sent;
+                        bytes_sent = bytes_sent + @sent,
+                        local_received = local_received + @localRecv,
+                        local_sent = local_sent + @localSent;
                     """;
                 var dName = dailyCmd.Parameters.Add("@name", SqliteType.Text);
                 var dDate = dailyCmd.Parameters.Add("@date", SqliteType.Text);
                 var dRecv = dailyCmd.Parameters.Add("@recv", SqliteType.Integer);
                 var dSent = dailyCmd.Parameters.Add("@sent", SqliteType.Integer);
+                var dLocalRecv = dailyCmd.Parameters.Add("@localRecv", SqliteType.Integer);
+                var dLocalSent = dailyCmd.Parameters.Add("@localSent", SqliteType.Integer);
 
                 foreach (var usage in intervals)
                 {
@@ -198,11 +249,15 @@ public sealed class TrafficStatsDb : IDisposable
                         hName.Value = proc.ProcessName;
                         hRecv.Value = proc.BytesReceived;
                         hSent.Value = proc.BytesSent;
+                        hLocalRecv.Value = proc.LocalBytesReceived;
+                        hLocalSent.Value = proc.LocalBytesSent;
                         hourlyCmd.ExecuteNonQuery();
 
                         dName.Value = proc.ProcessName;
                         dRecv.Value = proc.BytesReceived;
                         dSent.Value = proc.BytesSent;
+                        dLocalRecv.Value = proc.LocalBytesReceived;
+                        dLocalSent.Value = proc.LocalBytesSent;
                         dailyCmd.ExecuteNonQuery();
                     }
                 }
@@ -266,10 +321,8 @@ public sealed class TrafficStatsDb : IDisposable
 
             if (processName is not null)
             {
-                cmd.CommandText = """
-                    SELECT MIN(process_name) as process_name, hour_utc,
-                        SUM(bytes_received) as bytes_received,
-                        SUM(bytes_sent) as bytes_sent
+                cmd.CommandText = $"""
+                    SELECT MIN(process_name) as process_name, hour_utc, {SumColumns}
                     FROM traffic_hourly
                     WHERE process_name = @name COLLATE APP_NAME AND hour_utc >= @since
                     GROUP BY hour_utc
@@ -279,10 +332,8 @@ public sealed class TrafficStatsDb : IDisposable
             }
             else
             {
-                cmd.CommandText = """
-                    SELECT 'ALL' as process_name, hour_utc,
-                        SUM(bytes_received) as bytes_received,
-                        SUM(bytes_sent) as bytes_sent
+                cmd.CommandText = $"""
+                    SELECT 'ALL' as process_name, hour_utc, {SumColumns}
                     FROM traffic_hourly
                     WHERE hour_utc >= @since
                     GROUP BY hour_utc
@@ -297,9 +348,10 @@ public sealed class TrafficStatsDb : IDisposable
 
     /// <summary>
     /// Bytes both ways since <paramref name="sinceUtc"/> for the programs <paramref name="counts"/>
-    /// takes by name, from the start of that hour. Null when the history doesn't go back that far.
+    /// takes by name, from the start of that hour. Null when the history doesn't go back that far,
+    /// or when only <paramref name="scope"/>'s side of the network counts and some of it isn't split.
     /// </summary>
-    public long? GetUsageSince(DateTime sinceUtc, Func<string, bool> counts)
+    public long? GetUsageSince(DateTime sinceUtc, Func<string, bool> counts, TrafficScope scope = TrafficScope.All)
     {
         lock (_dbLock)
         {
@@ -312,8 +364,14 @@ public sealed class TrafficStatsDb : IDisposable
             if (cmd.ExecuteScalar() is not 1L)
                 return null;
 
-            cmd.CommandText = """
-                SELECT process_name, SUM(bytes_received) + SUM(bytes_sent)
+            var bytes = scope switch
+            {
+                TrafficScope.Internet => "bytes_received + bytes_sent - local_received - local_sent",
+                TrafficScope.Local => "local_received + local_sent",
+                _ => "bytes_received + bytes_sent"
+            };
+            cmd.CommandText = $"""
+                SELECT process_name, SUM({bytes}), COUNT(*) - COUNT({bytes})
                 FROM traffic_hourly
                 WHERE hour_utc >= @since
                 GROUP BY process_name;
@@ -322,8 +380,11 @@ public sealed class TrafficStatsDb : IDisposable
             long total = 0;
             while (reader.Read())
             {
-                if (counts(reader.GetString(0)))
-                    total += reader.GetInt64(1);
+                if (!counts(reader.GetString(0)))
+                    continue;
+                if (reader.GetInt64(2) > 0)
+                    return null;
+                total += reader.GetInt64(1);
             }
             return total;
         }
@@ -340,10 +401,8 @@ public sealed class TrafficStatsDb : IDisposable
 
             if (processName is not null)
             {
-                cmd.CommandText = """
-                    SELECT MIN(process_name) as process_name, date_utc as period,
-                        SUM(bytes_received) as bytes_received,
-                        SUM(bytes_sent) as bytes_sent
+                cmd.CommandText = $"""
+                    SELECT MIN(process_name) as process_name, date_utc as period, {SumColumns}
                     FROM traffic_daily
                     WHERE process_name = @name COLLATE APP_NAME AND date_utc >= @since
                     GROUP BY date_utc
@@ -353,10 +412,8 @@ public sealed class TrafficStatsDb : IDisposable
             }
             else
             {
-                cmd.CommandText = """
-                    SELECT 'ALL' as process_name, date_utc as period,
-                        SUM(bytes_received) as bytes_received,
-                        SUM(bytes_sent) as bytes_sent
+                cmd.CommandText = $"""
+                    SELECT 'ALL' as process_name, date_utc as period, {SumColumns}
                     FROM traffic_daily
                     WHERE date_utc >= @since
                     GROUP BY date_utc
@@ -380,14 +437,12 @@ public sealed class TrafficStatsDb : IDisposable
             {
                 // Keep 24h top-apps aligned with GetHourlyStats (last 24 UTC hours, not 2 calendar days).
                 var sinceHour = HourKey(_utcNow().AddHours(-24));
-                cmd.CommandText = """
-                    SELECT MIN(process_name) as process_name,
-                        SUM(bytes_received) as total_received,
-                        SUM(bytes_sent) as total_sent
+                cmd.CommandText = $"""
+                    SELECT MIN(process_name) as process_name, {SumColumns}
                     FROM traffic_hourly
                     WHERE hour_utc >= @since
                     GROUP BY process_name COLLATE APP_NAME
-                    ORDER BY (total_received + total_sent) DESC
+                    ORDER BY SUM(bytes_received) + SUM(bytes_sent) DESC
                     LIMIT @limit;
                     """;
                 cmd.Parameters.AddWithValue("@since", sinceHour);
@@ -395,14 +450,12 @@ public sealed class TrafficStatsDb : IDisposable
             else
             {
                 var since = DayKey(_utcNow().AddDays(-days));
-                cmd.CommandText = """
-                    SELECT MIN(process_name) as process_name,
-                        SUM(bytes_received) as total_received,
-                        SUM(bytes_sent) as total_sent
+                cmd.CommandText = $"""
+                    SELECT MIN(process_name) as process_name, {SumColumns}
                     FROM traffic_daily
                     WHERE date_utc >= @since
                     GROUP BY process_name COLLATE APP_NAME
-                    ORDER BY (total_received + total_sent) DESC
+                    ORDER BY SUM(bytes_received) + SUM(bytes_sent) DESC
                     LIMIT @limit;
                     """;
                 cmd.Parameters.AddWithValue("@since", since);
@@ -417,7 +470,11 @@ public sealed class TrafficStatsDb : IDisposable
                 {
                     ProcessName = reader.GetString(0),
                     TotalBytesReceived = reader.GetInt64(1),
-                    TotalBytesSent = reader.GetInt64(2)
+                    TotalBytesSent = reader.GetInt64(2),
+                    InternetBytesReceived = NullableInt64(reader, 3),
+                    InternetBytesSent = NullableInt64(reader, 4),
+                    LocalBytesReceived = NullableInt64(reader, 5),
+                    LocalBytesSent = NullableInt64(reader, 6)
                 });
             }
             return results;
@@ -483,7 +540,11 @@ public sealed class TrafficStatsDb : IDisposable
                 ProcessName = reader.GetString(0),
                 Period = reader.GetString(1),
                 BytesReceived = reader.GetInt64(2),
-                BytesSent = reader.GetInt64(3)
+                BytesSent = reader.GetInt64(3),
+                InternetBytesReceived = NullableInt64(reader, 4),
+                InternetBytesSent = NullableInt64(reader, 5),
+                LocalBytesReceived = NullableInt64(reader, 6),
+                LocalBytesSent = NullableInt64(reader, 7)
             });
         }
         return results;
@@ -504,7 +565,19 @@ public sealed class TrafficStatsDb : IDisposable
     }
 }
 
-public class TrafficStatEntry
+/// <summary>
+/// How a total splits. All four are null when none of it is split, because an older version
+/// counted it. When some of it is, they cover that part, and the rest of the total is in none.
+/// </summary>
+public abstract class TrafficSplit
+{
+    public long? InternetBytesReceived { get; set; }
+    public long? InternetBytesSent { get; set; }
+    public long? LocalBytesReceived { get; set; }
+    public long? LocalBytesSent { get; set; }
+}
+
+public class TrafficStatEntry : TrafficSplit
 {
     public string ProcessName { get; set; } = string.Empty;
     public string Period { get; set; } = string.Empty;
@@ -512,7 +585,7 @@ public class TrafficStatEntry
     public long BytesSent { get; set; }
 }
 
-public class ProcessTotalEntry
+public class ProcessTotalEntry : TrafficSplit
 {
     public string ProcessName { get; set; } = string.Empty;
     public long TotalBytesReceived { get; set; }

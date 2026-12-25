@@ -15,7 +15,7 @@ internal sealed class UnsavedHistory(int maxRows = UnsavedHistory.DefaultMaxRows
     /// </summary>
     internal const int DefaultMaxRows = 10_000;
 
-    private readonly SortedDictionary<DateTime, Dictionary<string, (long Received, long Sent)>> _hours = [];
+    private readonly SortedDictionary<DateTime, Dictionary<string, ProcessUsageDelta>> _hours = [];
 
     public int Rows { get; private set; }
 
@@ -33,7 +33,9 @@ internal sealed class UnsavedHistory(int maxRows = UnsavedHistory.DefaultMaxRows
                 continue;
             if (_hours.TryGetValue(hour, out var apps) && apps.TryGetValue(app.ProcessName, out var kept))
             {
-                apps[app.ProcessName] = (kept.Received + app.BytesReceived, kept.Sent + app.BytesSent);
+                apps[app.ProcessName] = new ProcessUsageDelta(0, app.ProcessName,
+                    kept.BytesReceived + app.BytesReceived, kept.BytesSent + app.BytesSent,
+                    kept.LocalBytesReceived + app.LocalBytesReceived, kept.LocalBytesSent + app.LocalBytesSent);
                 continue;
             }
             if (Rows >= maxRows && !DropOldestHourExcept(hour))
@@ -42,8 +44,8 @@ internal sealed class UnsavedHistory(int maxRows = UnsavedHistory.DefaultMaxRows
                 continue;
             }
             if (apps is null)
-                _hours[hour] = apps = new Dictionary<string, (long, long)>(StringComparer.Ordinal);
-            apps[app.ProcessName] = (app.BytesReceived, app.BytesSent);
+                _hours[hour] = apps = new Dictionary<string, ProcessUsageDelta>(StringComparer.Ordinal);
+            apps[app.ProcessName] = app with { ProcessId = 0 };
             Rows++;
         }
     }
@@ -52,9 +54,9 @@ internal sealed class UnsavedHistory(int maxRows = UnsavedHistory.DefaultMaxRows
     public IEnumerable<TrafficUsageDelta> ByHour() => _hours.Select(hour => new TrafficUsageDelta
     {
         Timestamp = hour.Key,
-        Processes = [.. hour.Value.Select(app => new ProcessUsageDelta(0, app.Key, app.Value.Received, app.Value.Sent))],
-        TotalBytesReceived = hour.Value.Values.Sum(bytes => bytes.Received),
-        TotalBytesSent = hour.Value.Values.Sum(bytes => bytes.Sent)
+        Processes = [.. hour.Value.Values],
+        TotalBytesReceived = hour.Value.Values.Sum(app => app.BytesReceived),
+        TotalBytesSent = hour.Value.Values.Sum(app => app.BytesSent)
     });
 
     /// <summary>Forgets what's kept once it's written. <see cref="DroppedHours"/> stays, since those never will be.</summary>

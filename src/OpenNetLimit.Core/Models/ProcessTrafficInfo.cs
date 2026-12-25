@@ -73,14 +73,20 @@ public class ProcessTrafficInfo
     private long _localBytesReceived;
 
     /// <summary>The part of <see cref="TotalBytesReceived"/> that came from the local network. The rest is internet traffic.</summary>
-    [JsonIgnore]
-    public long LocalBytesReceived => Volatile.Read(ref _localBytesReceived);
+    public long LocalBytesReceived
+    {
+        get => Volatile.Read(ref _localBytesReceived);
+        init => _localBytesReceived = value;
+    }
 
     private long _localBytesSent;
 
-    /// <inheritdoc cref="LocalBytesReceived"/>
-    [JsonIgnore]
-    public long LocalBytesSent => Volatile.Read(ref _localBytesSent);
+    /// <summary>The part of <see cref="TotalBytesSent"/> that went to the local network. The rest is internet traffic.</summary>
+    public long LocalBytesSent
+    {
+        get => Volatile.Read(ref _localBytesSent);
+        init => _localBytesSent = value;
+    }
 
     /// <summary>Counts bytes, <paramref name="local"/> of them from the local network.</summary>
     public void AddBytesReceived(long count, long local = 0)

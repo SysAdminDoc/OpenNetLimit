@@ -401,7 +401,8 @@ internal sealed class PeriodicMaintenanceRunner
             RecordStats();
             try
             {
-                return _statsDb?.GetUsageSince(day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Local).ToUniversalTime(), rule.CouldCoverName);
+                return _statsDb?.GetUsageSince(day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Local).ToUniversalTime(),
+                    rule.CouldCoverName, rule.TrafficScope);
             }
             catch (Exception ex)
             {

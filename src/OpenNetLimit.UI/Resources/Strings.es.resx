@@ -770,4 +770,8 @@
   <data name="Row_StartedByHint" xml:space="preserve"><value>Sigue la regla de {0}, que la inició. Para cambiarlo, agrega una regla para esta app.</value></data>
   <data name="Rules_NoNamesSeen" xml:space="preserve"><value>Activada, sin coincidencias aún. El programa abrió conexiones sin un nombre por el que guiarse. Un navegador con el DNS seguro activado busca los nombres en privado, así que desactívalo en el navegador o usa la regla sin dominio.</value></data>
   <data name="Column_Note" xml:space="preserve"><value>Nota</value></data>
+  <data name="Metric_PlusLocal" xml:space="preserve"><value>Más {0} en local</value></data>
+  <data name="History_Split" xml:space="preserve"><value>Internet: {0}. Red local: {1}.</value></data>
+  <data name="History_SplitWithOlder" xml:space="preserve"><value>Internet: {0}. Red local: {1}. Anterior, sin separar: {2}.</value></data>
+  <data name="History_NotSplit" xml:space="preserve"><value>Internet y red local juntos: {0}. El tráfico anterior no está separado.</value></data>
 </root>

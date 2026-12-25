@@ -770,4 +770,8 @@
   <data name="Row_StartedByHint" xml:space="preserve"><value>Follows the rule for {0}, which started it. To change that, add a rule for this app.</value></data>
   <data name="Rules_NoNamesSeen" xml:space="preserve"><value>On, but no match yet. The app opened connections without a name to go by. A browser with secure DNS on looks names up privately, so turn that off in the browser or use the rule without a domain.</value></data>
   <data name="Column_Note" xml:space="preserve"><value>Note</value></data>
+  <data name="Metric_PlusLocal" xml:space="preserve"><value>Plus {0} local</value></data>
+  <data name="History_Split" xml:space="preserve"><value>Internet: {0}. Local network: {1}.</value></data>
+  <data name="History_SplitWithOlder" xml:space="preserve"><value>Internet: {0}. Local network: {1}. Older, not split: {2}.</value></data>
+  <data name="History_NotSplit" xml:space="preserve"><value>Internet and local network together: {0}. Older traffic isn't split.</value></data>
 </root>

@@ -130,6 +130,14 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public string SpeedHint => MetricHint("Metric_LiveTotal");
+    public string DownloadHint => LocalHint(_lastLocalSpeeds?.Down);
+    public string UploadHint => LocalHint(_lastLocalSpeeds?.Up);
+
+    /// <summary>What never went over the internet, which the speed above it leaves out.</summary>
+    private string LocalHint(long? bytesPerSecond) => IsServiceConnected && bytesPerSecond is { } local
+        ? LocalizationManager.Format("Metric_PlusLocal", ProcessViewModel.FormatBytes(local))
+        : SpeedHint;
+
     public string ActiveAppsHint => MetricHint("Metric_ApplicationsHint");
 
     /// <summary>What a number at the top counts, or that it's a zero only because the service isn't answering.</summary>
@@ -138,6 +146,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     private void OnMetricHintsChanged()
     {
         OnPropertyChanged(nameof(SpeedHint));
+        OnPropertyChanged(nameof(DownloadHint));
+        OnPropertyChanged(nameof(UploadHint));
         OnPropertyChanged(nameof(ActiveAppsHint));
     }
 
@@ -278,7 +288,27 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private long _lastTotalDownloadBytes;
     private long _lastTotalUploadBytes;
-    private long _lastInternetDownloadBytes;
+
+    /// <summary>The part of the two above that didn't go over the internet, or null from a service that doesn't say.</summary>
+    private (long Down, long Up)? _lastLocalSpeeds;
+
+    /// <summary>Takes the speeds a snapshot has. What the chart and the tray icon show stays all of it.</summary>
+    internal void ApplySpeeds(TrafficSnapshot snapshot)
+    {
+        _lastTotalDownloadBytes = snapshot.TotalDownloadBytesPerSecond;
+        _lastTotalUploadBytes = snapshot.TotalUploadBytesPerSecond;
+        _lastLocalSpeeds = snapshot is { InternetDownloadBytesPerSecond: { } down, InternetUploadBytesPerSecond: { } up }
+            ? (_lastTotalDownloadBytes - down, _lastTotalUploadBytes - up)
+            : null;
+        ShowSpeeds();
+    }
+
+    private void ShowSpeeds()
+    {
+        TotalDownload = ProcessViewModel.FormatBytes(_lastTotalDownloadBytes - (_lastLocalSpeeds?.Down ?? 0));
+        TotalUpload = ProcessViewModel.FormatBytes(_lastTotalUploadBytes - (_lastLocalSpeeds?.Up ?? 0));
+        OnMetricHintsChanged();
+    }
 
     private string _totalDownload = ProcessViewModel.FormatBytes(0);
     public string TotalDownload
@@ -493,7 +523,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
                 ? null
                 : JsonSerializer.Deserialize<PcLimitSuggestion>(reply, JsonOptions);
         },
-        () => new RoundTripCheck(RoundTripCheck.PingServerAsync, _ => Task.FromResult(_lastInternetDownloadBytes)));
+        () => new RoundTripCheck(RoundTripCheck.PingServerAsync,
+            _ => Task.FromResult(_lastTotalDownloadBytes - (_lastLocalSpeeds?.Down ?? 0))));
 
     private DiagnosticInfo? _engineStatus;
 
@@ -1254,10 +1285,13 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         DisplayUnits.SetUseBitsPerSecond(false);
         IsAdmin = true;
         PermissionDisplay = LocalizationManager.Text("Mode_Administrator");
-        _lastTotalDownloadBytes = (long)(18.6 * 1024 * 1024);
-        _lastTotalUploadBytes = (long)(2.4 * 1024 * 1024);
-        TotalDownload = ProcessViewModel.FormatBytes(_lastTotalDownloadBytes);
-        TotalUpload = ProcessViewModel.FormatBytes(_lastTotalUploadBytes);
+        ApplySpeeds(new TrafficSnapshot
+        {
+            TotalDownloadBytesPerSecond = (long)(18.6 * 1024 * 1024),
+            TotalUploadBytesPerSecond = (long)(2.4 * 1024 * 1024),
+            InternetDownloadBytesPerSecond = (long)(18.6 * 1024 * 1024),
+            InternetUploadBytesPerSecond = (long)(2.4 * 1024 * 1024)
+        });
         ActiveAppCount = 5;
         ActiveRuleCount = 3;
         OnPcLimitChanged(_pcLimitCard.Report(MarketingFixtures.PcLimitFixture));
@@ -1356,11 +1390,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
                 var snapshot = JsonSerializer.Deserialize<TrafficSnapshot>(snapshotJson, JsonOptions);
                 if (snapshot is null) return;
 
-                _lastTotalDownloadBytes = snapshot.TotalDownloadBytesPerSecond;
-                _lastTotalUploadBytes = snapshot.TotalUploadBytesPerSecond;
-                _lastInternetDownloadBytes = snapshot.InternetDownloadBytesPerSecond;
-                TotalDownload = ProcessViewModel.FormatBytes(_lastTotalDownloadBytes);
-                TotalUpload = ProcessViewModel.FormatBytes(_lastTotalUploadBytes);
+                ApplySpeeds(snapshot);
                 Chart.AddSample(snapshot.TotalDownloadBytesPerSecond, snapshot.TotalUploadBytesPerSecond);
 
                 UpdateProcessList(snapshot.Processes, poll);
@@ -1889,8 +1919,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void OnDisplayUnitChanged(RateDisplayUnit _)
     {
-        TotalDownload = ProcessViewModel.FormatBytes(_lastTotalDownloadBytes);
-        TotalUpload = ProcessViewModel.FormatBytes(_lastTotalUploadBytes);
+        ShowSpeeds();
         Chart.RefreshAxisLabels();
         foreach (var row in Processes)
             row.RefreshRateDisplays();
@@ -1909,11 +1938,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         Processes.Clear();
         ActiveAppCount = 0;
         ActiveRuleCount = 0;
-        _lastTotalDownloadBytes = 0;
-        _lastTotalUploadBytes = 0;
-        _lastInternetDownloadBytes = 0;
-        TotalDownload = ProcessViewModel.FormatBytes(0);
-        TotalUpload = ProcessViewModel.FormatBytes(0);
+        ApplySpeeds(new TrafficSnapshot());
         HistoryViewModel.Clear();
         ConnectionLogViewModel.Reset();
         RulesViewModel.ServiceLost();

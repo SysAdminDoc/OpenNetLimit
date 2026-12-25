@@ -147,6 +147,24 @@ public class TrafficMonitorTests
         Assert.Equal(0, idle.TotalBytesSent);
     }
 
+    [Fact]
+    public void ACopyToTheLocalNetwork_StaysOutOfTheInternetsShare()
+    {
+        using var monitor = new TrafficMonitor(TimeSpan.FromSeconds(1), null, sampleOnTimer: false);
+        monitor.RecordBytes(1, "robocopy", 1000, isUpload: true, scope: TrafficScope.Local);
+        monitor.RecordBytes(1, "robocopy", 30, isUpload: true, scope: TrafficScope.Internet);
+        monitor.RecordBytes(1, "robocopy", 5, isUpload: true, scope: TrafficScope.All);
+        monitor.SampleRates();
+
+        var snapshot = monitor.TakeSnapshot();
+        Assert.Equal((1035, 30L), (snapshot.TotalUploadBytesPerSecond, snapshot.InternetUploadBytesPerSecond));
+        var app = Assert.Single(snapshot.Processes);
+        Assert.Equal((1030, 1000), (app.TotalBytesSent, app.LocalBytesSent));
+        var usage = Assert.Single(monitor.TakeUsage().Processes);
+        Assert.Equal((1030, 1000), (usage.BytesSent, usage.LocalBytesSent));
+        Assert.Equal(0, Assert.Single(monitor.TakeUsage().Processes).LocalBytesSent);
+    }
+
     private const string SvchostPath = @"C:\Windows\System32\svchost.exe";
     private const string ChromePath = @"C:\Program Files\Google\Chrome\Application\chrome.exe";
 

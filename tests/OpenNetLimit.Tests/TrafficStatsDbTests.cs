@@ -162,6 +162,52 @@ public class TrafficStatsDbTests : IDisposable
         return periods;
     }
 
+    [Fact]
+    public void HistoryFromBeforeTheSplit_StillShows_AndCountsAsNeitherInternetNorLocal()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"onl_test_{Guid.NewGuid()}.db");
+        var now = new DateTime(2026, 12, 24, 10, 30, 0, DateTimeKind.Utc);
+        try
+        {
+            // The tables as versions before the split made them.
+            using (var raw = new SqliteConnection($"Data Source={path};Pooling=False"))
+            {
+                raw.Open();
+                using var create = raw.CreateCommand();
+                create.CommandText = """
+                    CREATE TABLE traffic_hourly (process_name TEXT NOT NULL, hour_utc TEXT NOT NULL,
+                        bytes_received INTEGER NOT NULL DEFAULT 0, bytes_sent INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (process_name, hour_utc));
+                    CREATE TABLE traffic_daily (process_name TEXT NOT NULL, date_utc TEXT NOT NULL,
+                        bytes_received INTEGER NOT NULL DEFAULT 0, bytes_sent INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (process_name, date_utc));
+                    INSERT INTO traffic_hourly VALUES ('robocopy', '2026-12-24T09', 700, 70);
+                    INSERT INTO traffic_daily VALUES ('robocopy', '2026-12-24', 700, 70);
+                    """;
+                create.ExecuteNonQuery();
+            }
+            using (new TrafficStatsDb(path, () => now)) { }
+            using var db = new TrafficStatsDb(path, () => now);
+            db.RecordUsage(new TrafficUsageDelta { Timestamp = now, Processes = [new ProcessUsageDelta(1, "robocopy", 1000, 100, 900, 50)] });
+
+            var hours = db.GetHourlyStats("robocopy", 5);
+            Assert.Equal([(700, null, null), (1000, 100, 900)],
+                hours.Select(h => (h.BytesReceived, h.InternetBytesReceived, h.LocalBytesReceived)));
+            // The day of the update holds both, so none of it is split.
+            var day = Assert.Single(db.GetDailyStats("robocopy", 1));
+            Assert.Equal((1700, null, null), (day.BytesReceived, day.InternetBytesReceived, day.LocalBytesReceived));
+            var top = Assert.Single(db.GetTopProcesses(days: 1));
+            Assert.Equal((1700, 170, 100, 50, 900, 50), (top.TotalBytesReceived, top.TotalBytesSent,
+                top.InternetBytesReceived, top.InternetBytesSent, top.LocalBytesReceived, top.LocalBytesSent));
+
+            Assert.Equal(150, db.GetUsageSince(now, _ => true, TrafficScope.Internet));
+            Assert.Null(db.GetUsageSince(now.AddHours(-1), _ => true, TrafficScope.Internet));
+        }
+        finally
+        {
+            foreach (var file in new[] { path, path + "-wal", path + "-shm" })
+                File.Delete(file);
+        }
+    }
+
     [Theory]
     [InlineData("th-TH")]
     [InlineData("ar-SA")]
@@ -179,8 +225,9 @@ public class TrafficStatsDbTests : IDisposable
                 raw.Open();
                 using var insert = raw.CreateCommand();
                 insert.CommandText = """
-                    INSERT INTO traffic_hourly VALUES ('chrome', @oldHour, 700, 70), ('chrome', @hour, 300, 30);
-                    INSERT INTO traffic_daily VALUES ('chrome', @oldDay, 700, 70);
+                    INSERT INTO traffic_hourly (process_name, hour_utc, bytes_received, bytes_sent)
+                    VALUES ('chrome', @oldHour, 700, 70), ('chrome', @hour, 300, 30);
+                    INSERT INTO traffic_daily (process_name, date_utc, bytes_received, bytes_sent) VALUES ('chrome', @oldDay, 700, 70);
                     """;
                 insert.Parameters.AddWithValue("@oldHour", then.ToString("yyyy-MM-dd'T'HH", local));
                 insert.Parameters.AddWithValue("@hour", then.ToString("yyyy-MM-dd'T'HH", CultureInfo.InvariantCulture));
@@ -405,7 +452,7 @@ public class TrafficStatsDbTests : IDisposable
         foreach (var (name, hour, received, sent) in rows)
         {
             using var insert = raw.CreateCommand();
-            insert.CommandText = "INSERT INTO traffic_hourly VALUES (@name, @hour, @received, @sent);";
+            insert.CommandText = "INSERT INTO traffic_hourly (process_name, hour_utc, bytes_received, bytes_sent) VALUES (@name, @hour, @received, @sent);";
             insert.Parameters.AddWithValue("@name", name);
             insert.Parameters.AddWithValue("@hour", hour);
             insert.Parameters.AddWithValue("@received", received);

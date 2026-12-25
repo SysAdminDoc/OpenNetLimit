@@ -593,8 +593,8 @@ public class RestApiRouterTests
             }
         ]);
 
-        Assert.Contains("process_name,period,bytes_received,bytes_sent", csv);
-        Assert.Contains("\"app, \"\"beta\"\"\",2026-12-18T10,1024,512", csv);
+        Assert.Contains("process_name,period,bytes_received,bytes_sent,internet_received,internet_sent,local_received,local_sent", csv);
+        Assert.Contains("\"app, \"\"beta\"\"\",2026-12-18T10,1024,512,,,,", csv);
     }
 
     [Theory]
