@@ -353,6 +353,28 @@ public sealed class VersionedPathAndSignerTests
     }
 
     [Fact]
+    public void AnAnswer_TakesTheOtherProgramsItsRuleCoversOffTheList()
+    {
+        const string temp = @"C:\Windows\Temp";
+        string first = temp + @"\is-A1B2C.tmp\setup.exe", second = temp + @"\is-D4E5F.tmp\helper.exe";
+        string other = @"C:\Tools\chat.exe";
+        string? Signer(string path) => path.StartsWith(temp, StringComparison.Ordinal) ? "Contoso VPN" : null;
+        var engine = new RuleEngine { PublisherResolver = Signer };
+        var gate = new AskGate(publisherResolver: Signer);
+        gate.SetEnabled(true);
+        foreach (var (id, path) in new[] { (201u, first), (202u, second), (203u, other) })
+            gate.Check(id, Path.GetFileNameWithoutExtension(path), path, ProcessProtection.None, loopback: false,
+                IPAddress.Parse("93.184.216.34"), 443, "TCP", null, () => false);
+
+        var prompt = gate.Pending().Single(p => p.ProcessPath == first);
+        engine.AddRule(AskRules.RuleFor(prompt, new AskAnswer { Id = prompt.Id, Choice = AskChoice.Allow, UseWildcardPath = true }));
+        gate.Resolve(prompt.Id, allowOnce: false);
+        gate.ResolveCovered((name, path) => engine.HasRuleFor(name, path));
+
+        Assert.Equal(other, Assert.Single(gate.Pending()).ProcessPath);
+    }
+
+    [Fact]
     public void RuleDraftAndCli_RoundTripPublisherFilter_AndRuleEditorShowsWildcardButton()
     {
         var original = new BandwidthRule

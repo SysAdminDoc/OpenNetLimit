@@ -305,6 +305,30 @@ public sealed class AskGate
         }
     }
 
+    /// <summary>
+    /// Takes off the list every other program waiting that a rule now names. An answer can cover
+    /// more than its own program, like the publisher's temp folder for an updater, and those would
+    /// otherwise wait for their own answer or for 30 minutes.
+    /// </summary>
+    public void ResolveCovered(Func<string, string?, bool> hasRule)
+    {
+        List<AskPrompt> waiting;
+        lock (_lock)
+            waiting = [.. _pending.Values];
+        // Outside the lock, like the rule lookups in Check.
+        var covered = waiting.Where(prompt => hasRule(prompt.ProcessName, prompt.ProcessPath)).Select(prompt => prompt.Id).ToHashSet();
+        if (covered.Count == 0)
+            return;
+        lock (_lock)
+        {
+            foreach (var (key, prompt) in _pending.ToList())
+            {
+                if (covered.Contains(prompt.Id))
+                    _pending.Remove(key);
+            }
+        }
+    }
+
     private void ForgetProcess(uint processId)
     {
         lock (_lock)

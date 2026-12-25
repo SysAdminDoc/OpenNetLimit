@@ -770,6 +770,7 @@ public class EngineWorker : BackgroundService
             foreach (var ranOut in _ruleEngine.GetAllRules().Where(older => AskRules.Replaces(rule, older)).ToList())
                 _ruleEngine.RemoveRule(ranOut.Id);
             gate.Resolve(answer.Id, allowOnce: false);
+            gate.ResolveCovered((name, path) => _ruleEngine.HasRuleFor(name, path));
             _logger.LogInformation("Ask mode: {Process} answered {Choice}", prompt.ProcessName, answer.Choice);
             return gate.Status();
         }
