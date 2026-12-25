@@ -47,6 +47,6 @@ public static class RuleSections
     private static string Join(string whenEmpty, params string?[] parts)
     {
         var used = parts.Where(part => !string.IsNullOrWhiteSpace(part)).Select(part => part!.Trim()).ToList();
-        return used.Count > 0 ? string.Join(", ", used) : whenEmpty;
+        return used.Count > 0 ? LocalizationManager.JoinPhrases(used) : whenEmpty;
     }
 }

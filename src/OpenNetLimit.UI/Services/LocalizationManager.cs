@@ -69,6 +69,12 @@ public sealed class LocalizationManager : INotifyPropertyChanged
         return string.Format(Instance._culture, Instance.Translate(key), args);
     }
 
+    /// <summary>Things of one kind in a row, as the language lists them: "BITS, DoSvc" or "BITS、DoSvc".</summary>
+    public static string JoinList(IEnumerable<string> items) => string.Join(Text("List_Separator"), items);
+
+    /// <summary>Phrases of different kinds in a row, such as hours and days: "9:00 to 17:00, Mon" or "9:00 至 17:00，周一".</summary>
+    public static string JoinPhrases(IEnumerable<string> phrases) => string.Join(Text("List_PhraseSeparator"), phrases);
+
     public static void ApplySavedCulture()
     {
         Instance.ApplyCulture(LoadSavedCulture(), save: false);

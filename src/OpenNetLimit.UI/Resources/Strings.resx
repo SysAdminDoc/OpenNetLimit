@@ -833,4 +833,6 @@
   <data name="DiagnoseWarning_DriverFileDenied" xml:space="preserve"><value>Could not read the driver file {0}: access denied.</value></data>
   <data name="DiagnoseWarning_DriverFileLocked" xml:space="preserve"><value>Could not read the driver file {0}: I/O error or file locked.</value></data>
   <data name="DiagnoseWarning_SelfTest" xml:space="preserve"><value>Could not read the last self test: {0}</value></data>
+  <data name="List_Separator" xml:space="preserve"><value>, </value></data>
+  <data name="List_PhraseSeparator" xml:space="preserve"><value>, </value></data>
 </root>

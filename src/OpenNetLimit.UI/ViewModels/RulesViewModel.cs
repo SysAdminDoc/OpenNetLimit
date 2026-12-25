@@ -646,9 +646,9 @@ public sealed class RulesViewModel : INotifyPropertyChanged
             if (await SendAllAsync(commands) is { } undone)
                 await ReloadAfterChangeAsync(LocalizationManager.Text("Quiet_Undone"), undone);
         });
-        var done = LocalizationManager.Format("Quiet_Done", string.Join(", ", plan.Limited), plan.Group);
+        var done = LocalizationManager.Format("Quiet_Done", LocalizationManager.JoinList(plan.Limited), plan.Group);
         if (plan.Skipped.Count > 0)
-            done += " " + LocalizationManager.Format("Quiet_Skipped", string.Join(", ", plan.Skipped));
+            done += " " + LocalizationManager.Format("Quiet_Skipped", LocalizationManager.JoinList(plan.Skipped));
         await ReloadAfterChangeAsync(done, reply, offerUndo: true);
     }
 
@@ -1220,7 +1220,7 @@ public sealed class RuleRow
         }
         if (schedule.ActiveDays is { Length: > 0 } days)
             parts.Add(DaysOf(days, culture));
-        return string.Join(", ", parts);
+        return LocalizationManager.JoinPhrases(parts);
     }
 
     /// <summary>
@@ -1232,7 +1232,7 @@ public sealed class RuleRow
         if (rule.NetworkNames is not { Length: > 0 } names)
             return rule.MeteredOnly ? LocalizationManager.Text("Rules_MeteredOnly") : string.Empty;
         return LocalizationManager.Format(rule.MeteredOnly ? "Rules_MeteredOnNetworks" : "Rules_OnNetworks",
-            string.Join(", ", names));
+            LocalizationManager.JoinList(names));
     }
 
     /// <summary>
@@ -1257,7 +1257,7 @@ public sealed class RuleRow
                 parts.AddRange(week.Skip(i).Take(last - i + 1).Select(Name));
             i = last;
         }
-        return string.Join(", ", parts);
+        return LocalizationManager.JoinList(parts);
     }
 
     /// <summary>The days of the week starting from the culture's first day.</summary>

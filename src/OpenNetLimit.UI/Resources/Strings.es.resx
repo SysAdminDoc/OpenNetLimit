@@ -833,4 +833,6 @@
   <data name="DiagnoseWarning_DriverFileDenied" xml:space="preserve"><value>No se pudo leer el archivo del controlador {0}: acceso denegado.</value></data>
   <data name="DiagnoseWarning_DriverFileLocked" xml:space="preserve"><value>No se pudo leer el archivo del controlador {0}: error de E/S o archivo bloqueado.</value></data>
   <data name="DiagnoseWarning_SelfTest" xml:space="preserve"><value>No se pudo leer la última autoprueba: {0}</value></data>
+  <data name="List_Separator" xml:space="preserve"><value>, </value></data>
+  <data name="List_PhraseSeparator" xml:space="preserve"><value>, </value></data>
 </root>

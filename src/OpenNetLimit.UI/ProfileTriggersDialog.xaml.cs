@@ -26,7 +26,7 @@ public partial class ProfileTriggersDialog : Window
         AutomaticCheck.IsChecked = automatic;
         AddNetworkButton.IsEnabled = network is { NetworkNames.Length: > 0 };
         AddNetworkButton.ToolTip = network is { NetworkNames.Length: > 0 }
-            ? string.Join(", ", network.NetworkNames)
+            ? LocalizationManager.JoinList(network.NetworkNames)
             : LocalizationManager.Text("RuleEditor_AddNetworkDisabledHint");
         foreach (var profile in profiles)
         {

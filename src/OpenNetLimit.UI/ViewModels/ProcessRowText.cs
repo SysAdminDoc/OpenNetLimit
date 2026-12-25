@@ -25,7 +25,7 @@ public static class ProcessRowText
     /// <summary>The name, followed by the services a svchost runs, since every svchost looks the same otherwise.</summary>
     public static string DisplayName(string processName, IReadOnlyList<string>? services) =>
         IsServiceHost(processName) && services is { Count: > 0 }
-            ? $"{processName} ({string.Join(", ", services)})"
+            ? $"{processName} ({LocalizationManager.JoinList(services)})"
             : processName;
 
     /// <summary>Why no rule slows the process, or null when rules apply to it.</summary>
@@ -34,7 +34,7 @@ public static class ProcessRowText
         if (!process.IsProtected)
             return null;
         if (process.NetworkingServices is { Length: > 0 } networking)
-            return LocalizationManager.Format("Process_ProtectedNetworking", string.Join(", ", networking));
+            return LocalizationManager.Format("Process_ProtectedNetworking", LocalizationManager.JoinList(networking));
         if (IsServiceHost(process.ProcessName) && process.Services is not { Length: > 0 })
             return LocalizationManager.Text("Process_ProtectedUnknown");
         return LocalizationManager.Text("Process_ProtectedWindows");
@@ -82,7 +82,7 @@ public static class ProcessRowText
         {
             0 => null,
             1 => LocalizationManager.Format("SetLimit_SharedOne", service, others[0]),
-            _ => LocalizationManager.Format("SetLimit_SharedMany", service, string.Join(", ", others))
+            _ => LocalizationManager.Format("SetLimit_SharedMany", service, LocalizationManager.JoinList(others))
         };
     }
 }

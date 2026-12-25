@@ -581,7 +581,7 @@ public partial class MainWindow : Window
             // One limit for all of them, named together in the dialog.
             var many = new SetLimitDialog
             {
-                ProcessName = string.Join(", ", selected.Select(row => row.DisplayName).Distinct(StringComparer.CurrentCultureIgnoreCase)),
+                ProcessName = LocalizationManager.JoinList(selected.Select(row => row.DisplayName).Distinct(StringComparer.CurrentCultureIgnoreCase)),
                 Owner = this
             };
             if (many.ShowDialog() == true)

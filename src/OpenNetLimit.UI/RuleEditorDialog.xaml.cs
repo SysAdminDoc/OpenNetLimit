@@ -51,7 +51,7 @@ public partial class RuleEditorDialog : Window
         // Nothing to add until the service has said which networks the PC is on.
         AddNetworkButton.IsEnabled = currentNetwork is { NetworkNames.Length: > 0 };
         AddNetworkButton.ToolTip = currentNetwork is { NetworkNames.Length: > 0 }
-            ? string.Join(", ", currentNetwork.NetworkNames)
+            ? LocalizationManager.JoinList(currentNetwork.NetworkNames)
             : LocalizationManager.Text("RuleEditor_AddNetworkDisabledHint");
         if (!countriesWork)
             CountryHintText.Text = $"{LocalizationManager.Text("RuleEditor_CountryHint")} {LocalizationManager.Text("RuleEditor_CountryOff")}";
@@ -423,7 +423,7 @@ public partial class RuleEditorDialog : Window
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.CurrentCultureIgnoreCase)
             .ToList();
-        var listed = string.Join(", ", names.Take(MaxPathMatchNames));
+        var listed = LocalizationManager.JoinList(names.Take(MaxPathMatchNames));
         return names.Count switch
         {
             0 => LocalizationManager.Text("RuleEditor_PathMatchesNone"),

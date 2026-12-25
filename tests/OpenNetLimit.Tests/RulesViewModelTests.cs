@@ -234,6 +234,32 @@ public sealed class RulesViewModelTests : IDisposable
     }
 
     [Fact]
+    public void ASchedule_InChinese_ListsDaysWithTheEnumerationComma()
+    {
+        var previous = LocalizationManager.CurrentCultureCode;
+        try
+        {
+            LocalizationManager.SetCulture("zh-Hans", save: false);
+            var culture = CultureInfo.CurrentCulture;
+            var schedule = new RuleSchedule
+            {
+                StartTime = new TimeOnly(9, 0), EndTime = new TimeOnly(17, 0),
+                ActiveDays = [DayOfWeek.Monday, DayOfWeek.Wednesday]
+            };
+
+            var text = RuleRow.ScheduleOf(schedule);
+
+            var hours = LocalizationManager.Format("Rules_TimeRange",
+                new TimeOnly(9, 0).ToString("t", culture), new TimeOnly(17, 0).ToString("t", culture));
+            Assert.Equal($"{hours}，周一、周三", text);
+        }
+        finally
+        {
+            LocalizationManager.SetCulture(previous, save: false);
+        }
+    }
+
+    [Fact]
     public async Task NoService_SaysSoInsteadOfShowingAnEmptyList()
     {
         _replies["RULES"] = null;

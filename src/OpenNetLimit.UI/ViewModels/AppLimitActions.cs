@@ -513,7 +513,7 @@ internal sealed class AppLimitActions(Func<string, Task<string?>> send, Func<Dia
     private static string Names(IEnumerable<BandwidthRule> rules) => Names(rules.Select(RuleRow.TargetOf));
 
     private static string Names(IEnumerable<string> names) =>
-        string.Join(", ", names.Distinct(StringComparer.CurrentCultureIgnoreCase));
+        LocalizationManager.JoinList(names.Distinct(StringComparer.CurrentCultureIgnoreCase));
 
     private static LimitOutcome Done(string key, params object[] args) =>
         new(LocalizationManager.Format(key, args), IsError: false);

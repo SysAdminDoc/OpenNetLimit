@@ -94,7 +94,7 @@ public partial class SettingsDialog : Window
         MeteredNetworksBox.IsEnabled = _editedMetered is not null;
         AddMeteredButton.IsEnabled = _editedMetered is not null && _network is { NetworkNames.Length: > 0 };
         AddMeteredButton.ToolTip = AddMeteredButton.IsEnabled
-            ? string.Join(", ", _network!.NetworkNames)
+            ? LocalizationManager.JoinList(_network!.NetworkNames)
             : LocalizationManager.Text(_editedMetered is null ? "Settings_AutoPauseReadOnly" : "RuleEditor_AddNetworkDisabledHint");
         if (_editedMetered is null)
             MeteredHintText.Text = LocalizationManager.Text("Settings_AutoPauseReadOnly");

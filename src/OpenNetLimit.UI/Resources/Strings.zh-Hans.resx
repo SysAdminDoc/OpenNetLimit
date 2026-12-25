@@ -834,4 +834,6 @@
   <data name="DiagnoseWarning_DriverFileDenied" xml:space="preserve"><value>无法读取驱动文件 {0}：访问被拒绝。</value></data>
   <data name="DiagnoseWarning_DriverFileLocked" xml:space="preserve"><value>无法读取驱动文件 {0}：I/O 错误或文件被锁定。</value></data>
   <data name="DiagnoseWarning_SelfTest" xml:space="preserve"><value>无法读取上次自检结果：{0}</value></data>
+  <data name="List_Separator" xml:space="preserve"><value>、</value></data>
+  <data name="List_PhraseSeparator" xml:space="preserve"><value>，</value></data>
 </root>
