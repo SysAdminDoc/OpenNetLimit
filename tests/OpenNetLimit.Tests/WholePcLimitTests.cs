@@ -782,6 +782,45 @@ public sealed class WholePcLimitTests
         Assert.Equal(WinDivertInterceptor.PacketFate.Drop, fate);
     }
 
+    // A 200 KB/s limit, an app sending 200-byte frames as fast as it can, and a download's ACKs.
+    [Theory]
+    [InlineData(1, 0.95, 1.05)]
+    // More ACKs than the limit has room for: they all go, and data keeps its quarter.
+    [InlineData(8, 2.3, 2.5)]
+    public void Charge_SmallPacketsAndAcks_CountAsTheyAreOnTheWire(int acksPerMs, double low, double high)
+    {
+        const int limit = 200_000;
+        const int seconds = 10;
+        var limiter = NewLimiter();
+        limiter.SetPcLimit(new WholePcLimit { UploadBytesPerSecond = limit });
+        using var scheduler = new PacketScheduler();
+        WinDivertInterceptor.PacketFate Send(int payload, int packet, out TimeSpan delay) =>
+            WinDivertInterceptor.Charge(limiter, scheduler, AppPid, ProcessProtection.None, TransportProtocol.Tcp, 443, payload,
+                closesFlow: false, isOutbound: true, IPAddress.Parse("203.0.113.9"), loopback: false,
+                side: TunnelAdapters.Side.Ordinary, out delay, headerBytes: WinDivertInterceptor.HeaderBytes(packet, payload));
+
+        long onTheWire = 0;
+        for (_now = 0; _now < (seconds + 2) * 1000; _now++)
+        {
+            bool counted = _now >= 2000;
+            for (int i = 0; i < acksPerMs; i++)
+            {
+                Assert.Equal(WinDivertInterceptor.PacketFate.Send, Send(0, 40, out var ackDelay));
+                Assert.Equal(TimeSpan.Zero, ackDelay);
+                onTheWire += counted ? 54 : 0;
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                double leaves = _now;
+                if (Send(146, 186, out var delay) != WinDivertInterceptor.PacketFate.Drop
+                    && (leaves += delay.TotalMilliseconds) is >= 2000 and < (seconds + 2) * 1000)
+                    onTheWire += 200;
+            }
+        }
+
+        Assert.InRange(onTheWire / (double)(limit * seconds), low, high);
+    }
+
     [Fact]
     public void WholePcOnly_ChargesTheSharedLimitAndNotTheApps()
     {

@@ -15,14 +15,15 @@ namespace OpenNetLimit.Engine.RateLimiting;
 internal readonly record struct PacketLine(long Owner, Guid RuleId, bool IsOutbound, int Flow);
 
 /// <summary>
-/// The payload bytes of a packet, which is what its limits are charged and what it adds to its
-/// app's traffic once it's out. A packet no process owns has no connection and counts for no app.
+/// The payload bytes of a packet, which is what its app's limits are charged and what it adds to
+/// its app's traffic once it's out. A packet no process owns has no connection and counts for no app.
 /// <paramref name="Scope"/> is the side of the network it's on (<see cref="PcLimitScope.ScopeOf"/>),
-/// <paramref name="IsInternet"/> says the whole-PC limit would count it as internet traffic, and
-/// <paramref name="Repeated"/> that its bytes count for the PC on the other side of a VPN.
+/// <paramref name="IsInternet"/> says the whole-PC limit would count it as internet traffic,
+/// <paramref name="Repeated"/> that its bytes count for the PC on the other side of a VPN, and
+/// <paramref name="WireBytes"/> is what that limit counts, headers and all.
 /// </summary>
 internal readonly record struct PacketTraffic(int Bytes, ConnectionInfo? Connection = null,
-    TrafficScope Scope = TrafficScope.All, bool IsInternet = false, bool Repeated = false);
+    TrafficScope Scope = TrafficScope.All, bool IsInternet = false, bool Repeated = false, int WireBytes = 0);
 
 internal readonly struct QueuedPacket(byte[] data, int length, WinDivertAddress address, long epoch, long queuedAt = 0,
     PacketTraffic traffic = default)
@@ -181,7 +182,7 @@ internal sealed class LimitQueue(ConcurrentDictionary<(int Flow, bool IsOutbound
 
         /// <summary>
         /// What the limits were charged for dropped packets, whose slots are still here for packets
-        /// to come. In payload bytes, like every charge.
+        /// to come. In payload bytes: the headers the whole-PC limit was charged besides go with them.
         /// </summary>
         public long Unspent;
 

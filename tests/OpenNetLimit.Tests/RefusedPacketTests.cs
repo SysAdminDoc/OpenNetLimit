@@ -88,7 +88,8 @@ public sealed class RefusedPacketTests
         long queued = interceptor.Scheduler.TotalDelayed - before;
         Assert.Equal(connections, queued + interceptor.Scheduler.TotalDropped);
         Assert.InRange(interceptor.Scheduler.TotalDropped, 1, connections);
-        Assert.Equal(queued * Payload, Next(1).Ticks - 1);
+        // The whole-PC limit is charged the whole frame, 54 bytes of headers with it.
+        Assert.Equal(queued * (limits.Contains("whole PC") ? 1514 : Payload), Next(1).Ticks - 1);
         // They count as they leave.
         Assert.Equal(0, monitor.GetUsageTotals().Sum(u => u.TotalBytesReceived));
         interceptor.Scheduler.SetSender((_, _) => { });

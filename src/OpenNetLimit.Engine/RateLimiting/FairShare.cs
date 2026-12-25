@@ -32,6 +32,10 @@ internal sealed class FairShare
     private readonly Func<uint, int> _weightOf;
     private long _periodStartMs;
 
+    /// <summary>Bytes in the current period that went without waiting for a share, and how fast they ran in the last one.</summary>
+    private long _unheld;
+    private long _unheldRate;
+
     public long Rate { get; }
 
     /// <param name="weightOf">
@@ -83,6 +87,13 @@ internal sealed class FairShare
         }
     }
 
+    /// <summary>Counts bytes that use the rate and never wait, the ACKs. The apps split what those leave.</summary>
+    public void CountUnheld(int byteCount)
+    {
+        lock (_lock)
+            _unheld += byteCount;
+    }
+
     /// <summary>Gives back a packet's charge when another limit dropped it after all.</summary>
     public void Refund(long shareId, int byteCount)
     {
@@ -109,7 +120,12 @@ internal sealed class FairShare
     {
         lock (_lock)
         {
-            var next = new FairShare(bytesPerSecond, _clockMs, _weightOf) { _periodStartMs = _periodStartMs };
+            var next = new FairShare(bytesPerSecond, _clockMs, _weightOf)
+            {
+                _periodStartMs = _periodStartMs,
+                _unheld = _unheld,
+                _unheldRate = _unheldRate
+            };
             foreach (var (shareId, member) in _members)
             {
                 next._members[shareId] = new Member(member.Bucket)
@@ -134,6 +150,8 @@ internal sealed class FairShare
         {
             double seconds = Math.Max(now - _periodStartMs, 1) / 1000.0;
             _periodStartMs = now;
+            _unheldRate = (long)(_unheld / seconds);
+            _unheld = 0;
             List<long>? idle = null;
             foreach (var (shareId, member) in _members)
             {
@@ -170,7 +188,7 @@ internal sealed class FairShare
             idx++;
         }
 
-        var shares = Split(Rate, entries);
+        var shares = Split(Math.Max(Rate - _unheldRate, Rate / 4), entries);
         for (int i = 0; i < count; i++)
         {
             var member = members[i];

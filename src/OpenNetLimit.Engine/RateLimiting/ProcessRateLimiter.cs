@@ -46,8 +46,13 @@ public class ProcessRateLimiter : IRateLimiter
             Keep(current?.Download, limit.DownloadBytesPerSecond),
             Keep(current?.Upload, limit.UploadBytesPerSecond),
             KeepShares(current?.DownloadShares, limit.DownloadBytesPerSecond),
-            KeepShares(current?.UploadShares, limit.UploadBytesPerSecond));
+            KeepShares(current?.UploadShares, limit.UploadBytesPerSecond),
+            Keep(current?.UnheldDownload, UnheldRate(limit.DownloadBytesPerSecond)),
+            Keep(current?.UnheldUpload, UnheldRate(limit.UploadBytesPerSecond)));
     }
+
+    /// <summary>Three quarters of the limit, for the packets that never wait; see <see cref="ChargeWholePc"/>.</summary>
+    private static long UnheldRate(long bytesPerSecond) => bytesPerSecond - bytesPerSecond / 4;
 
     // Like Keep: a new rate carries each app's share debt over, or its next packets would go out
     // ahead of the ones it already queued.
@@ -149,7 +154,8 @@ public class ProcessRateLimiter : IRateLimiter
     public bool TryReserve(uint processId, int byteCount, bool isUpload, TimeSpan maxDelay, out TimeSpan delay) =>
         TryReserve(processId, byteCount, isUpload, wholePc: false, maxDelay, out delay);
 
-    public bool TryReserve(uint processId, int byteCount, bool isUpload, bool wholePc, TimeSpan maxDelay, out TimeSpan delay)
+    public bool TryReserve(uint processId, int byteCount, bool isUpload, bool wholePc, TimeSpan maxDelay, out TimeSpan delay,
+        int headerBytes = 0)
     {
         delay = TimeSpan.Zero;
         TokenBucket? app = null;
@@ -177,7 +183,7 @@ public class ProcessRateLimiter : IRateLimiter
         }
         if (!wholePc)
             return true;
-        if (!TryReserveShared(processId, byteCount, isUpload, maxDelay, out var sharedDelay))
+        if (!TryReserveShared(processId, byteCount + headerBytes, isUpload, maxDelay, out var sharedDelay))
         {
             // Dropped after all, so the app's and quota's limits get their shares back.
             quota?.Refund(byteCount);
@@ -196,6 +202,16 @@ public class ProcessRateLimiter : IRateLimiter
 
     public bool TryReserveWholePc(uint processId, int byteCount, bool isUpload, TimeSpan maxDelay, out TimeSpan delay) =>
         TryReserveShared(processId, byteCount, isUpload, maxDelay, out delay);
+
+    public void ChargeWholePc(int byteCount, bool isUpload)
+    {
+        if (_machine is not { } machine
+            || (isUpload ? machine.Upload : machine.Download) is not { } shared
+            || (isUpload ? machine.UnheldUpload : machine.UnheldDownload)?.TryConsume(byteCount) == false)
+            return;
+        (isUpload ? machine.UploadShares : machine.DownloadShares)?.CountUnheld(byteCount);
+        shared.TryReserve(byteCount, TimeSpan.MaxValue, out _);
+    }
 
     /// <summary>
     /// Charges the app's share of the whole-PC limit, then the limit itself, which still caps
@@ -375,7 +391,7 @@ public class ProcessRateLimiter : IRateLimiter
         && (isUpload ? rb.Upload is not null : rb.Download is not null);
 
     public bool TryReserveRule(Guid ruleId, uint processId, int byteCount, bool isUpload, bool wholePc,
-        TimeSpan maxDelay, out TimeSpan delay)
+        TimeSpan maxDelay, out TimeSpan delay, int headerBytes = 0)
     {
         delay = TimeSpan.Zero;
         TokenBucket? quotaBucket = null;
@@ -405,7 +421,7 @@ public class ProcessRateLimiter : IRateLimiter
         }
         if (!wholePc)
             return true;
-        if (!TryReserveShared(processId, byteCount, isUpload, maxDelay, out var sharedDelay))
+        if (!TryReserveShared(processId, byteCount + headerBytes, isUpload, maxDelay, out var sharedDelay))
         {
             quotaBucket?.Refund(byteCount);
             ruleBucket?.Refund(byteCount);
@@ -465,5 +481,5 @@ public class ProcessRateLimiter : IRateLimiter
     }
 
     private sealed record MachineBuckets(WholePcLimit Limit, TokenBucket? Download, TokenBucket? Upload,
-        FairShare? DownloadShares, FairShare? UploadShares);
+        FairShare? DownloadShares, FairShare? UploadShares, TokenBucket? UnheldDownload, TokenBucket? UnheldUpload);
 }

@@ -246,7 +246,8 @@ public class RuleReconcilerTests
             delay = TimeSpan.Zero;
             return true;
         }
-        public bool TryReserve(uint processId, int byteCount, bool isUpload, bool wholePc, TimeSpan maxDelay, out TimeSpan delay)
+        public bool TryReserve(uint processId, int byteCount, bool isUpload, bool wholePc, TimeSpan maxDelay, out TimeSpan delay,
+            int headerBytes = 0)
         {
             delay = TimeSpan.Zero;
             return true;

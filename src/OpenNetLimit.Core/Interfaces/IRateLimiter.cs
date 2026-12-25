@@ -18,9 +18,11 @@ public interface IRateLimiter
     /// <summary>
     /// Like the other overload, and with <paramref name="wholePc"/> also charges the whole-PC
     /// limit. The packet waits for whichever limit needs longer. When either would make it wait
-    /// past <paramref name="maxDelay"/>, neither is charged.
+    /// past <paramref name="maxDelay"/>, neither is charged. <paramref name="headerBytes"/> is what
+    /// the packet takes on the line besides its data, which only the whole-PC limit counts.
     /// </summary>
-    bool TryReserve(uint processId, int byteCount, bool isUpload, bool wholePc, TimeSpan maxDelay, out TimeSpan delay);
+    bool TryReserve(uint processId, int byteCount, bool isUpload, bool wholePc, TimeSpan maxDelay, out TimeSpan delay,
+        int headerBytes = 0);
 
     /// <summary>
     /// Charges only the whole-PC limit, for traffic no app limit applies to. False means it would
@@ -35,6 +37,14 @@ public interface IRateLimiter
     /// limit: apps that fill it split it by their <see cref="TrafficPriority"/>.
     /// </summary>
     bool TryReserveWholePc(uint processId, int byteCount, bool isUpload, TimeSpan maxDelay, out TimeSpan delay);
+
+    /// <summary>
+    /// Charges the whole-PC limit for a packet that goes out right away whatever the limit has left,
+    /// a bare ACK, so the packets after it wait a little longer. These can use up to three quarters
+    /// of the limit. Past that they aren't charged, or a fast download's ACKs would leave a slow
+    /// upload limit no room for any data.
+    /// </summary>
+    void ChargeWholePc(int byteCount, bool isUpload) { }
 
     /// <summary>
     /// How the process shares the whole-PC limit. It lasts until <see cref="RemoveLimit"/>, and a
@@ -126,16 +136,17 @@ public interface IRateLimiter
     /// Charges a packet to a connection-filtered rule's own token bucket (when <paramref name="ruleId"/>
     /// is non-empty), any active quota throttle on <paramref name="processId"/>, and optionally the
     /// whole-PC limit. Returns false if the process is blocked or any limit would exceed
-    /// <paramref name="maxDelay"/>, leaving all buckets uncharged.
+    /// <paramref name="maxDelay"/>, leaving all buckets uncharged. <paramref name="headerBytes"/>
+    /// count toward the whole-PC limit alone.
     /// </summary>
     bool TryReserveRule(Guid ruleId, uint processId, int byteCount, bool isUpload, bool wholePc,
-        TimeSpan maxDelay, out TimeSpan delay)
+        TimeSpan maxDelay, out TimeSpan delay, int headerBytes = 0)
     {
         delay = TimeSpan.Zero;
         if (IsBlocked(processId))
             return false;
         return wholePc
-            ? TryReserveWholePc(processId, byteCount, isUpload, maxDelay, out delay)
+            ? TryReserveWholePc(processId, byteCount + headerBytes, isUpload, maxDelay, out delay)
             : true;
     }
 }

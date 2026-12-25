@@ -129,6 +129,8 @@ The **Whole-PC limit** card on the **Real-time** tab caps every app's traffic ad
 
 It only counts internet traffic by default, so copying files to a NAS or another PC at home still runs at full speed. Check **Count local network traffic too** if you want that capped as well. Traffic between programs on the PC itself is never counted, and traffic through a VPN counts once, not again inside the tunnel. Windows Update and other Windows services count toward it too, even the ones that have no limit of their own. Apps and services with their own limit stay under both. Changing it needs the app running as administrator.
 
+Unlike an app's own limit, this one counts what really crosses the line, packet headers and the small replies a download sends back included. Those replies never wait, so capping your upload doesn't slow a download down. The speeds in the app are the data alone, so a line held at 10 MB/s shows about 9.6 MB/s, and less for calls and games, whose packets are small.
+
 When several apps want more than the limit allows, they split it by the **Priority** picked in each app's row. High gets four times the share Normal gets, and Normal four times what Low gets. An app using less than its share still gets all it asks for, and the rest goes to the others. Without a whole-PC limit, priority changes nothing.
 
 To keep one app at full speed, right-click it and select **Leave out of the whole-PC limit**. The rule editor has the same choice. Its own limit still holds if it has one, and the card says how many running apps are left out. Only the speed limit leaves it out: its traffic still shows in the list and the history, and still counts toward every data cap, even one that covers all your apps.

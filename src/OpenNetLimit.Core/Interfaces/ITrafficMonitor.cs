@@ -25,7 +25,10 @@ public interface ITrafficMonitor
         DateTime? namedAt = null, long? namedAtTickMs = null, TrafficScope scope = TrafficScope.Internet,
         bool repeated = false);
 
-    /// <summary>Counts bytes that crossed the internet line, whichever program they belong to, for the highest speed seen.</summary>
+    /// <summary>
+    /// Counts bytes that crossed the internet line, headers and all, whichever program they belong
+    /// to, for the highest speed seen.
+    /// </summary>
     void RecordInternetBytes(int byteCount, bool isUpload) { }
 
     ProcessTrafficInfo? GetProcessInfo(uint processId);

@@ -586,7 +586,8 @@ public class WinDivertInterceptorTests
         Assert.Equal(bytes, Assert.Single(monitor.GetAllProcesses()).CurrentDownloadBytesPerSecond);
         tick = 10_000;
         var usage = monitor.TakeUsage();
-        Assert.Equal((bytes, bytes / 10), (usage.TotalBytesReceived, usage.LineDownloadBytesPerSecond));
+        // The line carries the headers too: 20 of IP, 20 of TCP and 14 of Ethernet.
+        Assert.Equal((bytes, bytes / 1400 * 1454 / 10), (usage.TotalBytesReceived, usage.LineDownloadBytesPerSecond));
     }
 
     [Fact]
@@ -1839,7 +1840,7 @@ public class WinDivertInterceptorTests
         public bool TryConsume(uint processId, int byteCount, bool isUpload) => false;
         public TimeSpan GetDelay(uint processId, int byteCount, bool isUpload) => TimeSpan.Zero;
         public bool TryReserve(uint processId, int byteCount, bool isUpload, TimeSpan maxDelay, out TimeSpan delay) { delay = TimeSpan.Zero; return false; }
-        public bool TryReserve(uint processId, int byteCount, bool isUpload, bool wholePc, TimeSpan maxDelay, out TimeSpan delay) { delay = TimeSpan.Zero; return false; }
+        public bool TryReserve(uint processId, int byteCount, bool isUpload, bool wholePc, TimeSpan maxDelay, out TimeSpan delay, int headerBytes = 0) { delay = TimeSpan.Zero; return false; }
         public bool TryReserveWholePc(uint processId, int byteCount, bool isUpload, TimeSpan maxDelay, out TimeSpan delay) { WholePcCalls++; delay = TimeSpan.Zero; return true; }
         public void SetPriority(uint processId, TrafficPriority priority) { }
         public TrafficPriority PriorityOf(uint processId) => TrafficPriority.Normal;
