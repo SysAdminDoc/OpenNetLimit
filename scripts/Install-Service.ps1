@@ -3,7 +3,9 @@ param()
 
 $ErrorActionPreference = 'Stop'
 $serviceName = 'OpenNetLimit'
-$source = Join-Path $PSScriptRoot 'service'
+$source = $PSScriptRoot
+# The app, onl and the service share this folder. These are the files the service needs.
+$fileList = Join-Path $source 'service-files.txt'
 # The service runs as SYSTEM, so its files go where only administrators can change them. In a
 # folder like C:\Tools any user could swap the program for one of their own.
 $serviceFolder = Join-Path $env:ProgramFiles 'OpenNetLimit Service'
@@ -18,9 +20,11 @@ if (-not $isAdministrator) {
     exit 1
 }
 
-if (-not (Test-Path -LiteralPath (Join-Path $source 'OpenNetLimit.Service.exe') -PathType Leaf)) {
-    Write-Error "Service executable not found in $source"
-    exit 1
+foreach ($needed in $fileList, (Join-Path $source 'OpenNetLimit.Service.exe')) {
+    if (-not (Test-Path -LiteralPath $needed -PathType Leaf)) {
+        Write-Error "$needed is missing. Unpack the whole ZIP, then run the script from there."
+        exit 1
+    }
 }
 
 # Who else can change this folder or something in it, or swap it from a folder above, besides
@@ -110,7 +114,11 @@ $oldFolder = "$serviceFolder.old"
 foreach ($leftover in $newFolder, $oldFolder) {
     if (Test-Path -LiteralPath $leftover) { Remove-Item -LiteralPath $leftover -Recurse -Force }
 }
-Copy-Item -LiteralPath $source -Destination $newFolder -Recurse
+foreach ($file in Get-Content -LiteralPath $fileList -Encoding UTF8) {
+    $target = Join-Path $newFolder $file
+    New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $source $file) -Destination $target
+}
 $writer = Get-OtherWriter $newFolder $identity.User.Value
 if ($writer) {
     Remove-Item -LiteralPath $newFolder -Recurse -Force

@@ -148,6 +148,31 @@ public sealed class ScriptTests : IDisposable
         Assert.Equal(compiler, InnoSetupFrom("powershell.exe", compiler!));
     }
 
+    [Theory]
+    [MemberData(nameof(Shells))]
+    public void TheReleaseBuild_KeepsTheDesktopCopyOfAFileTwoProgramsShare(string shell)
+    {
+        // The tests run on the desktop runtime, and next to it is the one the service and onl come with.
+        var desktop = typeof(System.Windows.DependencyObject).Assembly.Location;
+        var standIn = Path.Combine(Path.GetDirectoryName(typeof(object).Assembly.Location)!, "WindowsBase.dll");
+        var app = Directory.CreateDirectory(Path.Combine(_root, "app")).FullName;
+        var service = Directory.CreateDirectory(Path.Combine(_root, "service", "es")).Parent!.FullName;
+        File.Copy(desktop, Path.Combine(app, "WindowsBase.dll"));
+        File.Copy(standIn, Path.Combine(service, "WindowsBase.dll"));
+        File.WriteAllText(Path.Combine(service, "es", "OpenNetLimit.Service.resources.dll"), "texts");
+
+        foreach (var order in new[] { new[] { app, service }, [service, app] })
+        {
+            var package = Directory.CreateDirectory(Path.Combine(_root, Guid.NewGuid().ToString("N"))).FullName;
+            Run(shell, $"{Functions("build-release.ps1")}\nAdd-Publish '{order[0]}' '{package}'\nAdd-Publish '{order[1]}' '{package}'");
+
+            Assert.Equal(["OpenNetLimit.Service.resources.dll", "WindowsBase.dll"],
+                Directory.EnumerateFiles(package, "*", SearchOption.AllDirectories).Select(Path.GetFileName).Order());
+            Assert.Equal(new FileInfo(desktop).Length, new FileInfo(Path.Combine(package, "WindowsBase.dll")).Length);
+            Assert.True(File.Exists(Path.Combine(package, "es", "OpenNetLimit.Service.resources.dll")));
+        }
+    }
+
     private string OtherWriter(string shell, string? administrator = null) =>
         Run(shell, $"{Functions("Install-Service.ps1")}\nGet-OtherWriter '{Service}' '{administrator ?? Me.Value}'");
 

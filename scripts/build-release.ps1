@@ -5,7 +5,9 @@ param(
     # Optional folder holding signed ARM64 WinDivert.dll and WinDivert64.sys when packaging win-arm64.
     [string]$WinDivertArm64Dir = '',
     # Leaves out the installer, for a PC without Inno Setup. Releases include it.
-    [switch]$SkipSetup
+    [switch]$SkipSetup,
+    # A new or empty folder to build in, in place of the repository's artifacts folder.
+    [string]$OutputDir = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -13,7 +15,12 @@ $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $artifactRoot = [IO.Path]::GetFullPath((Join-Path $repoRoot 'artifacts'))
 $expectedPrefix = $repoRoot.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
 
-if (-not $artifactRoot.StartsWith($expectedPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+if ($OutputDir) {
+    # Nothing of someone else's gets cleaned away here.
+    $artifactRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDir)
+    if (Test-Path -LiteralPath (Join-Path $artifactRoot '*')) { throw "The output folder isn't empty: $artifactRoot" }
+}
+elseif (-not $artifactRoot.StartsWith($expectedPrefix, [StringComparison]::OrdinalIgnoreCase)) {
     throw "Refusing to clean an artifact path outside the repository: $artifactRoot"
 }
 
@@ -40,6 +47,34 @@ function Find-InnoSetup([string[]] $Candidates) {
     throw "Inno Setup $found. Install Inno Setup $minimum or newer, or pass -SkipSetup to build only the ZIP."
 }
 
+# Adds one program's publish to the package folder, where all three run on one copy of .NET. The app
+# goes in first, since its .NET has the desktop parts. Of two different copies of a file the newer one
+# stays, by the assembly's version and then the file's, which is how .NET picks one as well. Without
+# the desktop parts, .NET has a WindowsBase.dll that only stands in for the real one, for example.
+function Add-Publish([string] $From, [string] $To) {
+    function Get-FileVersion([string] $Path) {
+        $assembly = [version] '0.0.0.0'
+        try { $assembly = [Reflection.AssemblyName]::GetAssemblyName($Path).Version } catch { $null = $_ } # Not a .NET file.
+        $file = [Diagnostics.FileVersionInfo]::GetVersionInfo($Path)
+        $assembly
+        [version]::new($file.FileMajorPart, $file.FileMinorPart, $file.FileBuildPart, $file.FilePrivatePart)
+    }
+    $root = (Get-Item -LiteralPath $From).FullName.TrimEnd('\')
+    foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File) {
+        $name = $file.FullName.Substring($root.Length + 1)
+        $target = Join-Path $To $name
+        if (Test-Path -LiteralPath $target) {
+            if ((Get-FileHash -LiteralPath $target).Hash -eq (Get-FileHash -LiteralPath $file.FullName).Hash) { continue }
+            $there = @(Get-FileVersion $target)
+            $new = @(Get-FileVersion $file.FullName)
+            if ("$there$new" -notmatch '[1-9]') { throw "Two of the programs come with a different $name, and neither says which is newer." }
+            if ($new[0] -lt $there[0] -or ($new[0] -eq $there[0] -and $new[1] -le $there[1])) { continue }
+        }
+        New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null
+        Copy-Item -LiteralPath $file.FullName -Destination $target -Force
+    }
+}
+
 # Found before anything is built, so a missing compiler fails in seconds, not after the publishes.
 $isccPath = $null
 if (-not $SkipSetup) {
@@ -60,7 +95,7 @@ if (Test-Path -LiteralPath $artifactRoot) {
 $stagingRoot = Join-Path $artifactRoot 'staging'
 $packageName = "OpenNetLimit-v$version-$Runtime"
 $packageRoot = Join-Path $artifactRoot $packageName
-$serviceRoot = Join-Path $packageRoot 'service'
+$serviceRoot = Join-Path $stagingRoot 'service'
 
 New-Item -ItemType Directory -Path $stagingRoot, $packageRoot, $serviceRoot -Force | Out-Null
 
@@ -68,14 +103,12 @@ $targetPlatform = if ($Runtime -eq 'win-arm64') { 'ARM64' } else { 'x64' }
 
 dotnet publish (Join-Path $repoRoot 'src\OpenNetLimit.UI\OpenNetLimit.UI.csproj') `
     -c Release -r $Runtime -p:Platform=$targetPlatform --self-contained true `
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
     -p:DebugType=None -p:DebugSymbols=false `
     -o (Join-Path $stagingRoot 'ui')
 if ($LASTEXITCODE -ne 0) { throw 'The UI publish failed.' }
 
 dotnet publish (Join-Path $repoRoot 'src\OpenNetLimit.CLI\OpenNetLimit.CLI.csproj') `
     -c Release -r $Runtime --self-contained true `
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
     -p:DebugType=None -p:DebugSymbols=false `
     -o (Join-Path $stagingRoot 'cli')
 if ($LASTEXITCODE -ne 0) { throw 'The CLI publish failed.' }
@@ -100,8 +133,12 @@ if ($Runtime -eq 'win-arm64') {
     }
 }
 
-Copy-Item -LiteralPath (Join-Path $stagingRoot 'ui\OpenNetLimit.UI.exe') -Destination $packageRoot
-Copy-Item -LiteralPath (Join-Path $stagingRoot 'cli\onl.exe') -Destination $packageRoot
+Add-Publish (Join-Path $stagingRoot 'ui') $packageRoot
+Add-Publish (Join-Path $stagingRoot 'cli') $packageRoot
+Add-Publish $serviceRoot $packageRoot
+# What Install-Service.ps1 copies out of the package.
+Get-ChildItem -LiteralPath $serviceRoot -Recurse -File | ForEach-Object { $_.FullName.Substring($serviceRoot.Length + 1) } |
+    Set-Content -LiteralPath (Join-Path $packageRoot 'service-files.txt') -Encoding UTF8
 Copy-Item -LiteralPath (Join-Path $repoRoot 'scripts\Install-Service.ps1') -Destination $packageRoot
 Copy-Item -LiteralPath (Join-Path $repoRoot 'scripts\Uninstall-Service.ps1') -Destination $packageRoot
 Copy-Item -LiteralPath (Join-Path $repoRoot 'README.md') -Destination $packageRoot

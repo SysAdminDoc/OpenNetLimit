@@ -10,6 +10,8 @@
     <RootNamespace>OpenNetLimit.UI</RootNamespace>
     <Platforms>x64;ARM64</Platforms>
     <ApplicationIcon>Assets\OpenNetLimit.ico</ApplicationIcon>
+    <!-- .NET's own texts in the languages the app has, not in all 13. -->
+    <SatelliteResourceLanguages>en;es;zh-Hans</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>
@@ -31,5 +33,12 @@
     <Resource Include="Assets\OpenNetLimit.ico" />
     <Resource Include="Assets\OpenNetLimit.png" />
   </ItemGroup>
+
+  <!-- SkiaSharp and HarfBuzz pack over 100 MB of debugging symbols with their native libraries. -->
+  <Target Name="LeaveOutNativeSymbols" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <NativeCopyLocalItems Remove="@(NativeCopyLocalItems)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
 
 </Project>

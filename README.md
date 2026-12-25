@@ -206,7 +206,7 @@ dotnet test OpenNetLimit.sln -c Release
 ./scripts/build-release.ps1
 ```
 
-`build-release.ps1` also builds the installer, which needs [Inno Setup](https://jrsoftware.org/isinfo.php) 7.1.1 or newer. Pass `-SkipSetup` to build only the ZIP.
+`build-release.ps1` also builds the installer, which needs [Inno Setup](https://jrsoftware.org/isinfo.php) 7.1.1 or newer. Pass `-SkipSetup` to build only the ZIP. Everything lands in `artifacts`, which is emptied first. To build somewhere else, pass a new folder with `-OutputDir`.
 
 The `packages.lock.json` files hold the version and hash of every package. After you change a package version, run `dotnet restore` and commit the lock files it updated.
 

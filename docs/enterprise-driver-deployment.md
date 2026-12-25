@@ -45,7 +45,7 @@ These tools flag what the driver can do: it reads, holds back and drops network 
 
 If one of them stops the driver:
 
-1. Restore `WinDivert64.sys` if the tool moved it to quarantine. It belongs in the `service` folder where you installed OpenNetLimit, or in `C:\Program Files\OpenNetLimit Service` if you installed from the ZIP.
+1. Restore `WinDivert64.sys` if the tool moved it to quarantine. It belongs in the folder where you installed OpenNetLimit, or in `C:\Program Files\OpenNetLimit Service` if you installed from the ZIP. Up to version 1.3.0, setup kept it one level down, in a folder called `service`, so an exclusion you made by path then needs the new one.
 2. Compare its SHA-256 with the [published hash](#bundled-windivert-222-hashes). If it's different, don't allow it.
 3. Allow that one file by its hash. If the tool only takes paths, allow the file's own path and no more than that.
 4. Run `Restart-Service OpenNetLimit` in an Administrator PowerShell window.
