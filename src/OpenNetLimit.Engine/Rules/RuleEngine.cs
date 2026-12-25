@@ -350,7 +350,9 @@ public class RuleEngine : IRuleEngine
     /// First active rule covering all of the process's connections (skipping rules scoped to a
     /// port, address, protocol, domain or country), for process-wide rate-limit reconciliation.
     /// </summary>
-    public BandwidthRule? FindProcessWideRule(string processName, string? processPath, IReadOnlyList<string>? services = null)
+    /// <param name="head">The process it follows the rule of, null when none.</param>
+    public BandwidthRule? FindProcessWideRule(string processName, string? processPath, IReadOnlyList<string>? services = null,
+        FamilyHead? head = null)
     {
         var rules = _snapshot;
         var network = _network;
@@ -358,7 +360,7 @@ public class RuleEngine : IRuleEngine
         for (int i = 0; i < rules.Length; i++)
         {
             var r = rules[i];
-            if (!r.HasConnectionFilters && r.IsActiveNow(network, activeProfile) && r.MatchesProcess(processName, processPath, services, PublisherResolver))
+            if (!r.HasConnectionFilters && r.IsActiveNow(network, activeProfile) && r.Covers(processName, processPath, services, head, PublisherResolver))
                 return r.Clone();
         }
         return null;
@@ -418,7 +420,7 @@ public class RuleEngine : IRuleEngine
     internal BandwidthRule? FindMatchingRuleReadOnly(string processName, string? processPath,
         IPAddress? remoteAddress, int? remotePort, string? protocol, string? countryCode = null, string? resolvedDomain = null,
         IReadOnlyList<string>? services = null, IReadOnlyList<string>? resolvedDomains = null,
-        bool loopback = false, bool pastALink = false)
+        bool loopback = false, bool pastALink = false, FamilyHead? head = null)
     {
         var rules = _snapshot;
         var network = _network;
@@ -427,7 +429,7 @@ public class RuleEngine : IRuleEngine
         {
             var r = rules[i];
             if (r.IsActiveNow(network, activeProfile) &&
-                r.MatchesProcess(processName, processPath, services, PublisherResolver) &&
+                r.Covers(processName, processPath, services, head, PublisherResolver) &&
                 r.MatchesConnection(remoteAddress, remotePort, protocol, loopback, pastALink) &&
                 r.MatchesCountry(countryCode) &&
                 r.MatchesDomain(resolvedDomain, resolvedDomains))
@@ -757,6 +759,10 @@ public class RuleEngine : IRuleEngine
         if (rule.CountryFilter?.FirstOrDefault(code => code is not { Length: 2 } || !code.All(char.IsAsciiLetter)) is { } notACode
             && existing?.CountryFilter?.SequenceEqual(rule.CountryFilter, StringComparer.Ordinal) != true)
             throw new ArgumentException($"\"{notACode}\" isn't a country code. Use the two-letter ones, like US or DE.");
+        if (rule.IncludeChildren && !rule.CanIncludeChildren && existing?.IncludeChildren != true)
+            throw new ArgumentException(rule.ServiceName is null
+                ? "Windows starts most programs from this one, so a rule on it can't include the programs it starts."
+                : "A rule on a service can't include the programs it starts.");
         if (rule.ServiceName is { } service)
         {
             // A service rule covers whatever process the service runs in, so a name or path

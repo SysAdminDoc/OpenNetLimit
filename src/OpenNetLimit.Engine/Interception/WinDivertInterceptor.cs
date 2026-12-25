@@ -37,6 +37,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     private readonly LookupPortTunnels _lookupPortTunnels = new();
     private readonly SocketOwners _socketOwners;
     private readonly IServiceHosts _serviceHosts;
+    private readonly IProcessFamilies? _families;
     private readonly AskGate? _askGate;
     private readonly Func<IPAddress, string?>? _countryLookup;
     private Timer? _socketRefreshTimer;
@@ -300,9 +301,10 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         IDriverService driverService,
         IServiceHosts serviceHosts,
         AskGate? askGate = null,
-        Func<IPAddress, string?>? countryLookup = null)
+        Func<IPAddress, string?>? countryLookup = null,
+        IProcessFamilies? families = null)
         : this(flowTracker, rateLimiter, ruleEngine, trafficMonitor, driverService, serviceHosts, new TunnelAdapters(),
-            askGate, countryLookup)
+            askGate, countryLookup, families)
     {
     }
 
@@ -315,7 +317,8 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         IServiceHosts serviceHosts,
         TunnelAdapters tunnelAdapters,
         AskGate? askGate = null,
-        Func<IPAddress, string?>? countryLookup = null)
+        Func<IPAddress, string?>? countryLookup = null,
+        IProcessFamilies? families = null)
     {
         _tunnelAdapters = tunnelAdapters;
         _flowTracker = flowTracker;
@@ -325,6 +328,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         _ruleEngine = ruleEngine;
         _trafficMonitor = trafficMonitor;
         _serviceHosts = serviceHosts;
+        _families = families;
         _preflight = new DriverPreflight(driverService);
         _etwDns = new EtwDnsWatcher(_dnsCache);
         _socketOwners = new SocketOwners(flowTracker, OsSocketTable.Read,
@@ -913,7 +917,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         {
             var verdict = askGate.Check(processId, processName, connection.ProcessPath, protection,
                 addr.Loopback, remoteAddr, remotePort, protocolStr, resolvedDomain,
-                () => _ruleEngine.HasRuleFor(processName, connection.ProcessPath,
+                () => _families?.HeadOf(processId) is not null || _ruleEngine.HasRuleFor(processName, connection.ProcessPath,
                     _serviceHosts.ServicesIn(processId)),
                 () => (_ruleEngine as RuleEngine)?.AwaitsPublisherOf(processName, connection.ProcessPath,
                     _serviceHosts.ServicesIn(processId)) == true);
@@ -1015,7 +1019,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             : TokenCheck.NotChecked;
         var (rule, protection) = Attribute(_ruleEngine, _serviceHosts, connection.ProcessId, connection.ProcessName,
             connection.ProcessPath, remote, remotePort, protocol, resolvedDomain, countryCode, tokenCheck,
-            resolvedDomains, loopback, pastALink: side == TunnelAdapters.Side.PastALink);
+            resolvedDomains, loopback, pastALink: side == TunnelAdapters.Side.PastALink, _families?.HeadOf(connection.ProcessId));
         return (rule, protection, resolvedDomain);
     }
 
@@ -1293,14 +1297,14 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         IServiceHosts serviceHosts, uint processId, string processName, string? processPath,
         IPAddress remoteAddress, int remotePort, string protocol, string? resolvedDomain, string? countryCode = null,
         TokenCheck tokenCheck = TokenCheck.NotChecked, IReadOnlyList<string>? resolvedDomains = null,
-        bool loopback = false, bool pastALink = false)
+        bool loopback = false, bool pastALink = false, FamilyHead? head = null)
     {
         // From the last read of the service list. Reading it here would stall every packet.
         var services = serviceHosts.ServicesIn(processId);
         var rule = ruleEngine is RuleEngine concrete
             ? concrete.FindMatchingRuleReadOnly(processName, processPath, remoteAddress, remotePort, protocol,
                 countryCode: countryCode, resolvedDomain: resolvedDomain, services: services,
-                resolvedDomains: resolvedDomains, loopback: loopback, pastALink: pastALink)
+                resolvedDomains: resolvedDomains, loopback: loopback, pastALink: pastALink, head: head)
             : ruleEngine.FindMatchingRule(processName, processPath, remoteAddress, remotePort, protocol,
                 countryCode: countryCode, resolvedDomain: resolvedDomain, services: services);
         return (rule, ProtectedProcesses.Of(processName, services, processPath, tokenCheck));

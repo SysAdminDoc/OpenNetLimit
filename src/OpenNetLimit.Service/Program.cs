@@ -33,10 +33,12 @@ builder.Logging.AddEventLog(settings =>
 builder.Services.AddSingleton<IFlowTracker, FlowTracker>();
 builder.Services.AddSingleton<IRateLimiter, ProcessRateLimiter>();
 builder.Services.AddSingleton<IServiceHosts, ServiceHosts>();
+builder.Services.AddSingleton<IProcessFamilies, ProcessFamilies>();
 builder.Services.AddSingleton<INetworkWatcher, NetworkWatcher>();
 builder.Services.AddSingleton<ITrafficMonitor>(services => TrafficMonitor.ForService(
     services.GetRequiredService<IRateLimiter>(), services.GetRequiredService<IServiceHosts>(),
-    services.GetRequiredService<IFlowTracker>(), services.GetRequiredService<IRuleEngine>()));
+    services.GetRequiredService<IFlowTracker>(), services.GetRequiredService<IRuleEngine>(),
+    services.GetRequiredService<IProcessFamilies>()));
 builder.Services.AddSingleton<AuthenticodeSignerCache>();
 builder.Services.AddSingleton<IRuleEngine>(services =>
 {
@@ -62,7 +64,8 @@ builder.Services.AddSingleton<IPacketInterceptor>(services =>
         services.GetRequiredService<IDriverService>(),
         services.GetRequiredService<IServiceHosts>(),
         services.GetRequiredService<AskGate>(),
-        geoResolver.GetCachedCountryCode);
+        geoResolver.GetCachedCountryCode,
+        services.GetRequiredService<IProcessFamilies>());
 });
 builder.Services.AddSingleton<BandwidthAlertTracker>();
 builder.Services.AddSingleton(RestApiOptions.FromEnvironment());

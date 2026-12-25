@@ -27,6 +27,7 @@ public class EngineWorker : BackgroundService
     private readonly IFlowTracker _flowTracker;
     private readonly ITrafficMonitor _trafficMonitor;
     private readonly IServiceHosts? _serviceHosts;
+    private readonly IProcessFamilies? _families;
     private readonly AskGate? _askGate;
     private readonly INetworkWatcher? _network;
     private readonly AuthenticodeSignerCache? _signerCache;
@@ -109,10 +110,11 @@ public class EngineWorker : BackgroundService
         AskGate askGate,
         INetworkWatcher network,
         AuthenticodeSignerCache signerCache,
+        IProcessFamilies families,
         ILogger<EngineWorker> logger)
         : this(interceptor, ruleEngine, rateLimiter, flowTracker, trafficMonitor, pipeServer.StartAsync,
             alertTracker, pluginManager, controlPlane, logger, DefaultDataDir, IsRunningAsAdmin, driverUnloader,
-            serviceHosts, askGate, network, signerCache: signerCache)
+            serviceHosts, askGate, network, signerCache: signerCache, families: families)
     {
         // Nothing can ask the service while another program holds its pipe's name, so why goes in
         // last-error.txt too.
@@ -144,10 +146,12 @@ public class EngineWorker : BackgroundService
         INetworkWatcher? network = null,
         AutoPauseWatcher? autoPauseWatcher = null,
         AuthenticodeSignerCache? signerCache = null,
-        DriverBlockWatch? driverBlockWatch = null)
+        DriverBlockWatch? driverBlockWatch = null,
+        IProcessFamilies? families = null)
     {
         _interceptor = interceptor;
         _serviceHosts = serviceHosts;
+        _families = families;
         _askGate = askGate;
         _network = network;
         _signerCache = signerCache;
@@ -330,12 +334,14 @@ public class EngineWorker : BackgroundService
             UsedSince = _maintenance.UsedSince
         };
         _reconciler = new RuleReconciler(_ruleEngine, _rateLimiter, _flowTracker, _quotaTracker, _serviceHosts,
-            tokenCheck: ProtectedProcesses.CheckToken);
+            tokenCheck: ProtectedProcesses.CheckToken, families: _families);
         _reconciler.Reconciled += _interceptor.CloseBlocked;
         if (_signerCache is not null)
             _signerCache.PublisherVerified += OnPublisherVerified;
         if (_serviceHosts is not null)
             _serviceHosts.Changed += OnServicesChanged;
+        if (_families is not null)
+            _families.Changed += OnFamiliesChanged;
         if (_network is not null)
         {
             // Subscribed before the first read is handed over, so a change in between isn't missed.
@@ -392,6 +398,7 @@ public class EngineWorker : BackgroundService
         _autoPauseWatcher.SetConfig(_stateStore.LoadAutoPauseConfig());
         LoadPlugins();
         StartQuotaCounts();
+        _families?.Refresh();
         _reconciler.Reconcile();
         _stateLoaded = true;
     }
@@ -435,6 +442,19 @@ public class EngineWorker : BackgroundService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Rule reconciliation after a service change failed");
+        }
+    }
+
+    /// <summary>An app whose rule includes the programs it starts started one, or one of them exited.</summary>
+    private void OnFamiliesChanged()
+    {
+        try
+        {
+            _reconciler?.Reconcile();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Rule reconciliation after an app started another failed");
         }
     }
 

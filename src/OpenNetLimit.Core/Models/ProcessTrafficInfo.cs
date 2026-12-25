@@ -24,6 +24,20 @@ public class ProcessTrafficInfo
 
     public string? AppxPackage { get; set; }
 
+    /// <summary>
+    /// The program whose rule it follows because that one started it, or started what did. Null
+    /// when it follows its own rules or none.
+    /// </summary>
+    public string? StartedBy { get; set; }
+
+    /// <summary>The process <see cref="StartedBy"/> names.</summary>
+    [JsonIgnore]
+    public FamilyHead? Head { get; set; }
+
+    /// <summary>What it had moved when it began to follow <see cref="Head"/>, which that one's data cap leaves out.</summary>
+    [JsonIgnore]
+    public long BytesBeforeHead { get; set; }
+
     private long _currentDownloadBytesPerSecond;
     public long CurrentDownloadBytesPerSecond
     {

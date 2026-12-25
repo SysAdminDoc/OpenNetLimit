@@ -15,6 +15,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     private readonly IRateLimiter? _rateLimiter;
     private readonly IRuleEngine? _ruleEngine;
     private readonly IServiceHosts? _serviceHosts;
+    private readonly IProcessFamilies? _families;
     private readonly double _intervalSeconds;
     private readonly object _usageLock = new();
     private readonly Dictionary<ProcessTrafficInfo, (long Received, long Sent)> _usageMarks =
@@ -90,9 +91,9 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     /// starts its own entry instead of adding to the old one.
     /// </summary>
     public static TrafficMonitor ForService(IRateLimiter rateLimiter, IServiceHosts serviceHosts, IFlowTracker flows,
-        IRuleEngine? ruleEngine = null) =>
+        IRuleEngine? ruleEngine = null, IProcessFamilies? families = null) =>
         new(TimeSpan.FromSeconds(1), rateLimiter, sampleOnTimer: true, serviceHosts, HeldProcess.Hold, flows: flows,
-            ruleEngine: ruleEngine, tokenCheck: ProcessToken.CheckCached);
+            ruleEngine: ruleEngine, tokenCheck: ProcessToken.CheckCached, families: families);
 
     /// <summary>
     /// With <paramref name="sampleOnTimer"/> off, rates are only sampled by calling
@@ -102,16 +103,18 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     /// <paramref name="ruleEngine"/> tells which apps a Block rule drops: those never reach the rate limiter.
     /// <paramref name="tickMs"/> stands in for <see cref="Environment.TickCount64"/>, and
     /// <paramref name="adapterOf"/> for reading which network adapter has an address.
+    /// <paramref name="families"/> tells which processes follow the rule of the one that started them.
     /// </summary>
     internal TrafficMonitor(TimeSpan snapshotInterval, IRateLimiter? rateLimiter, bool sampleOnTimer,
         IServiceHosts? serviceHosts = null, HoldProcess? holdProcess = null, Func<DateTime>? utcNow = null,
         IFlowTracker? flows = null, IRuleEngine? ruleEngine = null, Func<uint, TokenCheck>? tokenCheck = null,
-        Func<long>? tickMs = null, Func<IPAddress, string?>? adapterOf = null)
+        Func<long>? tickMs = null, Func<IPAddress, string?>? adapterOf = null, IProcessFamilies? families = null)
     {
         _intervalSeconds = snapshotInterval.TotalSeconds;
         _rateLimiter = rateLimiter;
         _ruleEngine = ruleEngine;
         _serviceHosts = serviceHosts;
+        _families = families;
         _holdProcess = holdProcess;
         _flows = flows;
         _utcNow = utcNow ?? (() => DateTime.UtcNow);
@@ -244,6 +247,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     private void EnrichProcessInfo(ProcessTrafficInfo info)
     {
         ReadServices(info);
+        ReadHead(info);
         try
         {
             info.AppxPackage = ProcessIdentifier.GetAppxPackageName(info.ProcessId);
@@ -277,6 +281,26 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         info.ServiceName = names?.FirstOrDefault();
         info.NetworkingServices = ProtectedProcesses.NetworkingIn(names);
         info.IsProtected = isProtected;
+    }
+
+    /// <summary>
+    /// Whose rule the process follows, and what it had moved before it did, which isn't that
+    /// rule's to count. A process gone from the last look keeps what it had: it's on its way out,
+    /// and what it moved still counts.
+    /// </summary>
+    private void ReadHead(ProcessTrafficInfo info)
+    {
+        if (_families is null || !_families.TryGetHead(info.ProcessId, out var head))
+            return;
+        if (head?.ProcessId == info.ProcessId)
+            head = null;
+        if (head == info.Head)
+            return;
+        // All of a new process's counts: its first packets can come before the look that finds who started it.
+        bool isNew = _tickMs() - info.FirstSeenAtTickMs < 2 * (long)TimeSpan.FromSeconds(_intervalSeconds).TotalMilliseconds;
+        info.BytesBeforeHead = head is null || (info.Head is null && isNew) ? 0 : info.TotalBytesReceived + info.TotalBytesSent;
+        info.Head = head;
+        info.StartedBy = head?.Name;
     }
 
     public ProcessTrafficInfo? GetProcessInfo(uint processId)
@@ -338,6 +362,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
                     down = (long)Math.Round(Interlocked.Exchange(ref counter.DownloadBytes, 0) / seconds);
                     up = (long)Math.Round(Interlocked.Exchange(ref counter.UploadBytes, 0) / seconds);
                 }
+                ReadHead(info);
                 if (HasExited(pid, info))
                 {
                     (retired ??= []).Add((pid, Retire(pid, info)));
@@ -352,7 +377,9 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
                     bool limited = _rateLimiter.TryGetLimit(pid, out var downLimit, out var upLimit);
                     info.DownloadLimitBytesPerSecond = limited && downLimit > 0 ? downLimit : null;
                     info.UploadLimitBytesPerSecond = limited && upLimit > 0 ? upLimit : null;
-                    info.HasOwnLimit = _rateLimiter.HasOwnLimit(pid);
+                    // One that each process of its program has can still be shared with what it started.
+                    info.HasOwnLimit = _rateLimiter.HasOwnLimit(pid)
+                        || (limited && _families?.HeadOf(pid) is not null && _rateLimiter.ShareOf(pid) == pid);
                     info.TrafficPriority = _rateLimiter.PriorityOf(pid);
                     info.SkipsPcLimit = _rateLimiter.SkipsPcLimit(pid);
                 }
@@ -387,12 +414,15 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         foreach (var rule in rules)
         {
             if (rule.HasConnectionFilters || !rule.IsActiveNow(network)
-                || !rule.MatchesProcess(info.ProcessName, info.ProcessPath, info.Services))
+                || !Covers(rule, info))
                 continue;
             return rule.Action == RuleAction.Block;
         }
         return false;
     }
+
+    private static bool Covers(BandwidthRule rule, ProcessTrafficInfo info) =>
+        rule.Covers(info.ProcessName, info.ProcessPath, info.Services, info.Head, BandwidthRule.DefaultPublisherResolver);
 
     /// <summary>
     /// The limit that should hold everything the process moves, or null when none does. One the
@@ -408,7 +438,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         foreach (var candidate in rules ?? [])
         {
             if (!candidate.IsActiveNow(network)
-                || !candidate.MatchesProcess(info.ProcessName, info.ProcessPath, info.Services))
+                || !Covers(candidate, info))
                 continue;
             if (!candidate.HasConnectionFilters)
             {
@@ -434,7 +464,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         bool shared = !slowed && !info.HasOwnLimit && _rateLimiter.HasRateLimit(info.ProcessId);
         if (slowed)
             rule = rules?.FirstOrDefault(r => r.Quota is { OnExceeded: QuotaAction.Throttle } && r.IsActiveNow(network)
-                && r.MatchesProcess(info.ProcessName, info.ProcessPath, info.Services)) ?? rule;
+                && Covers(r, info)) ?? rule;
         return new LimitWatch.Limited(info, shared ? _rateLimiter.ShareOf(info.ProcessId) : info.ProcessId, download, upload, rule);
     }
 
@@ -580,7 +610,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
                     return false;
                 var info = exited.Info;
                 var key = string.Join('\n', info.ProcessName, info.ProcessPath,
-                    string.Join(',', info.Services ?? []));
+                    string.Join(',', info.Services ?? []), info.Head?.Name, info.Head?.Path);
                 if (!_retired.TryGetValue(key, out var total))
                 {
                     _retired[key] = total = new ProcessTrafficInfo
@@ -591,11 +621,14 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
                         ServiceName = info.ServiceName,
                         IsProtected = info.IsProtected,
                         NetworkingServices = info.NetworkingServices,
+                        StartedBy = info.StartedBy,
+                        Head = info.Head,
                         FirstSeenAt = info.FirstSeenAt
                     };
                 }
                 total.AddBytesReceived(info.TotalBytesReceived);
                 total.AddBytesSent(info.TotalBytesSent);
+                total.BytesBeforeHead += info.BytesBeforeHead;
                 total.LastActivityAt = info.LastActivityAt;
                 return true;
             });
@@ -695,6 +728,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         IsProtected = info.IsProtected,
         NetworkingServices = info.NetworkingServices,
         AppxPackage = info.AppxPackage,
+        StartedBy = info.StartedBy,
         CurrentDownloadBytesPerSecond = down,
         CurrentUploadBytesPerSecond = up,
         TotalBytesReceived = info.TotalBytesReceived,

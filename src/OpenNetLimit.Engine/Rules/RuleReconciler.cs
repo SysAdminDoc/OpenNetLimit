@@ -12,6 +12,7 @@ public class RuleReconciler
     private readonly IFlowTracker _flowTracker;
     private readonly QuotaTracker? _quotaTracker;
     private readonly IServiceHosts? _serviceHosts;
+    private readonly IProcessFamilies? _families;
     private readonly Func<uint, TokenCheck>? _tokenCheck;
     private readonly object _lock = new();
 
@@ -45,15 +46,17 @@ public class RuleReconciler
     /// What the token of a process with a Windows name says, which tells a locked token apart
     /// from one that wasn't checked.
     /// </param>
+    /// <param name="families">Which processes follow the rule of the one that started them. Without it, none does.</param>
     public RuleReconciler(IRuleEngine ruleEngine, IRateLimiter rateLimiter, IFlowTracker flowTracker,
         QuotaTracker? quotaTracker = null, IServiceHosts? serviceHosts = null, Func<uint, bool?>? isSystemToken = null,
-        Func<uint, TokenCheck>? tokenCheck = null)
+        Func<uint, TokenCheck>? tokenCheck = null, IProcessFamilies? families = null)
     {
         _ruleEngine = ruleEngine;
         _rateLimiter = rateLimiter;
         _flowTracker = flowTracker;
         _quotaTracker = quotaTracker;
         _serviceHosts = serviceHosts;
+        _families = families;
         _tokenCheck = tokenCheck
             ?? (isSystemToken is { } isSystem ? (uint processId) => ProcessToken.FromBool(isSystem(processId)) : null);
         _flowTracker.FlowRegistered += EnsureLimit;
@@ -158,6 +161,9 @@ public class RuleReconciler
     {
         try
         {
+            // Before the limits: the change can have given a program a rule of its own, or turned
+            // on including the programs it starts.
+            _families?.Refresh();
             _quotaTracker?.Update();
         }
         finally
@@ -288,15 +294,16 @@ public class RuleReconciler
             : TokenCheck.NotChecked;
         if (ProtectedProcesses.Of(processName, services, processPath, tokenCheck) != ProcessProtection.None)
             return null;
-        var policy = RuleLimitFor(processName, processPath, services);
+        var head = _families?.HeadOf(processId);
+        var policy = RuleLimitFor(processName, processPath, services, head);
         var publisherResolver = _ruleEngine.PublisherResolver;
         foreach (var rule in _usedUpQuotas)
         {
-            if (!rule.MatchesProcess(processName, processPath, services, publisherResolver))
+            if (!rule.Covers(processName, processPath, services, head, publisherResolver))
                 continue;
             if (rule.Quota!.OnExceeded == QuotaAction.Block)
                 return Policy.Blocked;
-            policy = Throttle(policy, rule, processName, processPath);
+            policy = Throttle(policy, rule, processName, processPath, head);
         }
         return policy;
     }
@@ -318,15 +325,15 @@ public class RuleReconciler
         _rateLimiter.SyncRuleLimits(active);
     }
 
-    private Policy? RuleLimitFor(string processName, string? processPath, IReadOnlyList<string>? services)
+    private Policy? RuleLimitFor(string processName, string? processPath, IReadOnlyList<string>? services, FamilyHead? head)
     {
         var network = _ruleEngine.Network;
         var activeProfile = _ruleEngine.ActiveProfile;
         var rule = _ruleEngine is RuleEngine concrete
-            ? concrete.FindProcessWideRule(processName, processPath, services)
+            ? concrete.FindProcessWideRule(processName, processPath, services, head)
             : _ruleEngine.GetAllRules().FirstOrDefault(r =>
                 !r.HasConnectionFilters && r.IsActiveNow(network, activeProfile)
-                && r.MatchesProcess(processName, processPath, services, _ruleEngine.PublisherResolver));
+                && r.Covers(processName, processPath, services, head, _ruleEngine.PublisherResolver));
         if (rule is null || rule.Action == RuleAction.Block || !rule.IsActiveNow(network, activeProfile))
             return null;
 
@@ -336,10 +343,10 @@ public class RuleReconciler
             ? rule.DownloadBytesPerSecond : 0;
         long upload = limits && rule.Direction is RuleDirection.Both or RuleDirection.Upload
             ? rule.UploadBytesPerSecond : 0;
-        bool eachProcess = ForEachProcess(rule, processName, processPath);
+        var (eachProcess, sharedBy) = SharingOf(rule, processName, processPath, head);
         return download > 0 || upload > 0 || rule.TrafficPriority != TrafficPriority.Normal || rule.LimitEachProcess || rule.SkipPcLimit
             ? new Policy(download, upload, Drop: false, rule.TrafficPriority, EachProcess: eachProcess,
-                SharedBy: eachProcess ? null : BudgetKey(rule, ProgramOf(processName, processPath)),
+                SharedBy: sharedBy,
                 SkipsPcLimit: rule.SkipPcLimit)
             : null;
     }
@@ -351,24 +358,38 @@ public class RuleReconciler
     private static string BudgetKey(BandwidthRule rule, string program) => $"{rule.Id:N}|{program}";
 
     /// <summary>
+    /// Whether each process gets what the rule sets to itself, and what the ones that share it have
+    /// in common. A process that follows the rule of one that started it shares what that one has:
+    /// its program's, or its own when each process of the program has the whole limit.
+    /// </summary>
+    private static (bool EachProcess, string? SharedBy) SharingOf(BandwidthRule rule, string processName, string? processPath, FamilyHead? head)
+    {
+        var family = rule.IncludeChildren ? head : null;
+        var (name, path) = family is null ? (processName, processPath) : (family.Name, family.Path);
+        var program = BudgetKey(rule, ProgramOf(name, path));
+        // A rule with a connection filter has one limit for everything it matches.
+        if (rule.HasConnectionFilters || !ForEachProcess(rule, name, path))
+            return (false, program);
+        return (true, family is null ? null : $"{program}|{family.ProcessId}@{family.StartedAt}");
+    }
+
+    /// <summary>
     /// A quota throttle caps both directions, unless the rule's own limit is lower. The quota's rule
     /// says whether the program's processes share it, and it's part of what they share the limit by:
     /// one it doesn't cover keeps the rule's own rates.
     /// </summary>
-    private static Policy? Throttle(Policy? policy, BandwidthRule quotaRule, string processName, string? processPath)
+    private static Policy? Throttle(Policy? policy, BandwidthRule quotaRule, string processName, string? processPath, FamilyHead? head)
     {
         long bytesPerSecond = quotaRule.Quota!.ThrottleBytesPerSecond;
         if (bytesPerSecond <= 0)
             return policy;
-        // A rule with a connection filter has one limit for everything it matches.
-        bool eachProcess = !quotaRule.HasConnectionFilters && ForEachProcess(quotaRule, processName, processPath);
-        var sharedBy = eachProcess ? null : BudgetKey(quotaRule, ProgramOf(processName, processPath));
+        var (eachProcess, sharedBy) = SharingOf(quotaRule, processName, processPath, head);
         if (policy is not { } current)
             return new Policy(bytesPerSecond, bytesPerSecond, Drop: false, QuotaThrottle: bytesPerSecond,
                 EachProcess: eachProcess, SharedBy: sharedBy, QuotaSharedBy: sharedBy);
         bool tightest = current.QuotaThrottle <= 0 || bytesPerSecond < current.QuotaThrottle;
         // A slowdown each process gets to itself can't go into rates they share.
-        bool apart = eachProcess && current.SharedBy is not null;
+        bool apart = eachProcess && !current.EachProcess && current.SharedBy is not null;
         return current with
         {
             Download = apart ? current.Download : Tighter(current.Download, bytesPerSecond),

@@ -117,6 +117,19 @@ public class BandwidthRule
     public bool LimitEachProcess { get; set; }
 
     /// <summary>
+    /// The programs it starts follow the rule with it and share its limit for as long as they run,
+    /// and so do the ones those start. One with a rule of its own follows that one. Off unless set.
+    /// </summary>
+    public bool IncludeChildren { get; set; }
+
+    /// <summary>
+    /// Whether <see cref="IncludeChildren"/> means something here. Not for a service, or for the
+    /// parts of Windows that start everything else.
+    /// </summary>
+    [JsonIgnore]
+    public bool CanIncludeChildren => ServiceName is null && !ShellPrograms.Contains(ProcessName, ProcessPath);
+
+    /// <summary>
     /// How the app shares the whole-PC limit with other apps when traffic fills it. Applies to
     /// Limit and Allow rules. <see cref="Priority"/> is something else: the order rules match in.
     /// </summary>
@@ -299,6 +312,16 @@ public class BandwidthRule
         var verified = !string.IsNullOrWhiteSpace(processPath) ? publisherResolver?.Invoke(processPath) : null;
         return MatchesPublisher(verified);
     }
+
+    /// <summary>
+    /// Whether the rule covers the process: it matches it, or it includes the programs a program
+    /// starts and matches <paramref name="head"/>.
+    /// </summary>
+    /// <param name="head">The process this one follows the rule of (<see cref="Interfaces.IProcessFamilies"/>), null when none.</param>
+    public bool Covers(string processName, string? processPath, IReadOnlyList<string>? services, FamilyHead? head,
+        Func<string, string?>? publisherResolver) =>
+        MatchesProcess(processName, processPath, services, publisherResolver)
+        || (head is not null && IncludeChildren && MatchesProcess(head.Name, head.Path, services: null, publisherResolver));
 
     public bool MatchesPublisher(string? verifiedPublisher)
     {
@@ -567,6 +590,7 @@ public class BandwidthRule
         DownloadBytesPerSecond = DownloadBytesPerSecond,
         UploadBytesPerSecond = UploadBytesPerSecond,
         LimitEachProcess = LimitEachProcess,
+        IncludeChildren = IncludeChildren,
         TrafficPriority = TrafficPriority,
         SkipPcLimit = SkipPcLimit,
         TrafficScope = TrafficScope,

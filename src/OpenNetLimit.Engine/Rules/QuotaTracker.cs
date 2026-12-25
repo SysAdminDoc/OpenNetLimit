@@ -375,7 +375,8 @@ public class QuotaTracker
         var start = rule.Quota!.PeriodStartOn(today);
         bool later = start > state.PeriodStart;
         state.PeriodStart = start;
-        if (!later || UsedSince?.Invoke(rule, start) is not { } sinceStart || sinceStart >= state.UsedBytes)
+        // The history doesn't say who started what, so with the programs it starts included it can't tell.
+        if (!later || rule.IncludeChildren || UsedSince?.Invoke(rule, start) is not { } sinceStart || sinceStart >= state.UsedBytes)
             return false;
         state.BaselineBytes += state.UsedBytes - sinceStart;
         state.UsedBytes = sinceStart;
@@ -448,13 +449,14 @@ public class QuotaTracker
 
     /// <summary>
     /// What the processes the rule covers sent and received. A service shares its svchost's
-    /// traffic with whatever else runs in it, so a quota on one counts all of it.
+    /// traffic with whatever else runs in it, so a quota on one counts all of it. A program that
+    /// follows the rule of the one that started it counts from when it did.
     /// </summary>
     private long UsageOf(BandwidthRule rule, IReadOnlyList<ProcessTrafficInfo> processes)
     {
         return processes
-            .Where(p => rule.MatchesProcess(p.ProcessName, p.ProcessPath, p.Services, PublisherOf))
-            .Sum(p => p.TotalBytesReceived + p.TotalBytesSent);
+            .Where(p => rule.Covers(p.ProcessName, p.ProcessPath, p.Services, p.Head, PublisherOf))
+            .Sum(p => p.TotalBytesReceived + p.TotalBytesSent - p.BytesBeforeHead);
     }
 
     /// <summary>Who signed the program, or who last had when its file can't be checked now.</summary>
