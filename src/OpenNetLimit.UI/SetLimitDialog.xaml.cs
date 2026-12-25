@@ -221,12 +221,14 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
     {
         var dialog = new SetLimitDialog { ProcessName = processName };
         dialog.StartFrom(current);
+        if (AppLimitActions.RateOf(current, RuleDirection.Download) > 0 || AppLimitActions.RateOf(current, RuleDirection.Upload) > 0)
+            dialog.Title = dialog.HeaderTitle.Text = LocalizationManager.Text("Limit_ChangeTitle");
         return dialog;
     }
 
     /// <summary>
     /// Fills in the limit that's there. At 0 for both, changing only the download would take the
-    /// upload limit off, and picking OK would clear an end time nobody touched. What was typed or
+    /// upload limit off, and picking Set limit would clear an end time nobody touched. What was typed or
     /// picked already is meant for the service picked after it, so that stays.
     /// </summary>
     private void StartFrom(BandwidthRule? current)

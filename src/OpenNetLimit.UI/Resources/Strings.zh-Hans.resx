@@ -842,4 +842,5 @@
   <data name="Setup_FeatureRules" xml:space="preserve"><value>按时段、所在网络或流量上限设置规则。</value></data>
   <data name="Setup_FeatureAsk" xml:space="preserve"><value>让新应用在联网前先询问你。</value></data>
   <data name="Limit_NonePlaceholder" xml:space="preserve"><value>不限速</value></data>
+  <data name="Limit_ChangeTitle" xml:space="preserve"><value>更改限速</value></data>
 </root>

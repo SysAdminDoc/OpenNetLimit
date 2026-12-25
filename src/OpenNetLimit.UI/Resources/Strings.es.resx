@@ -841,4 +841,5 @@
   <data name="Setup_FeatureRules" xml:space="preserve"><value>Crea reglas que siguen la hora, la red en la que estás o un límite de datos.</value></data>
   <data name="Setup_FeatureAsk" xml:space="preserve"><value>Haz que las apps nuevas pregunten antes de conectarse.</value></data>
   <data name="Limit_NonePlaceholder" xml:space="preserve"><value>Sin límite</value></data>
+  <data name="Limit_ChangeTitle" xml:space="preserve"><value>Cambiar el límite</value></data>
 </root>

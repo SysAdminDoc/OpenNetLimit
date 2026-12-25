@@ -823,7 +823,7 @@
                                                                 </Path.Style>
                                                             </Path>
                                                         </Border>
-                                                        <Border Width="13" Height="13" CornerRadius="6.5" Margin="0,-5,-2,0"
+                                                        <Border Width="13" Height="13" CornerRadius="4" Margin="0,-5,-2,0"
                                                                 HorizontalAlignment="Right" VerticalAlignment="Top"
                                                                 Background="{DynamicResource GridBackgroundBrush}"
                                                                 Visibility="{Binding IsPinned, Converter={StaticResource BoolToVisibility}}">

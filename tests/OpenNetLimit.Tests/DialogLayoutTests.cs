@@ -228,6 +228,7 @@ public sealed class DialogLayoutTests
         Assert.Equal("300", dialog.UploadBox.Text);
         Assert.Equal(RuleDurationPreset.KeepExisting, dialog.DurationPreset);
         Assert.False(dialog.DownloadEdited);
+        Assert.Equal(LocalizationManager.Text("Limit_ChangeTitle"), dialog.HeaderTitle.Text);
 
         dialog.UploadBox.Text = "400";
         Assert.True(dialog.ReadRates());
@@ -278,6 +279,7 @@ public sealed class DialogLayoutTests
         Assert.Equal("0", dialog.UploadBox.Text);
         Assert.Equal(RuleDurationPreset.Forever, dialog.DurationPreset);
         Assert.Null(dialog.ComputeActiveUntil());
+        Assert.NotEqual(LocalizationManager.Text("Limit_ChangeTitle"), dialog.HeaderTitle.Text);
     });
 
     [Fact]

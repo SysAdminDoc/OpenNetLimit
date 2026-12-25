@@ -1041,8 +1041,8 @@
                         <Grid>
                             <!-- Outlined, since contrast themes paint the track the window's color and 100% would vanish. -->
                             <Border x:Name="PART_Track" Background="{DynamicResource ControlBackgroundBrush}"
-                                    BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1" CornerRadius="2"/>
-                            <Border x:Name="PART_Indicator" Background="{DynamicResource AccentBrush}" CornerRadius="2"
+                                    BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1"/>
+                            <Border x:Name="PART_Indicator" Background="{DynamicResource AccentBrush}"
                                     HorizontalAlignment="Left"/>
                         </Grid>
                     </ControlTemplate>

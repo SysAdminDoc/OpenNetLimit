@@ -841,4 +841,5 @@
   <data name="Setup_FeatureRules" xml:space="preserve"><value>Make rules that follow the clock, the network you're on or a data cap.</value></data>
   <data name="Setup_FeatureAsk" xml:space="preserve"><value>Have new apps ask before they go online.</value></data>
   <data name="Limit_NonePlaceholder" xml:space="preserve"><value>No limit</value></data>
+  <data name="Limit_ChangeTitle" xml:space="preserve"><value>Change the limit</value></data>
 </root>
