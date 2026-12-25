@@ -109,11 +109,6 @@ public static class ThemeManager
         ApplyTheme(LoadSavedTheme(), save: false);
     }
 
-    public static void ToggleTheme()
-    {
-        ApplyTheme(CurrentTheme == AppTheme.Dark ? AppTheme.Light : AppTheme.Dark, save: true);
-    }
-
     public static void ApplyTheme(AppTheme theme)
     {
         ApplyTheme(theme, save: true);

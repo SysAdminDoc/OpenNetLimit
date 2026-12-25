@@ -22,6 +22,15 @@ public partial class SettingsDialog : Window
     /// <summary>The backup picked to put in place of the setup, which closes the window. Null when none was.</summary>
     public string? RestorePath { get; private set; }
 
+    /// <summary>The theme picked, which takes effect on Save.</summary>
+    public AppTheme ResultTheme { get; private set; } = ThemeManager.CurrentTheme;
+
+    /// <summary>The language picked, which takes effect on Save.</summary>
+    public string ResultCultureCode { get; private set; } = LocalizationManager.CurrentCultureCode;
+
+    /// <summary>Whether to check for new versions from now on, or null when that's as it was or can't be changed here.</summary>
+    public bool? ResultUpdatesEnabled { get; private set; }
+
     private static readonly int[] HourlyChoices = [30, 60, 90, 180, 365];
     private static readonly int[] DailyChoices = [90, 180, 365, 730, HistoryRetention.Keep];
 
@@ -30,9 +39,12 @@ public partial class SettingsDialog : Window
     private readonly MeteredNetworks? _editedMetered;
     private readonly NetworkState? _network;
     private readonly Func<string, Task<string?>>? _backUp;
+    private readonly bool _updatesEnabled;
+    private readonly bool _canChangeUpdates;
 
     /// <param name="meteredNetworks">The networks set as metered, or null when the service doesn't say.</param>
     /// <param name="backUp">Saves the setup to a file and gives null, or why it couldn't. Null without the service.</param>
+    /// <param name="canChangeUpdates">False when the organization's policy decides whether new versions are checked for.</param>
     public SettingsDialog(
         UiPreferencesData preferences,
         bool startMinimized,
@@ -44,7 +56,9 @@ public partial class SettingsDialog : Window
         MeteredNetworks? meteredNetworks = null,
         bool canEditMetered = false,
         Func<string, Task<string?>>? backUp = null,
-        bool canRestore = false)
+        bool canRestore = false,
+        bool updatesEnabled = false,
+        bool canChangeUpdates = false)
     {
         LocalizationManager.ApplyFlowDirection(this);
         InitializeComponent();
@@ -53,6 +67,18 @@ public partial class SettingsDialog : Window
         ResultPreferences = preferences;
         ResultStartMinimized = startMinimized;
         _canEditAutoPause = canEditAutoPause;
+
+        ThemeCombo.ItemsSource = new[] { new ThemeChoice(AppTheme.Dark), new ThemeChoice(AppTheme.Light) };
+        ThemeCombo.SelectedItem = new ThemeChoice(ThemeManager.CurrentTheme);
+        LanguageCombo.ItemsSource = LocalizationManager.SupportedCultureCodes.Select(code => new LanguageChoice(code)).ToList();
+        LanguageCombo.SelectedItem = new LanguageChoice(LocalizationManager.CurrentCultureCode);
+
+        _updatesEnabled = updatesEnabled;
+        _canChangeUpdates = canChangeUpdates;
+        UpdatesCheck.IsChecked = updatesEnabled;
+        UpdatesCheck.IsEnabled = canChangeUpdates;
+        if (!canChangeUpdates)
+            UpdatesCheck.ToolTip = UpdatesHintText.Text = LocalizationManager.Text("Settings_UpdatesManaged");
 
         BytesPerSecondRadio.IsChecked = !preferences.UseBitsPerSecond;
         BitsPerSecondRadio.IsChecked = preferences.UseBitsPerSecond;
@@ -157,6 +183,61 @@ public partial class SettingsDialog : Window
         public override string ToString() => $"{Percent}%";
     }
 
+    internal sealed record ThemeChoice(AppTheme Theme)
+    {
+        public override string ToString() => LocalizationManager.Text(Theme == AppTheme.Dark ? "Theme_Dark" : "Theme_Light");
+    }
+
+    /// <summary>A language, named in itself so anyone can find their own.</summary>
+    internal sealed record LanguageChoice(string Code)
+    {
+        public override string ToString() => LocalizationManager.LanguageName(Code);
+    }
+
+    // The section cards, in the order the list names them.
+    private FrameworkElement[] Sections =>
+    [
+        DisplaySection, BehaviorSection, UpdatesSection, AutoPauseSection,
+        MeteredSection, HistorySection, BackupSection, IntegrationsSection
+    ];
+
+    // Whether scrolling moves the pick in the list. A pick scrolls the cards, and the last ones
+    // can't reach the top, so that scroll mustn't move the pick back.
+    private bool _pickFollowsScroll;
+    private bool _pickingFromScroll;
+
+    private void OnSectionPicked(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (_pickingFromScroll || SectionList.SelectedIndex is not (>= 0 and var index) || !IsLoaded)
+            return;
+        _pickFollowsScroll = false;
+        var top = Sections[index].TransformToVisual(SectionScroll).Transform(new System.Windows.Point()).Y;
+        SectionScroll.ScrollToVerticalOffset(SectionScroll.VerticalOffset + top - 16);
+    }
+
+    private void OnSectionsScrolledByHand(object sender, RoutedEventArgs e) => _pickFollowsScroll = true;
+
+    private void OnSectionsScrolled(object sender, System.Windows.Controls.ScrollChangedEventArgs e)
+    {
+        if (!_pickFollowsScroll || e.VerticalChange == 0)
+            return;
+        var sections = Sections;
+        int shown = 0;
+        if (SectionScroll.VerticalOffset >= SectionScroll.ScrollableHeight - 1)
+            shown = sections.Length - 1;
+        else
+        {
+            for (int i = 0; i < sections.Length; i++)
+            {
+                if (sections[i].TransformToVisual(SectionScroll).Transform(new System.Windows.Point()).Y <= 24)
+                    shown = i;
+            }
+        }
+        _pickingFromScroll = true;
+        SectionList.SelectedIndex = shown;
+        _pickingFromScroll = false;
+    }
+
     /// <summary>How long one kind of history can be kept, worded for a list.</summary>
     internal sealed record HistoryChoice(int Days)
     {
@@ -242,6 +323,13 @@ public partial class SettingsDialog : Window
 
     private void OnSaveClick(object sender, RoutedEventArgs e)
     {
+        if (TakeResults())
+            DialogResult = true;
+    }
+
+    /// <summary>Reads what's picked into the results, or shows what's wrong and gives false.</summary>
+    internal bool TakeResults()
+    {
         // A name that can't be a program used to vanish from the list on Save, and its game
         // started with the driver still loaded.
         if (_canEditAutoPause && AutoPauseConfig.InvalidNames(AutoPauseProcessesBox.Text) is [var invalid, ..])
@@ -254,7 +342,7 @@ public partial class SettingsDialog : Window
             int at = AutoPauseProcessesBox.Text.IndexOf(invalid, StringComparison.Ordinal);
             if (at >= 0)
                 AutoPauseProcessesBox.Select(at, invalid.Length);
-            return;
+            return false;
         }
         ResultPreferences = ResultPreferences with
         {
@@ -267,6 +355,13 @@ public partial class SettingsDialog : Window
                 : ResultPreferences.TextSizePercent
         };
         ResultStartMinimized = StartMinimizedCheck.IsChecked == true;
+        if (ThemeCombo.SelectedItem is ThemeChoice theme)
+            ResultTheme = theme.Theme;
+        if (LanguageCombo.SelectedItem is LanguageChoice language)
+            ResultCultureCode = language.Code;
+        ResultUpdatesEnabled = _canChangeUpdates && UpdatesCheck.IsChecked == true != _updatesEnabled
+            ? UpdatesCheck.IsChecked == true
+            : null;
         if (_canEditAutoPause)
         {
             ResultAutoPauseConfig = new AutoPauseConfig
@@ -277,6 +372,6 @@ public partial class SettingsDialog : Window
         }
         ResultHistoryChange = PickedHistoryChange();
         ResultMeteredNetworks = PickedMeteredNetworks();
-        DialogResult = true;
+        return true;
     }
 }

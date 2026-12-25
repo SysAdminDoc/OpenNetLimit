@@ -41,7 +41,6 @@
   <data name="Engine_NoAnswer" xml:space="preserve"><value>服务没有说明原因。请确认服务正在运行，然后重试。</value></data>
   <data name="Engine_NoReply_Title" xml:space="preserve"><value>服务无响应</value></data>
   <data name="Engine_ConnectionLost" xml:space="preserve"><value>服务答复前连接已断开。请在应用中查看是否已生效。</value></data>
-  <data name="LanguageDisplay" xml:space="preserve"><value>语言：{0}</value></data>
   <data name="Limit_None" xml:space="preserve"><value>无</value></data>
   <data name="Limit_Protected" xml:space="preserve"><value>Windows（永不限速）</value></data>
   <data name="Process_ProtectedNetworking" xml:space="preserve"><value>规则不会限制它：它运行着 {0}，Windows 保持联网需要这些服务。</value></data>
@@ -109,10 +108,6 @@
   <data name="StatusBar_RecentAlerts" xml:space="preserve"><value>最近告警：{0}</value></data>
   <data name="Theme_Dark" xml:space="preserve"><value>深色</value></data>
   <data name="Theme_Light" xml:space="preserve"><value>浅色</value></data>
-  <data name="ThemeDisplay" xml:space="preserve"><value>主题：{0}</value></data>
-  <data name="UpdatesDisplay" xml:space="preserve"><value>更新：{0}</value></data>
-  <data name="Updates_On" xml:space="preserve"><value>开</value></data>
-  <data name="Updates_Off" xml:space="preserve"><value>关</value></data>
   <data name="Updates_Tooltip" xml:space="preserve"><value>每天在 GitHub 检查一次新版本。选择「更新」之前不会下载任何内容。</value></data>
   <data name="Update_Available" xml:space="preserve"><value>有新版本 {0} 可用</value></data>
   <data name="Update_Available_Tooltip" xml:space="preserve"><value>打开发布页面</value></data>
@@ -188,8 +183,6 @@
   <data name="Rules_TurnOff" xml:space="preserve"><value>停用</value></data>
   <data name="Rules_Delete" xml:space="preserve"><value>删除</value></data>
   <data name="Rules_Undo" xml:space="preserve"><value>撤销</value></data>
-  <data name="Rules_Import" xml:space="preserve"><value>导入</value></data>
-  <data name="Rules_Export" xml:space="preserve"><value>导出</value></data>
   <data name="Rules_Refresh" xml:space="preserve"><value>刷新</value></data>
   <data name="Rules_Empty" xml:space="preserve"><value>还没有规则。可以在这里添加，或在「实时」标签页右键应用。</value></data>
   <data name="Rules_GridAutomation" xml:space="preserve"><value>规则列表</value></data>
@@ -841,6 +834,14 @@
   <data name="Setup_FeatureAsk" xml:space="preserve"><value>让新应用在联网前先询问你。</value></data>
   <data name="Limit_NonePlaceholder" xml:space="preserve"><value>不限速</value></data>
   <data name="Limit_ChangeTitle" xml:space="preserve"><value>更改限速</value></data>
+  <data name="Rules_More" xml:space="preserve"><value>更多</value></data>
+  <data name="Profile_MenuAutomation" xml:space="preserve"><value>配置文件选项</value></data>
+  <data name="Settings_Theme" xml:space="preserve"><value>主题</value></data>
+  <data name="Settings_Language" xml:space="preserve"><value>语言</value></data>
+  <data name="Settings_SectionUpdates" xml:space="preserve"><value>更新</value></data>
+  <data name="Settings_UpdatesCheck" xml:space="preserve"><value>检查新版本</value></data>
+  <data name="Settings_UpdatesManaged" xml:space="preserve"><value>是否检查新版本由你的组织决定，无法在此更改。</value></data>
+  <data name="Settings_SectionsAutomation" xml:space="preserve"><value>设置分区</value></data>
   <data name="Setup_CheckAdminYes" xml:space="preserve"><value>当前窗口已具有管理员权限。</value></data>
   <data name="Setup_CheckAdminNo" xml:space="preserve"><value>当前窗口没有，更改限速时需要以管理员身份重新启动。</value></data>
   <data name="Setup_CheckServiceRunning" xml:space="preserve"><value>已安装并正在运行。</value></data>

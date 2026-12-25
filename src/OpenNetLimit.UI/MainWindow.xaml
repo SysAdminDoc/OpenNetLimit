@@ -90,30 +90,41 @@
                             </Style>
                         </ComboBox.ItemContainerStyle>
                     </ComboBox>
-                    <Button x:Name="AddProfileButton"
-                            Content="&#xE710;"
+                    <!-- One menu that says each thing in words, where three bare icons needed their tooltips. -->
+                    <Button x:Name="ProfileMenuButton"
+                            Content="&#xE712;"
                             Style="{StaticResource IconButton}"
                             Margin="4,0,0,0"
-                            Click="OnAddProfile"
+                            Click="OnOpenProfileMenu"
                             IsEnabled="{Binding CanManageProfiles}"
-                            ToolTip="{Binding ProfileAddHint}"
-                            AutomationProperties.Name="{loc:Loc Profile_AddAutomation}"/>
-                    <Button x:Name="DeleteProfileButton"
-                            Content="&#xE74D;"
-                            Style="{StaticResource IconButton}"
-                            Margin="4,0,0,0"
-                            Click="OnDeleteProfile"
-                            IsEnabled="{Binding CanDeleteActiveProfile}"
-                            ToolTip="{Binding ProfileDeleteHint}"
-                            AutomationProperties.Name="{loc:Loc Profile_DeleteAutomation}"/>
-                    <Button x:Name="ProfileTriggersButton"
-                            Content="&#xE8AB;"
-                            Style="{StaticResource IconButton}"
-                            Margin="4,0,0,0"
-                            Click="OnEditProfileTriggers"
-                            IsEnabled="{Binding CanManageProfiles}"
-                            ToolTip="{Binding ProfileTriggersHint}"
-                            AutomationProperties.Name="{loc:Loc Profile_TriggersTitle}"/>
+                            ToolTip="{Binding ProfileMenuHint}"
+                            ToolTipService.ShowOnDisabled="True"
+                            AutomationProperties.Name="{loc:Loc Profile_MenuAutomation}">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="{loc:Loc Profile_AddAutomation}" Click="OnAddProfile"
+                                          ToolTip="{Binding ProfileAddHint}">
+                                    <MenuItem.Icon>
+                                        <TextBlock Text="&#xE710;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="{loc:Loc Profile_TriggersTitle}" Click="OnEditProfileTriggers"
+                                          ToolTip="{Binding ProfileTriggersHint}">
+                                    <MenuItem.Icon>
+                                        <TextBlock Text="&#xE8AB;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <Separator/>
+                                <MenuItem Header="{loc:Loc Profile_DeleteAutomation}" Click="OnDeleteProfile"
+                                          IsEnabled="{Binding CanDeleteActiveProfile}"
+                                          ToolTip="{Binding ProfileDeleteHint}" ToolTipService.ShowOnDisabled="True">
+                                    <MenuItem.Icon>
+                                        <TextBlock Text="&#xE74D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
                     <Border Width="1" Height="20" Background="{DynamicResource BorderBrush}" Margin="12,0"/>
                     <Button x:Name="SettingsButton"
                             Content="{loc:Loc Settings_Button}"
@@ -1046,12 +1057,26 @@
                                             IsEnabled="{Binding CanChangeSelectedRule}" ToolTip="{Binding RuleActionHint}"/>
                                     <Button Content="{loc:Loc Rules_Delete}" Style="{StaticResource ToolbarButton}" Click="OnDeleteRule"
                                             IsEnabled="{Binding CanChangeSelectedRule}" ToolTip="{Binding RuleActionHint}"/>
-                                    <Border Width="1" Background="{DynamicResource BorderBrush}" Margin="4,6,12,6"/>
-                                    <Button Content="{loc:Loc Rules_Import}" Style="{StaticResource ToolbarButton}" Click="OnImportRules"
-                                            IsEnabled="{Binding CanEdit}" ToolTip="{Binding EditHint}"/>
-                                    <Button Content="{loc:Loc Rules_Export}" Style="{StaticResource ToolbarButton}" Click="OnExportRules"
-                                            IsEnabled="{Binding CanExport}"/>
-                                    <Button Content="{loc:Loc Rules_Refresh}" Style="{StaticResource ToolbarButton}" Click="OnRefreshRules"/>
+                                    <!-- What's used now and then waits behind one button, so the row is the everyday four. -->
+                                    <Button x:Name="RulesMoreButton" Style="{StaticResource ToolbarButton}" Click="OnOpenRulesMore"
+                                            AutomationProperties.Name="{loc:Loc Rules_More}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{loc:Loc Rules_More}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="&#xE70D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="9"
+                                                       Margin="6,1,0,0" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                        <Button.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="{loc:Loc Rules_ImportTitle}" Click="OnImportRules"
+                                                          IsEnabled="{Binding CanEdit}" ToolTip="{Binding EditHint}"
+                                                          ToolTipService.ShowOnDisabled="True"/>
+                                                <MenuItem Header="{loc:Loc Rules_ExportTitle}" Click="OnExportRules"
+                                                          IsEnabled="{Binding CanExport}"/>
+                                                <Separator/>
+                                                <MenuItem Header="{loc:Loc Rules_Refresh}" Click="OnRefreshRules"/>
+                                            </ContextMenu>
+                                        </Button.ContextMenu>
+                                    </Button>
                                 </StackPanel>
                             </Grid>
 
@@ -1506,14 +1531,9 @@
                             Visibility="{Binding IsUpdateAvailable, Converter={StaticResource BoolToVisibility}}"
                             ToolTip="{loc:Loc Update_Install_Tooltip}"
                             AutomationProperties.Name="{Binding UpdateInstallDisplay}"/>
+                    <!-- Theme, language and the update check live in Settings, so this bar only reports. -->
                     <Button Content="{loc:Loc Diagnose_Button}" Click="OnMakeDiagnostics" IsEnabled="{Binding CanMakeDiagnostics}"
                             ToolTip="{loc:Loc Diagnose_Tooltip}"/>
-                    <Button Content="{Binding UpdatesDisplay}" Click="OnToggleUpdates"
-                            Visibility="{Binding CanToggleUpdates, Converter={StaticResource BoolToVisibility}}"
-                            ToolTip="{loc:Loc Updates_Tooltip}"
-                            AutomationProperties.Name="{Binding UpdatesDisplay}"/>
-                    <Button Content="{Binding ThemeDisplay}" Click="OnToggleTheme" AutomationProperties.Name="{Binding ThemeDisplay}"/>
-                    <Button x:Name="LanguageButton" Content="{Binding LanguageDisplay}" Click="OnPickLanguage" AutomationProperties.Name="{Binding LanguageDisplay}"/>
                 </WrapPanel>
             </Grid>
         </Border>

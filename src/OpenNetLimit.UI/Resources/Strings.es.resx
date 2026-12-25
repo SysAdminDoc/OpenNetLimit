@@ -40,7 +40,6 @@
   <data name="Engine_NoAnswer" xml:space="preserve"><value>El servicio no dijo por qué. Comprueba que se está ejecutando y vuelve a intentarlo.</value></data>
   <data name="Engine_NoReply_Title" xml:space="preserve"><value>Sin respuesta del servicio</value></data>
   <data name="Engine_ConnectionLost" xml:space="preserve"><value>La conexión se cortó antes de que el servicio respondiera. Comprueba en la aplicación si funcionó.</value></data>
-  <data name="LanguageDisplay" xml:space="preserve"><value>Idioma: {0}</value></data>
   <data name="Limit_None" xml:space="preserve"><value>Ninguno</value></data>
   <data name="Limit_Protected" xml:space="preserve"><value>Windows (nunca se limita)</value></data>
   <data name="Process_ProtectedNetworking" xml:space="preserve"><value>Las reglas no lo tocan porque ejecuta {0}, que Windows necesita para seguir conectado.</value></data>
@@ -108,10 +107,6 @@
   <data name="StatusBar_RecentAlerts" xml:space="preserve"><value>Alertas recientes: {0}</value></data>
   <data name="Theme_Dark" xml:space="preserve"><value>Oscuro</value></data>
   <data name="Theme_Light" xml:space="preserve"><value>Claro</value></data>
-  <data name="ThemeDisplay" xml:space="preserve"><value>Tema: {0}</value></data>
-  <data name="UpdatesDisplay" xml:space="preserve"><value>Actualizaciones: {0}</value></data>
-  <data name="Updates_On" xml:space="preserve"><value>Sí</value></data>
-  <data name="Updates_Off" xml:space="preserve"><value>No</value></data>
   <data name="Updates_Tooltip" xml:space="preserve"><value>Busca una versión nueva en GitHub una vez al día. No descarga nada hasta que selecciones Actualizar.</value></data>
   <data name="Update_Available" xml:space="preserve"><value>La versión {0} está disponible</value></data>
   <data name="Update_Available_Tooltip" xml:space="preserve"><value>Abrir la página de la versión</value></data>
@@ -198,8 +193,6 @@
   <data name="Rules_TurnOff" xml:space="preserve"><value>Desactivar</value></data>
   <data name="Rules_Delete" xml:space="preserve"><value>Eliminar</value></data>
   <data name="Rules_Undo" xml:space="preserve"><value>Deshacer</value></data>
-  <data name="Rules_Import" xml:space="preserve"><value>Importar</value></data>
-  <data name="Rules_Export" xml:space="preserve"><value>Exportar</value></data>
   <data name="Rules_Refresh" xml:space="preserve"><value>Actualizar</value></data>
   <data name="Rules_Empty" xml:space="preserve"><value>Todavía no hay reglas. Agrega una aquí o haz clic derecho en una aplicación en la pestaña Tiempo real.</value></data>
   <data name="Rules_GridAutomation" xml:space="preserve"><value>Lista de reglas</value></data>
@@ -840,6 +833,14 @@
   <data name="Setup_FeatureAsk" xml:space="preserve"><value>Haz que las apps nuevas pregunten antes de conectarse.</value></data>
   <data name="Limit_NonePlaceholder" xml:space="preserve"><value>Sin límite</value></data>
   <data name="Limit_ChangeTitle" xml:space="preserve"><value>Cambiar el límite</value></data>
+  <data name="Rules_More" xml:space="preserve"><value>Más</value></data>
+  <data name="Profile_MenuAutomation" xml:space="preserve"><value>Opciones de perfil</value></data>
+  <data name="Settings_Theme" xml:space="preserve"><value>Tema</value></data>
+  <data name="Settings_Language" xml:space="preserve"><value>Idioma</value></data>
+  <data name="Settings_SectionUpdates" xml:space="preserve"><value>Actualizaciones</value></data>
+  <data name="Settings_UpdatesCheck" xml:space="preserve"><value>Buscar versiones nuevas</value></data>
+  <data name="Settings_UpdatesManaged" xml:space="preserve"><value>Tu organización decide si se buscan versiones nuevas, así que no se puede cambiar aquí.</value></data>
+  <data name="Settings_SectionsAutomation" xml:space="preserve"><value>Secciones de la configuración</value></data>
   <data name="Setup_CheckAdminYes" xml:space="preserve"><value>Esta ventana los tiene.</value></data>
   <data name="Setup_CheckAdminNo" xml:space="preserve"><value>No en esta ventana, así que para cambiar límites tendrás que reiniciar como administrador.</value></data>
   <data name="Setup_CheckServiceRunning" xml:space="preserve"><value>Instalado y en marcha.</value></data>

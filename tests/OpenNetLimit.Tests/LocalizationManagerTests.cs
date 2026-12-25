@@ -42,7 +42,7 @@ public class LocalizationManagerTests
 
             Assert.Equal("es", LocalizationManager.CurrentCultureCode);
             Assert.Equal("Descarga", LocalizationManager.Text("Chart_Download"));
-            Assert.Equal("Tema: Oscuro", LocalizationManager.Format("ThemeDisplay", LocalizationManager.Text("Theme_Dark")));
+            Assert.Equal("30 días", LocalizationManager.Format("Settings_RetentionDays", 30));
 
             // The pseudo-locale Windows uses for testing, which no translation will ever claim.
             LocalizationManager.SetCulture("qps-ploc", save: false);
@@ -103,7 +103,7 @@ public class LocalizationManagerTests
 
                 Assert.Equal("zh-Hans", LocalizationManager.CurrentCultureCode);
                 Assert.Equal("下载", LocalizationManager.Text("Chart_Download"));
-                Assert.Equal("主题：深色", LocalizationManager.Format("ThemeDisplay", LocalizationManager.Text("Theme_Dark")));
+                Assert.Equal("30 天", LocalizationManager.Format("Settings_RetentionDays", 30));
             }
 
             // Traditional Chinese has no translation, so it stays on English rather than Simplified.
@@ -120,7 +120,7 @@ public class LocalizationManagerTests
     }
 
     [Fact]
-    public void TheLanguageMenu_ListsEachLanguageByItsOwnName_AndMarksTheCurrentOne()
+    public void SettingsLanguageAndTheme_ListEachLanguageByItsOwnName_AndGiveWhatsPickedOnSave()
     {
         WpfApp.Run(() =>
         {
@@ -128,16 +128,24 @@ public class LocalizationManagerTests
             try
             {
                 LocalizationManager.SetCulture("es", save: false);
+                var dialog = new SettingsDialog(new UiPreferencesData(), startMinimized: false, diagnostics: null,
+                    updatesEnabled: true, canChangeUpdates: true);
 
-                var items = MainWindow.LanguageMenu().Items.Cast<System.Windows.Controls.MenuItem>().ToList();
-                Assert.Equal(["English", "Español", LocalizationManager.LanguageName("zh-Hans")], items.Select(item => item.Header));
-                Assert.Equal([false, true, false], items.Select(item => item.IsChecked));
+                Assert.Equal(["English", "Español", LocalizationManager.LanguageName("zh-Hans")],
+                    dialog.LanguageCombo.Items.Cast<object>().Select(item => item.ToString()));
+                Assert.Equal("Español", dialog.LanguageCombo.SelectedItem?.ToString());
+                Assert.Equal(ThemeManager.CurrentTheme, Assert.IsType<SettingsDialog.ThemeChoice>(dialog.ThemeCombo.SelectedItem).Theme);
 
-                items[2].RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
+                dialog.LanguageCombo.SelectedIndex = 2;
+                dialog.ThemeCombo.SelectedItem = new SettingsDialog.ThemeChoice(AppTheme.Light);
+                dialog.UpdatesCheck.IsChecked = false;
+                Assert.True(dialog.TakeResults());
 
-                Assert.Equal("zh-Hans", LocalizationManager.CurrentCultureCode);
-                Assert.Equal([false, false, true],
-                    MainWindow.LanguageMenu().Items.Cast<System.Windows.Controls.MenuItem>().Select(item => item.IsChecked));
+                // Nothing changes until the window that opened Settings applies what it gives.
+                Assert.Equal("es", LocalizationManager.CurrentCultureCode);
+                Assert.Equal(("zh-Hans", AppTheme.Light, (bool?)false),
+                    (dialog.ResultCultureCode, dialog.ResultTheme, dialog.ResultUpdatesEnabled));
+                dialog.Close();
             }
             finally
             {

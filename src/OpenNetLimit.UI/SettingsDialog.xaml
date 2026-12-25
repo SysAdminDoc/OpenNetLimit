@@ -5,9 +5,47 @@
         Title="{loc:Loc Settings_Title}"
         Icon="Assets/OpenNetLimit.ico"
         Style="{StaticResource AppWindowStyle}"
-        Width="500" SizeToContent="Height"
-        WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
+        Width="800" Height="620" MinWidth="640" MinHeight="420"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResize"
         WindowStyle="SingleBorderWindow">
+    <Window.Resources>
+        <!-- The section list: the picked one gets the accent bar and a raised background, like a tab. -->
+        <Style x:Key="SectionItem" TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="Margin" Value="0,0,0,2"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding Content, RelativeSource={RelativeSource Self}}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Back" Background="Transparent" CornerRadius="6" BorderThickness="1" BorderBrush="Transparent">
+                            <Grid>
+                                <Border x:Name="Bar" Width="3" HorizontalAlignment="Left" Margin="0,7" Background="{DynamicResource AccentBrush}" Visibility="Hidden"/>
+                                <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Back" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Back" Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
+                                <Setter TargetName="Bar" Property="Visibility" Value="Visible"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Back" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
     <Grid Background="{DynamicResource WindowBackgroundBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -24,122 +62,170 @@
             </DockPanel>
         </Border>
 
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="20,16">
-                <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc Settings_SectionDisplay}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
-                        <TextBlock Text="{loc:Loc Settings_SpeedUnits}" Style="{StaticResource FieldLabel}"/>
-                        <RadioButton x:Name="BytesPerSecondRadio" GroupName="RateDisplayUnit" Margin="0,0,0,4"
-                                     Content="{loc:Loc Settings_UnitBytes}" AutomationProperties.Name="{loc:Loc Settings_UnitBytes}"/>
-                        <RadioButton x:Name="BitsPerSecondRadio" GroupName="RateDisplayUnit"
-                                     Content="{loc:Loc Settings_UnitBits}" AutomationProperties.Name="{loc:Loc Settings_UnitBits}"/>
-                        <DockPanel Margin="0,12,0,0">
-                            <ComboBox x:Name="TextSizeCombo" DockPanel.Dock="Right" Width="160"
-                                      AutomationProperties.Name="{loc:Loc Settings_TextSize}"
-                                      AutomationProperties.HelpText="{loc:Loc Settings_TextSizeHint}"/>
-                            <TextBlock Text="{loc:Loc Settings_TextSize}" Style="{StaticResource RowLabel}" Width="Auto"/>
-                        </DockPanel>
-                        <TextBlock Text="{loc:Loc Settings_TextSizeHint}" Style="{StaticResource FieldHint}"/>
-                        <CheckBox x:Name="SpeedWindowCheck" Margin="0,12,0,0" Content="{loc:Loc Settings_SpeedWindow}"
-                                  AutomationProperties.Name="{loc:Loc Settings_SpeedWindow}"/>
-                    </StackPanel>
-                </Border>
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" MinWidth="170" MaxWidth="230"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
 
-                <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc Settings_SectionBehavior}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
-                        <CheckBox x:Name="CloseToTrayCheck" Margin="0,0,0,4" Content="{loc:Loc Tray_CloseToTray}"
-                                  AutomationProperties.Name="{loc:Loc Tray_CloseToTray}"/>
-                        <CheckBox x:Name="StartMinimizedCheck" Content="{loc:Loc Tray_StartMinimized}"
-                                  AutomationProperties.Name="{loc:Loc Tray_StartMinimized}"/>
-                    </StackPanel>
-                </Border>
+            <!-- Picking a section scrolls to it, and scrolling moves the pick along. -->
+            <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
+                <ListBox x:Name="SectionList" Margin="12,16,12,16" Background="Transparent" BorderThickness="0"
+                         ItemContainerStyle="{StaticResource SectionItem}" SelectedIndex="0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         SelectionChanged="OnSectionPicked"
+                         AutomationProperties.Name="{loc:Loc Settings_SectionsAutomation}">
+                    <ListBoxItem Content="{loc:Loc Settings_SectionDisplay}"/>
+                    <ListBoxItem Content="{loc:Loc Settings_SectionBehavior}"/>
+                    <ListBoxItem Content="{loc:Loc Settings_SectionUpdates}"/>
+                    <ListBoxItem Content="{loc:Loc Settings_SectionAutoPause}"/>
+                    <ListBoxItem Content="{loc:Loc Settings_SectionMetered}"/>
+                    <ListBoxItem Content="{loc:Loc Settings_RetentionLabel}"/>
+                    <ListBoxItem Content="{loc:Loc Settings_SectionBackup}"/>
+                    <ListBoxItem Content="{loc:Loc Settings_SectionIntegrations}"/>
+                </ListBox>
+            </Border>
 
-                <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc Settings_SectionAutoPause}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
-                        <CheckBox x:Name="AutoPauseEnabledCheck" Margin="0,0,0,10"
-                                  Content="{loc:Loc Settings_AutoPauseEnabled}"
-                                  ToolTipService.ShowOnDisabled="True"
-                                  ToolTip="{loc:Loc Settings_AutoPauseReadOnly}"
-                                  AutomationProperties.Name="{loc:Loc Settings_AutoPauseEnabled}"/>
-                        <TextBlock Text="{loc:Loc Settings_AutoPauseListLabel}" Style="{StaticResource FieldLabel}"/>
-                        <TextBox x:Name="AutoPauseProcessesBox" Height="72"
-                                 AcceptsReturn="True" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
-                                 TextChanged="OnAutoPauseProcessesChanged"
-                                 AutomationProperties.Name="{loc:Loc Settings_AutoPauseListLabel}"/>
-                        <TextBlock x:Name="AutoPauseHintText" Text="{loc:Loc Settings_AutoPauseHint}" Style="{StaticResource FieldHint}"/>
-                    </StackPanel>
-                </Border>
-
-                <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc Settings_SectionMetered}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
-                        <TextBlock Text="{loc:Loc Profile_TriggersNetworks}" Style="{StaticResource FieldLabel}"/>
-                        <!-- One name per line: a Wi-Fi name can hold a comma, so commas don't split names. -->
-                        <TextBox x:Name="MeteredNetworksBox" Height="56"
-                                 AcceptsReturn="True" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
-                                 ToolTipService.ShowOnDisabled="True"
-                                 AutomationProperties.Name="{loc:Loc Profile_TriggersNetworks}"
-                                 AutomationProperties.HelpText="{loc:Loc Settings_MeteredHint}"/>
-                        <Button x:Name="AddMeteredButton" Content="{loc:Loc Settings_MeteredAdd}"
-                                HorizontalAlignment="Left" Margin="0,8,0,0" Click="OnAddMetered" ToolTipService.ShowOnDisabled="True"/>
-                        <TextBlock x:Name="MeteredHintText" Text="{loc:Loc Settings_MeteredHint}" Style="{StaticResource FieldHint}"/>
-                    </StackPanel>
-                </Border>
-
-                <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc Settings_RetentionLabel}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
-                        <DockPanel Margin="0,0,0,8">
-                            <ComboBox x:Name="HourlyKeptCombo" DockPanel.Dock="Right" Width="160" ToolTipService.ShowOnDisabled="True"
-                                      AutomationProperties.Name="{loc:Loc Settings_HistoryHourly}"/>
-                            <TextBlock Text="{loc:Loc Settings_HistoryHourly}" Style="{StaticResource RowLabel}" Width="Auto"/>
-                        </DockPanel>
-                        <DockPanel>
-                            <ComboBox x:Name="DailyKeptCombo" DockPanel.Dock="Right" Width="160" ToolTipService.ShowOnDisabled="True"
-                                      AutomationProperties.Name="{loc:Loc Settings_HistoryDaily}"/>
-                            <TextBlock Text="{loc:Loc Settings_HistoryDaily}" Style="{StaticResource RowLabel}" Width="Auto"/>
-                        </DockPanel>
-                        <TextBlock x:Name="HistoryHintText" Text="{loc:Loc Settings_HistoryHint}" Style="{StaticResource FieldHint}"/>
-                    </StackPanel>
-                </Border>
-
-                <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc Settings_SectionBackup}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
-                        <StackPanel Orientation="Horizontal">
-                            <Button x:Name="BackupButton" Content="{loc:Loc Settings_BackUp}" MinWidth="96"
-                                    Margin="0,0,8,0" Click="OnBackUp" ToolTipService.ShowOnDisabled="True"/>
-                            <Button x:Name="RestoreButton" Content="{loc:Loc Settings_Restore}" MinWidth="96"
-                                    Click="OnRestore" ToolTipService.ShowOnDisabled="True"/>
+            <ScrollViewer x:Name="SectionScroll" Grid.Column="1" VerticalScrollBarVisibility="Auto"
+                          ScrollChanged="OnSectionsScrolled"
+                          PreviewMouseWheel="OnSectionsScrolledByHand" PreviewMouseDown="OnSectionsScrolledByHand"
+                          PreviewKeyDown="OnSectionsScrolledByHand">
+                <StackPanel x:Name="SectionsPanel" Margin="20,16">
+                    <Border x:Name="DisplaySection" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Settings_SectionDisplay}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
+                            <DockPanel Margin="0,0,0,8">
+                                <ComboBox x:Name="ThemeCombo" DockPanel.Dock="Right" Width="180"
+                                          AutomationProperties.Name="{loc:Loc Settings_Theme}"/>
+                                <TextBlock Text="{loc:Loc Settings_Theme}" Style="{StaticResource RowLabel}" Width="Auto"/>
+                            </DockPanel>
+                            <DockPanel Margin="0,0,0,12">
+                                <ComboBox x:Name="LanguageCombo" DockPanel.Dock="Right" Width="180"
+                                          AutomationProperties.Name="{loc:Loc Settings_Language}"/>
+                                <TextBlock Text="{loc:Loc Settings_Language}" Style="{StaticResource RowLabel}" Width="Auto"/>
+                            </DockPanel>
+                            <TextBlock Text="{loc:Loc Settings_SpeedUnits}" Style="{StaticResource FieldLabel}"/>
+                            <RadioButton x:Name="BytesPerSecondRadio" GroupName="RateDisplayUnit" Margin="0,0,0,4"
+                                         Content="{loc:Loc Settings_UnitBytes}" AutomationProperties.Name="{loc:Loc Settings_UnitBytes}"/>
+                            <RadioButton x:Name="BitsPerSecondRadio" GroupName="RateDisplayUnit"
+                                         Content="{loc:Loc Settings_UnitBits}" AutomationProperties.Name="{loc:Loc Settings_UnitBits}"/>
+                            <DockPanel Margin="0,12,0,0">
+                                <ComboBox x:Name="TextSizeCombo" DockPanel.Dock="Right" Width="180"
+                                          AutomationProperties.Name="{loc:Loc Settings_TextSize}"
+                                          AutomationProperties.HelpText="{loc:Loc Settings_TextSizeHint}"/>
+                                <TextBlock Text="{loc:Loc Settings_TextSize}" Style="{StaticResource RowLabel}" Width="Auto"/>
+                            </DockPanel>
+                            <TextBlock Text="{loc:Loc Settings_TextSizeHint}" Style="{StaticResource FieldHint}"/>
+                            <CheckBox x:Name="SpeedWindowCheck" Margin="0,12,0,0" Content="{loc:Loc Settings_SpeedWindow}"
+                                      AutomationProperties.Name="{loc:Loc Settings_SpeedWindow}"/>
                         </StackPanel>
-                        <TextBlock x:Name="BackupHintText" Text="{loc:Loc Settings_BackupHint}" Style="{StaticResource FieldHint}"/>
-                    </StackPanel>
-                </Border>
+                    </Border>
 
-                <!-- What the service is set up with. Nothing here can be changed, and no key is shown. -->
-                <Border Style="{StaticResource CardBorder}">
-                    <StackPanel>
-                        <TextBlock Text="{loc:Loc Settings_SectionIntegrations}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
-                        <DockPanel Margin="0,0,0,6">
-                            <TextBlock Text="{loc:Loc Settings_VirusTotalLabel}" Style="{StaticResource RowLabel}" Width="160" VerticalAlignment="Top"/>
-                            <TextBlock x:Name="VirusTotalStatusText" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                        </DockPanel>
-                        <DockPanel Margin="0,0,0,6">
-                            <TextBlock Text="{loc:Loc Settings_GeoIpLabel}" Style="{StaticResource RowLabel}" Width="160" VerticalAlignment="Top"/>
-                            <TextBlock x:Name="GeoIpStatusText" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                        </DockPanel>
-                        <DockPanel>
-                            <TextBlock Text="{loc:Loc Settings_ApiKeyLabel}" Style="{StaticResource RowLabel}" Width="160" VerticalAlignment="Top"/>
-                            <TextBlock x:Name="ApiKeyStatusText" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                        </DockPanel>
-                        <TextBlock Text="{loc:Loc Settings_IntegrationsNote}" Style="{StaticResource FieldHint}" Margin="0,10,0,0"/>
-                    </StackPanel>
-                </Border>
-            </StackPanel>
-        </ScrollViewer>
+                    <Border x:Name="BehaviorSection" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Settings_SectionBehavior}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
+                            <CheckBox x:Name="CloseToTrayCheck" Margin="0,0,0,4" Content="{loc:Loc Tray_CloseToTray}"
+                                      AutomationProperties.Name="{loc:Loc Tray_CloseToTray}"/>
+                            <CheckBox x:Name="StartMinimizedCheck" Content="{loc:Loc Tray_StartMinimized}"
+                                      AutomationProperties.Name="{loc:Loc Tray_StartMinimized}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border x:Name="UpdatesSection" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Settings_SectionUpdates}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
+                            <CheckBox x:Name="UpdatesCheck" Content="{loc:Loc Settings_UpdatesCheck}"
+                                      ToolTipService.ShowOnDisabled="True"
+                                      AutomationProperties.Name="{loc:Loc Settings_UpdatesCheck}"/>
+                            <TextBlock x:Name="UpdatesHintText" Text="{loc:Loc Updates_Tooltip}" Style="{StaticResource FieldHint}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border x:Name="AutoPauseSection" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Settings_SectionAutoPause}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
+                            <CheckBox x:Name="AutoPauseEnabledCheck" Margin="0,0,0,10"
+                                      Content="{loc:Loc Settings_AutoPauseEnabled}"
+                                      ToolTipService.ShowOnDisabled="True"
+                                      ToolTip="{loc:Loc Settings_AutoPauseReadOnly}"
+                                      AutomationProperties.Name="{loc:Loc Settings_AutoPauseEnabled}"/>
+                            <TextBlock Text="{loc:Loc Settings_AutoPauseListLabel}" Style="{StaticResource FieldLabel}"/>
+                            <TextBox x:Name="AutoPauseProcessesBox" Height="72"
+                                     AcceptsReturn="True" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                                     TextChanged="OnAutoPauseProcessesChanged"
+                                     AutomationProperties.Name="{loc:Loc Settings_AutoPauseListLabel}"/>
+                            <TextBlock x:Name="AutoPauseHintText" Text="{loc:Loc Settings_AutoPauseHint}" Style="{StaticResource FieldHint}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border x:Name="MeteredSection" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Settings_SectionMetered}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
+                            <TextBlock Text="{loc:Loc Profile_TriggersNetworks}" Style="{StaticResource FieldLabel}"/>
+                            <!-- One name per line: a Wi-Fi name can hold a comma, so commas don't split names. -->
+                            <TextBox x:Name="MeteredNetworksBox" Height="56"
+                                     AcceptsReturn="True" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                                     ToolTipService.ShowOnDisabled="True"
+                                     AutomationProperties.Name="{loc:Loc Profile_TriggersNetworks}"
+                                     AutomationProperties.HelpText="{loc:Loc Settings_MeteredHint}"/>
+                            <Button x:Name="AddMeteredButton" Content="{loc:Loc Settings_MeteredAdd}"
+                                    HorizontalAlignment="Left" Margin="0,8,0,0" Click="OnAddMetered" ToolTipService.ShowOnDisabled="True"/>
+                            <TextBlock x:Name="MeteredHintText" Text="{loc:Loc Settings_MeteredHint}" Style="{StaticResource FieldHint}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border x:Name="HistorySection" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Settings_RetentionLabel}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
+                            <DockPanel Margin="0,0,0,8">
+                                <ComboBox x:Name="HourlyKeptCombo" DockPanel.Dock="Right" Width="180" ToolTipService.ShowOnDisabled="True"
+                                          AutomationProperties.Name="{loc:Loc Settings_HistoryHourly}"/>
+                                <TextBlock Text="{loc:Loc Settings_HistoryHourly}" Style="{StaticResource RowLabel}" Width="Auto"/>
+                            </DockPanel>
+                            <DockPanel>
+                                <ComboBox x:Name="DailyKeptCombo" DockPanel.Dock="Right" Width="180" ToolTipService.ShowOnDisabled="True"
+                                          AutomationProperties.Name="{loc:Loc Settings_HistoryDaily}"/>
+                                <TextBlock Text="{loc:Loc Settings_HistoryDaily}" Style="{StaticResource RowLabel}" Width="Auto"/>
+                            </DockPanel>
+                            <TextBlock x:Name="HistoryHintText" Text="{loc:Loc Settings_HistoryHint}" Style="{StaticResource FieldHint}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border x:Name="BackupSection" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Settings_SectionBackup}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="BackupButton" Content="{loc:Loc Settings_BackUp}" MinWidth="96"
+                                        Margin="0,0,8,0" Click="OnBackUp" ToolTipService.ShowOnDisabled="True"/>
+                                <Button x:Name="RestoreButton" Content="{loc:Loc Settings_Restore}" MinWidth="96"
+                                        Click="OnRestore" ToolTipService.ShowOnDisabled="True"/>
+                            </StackPanel>
+                            <TextBlock x:Name="BackupHintText" Text="{loc:Loc Settings_BackupHint}" Style="{StaticResource FieldHint}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- What the service is set up with. Nothing here can be changed, and no key is shown. -->
+                    <Border x:Name="IntegrationsSection" Style="{StaticResource CardBorder}">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Settings_SectionIntegrations}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
+                            <DockPanel Margin="0,0,0,6">
+                                <TextBlock Text="{loc:Loc Settings_VirusTotalLabel}" Style="{StaticResource RowLabel}" Width="160" VerticalAlignment="Top"/>
+                                <TextBlock x:Name="VirusTotalStatusText" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            </DockPanel>
+                            <DockPanel Margin="0,0,0,6">
+                                <TextBlock Text="{loc:Loc Settings_GeoIpLabel}" Style="{StaticResource RowLabel}" Width="160" VerticalAlignment="Top"/>
+                                <TextBlock x:Name="GeoIpStatusText" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            </DockPanel>
+                            <DockPanel>
+                                <TextBlock Text="{loc:Loc Settings_ApiKeyLabel}" Style="{StaticResource RowLabel}" Width="160" VerticalAlignment="Top"/>
+                                <TextBlock x:Name="ApiKeyStatusText" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            </DockPanel>
+                            <TextBlock Text="{loc:Loc Settings_IntegrationsNote}" Style="{StaticResource FieldHint}" Margin="0,10,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
 
         <Border Grid.Row="2" Style="{StaticResource DialogFooter}">
             <Grid>

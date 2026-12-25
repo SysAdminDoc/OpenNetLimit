@@ -70,7 +70,7 @@ Every download has a SHA-256 checksum file beside it. `Get-FileHash` in PowerShe
 
 Once a day the app asks GitHub whether there's a newer release. When there is, the status bar shows a button that takes you to it and one that says **Update**. Nothing gets downloaded until you select **Update**. Then the app gets the setup from this repository's releases, compares its SHA-256 with the one GitHub lists for that file, and opens it. Windows asks for administrator rights. A file that doesn't match is refused, and so is a version that isn't newer than yours or an address outside this repository's releases, and the app says which it was. The check proves that the file is the one GitHub holds. It can't prove who built it, because the setup isn't signed. In a terminal, `onl update` says whether there's a newer version and `onl update install` installs it.
 
-The **Updates** button in the status bar turns the daily check off. Setting `OPENNETLIMIT_NO_UPDATE_CHECK=1` turns off the check, the **Update** button and `onl update` for every user on a managed PC.
+To turn the daily check off, clear **Check for new versions** in **Settings**. Setting `OPENNETLIMIT_NO_UPDATE_CHECK=1` turns off the check, the **Update** button and `onl update` for every user on a managed PC.
 
 ### Before you install
 
@@ -259,7 +259,7 @@ The app ships in English, Spanish and Simplified Chinese. A new language is one 
    dotnet run --project src/OpenNetLimit.UI -c Release
    ```
 
-   The variable counts for that window only and doesn't change the language you use day to day. Without it, press the Language button in the status bar and pick yours from the list.
+   The variable counts for that window only and doesn't change the language you use day to day. Without it, open **Settings**, pick yours under **Language** and select **Save**.
 
 Pick one word for each thing the app does and use it everywhere, in the app and in the setup. Simplified Chinese does it like this, and puts the name of a button or a tab in 「」:
 

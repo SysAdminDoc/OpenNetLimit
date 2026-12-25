@@ -752,6 +752,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     public string ProfileAddHint => ProfileHint ?? LocalizationManager.Text("Profile_AddHint");
     public string ProfileDeleteHint => ProfileHint ?? LocalizationManager.Text("Profile_DeleteHint");
     public string ProfileTriggersHint => ProfileHint ?? LocalizationManager.Text("Profile_TriggersHint");
+    public string ProfileMenuHint => ProfileHint ?? LocalizationManager.Text("Profile_MenuAutomation");
     public event Action? ProfilesChanged;
 
     /// <summary>What the service last said about the profiles: what switches to each, and what chose the active one.</summary>
@@ -820,6 +821,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(ProfileAddHint));
         OnPropertyChanged(nameof(ProfileTriggersHint));
         OnPropertyChanged(nameof(ProfileDeleteHint));
+        OnPropertyChanged(nameof(ProfileMenuHint));
         ProfilesChanged?.Invoke();
     }
 
@@ -1201,25 +1203,17 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         set => SetField(ref _permissionDisplay, value);
     }
 
-    public string ThemeDisplay => LocalizationManager.Format(
-        "ThemeDisplay",
-        LocalizationManager.Text(ThemeManager.CurrentTheme == AppTheme.Dark ? "Theme_Dark" : "Theme_Light"));
-
-    public string LanguageDisplay => LocalizationManager.Format(
-        "LanguageDisplay",
-        LocalizationManager.CurrentLanguageName);
-
     private static readonly HttpClient UpdateHttp = new() { Timeout = TimeSpan.FromSeconds(15) };
     private readonly UpdateChecker? _updates;
     private readonly DispatcherTimer? _updateTimer;
     private readonly CancellationTokenSource _updateCts = new();
     private UpdateInfo? _availableUpdate;
 
+    /// <summary>Whether Settings can turn the check for new versions on or off. Policy can decide it instead.</summary>
     public bool CanToggleUpdates => _updates is { DisabledByPolicy: false };
 
-    public string UpdatesDisplay => LocalizationManager.Format(
-        "UpdatesDisplay",
-        LocalizationManager.Text(_updates?.Enabled == true ? "Updates_On" : "Updates_Off"));
+    /// <summary>Whether the app checks for new versions.</summary>
+    public bool UpdatesEnabled => _updates?.Enabled == true;
 
     public bool IsUpdateAvailable => _availableUpdate is not null;
 
@@ -1362,12 +1356,11 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(UpdateAvailableDisplay));
     }
 
-    public void ToggleUpdates()
+    public void SetUpdatesEnabled(bool enable)
     {
-        if (_updates is not { DisabledByPolicy: false }) return;
-        var enable = !_updates.Enabled;
+        if (_updates is not { DisabledByPolicy: false } || _updates.Enabled == enable) return;
         _updates.SetEnabled(enable);
-        OnPropertyChanged(nameof(UpdatesDisplay));
+        OnPropertyChanged(nameof(UpdatesEnabled));
         if (enable)
             _ = CheckForUpdateAsync();
         else
@@ -2049,14 +2042,11 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     private void ShowLimitOutcome(LimitOutcome outcome) =>
         Notice.Show(ViewModels.Notice.ForChange(outcome.Message, outcome.LastWrite, outcome.IsError));
 
-    public void ToggleTheme() => ThemeManager.ToggleTheme();
-
     public LiveChartsCore.Painting.Paint? ChartTooltipBackgroundPaint => Chart.TooltipBackgroundPaint;
     public LiveChartsCore.Painting.Paint? ChartTooltipTextPaint => Chart.TooltipTextPaint;
 
     private void OnThemeChanged(AppTheme _)
     {
-        OnPropertyChanged(nameof(ThemeDisplay));
         Chart.ApplyTheme();
         OnPropertyChanged(nameof(ChartTooltipBackgroundPaint));
         OnPropertyChanged(nameof(ChartTooltipTextPaint));
@@ -2094,11 +2084,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(RecentAlertsDisplay));
         OnPropertyChanged(nameof(PauseResumeDisplay));
         OnPropertyChanged(nameof(PauseResumeTooltip));
-        OnPropertyChanged(nameof(ThemeDisplay));
-        OnPropertyChanged(nameof(LanguageDisplay));
         OnPropertyChanged(nameof(DownloadSpeedName));
         OnPropertyChanged(nameof(UploadSpeedName));
-        OnPropertyChanged(nameof(UpdatesDisplay));
         OnPropertyChanged(nameof(UpdateAvailableDisplay));
         OnPropertyChanged(nameof(UpdateInstallDisplay));
         OnProfilesAccessChanged();

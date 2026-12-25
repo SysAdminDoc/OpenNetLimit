@@ -756,40 +756,19 @@ public partial class MainWindow : Window
             _askWindow.Activate();
     }
 
-    private void OnToggleTheme(object sender, RoutedEventArgs e)
+    /// <summary>Opens a button's own menu under it, as a click rather than only a right-click.</summary>
+    private static void OpenMenuUnder(FrameworkElement button)
     {
-        _viewModel.ToggleTheme();
-    }
-
-    private void OnPickLanguage(object sender, RoutedEventArgs e)
-    {
-        var menu = LanguageMenu();
-        menu.PlacementTarget = LanguageButton;
-        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
+        if (button.ContextMenu is not { } menu)
+            return;
+        menu.PlacementTarget = button;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
         menu.IsOpen = true;
     }
 
-    internal static System.Windows.Controls.ContextMenu LanguageMenu()
-    {
-        var menu = new System.Windows.Controls.ContextMenu();
-        foreach (var code in LocalizationManager.SupportedCultureCodes)
-        {
-            var item = new System.Windows.Controls.MenuItem
-            {
-                Header = LocalizationManager.LanguageName(code),
-                IsCheckable = true,
-                IsChecked = code == LocalizationManager.CurrentCultureCode
-            };
-            item.Click += (_, _) => LocalizationManager.SetCulture(code);
-            menu.Items.Add(item);
-        }
-        return menu;
-    }
+    private void OnOpenRulesMore(object sender, RoutedEventArgs e) => OpenMenuUnder(RulesMoreButton);
 
-    private void OnToggleUpdates(object sender, RoutedEventArgs e)
-    {
-        _viewModel.ToggleUpdates();
-    }
+    private void OnOpenProfileMenu(object sender, RoutedEventArgs e) => OpenMenuUnder(ProfileMenuButton);
 
     private async void OnMakeDiagnostics(object sender, RoutedEventArgs e) => await _viewModel.MakeDiagnosticsFileAsync();
 
@@ -860,7 +839,8 @@ public partial class MainWindow : Window
 
             var dialog = new SettingsDialog(currentPrefs, currentStartup, _viewModel.EngineDiagnostics, autoPause, canEditAutoPause,
                 history, canEditHistory, metered, canEditMetered: canEditHistory,
-                backUp: _viewModel.EngineDiagnostics is not null ? _viewModel.BackUpSetupAsync : null, canRestore: canEditHistory)
+                backUp: _viewModel.EngineDiagnostics is not null ? _viewModel.BackUpSetupAsync : null, canRestore: canEditHistory,
+                updatesEnabled: _viewModel.UpdatesEnabled, canChangeUpdates: _viewModel.CanToggleUpdates)
             {
                 Owner = this
             };
@@ -887,6 +867,12 @@ public partial class MainWindow : Window
                 _viewModel.ShowError(LocalizationManager.Text("Settings_StartupWriteFailed"));
             }
             UpdateTrayPreferenceItems();
+            if (dialog.ResultTheme != ThemeManager.CurrentTheme)
+                ThemeManager.ApplyTheme(dialog.ResultTheme);
+            if (dialog.ResultCultureCode != LocalizationManager.CurrentCultureCode)
+                LocalizationManager.SetCulture(dialog.ResultCultureCode);
+            if (dialog.ResultUpdatesEnabled is { } checkForUpdates)
+                _viewModel.SetUpdatesEnabled(checkForUpdates);
 
             if (dialog.ResultHistoryChange is { } historyChange)
                 await _viewModel.HistorySettings.SaveAsync(historyChange);
