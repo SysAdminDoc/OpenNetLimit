@@ -819,8 +819,10 @@
                                                                 HorizontalAlignment="Right" VerticalAlignment="Top"
                                                                 Background="{DynamicResource GridBackgroundBrush}"
                                                                 Visibility="{Binding IsPinned, Converter={StaticResource BoolToVisibility}}">
-                                                            <TextBlock Text="&#xE840;" Style="{StaticResource Glyph}" FontSize="9"
-                                                                       Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center"/>
+                                                            <!-- A path, not the pin glyph: a TextBlock would be read out. -->
+                                                            <Path Data="M3.5,1 H7.5 V4 L9,6 H2 L3.5,4 Z M5.5,6 V10" Stretch="None"
+                                                                  Fill="{DynamicResource AccentBrush}" Stroke="{DynamicResource AccentBrush}"
+                                                                  StrokeThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                         </Border>
                                                     </Grid>
                                                 </StackPanel>

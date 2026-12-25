@@ -41,7 +41,8 @@ public sealed class AppIconsTests
             {
                 var viewModel = Assert.IsType<MainViewModel>(window.DataContext);
                 var cmd = new ProcessViewModel { ProcessId = 7, ProcessName = "cmd", ProcessPath = Cmd };
-                var gone = new ProcessViewModel { ProcessId = 8, ProcessName = "gone", ProcessPath = Missing };
+                // Pinned, so the pin on its icon is drawn and a screen reader still skips it.
+                var gone = new ProcessViewModel { ProcessId = 8, ProcessName = "gone", ProcessPath = Missing, IsPinned = true };
                 viewModel.Processes.Add(cmd);
                 viewModel.Processes.Add(gone);
                 var grid = Assert.IsType<DataGrid>(window.FindName("ProcessGrid"));
