@@ -15,6 +15,26 @@ public sealed class AppRowsTests
     private const string EdgePath = @"C:\Program Files\Edge\msedge.exe";
     private static readonly DateTime Start = new(2026, 12, 25, 12, 0, 0, DateTimeKind.Utc);
 
+    [Fact]
+    public void ARow_ShowsTheProgramsOwnName_AndKeepsTheProcessNameForPinsHintsAndSearch()
+    {
+        var row = new ProcessViewModel { ProcessId = 4, ProcessName = "Microsoft.Photos.BackgroundSyncAgent", ProgramName = "Microsoft Photos" };
+
+        Assert.Equal("Microsoft Photos", row.ListName);
+        Assert.Equal("Microsoft.Photos.BackgroundSyncAgent", row.DisplayName);
+        Assert.Contains("Microsoft.Photos.BackgroundSyncAgent", row.NameHint);
+        Assert.True(MainViewModel.MatchesProcessFilter(row, "backgroundsync", false, Start));
+        Assert.True(MainViewModel.MatchesProcessFilter(row, "photos", false, Start));
+
+        // A svchost's services say more than its description does.
+        var host = new ProcessViewModel { ProcessName = "svchost", Services = ["BITS"], ProgramName = "Host Process for Windows Services" };
+        Assert.Equal("svchost (BITS)", host.ShownName);
+
+        Assert.Equal("Windows Command Processor", AppNames.Usable(" Windows Command Processor ", "cmd.exe"));
+        Assert.Null(AppNames.Usable("Notepad", "notepad.exe"));
+        Assert.Null(AppNames.Usable("  ", "tool.exe"));
+    }
+
     private static ProcessTrafficInfo Process(uint id, string name, string? path, long down, long? limit = null, bool ownLimit = false) => new()
     {
         ProcessId = id,

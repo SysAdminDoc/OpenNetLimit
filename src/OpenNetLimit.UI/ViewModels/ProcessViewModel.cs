@@ -125,7 +125,48 @@ public class ProcessViewModel : INotifyPropertyChanged
             _iconAsked = false;
             _appIcon = null;
             OnPropertyChanged(nameof(AppIcon));
+            AskProgramName(value);
         }
+    }
+
+    private string? _programName;
+
+    /// <summary>
+    /// The program's own name for itself (its file description, such as "Microsoft Photos"), null
+    /// until it's read and for a program with none worth showing.
+    /// </summary>
+    internal string? ProgramName
+    {
+        get => _programName;
+        set
+        {
+            if (!SetField(ref _programName, value))
+                return;
+            OnPropertyChanged(nameof(ShownName));
+            OnPropertyChanged(nameof(ListName));
+            OnPropertyChanged(nameof(NameHint));
+        }
+    }
+
+    private void AskProgramName(string? path)
+    {
+        if (path is not { Length: > 0 })
+        {
+            ProgramName = null;
+            return;
+        }
+        var name = AppNames.Of(path);
+        if (name.IsCompleted)
+            ProgramName = name.Result;
+        else
+            _ = ShowProgramNameAsync(name, path);
+    }
+
+    private async Task ShowProgramNameAsync(Task<string?> name, string path)
+    {
+        var read = await name;
+        if (path == ProcessPath)
+            ProgramName = read;
     }
 
     private ImageSource? _appIcon;
@@ -173,12 +214,22 @@ public class ProcessViewModel : INotifyPropertyChanged
             _services = value;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Services)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DisplayName)));
+            OnPropertyChanged(nameof(ShownName));
             OnPropertyChanged(nameof(ListName));
             OnPropertyChanged(nameof(NameHint));
         }
     }
 
+    /// <summary>The process name (with a svchost's services), which pins are kept by.</summary>
     public string DisplayName => ProcessRowText.DisplayName(ProcessName, Services);
+
+    /// <summary>
+    /// The name the list shows: the program's own name when it has one, else the process name. A
+    /// svchost keeps its services, which say more than "Host Process for Windows Services".
+    /// </summary>
+    public string ShownName => ProgramName is { } program && !ProcessRowText.IsServiceHost(ProcessName)
+        ? program
+        : DisplayName;
 
     /// <summary>
     /// The name in the list, with how many processes the app runs when it's more than one. While
@@ -189,8 +240,8 @@ public class ProcessViewModel : INotifyPropertyChanged
         get
         {
             var name = HasProcesses
-                ? string.Create(CultureInfo.InvariantCulture, $"{DisplayName} ({_processes.Count})")
-                : DisplayName;
+                ? string.Create(CultureInfo.InvariantCulture, $"{ShownName} ({_processes.Count})")
+                : ShownName;
             return IsOverLimit
                 ? name + Environment.NewLine + LocalizationManager.Format("Row_OverLimit",
                     ProcessRowText.RatesText(_overLimit.Download, _overLimit.Upload))
@@ -218,7 +269,8 @@ public class ProcessViewModel : INotifyPropertyChanged
     /// </summary>
     public string NameHint => string.Join(Environment.NewLine, new[]
     {
-        DisplayName,
+        ShownName,
+        ShownName == DisplayName ? null : DisplayName,
         HasProcesses
             ? LocalizationManager.Format("Process_CountHint", _processes.Count)
             : LocalizationManager.Format("Process_IdHint", ProcessId),

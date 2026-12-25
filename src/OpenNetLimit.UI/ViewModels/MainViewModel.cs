@@ -1773,6 +1773,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
         var needle = searchText.Trim();
         if (row.DisplayName.Contains(needle, StringComparison.OrdinalIgnoreCase)
+            || row.ShownName.Contains(needle, StringComparison.OrdinalIgnoreCase)
             || row.ProcessName.Contains(needle, StringComparison.OrdinalIgnoreCase))
             return true;
 
@@ -1882,7 +1883,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         if (rows.Count == 0 || !CanEditLimits)
             return;
         ShowLimitOutcome(await AppLimitActions.ForEachAsync(
-            rows.Select(row => new AppChange(row.DisplayName, row.CanEditLimitInline ? null : row.LimitHint,
+            rows.Select(row => new AppChange(row.ShownName, row.CanEditLimitInline ? null : row.LimitHint,
                 () => RunRowActionAsync(row,
                     () => _appLimits.SetAsync(row.ProcessName, downloadBytesPerSec, uploadBytesPerSec, serviceName: null,
                         row.ProcessPath, setActiveUntil, activeUntil),
@@ -1903,7 +1904,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         if (rows.Count == 0 || !CanEditLimits)
             return;
         ShowLimitOutcome(await AppLimitActions.ForEachAsync(
-            rows.Select(row => new AppChange(row.DisplayName, row.InlineHint,
+            rows.Select(row => new AppChange(row.ShownName, row.InlineHint,
                 () => RunRowActionAsync(row,
                     () => _appLimits.BlockAsync(row.ProcessName, row.ProcessPath),
                     outcome =>
@@ -1922,7 +1923,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         if (rows.Count == 0 || !CanEditLimits)
             return;
         ShowLimitOutcome(await AppLimitActions.ForEachAsync(
-            rows.Select(row => new AppChange(row.DisplayName, row.InlineHint,
+            rows.Select(row => new AppChange(row.ShownName, row.InlineHint,
                 () => RunRowActionAsync(row,
                     () => _appLimits.SetSkipPcLimitAsync(row.ProcessName, row.ProcessPath, leaveOut, AskModeEnabled),
                     show: false))).ToList(),
@@ -1939,7 +1940,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         if (rows.Count == 0 || !CanEditLimits)
             return;
         ShowLimitOutcome(await AppLimitActions.ForEachAsync(
-            rows.Select(row => new AppChange(row.DisplayName, row.ProtectedReason,
+            rows.Select(row => new AppChange(row.ShownName, row.ProtectedReason,
                 () => _appLimits.RemoveAsync(row.ProcessName, row.Services, row.ProcessPath))).ToList(),
             "AppLimit_RemovedMany", "AppLimit_RemovedSome"));
     }

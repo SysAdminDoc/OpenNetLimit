@@ -47,7 +47,7 @@ internal sealed class ProcessListOrder
     }
 
     private static int ByName(ProcessViewModel a, ProcessViewModel b) =>
-        string.Compare(a.DisplayName, b.DisplayName, StringComparison.CurrentCultureIgnoreCase);
+        string.Compare(a.ShownName, b.ShownName, StringComparison.CurrentCultureIgnoreCase);
 
     /// <summary>Where a new row goes so the list stays in order: after every row that comes before it.</summary>
     public int PlaceFor(IReadOnlyList<ProcessViewModel> rows, ProcessViewModel row)
