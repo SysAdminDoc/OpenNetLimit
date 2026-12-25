@@ -825,6 +825,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         var previous = _engineStatus;
         _engineStatus = status;
         RulesViewModel.Network = status?.Network;
+        RulesViewModel.IsEnginePaused = IsPaused;
         // What couldn't be saved has been since, from here or from onl.
         if (previous?.Problem?.Kind == ServiceProblemKinds.Change && status is not null
             && status.Problem?.Kind != ServiceProblemKinds.Change)

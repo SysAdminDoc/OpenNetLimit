@@ -187,6 +187,21 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     /// </summary>
     public NetworkState? Network { get; set; }
 
+    private bool _isEnginePaused;
+
+    /// <summary>A paused engine enforces nothing, so the State column says what each rule does once it resumes.</summary>
+    public bool IsEnginePaused
+    {
+        get => _isEnginePaused;
+        set
+        {
+            if (SetField(ref _isEnginePaused, value))
+                OnPropertyChanged(nameof(EnginePausedText));
+        }
+    }
+
+    public string? EnginePausedText => IsEnginePaused ? LocalizationManager.Text("Rules_EnginePaused") : null;
+
     private RuleRow? _selectedRule;
     public RuleRow? SelectedRule
     {
@@ -710,6 +725,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(ToggleLabel));
         OnPropertyChanged(nameof(RuleActionHint));
         OnPropertyChanged(nameof(AlertActionHint));
+        OnPropertyChanged(nameof(EnginePausedText));
     }
 
     private void Rebuild()

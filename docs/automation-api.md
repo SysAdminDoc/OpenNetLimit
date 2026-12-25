@@ -84,7 +84,7 @@ All the processes of a program share its limit, and a used-up data cap's slowdow
 
 Programs that only run other apps never share, whatever `limitEachProcess` says: `dotnet`, `java`, `javaw`, `node`, `python`, `pythonw`, `powershell`, `pwsh` and `msedgewebview2`. Each of their processes gets the limit, the slowdown and a share of the whole-PC limit to itself. To hold all of them to one total, give the rule a connection filter, such as `--protocol Tcp`.
 
-`rules explain --process steam` says which rule decides for a program right now, and why each other one doesn't: it's off, it's waiting for its hours, it's for another network, or another rule covers everything it would. A program that runs from two folders gets an answer for each. Give a full path to ask about one of them, up to 1024 characters. Asking doesn't check who signed a file: the service does that once the program runs, and until then a rule with a publisher says `Not signed by Chat Inc., or not checked yet`.
+`rules explain --process steam` says which rule decides for a program right now, and why each other one doesn't: it's off, it's waiting for its hours, it's for another network, or another rule covers everything it would. A program that runs from two folders gets an answer for each. Give a full path to ask about one of them, up to 1024 characters. While the engine is paused nothing is limited or blocked, and the answer says so first, then which rule would decide once it resumes. Asking doesn't check who signed a file: the service does that once the program runs, and until then a rule with a publisher says `Not signed by Chat Inc., or not checked yet`.
 
 A used-up data cap counts wherever its rule is in the list. One that blocks decides over every other rule on the program. One that slows it down decides when its speed is lower than the first rule's both ways. When it's lower one way only, that rule still decides and the cap holds just that way. The answer says so, as in `Decided by "Daily cap" (limit): At most 10.0 KB/s, data cap used up`. In the API `decidingRule` is the id of the rule with the cap, and its `state` under `rules` is `DataCapBlocks` or `DataCapSlows`. The slowdown is in that rule's `quota.throttleBytesPerSecond`.
 
@@ -287,7 +287,7 @@ While that runs, `onl` on the other PC reaches the service at its default `http:
 | `GET /api/v1/processes` | Local read or keyed remote | Tracked processes |
 | `GET /api/v1/rules` | Local read or keyed remote | List rules |
 | `GET /api/v1/rules/{id}` | Local read or keyed remote | Read one rule |
-| `GET /api/v1/rules/explain?process=steam` | Local read or keyed remote | Which rule decides for a program, and why each other one does not apply |
+| `GET /api/v1/rules/explain?process=steam` | Local read or keyed remote | Which rule decides for a program, and why each other one does not apply. `isEnginePaused` is `true` while the engine is paused, when no rule is enforced |
 | `POST /api/v1/rules` | Key required | Add a rule |
 | `PUT /api/v1/rules/{id}` | Key required | Update a rule |
 | `DELETE /api/v1/rules/{id}` | Key required | Remove a rule |

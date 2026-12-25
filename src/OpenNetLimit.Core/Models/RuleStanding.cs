@@ -57,13 +57,15 @@ public sealed record RuleStanding(
 /// <paramref name="Rules"/> names: the first one that covers all of it, or the one whose used-up
 /// data cap blocks it or holds it lower both ways. Null when no rule covers all of it.
 /// </param>
+/// <param name="IsEnginePaused">The engine is paused, so nothing in <paramref name="Rules"/> is enforced until it resumes.</param>
 public sealed record RuleExplanation(
     string ProcessName,
     string? ProcessPath,
     IReadOnlyList<string>? Services,
     bool IsProtected,
     Guid? DecidingRule,
-    IReadOnlyList<RuleStanding> Rules);
+    IReadOnlyList<RuleStanding> Rules,
+    bool IsEnginePaused = false);
 
 /// <summary>Works out which rules are in force. The rules come in the order the service tries them.</summary>
 public static class RuleStandings

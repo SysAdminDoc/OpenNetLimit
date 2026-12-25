@@ -41,6 +41,9 @@ internal static class ProgramRules
             .DistinctBy(p => (p.ProcessPath?.ToUpperInvariant(), string.Join('\n', p.Services ?? []), p.IsProtected))
             .Select(p => RuleStandings.Explain(rules, now, p.ProcessName, p.ProcessPath, p.Services, p.IsProtected, engine.PublisherResolver))
             .ToList();
-        return running.Count > 0 ? running : [RuleStandings.Explain(rules, now, name, path, publisherResolver: PublisherIfChecked)];
+        if (running.Count == 0)
+            running.Add(RuleStandings.Explain(rules, now, name, path, publisherResolver: PublisherIfChecked));
+        bool paused = controlPlane.DiagnosticProvider?.Invoke().Paused == true;
+        return [.. running.Select(answer => answer with { IsEnginePaused = paused })];
     }
 }

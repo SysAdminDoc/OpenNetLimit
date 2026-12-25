@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenNetLimit.CLI;
+using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.Engine.Monitoring;
 using OpenNetLimit.Engine.Rules;
@@ -418,6 +419,36 @@ public sealed class RuleStandingTests
                 "  2 rules are for other programs"
             },
             newCopy.TrimEnd().Split(Environment.NewLine));
+    }
+
+    [Fact]
+    public async Task WhileTheEngineIsPaused_NothingIsLimited_AndTheRuleThatWouldDecideIsStillNamed()
+    {
+        var monitor = new TrafficMonitor();
+        var rules = new RuleEngine();
+        rules.AddRule(Limit(name: "Browsers"));
+        var status = new DiagnosticInfo { Paused = true };
+        var controlPlane = new ControlPlaneState { DiagnosticProvider = () => status };
+        var server = new PipeServer(monitor, rules, new BandwidthAlertTracker(monitor), controlPlane,
+            new RestApiRouterTests.StubVerifier(), new RestApiRouterTests.StubGeoIpResolver(),
+            new PluginManager(new PluginOptions(), NullLogger<PluginManager>.Instance), NullLogger<PipeServer>.Instance);
+        var vm = new MainViewModel();
+
+        var paused = await server.ProcessCommandAsync("EXPLAIN_RULES", "chrome", CancellationToken.None);
+        vm.ApplyEngineStatus(status, announceUnload: false);
+
+        Assert.Contains("\"isEnginePaused\":true", paused);
+        var text = RuleExplanationText.OfReply(paused);
+        Assert.StartsWith("The engine is paused, so nothing is limited or blocked until it resumes.", text);
+        Assert.Contains("  Would be decided by \"Browsers\" (limit)", text);
+        Assert.Equal(LocalizationManager.Text("Rules_EnginePaused"), vm.RulesViewModel.EnginePausedText);
+
+        status = new DiagnosticInfo { Running = true };
+        vm.ApplyEngineStatus(status, announceUnload: false);
+
+        Assert.Contains("  Decided by \"Browsers\" (limit)",
+            RuleExplanationText.OfReply(await server.ProcessCommandAsync("EXPLAIN_RULES", "chrome", CancellationToken.None)));
+        Assert.Null(vm.RulesViewModel.EnginePausedText);
     }
 
     [Fact]

@@ -17,6 +17,8 @@ internal static class RuleExplanationText
     private static string Of(List<RuleExplanation> answers)
     {
         var text = new StringBuilder();
+        if (answers.Any(answer => answer.IsEnginePaused))
+            text.AppendLine("The engine is paused, so nothing is limited or blocked until it resumes.");
         foreach (var answer in answers)
         {
             if (text.Length > 0)
@@ -39,7 +41,7 @@ internal static class RuleExplanationText
 
         var names = answer.Rules.ToDictionary(s => s.Rule.Id, s => NameOf(s.Rule));
         var decides = answer.Rules.FirstOrDefault(s => s.Rule.Id == answer.DecidingRule);
-        text.Append(decides is null ? "  No rule covers all of its traffic" : $"  Decided by {names[decides.Rule.Id]}");
+        text.Append(decides is null ? "  No rule covers all of its traffic" : $"  {(answer.IsEnginePaused ? "Would be decided" : "Decided")} by {names[decides.Rule.Id]}");
         if (decides?.State is RuleState.DataCapBlocks or RuleState.DataCapSlows)
             text.Append($": {StateOf(decides, names)}");
         text.AppendLine();

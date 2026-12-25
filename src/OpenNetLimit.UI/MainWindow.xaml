@@ -963,14 +963,19 @@
                                 </StackPanel>
                             </Grid>
 
-                            <DockPanel Grid.Row="1" x:Name="MissingProgramsRow" Margin="16,0,8,10"
-                                       Visibility="{Binding HasMissingPrograms, Converter={StaticResource BoolToVisibility}}">
-                                <Button DockPanel.Dock="Right" x:Name="RemoveMissingButton" Content="{loc:Loc Rules_RemoveMissing}"
-                                        Style="{StaticResource ToolbarButton}" Click="OnRemoveMissingRules"
-                                        IsEnabled="{Binding CanEdit}" ToolTip="{Binding RemoveMissingHint}"/>
-                                <TextBlock x:Name="MissingProgramsText" Text="{Binding MissingProgramsText}" VerticalAlignment="Center"
-                                           Margin="0,0,12,0" TextTrimming="CharacterEllipsis" loc:TrimmedText.ShowInFullOnHover="True"/>
-                            </DockPanel>
+                            <StackPanel Grid.Row="1">
+                                <TextBlock x:Name="RulesPausedText" Text="{Binding EnginePausedText}" TextWrapping="Wrap" Margin="16,0,16,10"
+                                           Visibility="{Binding IsEnginePaused, Converter={StaticResource BoolToVisibility}}"
+                                           loc:Announce.Text="{Binding EnginePausedText}"/>
+                                <DockPanel x:Name="MissingProgramsRow" Margin="16,0,8,10"
+                                           Visibility="{Binding HasMissingPrograms, Converter={StaticResource BoolToVisibility}}">
+                                    <Button DockPanel.Dock="Right" x:Name="RemoveMissingButton" Content="{loc:Loc Rules_RemoveMissing}"
+                                            Style="{StaticResource ToolbarButton}" Click="OnRemoveMissingRules"
+                                            IsEnabled="{Binding CanEdit}" ToolTip="{Binding RemoveMissingHint}"/>
+                                    <TextBlock x:Name="MissingProgramsText" Text="{Binding MissingProgramsText}" VerticalAlignment="Center"
+                                               Margin="0,0,12,0" TextTrimming="CharacterEllipsis" loc:TrimmedText.ShowInFullOnHover="True"/>
+                                </DockPanel>
+                            </StackPanel>
 
                             <StackPanel Grid.Row="2" x:Name="RulesFilterRow" Orientation="Horizontal" Margin="16,0,8,10"
                                         Visibility="{Binding CanExport, Converter={StaticResource BoolToVisibility}}">
