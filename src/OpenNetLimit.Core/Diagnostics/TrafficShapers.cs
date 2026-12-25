@@ -20,7 +20,7 @@ public static class TrafficShapers
             "turn it off in the SmartByte app, or uninstall SmartByte under Apps in Windows Settings",
             "SmartByte Network Service x64", "RNDBWM"),
         new("Lenovo Vantage",
-            "turn off Network Boost in Lenovo Vantage",
+            "turn off Network Boost in Lenovo Vantage, if your PC has it",
             "LenovoVantageService"),
         new("cFosSpeed",
             "turn off traffic shaping from the cFosSpeed icon by the clock",
