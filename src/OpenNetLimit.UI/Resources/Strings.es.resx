@@ -780,4 +780,7 @@
   <data name="Status_MeteredByUser" xml:space="preserve"><value>{0} cuenta como de uso medido porque tú lo indicaste</value></data>
   <data name="Menu_PinToTop" xml:space="preserve"><value>Fijar arriba</value></data>
   <data name="Row_PinnedHint" xml:space="preserve"><value>Fijada en la parte superior de la lista</value></data>
+  <data name="RuleEditor_PathMatches" xml:space="preserve"><value>Programas en ejecución que coinciden: {0}</value></data>
+  <data name="RuleEditor_PathMatchesMore" xml:space="preserve"><value>Programas en ejecución que coinciden: {0} y {1} más</value></data>
+  <data name="RuleEditor_PathMatchesNone" xml:space="preserve"><value>Ningún programa en ejecución coincide con esta ruta.</value></data>
 </root>

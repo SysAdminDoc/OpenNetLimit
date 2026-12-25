@@ -781,4 +781,7 @@
   <data name="Status_MeteredByUser" xml:space="preserve"><value>「{0}」按流量计费：由你设置</value></data>
   <data name="Menu_PinToTop" xml:space="preserve"><value>置顶</value></data>
   <data name="Row_PinnedHint" xml:space="preserve"><value>已置顶</value></data>
+  <data name="RuleEditor_PathMatches" xml:space="preserve"><value>匹配的正在运行的程序：{0}</value></data>
+  <data name="RuleEditor_PathMatchesMore" xml:space="preserve"><value>匹配的正在运行的程序：{0}，另有 {1} 个</value></data>
+  <data name="RuleEditor_PathMatchesNone" xml:space="preserve"><value>没有正在运行的程序匹配此路径。</value></data>
 </root>

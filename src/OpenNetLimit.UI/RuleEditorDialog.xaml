@@ -52,6 +52,8 @@
                             </Grid>
                         </DockPanel>
                         <TextBlock Text="{loc:Loc RuleEditor_ProgramHint}" Style="{StaticResource RowHint}"/>
+                        <TextBlock x:Name="PathMatchText" Style="{StaticResource RowHint}" Margin="142,-8,0,12"
+                                   AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
                         <DockPanel Style="{StaticResource FormRow}">
                             <TextBlock Text="{loc:Loc RuleEditor_ServiceLabel}" Style="{StaticResource RowLabel}"/>
                             <TextBox x:Name="ServiceBox"

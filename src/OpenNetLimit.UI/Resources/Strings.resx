@@ -780,4 +780,7 @@
   <data name="Status_MeteredByUser" xml:space="preserve"><value>{0} counts as metered because you set it</value></data>
   <data name="Menu_PinToTop" xml:space="preserve"><value>Pin to top</value></data>
   <data name="Row_PinnedHint" xml:space="preserve"><value>Pinned to the top of the list</value></data>
+  <data name="RuleEditor_PathMatches" xml:space="preserve"><value>Running programs it matches: {0}</value></data>
+  <data name="RuleEditor_PathMatchesMore" xml:space="preserve"><value>Running programs it matches: {0} and {1} more</value></data>
+  <data name="RuleEditor_PathMatchesNone" xml:space="preserve"><value>No running program matches this path.</value></data>
 </root>

@@ -339,7 +339,58 @@ public partial class RuleEditorDialog : Window
 
     private void OnChoiceChanged(object sender, RoutedEventArgs e) => UpdateFieldStates();
 
-    private void OnPathTextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) => UpdateWildcardButton();
+    private void OnPathTextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        UpdateWildcardButton();
+        _ = ShowPathMatchesAsync();
+    }
+
+    /// <summary>
+    /// Names the running programs the path matches, or says that none do. It waits for a pause in the
+    /// typing, so half a path isn't looked up and a screen reader doesn't speak up at every letter.
+    /// </summary>
+    private async Task ShowPathMatchesAsync()
+    {
+        var typed = PathBox.Text;
+        var path = typed.Trim().Trim('"').Trim();
+        // A screenshot would otherwise show what this PC runs.
+        if (path.Length == 0 || MarketingCapture.IsEnabled)
+        {
+            PathMatchText.Visibility = Visibility.Collapsed;
+            return;
+        }
+        await Task.Delay(TimeSpan.FromMilliseconds(400));
+        if (PathBox.Text != typed)
+            return;
+        var running = await Task.Run(RunningPrograms.ReadPaths);
+        if (PathBox.Text != typed)
+            return;
+        PathMatchText.Text = PathMatches(path, running);
+        PathMatchText.Visibility = Visibility.Visible;
+        Announce.Now(PathMatchText);
+    }
+
+    private const int MaxPathMatchNames = 8;
+
+    internal static string PathMatches(string path, IEnumerable<string> running)
+    {
+        // The rule itself decides, so svchost, which no path covers, isn't named here either.
+        var rule = new BandwidthRule { ProcessPath = path };
+        var names = running
+            .Select(program => (Path: program, Name: ProcessNames.Normalize(System.IO.Path.GetFileName(program)) ?? string.Empty))
+            .Where(program => rule.MatchesProcessIgnoringPublisher(program.Name, program.Path))
+            .Select(program => program.Name)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+        var listed = string.Join(", ", names.Take(MaxPathMatchNames));
+        return names.Count switch
+        {
+            0 => LocalizationManager.Text("RuleEditor_PathMatchesNone"),
+            <= MaxPathMatchNames => LocalizationManager.Format("RuleEditor_PathMatches", listed),
+            _ => LocalizationManager.Format("RuleEditor_PathMatchesMore", listed, names.Count - MaxPathMatchNames)
+        };
+    }
 
     private void UpdateWildcardButton()
     {

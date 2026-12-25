@@ -358,6 +358,38 @@ public sealed class VersionedPathAndSignerTests
     }
 
     [Fact]
+    public void TheRuleForm_NamesTheRunningProgramsAPathMatches_OrSaysNoneDo()
+    {
+        string[] running =
+        [
+            @"C:\Games\Doom\doom.exe", @"C:\Games\steam.exe", @"D:\Other\steam.exe", @"C:\Windows\System32\svchost.exe"
+        ];
+        Assert.Equal("Running programs it matches: doom, steam", RuleEditorDialog.PathMatches(@"C:\Games\*", running));
+        Assert.Equal("No running program matches this path.", RuleEditorDialog.PathMatches(@"C:\Windows\*", running));
+
+        // The real list of what's running has this test's own program in it.
+        var own = Environment.ProcessPath!;
+        WpfApp.RunAndWait(async () =>
+        {
+            var dialog = new RuleEditorDialog(null, _ => Task.FromResult<string?>(null));
+            try
+            {
+                dialog.PathBox.Text = $"\"{own}\"";
+                while (dialog.PathMatchText.Visibility != System.Windows.Visibility.Visible)
+                    await Task.Delay(50);
+                Assert.Equal($"Running programs it matches: {Path.GetFileNameWithoutExtension(own)}", dialog.PathMatchText.Text);
+
+                dialog.PathBox.Text = string.Empty;
+                Assert.Equal(System.Windows.Visibility.Collapsed, dialog.PathMatchText.Visibility);
+            }
+            finally
+            {
+                dialog.Close();
+            }
+        });
+    }
+
+    [Fact]
     public void AskModeViewModel_UpdatesAskPending_WhenVerifiedPublisherArrivesLater()
     {
         var vm = new AskModeViewModel(_ => Task.FromResult<string?>(null), () => true, () => null);
