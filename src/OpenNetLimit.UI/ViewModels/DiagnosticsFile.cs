@@ -5,8 +5,12 @@ using OpenNetLimit.UI.Services;
 
 namespace OpenNetLimit.UI.ViewModels;
 
-/// <summary>What making a diagnostics file said, for the status bar, and the parts it left out.</summary>
-internal sealed record DiagnosticsOutcome(string Message, bool IsError, IReadOnlyList<string> Warnings);
+/// <summary>
+/// What making a diagnostics file said, for the status bar, the parts it left out, and what to
+/// check on this PC (the cautions <c>onl diagnose</c> prints too).
+/// </summary>
+internal sealed record DiagnosticsOutcome(string Message, bool IsError, IReadOnlyList<string> Warnings,
+    IReadOnlyList<string>? Cautions = null);
 
 /// <summary>
 /// Makes the same diagnostics file as <c>onl diagnose</c>, for people who never open a terminal:
@@ -41,6 +45,8 @@ internal sealed class DiagnosticsFile(
         var saved = result.Warnings.Count == 0
             ? LocalizationManager.Format("Diagnose_Saved", result.OutputPath)
             : LocalizationManager.Format("Diagnose_SavedWithWarnings", result.OutputPath, string.Join(" ", result.Warnings));
+        if (result.Cautions.Count > 0)
+            saved += " " + LocalizationManager.Format("Diagnose_Cautions", string.Join(" ", result.Cautions));
         try
         {
             showFile(result.OutputPath);
@@ -48,8 +54,8 @@ internal sealed class DiagnosticsFile(
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException)
         {
             return new DiagnosticsOutcome($"{saved} {LocalizationManager.Format("Diagnose_CantShow", ex.Message)}",
-                IsError: true, result.Warnings);
+                IsError: true, result.Warnings, result.Cautions);
         }
-        return new DiagnosticsOutcome(saved, IsError: false, result.Warnings);
+        return new DiagnosticsOutcome(saved, IsError: false, result.Warnings, result.Cautions);
     }
 }

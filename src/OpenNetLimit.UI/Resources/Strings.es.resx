@@ -799,4 +799,5 @@
   <data name="Settings_BackupFilter" xml:space="preserve"><value>Copias de seguridad (*.json)|*.json|Todos los archivos (*.*)|*.*</value></data>
   <data name="Setup_Restored" xml:space="preserve"><value>Se restauró {0}. Reglas: {1}, antes {2}. Alertas: {3}, antes {4}. Perfiles: {5}, antes {6}.</value></data>
   <data name="Setup_RestoreUndone" xml:space="preserve"><value>Tu configuración vuelve a estar como antes.</value></data>
+  <data name="Diagnose_Cautions" xml:space="preserve"><value>Revisa esto en tu PC: {0}</value></data>
 </root>

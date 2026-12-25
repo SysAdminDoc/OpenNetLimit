@@ -115,7 +115,7 @@ Some launchers hand their downloads to helper programs with other names, so a li
 
 If an app stays more than 25% over its limit for 10 seconds, its row says **Over its limit** with the speed it's really getting. That's a bug worth reporting. The **Diagnostics file** button at the bottom of the window saves the last 20 times it happened since the service started, with the network adapter the app was using.
 
-If apps are slower than the limits you set, another tool on the PC may be holding them back. Killer's network tool, Dell SmartByte, Lenovo Vantage and cFosSpeed can all do that. `onl status` names the ones running and says where to turn them off.
+If apps are slower than the limits you set, another tool on the PC may be holding them back. Killer's network tool, Dell SmartByte, Lenovo Vantage and cFosSpeed can all do that. `onl status` names the ones running and says where to turn them off, and so does the message after the **Diagnostics file** button saves its file.
 
 Some programs only run other people's apps: .NET (`dotnet`), Java (`java`, `javaw`), Node.js (`node`), Python (`python`, `pythonw`), PowerShell (`powershell`, `pwsh`) and Edge WebView2 (`msedgewebview2`). Two of their processes are usually two apps that have nothing to do with each other, so each one always gets the limit to itself, a data cap's slowdown to itself, and its own share of the whole-PC limit. A 1 MB/s limit on `javaw` holds every Java app to 1 MB/s, not all of them together. That's why **Give each process the whole limit** is always ticked for these programs.
 

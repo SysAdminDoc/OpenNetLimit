@@ -1406,14 +1406,15 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool CanMakeDiagnostics => !_makingDiagnostics;
 
     /// <summary>
-    /// Says where the file went, what it left out, or why it failed. The tooltip has each part left
-    /// out on its own line.
+    /// Says where the file went, what it left out, what to check on this PC, or why it failed. The
+    /// tooltip has each part left out and each thing to check on its own line.
     /// </summary>
     private void ShowDiagnostics(DiagnosticsOutcome outcome) => Notice.Show(new Notice(
         outcome.Message,
         outcome.IsError,
-        outcome.Warnings.Count == 0 ? null
-            : string.Join(Environment.NewLine, new[] { outcome.Message, string.Empty }.Concat(outcome.Warnings)),
+        outcome.Warnings.Count == 0 && outcome.Cautions is not { Count: > 0 } ? null
+            : string.Join(Environment.NewLine,
+                new[] { outcome.Message, string.Empty }.Concat(outcome.Warnings).Concat(outcome.Cautions ?? [])),
         Stays: _makingDiagnostics));
 
     /// <summary>

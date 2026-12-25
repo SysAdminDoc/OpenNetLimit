@@ -46,12 +46,13 @@ public sealed class DiagnosticsFileTests : IDisposable
     /// <summary>A service that's gone: every command goes unanswered.</summary>
     private static Task<string?> NoService(string command) => Task.FromResult<string?>(null);
 
-    private DiagnosticsFile Create(Func<string, Task<string?>> send, Action<string>? showFile = null, string? folder = null) =>
+    private DiagnosticsFile Create(Func<string, Task<string?>> send, Action<string>? showFile = null, string? folder = null,
+        string runningServices = "SERVICE_NAME: Dhcp") =>
         new(send, showFile ?? _shown.Add, folder ?? Folder, dataDir: _tempDir, sources: new DiagnoseSources
         {
             QueryService = (name, _) => Task.FromResult($"SERVICE_NAME: {name} STATE: RUNNING"),
             QueryServiceConfig = (name, _) => Task.FromResult($"SERVICE_NAME: {name}"),
-            RunningServices = _ => Task.FromResult("SERVICE_NAME: Dhcp"),
+            RunningServices = _ => Task.FromResult(runningServices),
             ServiceEvents = _ => Task.FromResult(string.Empty),
             DriverBlocks = _ => Task.FromResult<IReadOnlyList<DriverBlockEvent>>([]),
             WindowsBuild = _ => Task.FromResult("26100.1"),
@@ -74,6 +75,17 @@ public sealed class DiagnosticsFileTests : IDisposable
         Assert.Equal([file], _shown);
         Assert.False(outcome.IsError);
         Assert.Equal(Saved(file, outcome), outcome.Message);
+    }
+
+    [Fact]
+    public async Task WhatToCheckOnThePc_IsSaidAsTheCliSaysIt()
+    {
+        var outcome = await Create(Service, runningServices: "SERVICE_NAME: Dhcp\nSERVICE_NAME: KNDBWM").CreateAsync();
+
+        var file = Assert.Single(Directory.GetFiles(Folder, "*.zip"));
+        var caution = Assert.Single(outcome.Cautions!);
+        Assert.Contains("Killer", caution, StringComparison.Ordinal);
+        Assert.Equal($"{Saved(file, outcome)} {LocalizationManager.Format("Diagnose_Cautions", caution)}", outcome.Message);
     }
 
     [Fact]

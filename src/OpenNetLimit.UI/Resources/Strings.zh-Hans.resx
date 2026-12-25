@@ -800,4 +800,5 @@
   <data name="Settings_BackupFilter" xml:space="preserve"><value>备份文件 (*.json)|*.json|所有文件 (*.*)|*.*</value></data>
   <data name="Setup_Restored" xml:space="preserve"><value>已恢复 {0}。规则：{1}（之前 {2}）。告警：{3}（之前 {4}）。配置文件：{5}（之前 {6}）。</value></data>
   <data name="Setup_RestoreUndone" xml:space="preserve"><value>设置已恢复到之前的状态。</value></data>
+  <data name="Diagnose_Cautions" xml:space="preserve"><value>请检查此电脑上的情况：{0}</value></data>
 </root>
