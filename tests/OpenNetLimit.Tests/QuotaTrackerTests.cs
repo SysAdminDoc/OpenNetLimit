@@ -437,7 +437,7 @@ public class QuotaTrackerTests
         public Action? OnNextList;
 
         public void RecordBytes(uint processId, string processName, int byteCount, bool isUpload, string? processPath = null,
-            DateTime? namedAt = null, long? namedAtTickMs = null, TrafficScope scope = TrafficScope.Internet) =>
+            DateTime? namedAt = null, long? namedAtTickMs = null, TrafficScope scope = TrafficScope.Internet, bool repeated = false) =>
             throw new NotSupportedException();
         public ProcessTrafficInfo? GetProcessInfo(uint processId) => null;
         public IReadOnlyList<ProcessTrafficInfo> GetAllProcesses()

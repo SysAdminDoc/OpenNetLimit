@@ -315,6 +315,32 @@ public class TrafficStatsDbTests : IDisposable
     }
 
     [Fact]
+    public void WhatWentThroughAVpn_IsInTheTotalOfAllAppsOnce_AndInEachAppsRowInFull()
+    {
+        var usage = new TrafficUsageDelta
+        {
+            Processes =
+            [
+                new ProcessUsageDelta(1, "chrome", 1000, 100, RepeatedBytesReceived: 1000, RepeatedBytesSent: 100),
+                new ProcessUsageDelta(2, "vpn", 1050, 105),
+                new ProcessUsageDelta(3, "robocopy", 40, 4, LocalBytesReceived: 40, LocalBytesSent: 4)
+            ]
+        };
+        _db.RecordUsage(usage);
+        _db.RecordUsage(usage);
+
+        foreach (var all in new[] { Assert.Single(_db.GetHourlyStats(null, 1)), Assert.Single(_db.GetDailyStats(null, 1)) })
+        {
+            Assert.Equal((2180, 218), (all.BytesReceived, all.BytesSent));
+            Assert.Equal((2100, 210, 80, 8),
+                (all.InternetBytesReceived, all.InternetBytesSent, all.LocalBytesReceived, all.LocalBytesSent));
+        }
+        Assert.Equal([("vpn", 2100), ("chrome", 2000), ("robocopy", 80)],
+            _db.GetTopProcesses(days: 1).Select(app => (app.ProcessName, app.TotalBytesReceived)));
+        Assert.Equal(2000, Assert.Single(_db.GetHourlyStats("chrome", 1)).BytesReceived);
+    }
+
+    [Fact]
     public void GetTopProcesses_OrdersByTotalBytes()
     {
         _db.RecordUsage(Usage(("chrome", 100, 50)));

@@ -24,10 +24,17 @@ public sealed class TrafficUsageDelta
 
 /// <param name="LocalBytesReceived">The part of <paramref name="BytesReceived"/> that came from the local network.</param>
 /// <param name="LocalBytesSent">The part of <paramref name="BytesSent"/> that went to the local network.</param>
+/// <param name="RepeatedBytesReceived">
+/// The part of <paramref name="BytesReceived"/> that counts for the PC elsewhere
+/// (<see cref="ProcessTrafficInfo.RepeatedBytesReceived"/>). None of it is in the local part.
+/// </param>
+/// <param name="RepeatedBytesSent"><paramref name="RepeatedBytesReceived"/> for uploads.</param>
 public sealed record ProcessUsageDelta(
     uint ProcessId,
     string ProcessName,
     long BytesReceived,
     long BytesSent,
     long LocalBytesReceived = 0,
-    long LocalBytesSent = 0);
+    long LocalBytesSent = 0,
+    long RepeatedBytesReceived = 0,
+    long RepeatedBytesSent = 0);

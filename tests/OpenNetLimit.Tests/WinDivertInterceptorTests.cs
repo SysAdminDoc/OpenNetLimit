@@ -610,6 +610,44 @@ public class WinDivertInterceptorTests
     }
 
     [Fact]
+    public void WhatGoesThroughAVpn_CountsOnceForThePc_AndInFullForTheAppAndTheVpn()
+    {
+        var inTunnel = IPAddress.Parse("10.8.0.2");
+        var office = IPAddress.Parse("10.20.0.5");
+        var vpnServer = IPAddress.Parse("198.51.100.20");
+        var flows = new FlowTracker();
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Tcp, inTunnel, 50123, Server, 443), 4242, "chrome", null);
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Tcp, inTunnel, 50124, office, 445), 4242, "chrome", null);
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Udp, Pc, 51820, vpnServer, 51820), 5353, "vpn", null);
+        var adapters = new TunnelAdapters(() => [new(5, 6, "Ethernet"), new(70, 53, "WireGuard Tunnel")], () => 0, work => work());
+        adapters.SideOf(5);
+        using var monitor = new TrafficMonitor(TimeSpan.FromSeconds(1), null, sampleOnTimer: false, tickMs: () => 0);
+        using var interceptor = new WinDivertInterceptor(flows, new ProcessRateLimiter(), new RuleEngine(), monitor,
+            new DriverPreflightTests.FakeDriverService(), new FakeServiceHosts(), adapters);
+        WinDivertAddress ReceivedOn(uint adapter)
+        {
+            var address = Network(outbound: false);
+            address.Network.IfIdx = adapter;
+            return address;
+        }
+
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4Tcp(Server, 443, inTunnel, 50123, 1000), ReceivedOn(70)));
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4Tcp(office, 445, inTunnel, 50124, 200), ReceivedOn(70)));
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4Udp(vpnServer, 51820, Pc, 51820, new byte[1300]), ReceivedOn(5)));
+        monitor.SampleRates();
+
+        var snapshot = monitor.TakeSnapshot();
+        Assert.Equal([("chrome", 1200, 1200), ("vpn", 1300, 1300)], snapshot.Processes.OrderBy(p => p.ProcessName)
+            .Select(p => (p.ProcessName, p.CurrentDownloadBytesPerSecond, p.TotalBytesReceived)));
+        Assert.Equal((1300, 1300), (snapshot.TotalDownloadBytesPerSecond, snapshot.InternetDownloadBytesPerSecond));
+        var usage = monitor.TakeUsage();
+        Assert.Equal((1300, 0), (usage.TotalBytesReceived, usage.Processes.Sum(p => p.LocalBytesReceived)));
+        // A cap on a local-only rule still counts what that rule covers.
+        var app = Assert.Single(monitor.GetUsageTotals(), p => p.ProcessName == "chrome");
+        Assert.Equal((0, 200), (app.LocalBytesReceived, app.RepeatedLocalBytes));
+    }
+
+    [Fact]
     public void APacketNoProgramOwns_LeavesLookupsAcksAndTheLocalNetworkFree()
     {
         using var monitor = NewMonitor();

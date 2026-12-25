@@ -433,7 +433,7 @@ public sealed class PeriodicMaintenanceRunnerTests : IDisposable
         }
 
         public void RecordBytes(uint processId, string processName, int byteCount, bool isUpload, string? processPath = null,
-            DateTime? namedAt = null, long? namedAtTickMs = null, TrafficScope scope = TrafficScope.Internet)
+            DateTime? namedAt = null, long? namedAtTickMs = null, TrafficScope scope = TrafficScope.Internet, bool repeated = false)
         {
         }
 

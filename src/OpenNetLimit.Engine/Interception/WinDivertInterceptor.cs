@@ -1022,9 +1022,10 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             tcp?.Saw(segment, addr);
         // What the whole-PC limit would count, so the highest speed is in the limit's own terms.
         var scope = PcLimitScope.ScopeOf(remoteAddr, addr.Loopback, side == TunnelAdapters.Side.PastALink);
-        bool isInternet = payloadLength > 0 && side != TunnelAdapters.Side.CountedOnItsCarrier && !carriesAWindowsVpn
-            && scope == TrafficScope.Internet;
-        var traffic = new PacketTraffic(payloadLength, connection, scope, isInternet);
+        // A VPN's traffic crosses twice, and the PC's totals count the side the whole-PC limit does.
+        bool repeated = side == TunnelAdapters.Side.CountedOnItsCarrier || carriesAWindowsVpn;
+        bool isInternet = payloadLength > 0 && !repeated && scope == TrafficScope.Internet;
+        var traffic = new PacketTraffic(payloadLength, connection, scope, isInternet, repeated);
         if (Apply(fate, line, packet, addr, delay, _scheduler, payloadLength > 0 || closesFlow, traffic))
         {
             Count(connection, traffic, isOutbound);
@@ -1056,7 +1057,8 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         else
             entry.AddBytesReceived(traffic.Bytes);
         _trafficMonitor.RecordBytes(connection.ProcessId, connection.ProcessName, traffic.Bytes, isOutbound,
-            connection.ProcessPath, connection.IdentifiedAt, FlowTracker.IdentifiedAtTickMs(connection), traffic.Scope);
+            connection.ProcessPath, connection.IdentifiedAt, FlowTracker.IdentifiedAtTickMs(connection), traffic.Scope,
+            traffic.Repeated);
         if (traffic.IsInternet)
             _trafficMonitor.RecordInternetBytes(traffic.Bytes, isOutbound);
     }

@@ -17,8 +17,13 @@ public interface ITrafficMonitor
     /// <see cref="TrafficScope.All"/> is traffic that never left the PC: it shows in the speed and
     /// counts in no total, history or data cap.
     /// </param>
+    /// <param name="repeated">
+    /// The same bytes cross the network a second time, inside a VPN's tunnel or as its encrypted
+    /// side, and count for the PC there. Here they count for the process alone.
+    /// </param>
     void RecordBytes(uint processId, string processName, int byteCount, bool isUpload, string? processPath = null,
-        DateTime? namedAt = null, long? namedAtTickMs = null, TrafficScope scope = TrafficScope.Internet);
+        DateTime? namedAt = null, long? namedAtTickMs = null, TrafficScope scope = TrafficScope.Internet,
+        bool repeated = false);
 
     /// <summary>Counts bytes that crossed the internet line, whichever program they belong to, for the highest speed seen.</summary>
     void RecordInternetBytes(int byteCount, bool isUpload) { }

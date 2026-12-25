@@ -18,8 +18,8 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     private readonly IProcessFamilies? _families;
     private readonly double _intervalSeconds;
     private readonly object _usageLock = new();
-    private readonly Dictionary<ProcessTrafficInfo, (long Received, long Sent, long LocalReceived, long LocalSent)> _usageMarks =
-        new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<ProcessTrafficInfo, (long Received, long Sent, long LocalReceived, long LocalSent,
+        long RepeatedReceived, long RepeatedSent)> _usageMarks = new(ReferenceEqualityComparer.Instance);
 
     private readonly HoldProcess? _holdProcess;
     private readonly IFlowTracker? _flows;
@@ -130,14 +130,17 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     }
 
     public void RecordBytes(uint processId, string processName, int byteCount, bool isUpload, string? processPath = null,
-        DateTime? namedAt = null, long? namedAtTickMs = null, TrafficScope scope = TrafficScope.Internet)
+        DateTime? namedAt = null, long? namedAtTickMs = null, TrafficScope scope = TrafficScope.Internet,
+        bool repeated = false)
     {
         var counter = _counters.GetOrAdd(processId, _ => new TrafficCounter());
         if (isUpload)
             Interlocked.Add(ref counter.UploadBytes, byteCount);
         else
             Interlocked.Add(ref counter.DownloadBytes, byteCount);
-        if (scope == TrafficScope.Internet)
+        if (repeated)
+            Interlocked.Add(ref isUpload ? ref counter.RepeatedUploadBytes : ref counter.RepeatedDownloadBytes, byteCount);
+        else if (scope == TrafficScope.Internet)
             Interlocked.Add(ref isUpload ? ref counter.InternetUploadBytes : ref counter.InternetDownloadBytes, byteCount);
         // The speed is all that shows what one program on the PC sends another.
         if (scope == TrafficScope.All)
@@ -171,9 +174,9 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         // instance.
         int local = scope == TrafficScope.Local ? byteCount : 0;
         if (isUpload)
-            info.AddBytesSent(byteCount, local);
+            info.AddBytesSent(byteCount, local, repeated);
         else
-            info.AddBytesReceived(byteCount, local);
+            info.AddBytesReceived(byteCount, local, repeated);
 
         if (!string.IsNullOrWhiteSpace(processPath))
             info.ProcessPath = processPath;
@@ -310,7 +313,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         bool isNew = _tickMs() - info.FirstSeenAtTickMs < 2 * (long)TimeSpan.FromSeconds(_intervalSeconds).TotalMilliseconds;
         bool countsAll = head is null || (info.Head is null && isNew);
         info.BytesBeforeHead = countsAll ? 0 : info.TotalBytesReceived + info.TotalBytesSent;
-        info.LocalBytesBeforeHead = countsAll ? 0 : info.LocalBytesReceived + info.LocalBytesSent;
+        info.LocalBytesBeforeHead = countsAll ? 0 : info.LocalBytesReceived + info.LocalBytesSent + info.RepeatedLocalBytes;
         info.Head = head;
         info.StartedBy = head?.Name;
     }
@@ -373,11 +376,14 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
                 {
                     down = (long)Math.Round(Interlocked.Exchange(ref counter.DownloadBytes, 0) / seconds);
                     up = (long)Math.Round(Interlocked.Exchange(ref counter.UploadBytes, 0) / seconds);
-                    // Never past the whole: a packet can be counted between the two reads.
-                    counter.InternetDownloadRate = Math.Min(down,
-                        (long)Math.Round(Interlocked.Exchange(ref counter.InternetDownloadBytes, 0) / seconds));
-                    counter.InternetUploadRate = Math.Min(up,
-                        (long)Math.Round(Interlocked.Exchange(ref counter.InternetUploadBytes, 0) / seconds));
+                    counter.InternetDownloadRate =
+                        (long)Math.Round(Interlocked.Exchange(ref counter.InternetDownloadBytes, 0) / seconds);
+                    counter.InternetUploadRate =
+                        (long)Math.Round(Interlocked.Exchange(ref counter.InternetUploadBytes, 0) / seconds);
+                    counter.RepeatedDownloadRate =
+                        (long)Math.Round(Interlocked.Exchange(ref counter.RepeatedDownloadBytes, 0) / seconds);
+                    counter.RepeatedUploadRate =
+                        (long)Math.Round(Interlocked.Exchange(ref counter.RepeatedUploadBytes, 0) / seconds);
                 }
                 ReadHead(info);
                 if (HasExited(pid, info))
@@ -647,6 +653,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
                 total.AddBytesSent(info.TotalBytesSent, info.LocalBytesSent);
                 total.BytesBeforeHead += info.BytesBeforeHead;
                 total.LocalBytesBeforeHead += info.LocalBytesBeforeHead;
+                total.RepeatedLocalBytes += info.RepeatedLocalBytes;
                 total.LastActivityAt = info.LastActivityAt;
                 return true;
             });
@@ -670,14 +677,17 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         {
             long down = info.CurrentDownloadBytesPerSecond;
             long up = info.CurrentUploadBytesPerSecond;
-            totalDown += down;
-            totalUp += up;
+            processes.Add(Copy(info, down, up));
             if (_counters.TryGetValue(pid, out var counter))
             {
+                // Never past the whole: a packet can be counted, or a window closed, between two reads.
+                down -= Math.Min(down, Volatile.Read(ref counter.RepeatedDownloadRate));
+                up -= Math.Min(up, Volatile.Read(ref counter.RepeatedUploadRate));
                 internetDown += Math.Min(down, Volatile.Read(ref counter.InternetDownloadRate));
                 internetUp += Math.Min(up, Volatile.Read(ref counter.InternetUploadRate));
             }
-            processes.Add(Copy(info, down, up));
+            totalDown += down;
+            totalUp += up;
         }
 
         return new TrafficSnapshot
@@ -722,10 +732,14 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
                 // Read after the totals, so a packet counted in between waits for the next take.
                 long localDown = Math.Min(down, info.LocalBytesReceived - mark.LocalReceived);
                 long localUp = Math.Min(up, info.LocalBytesSent - mark.LocalSent);
-                _usageMarks[info] = (received, sent, mark.LocalReceived + localDown, mark.LocalSent + localUp);
-                totalDown += down;
-                totalUp += up;
-                processes.Add(new ProcessUsageDelta(info.ProcessId, info.ProcessName, down, up, localDown, localUp));
+                long repeatedDown = Math.Min(down - localDown, info.RepeatedBytesReceived - mark.RepeatedReceived);
+                long repeatedUp = Math.Min(up - localUp, info.RepeatedBytesSent - mark.RepeatedSent);
+                _usageMarks[info] = (received, sent, mark.LocalReceived + localDown, mark.LocalSent + localUp,
+                    mark.RepeatedReceived + repeatedDown, mark.RepeatedSent + repeatedUp);
+                totalDown += down - repeatedDown;
+                totalUp += up - repeatedUp;
+                processes.Add(new ProcessUsageDelta(info.ProcessId, info.ProcessName, down, up, localDown, localUp,
+                    repeatedDown, repeatedUp));
             }
 
             foreach (var info in _usageMarks.Keys.Where(info => !seen.Contains(info)).ToList())
@@ -805,5 +819,11 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         public long InternetUploadBytes;
         public long InternetDownloadRate;
         public long InternetUploadRate;
+
+        /// <summary>The part that counts for the PC elsewhere, on a VPN's other side. It's not in the internet's.</summary>
+        public long RepeatedDownloadBytes;
+        public long RepeatedUploadBytes;
+        public long RepeatedDownloadRate;
+        public long RepeatedUploadRate;
     }
 }

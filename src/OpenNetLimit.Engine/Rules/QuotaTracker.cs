@@ -480,7 +480,8 @@ public class QuotaTracker
             });
 
         static long AllOf(ProcessTrafficInfo p) => p.TotalBytesReceived + p.TotalBytesSent - p.BytesBeforeHead;
-        static long LocalOf(ProcessTrafficInfo p) => p.LocalBytesReceived + p.LocalBytesSent - p.LocalBytesBeforeHead;
+        static long LocalOf(ProcessTrafficInfo p) =>
+            p.LocalBytesReceived + p.LocalBytesSent + p.RepeatedLocalBytes - p.LocalBytesBeforeHead;
     }
 
     /// <summary>Who signed the program, or who last had when its file can't be checked now.</summary>

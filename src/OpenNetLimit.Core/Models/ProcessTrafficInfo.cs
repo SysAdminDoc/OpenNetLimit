@@ -88,20 +88,57 @@ public class ProcessTrafficInfo
         init => _localBytesSent = value;
     }
 
-    /// <summary>Counts bytes, <paramref name="local"/> of them from the local network.</summary>
-    public void AddBytesReceived(long count, long local = 0)
+    private long _repeatedBytesReceived;
+
+    /// <summary>
+    /// The part of <see cref="TotalBytesReceived"/> that crossed the network a second time, inside a
+    /// VPN's tunnel or as its encrypted side, and counts for the PC there. The PC's total leaves it out.
+    /// </summary>
+    [JsonIgnore]
+    public long RepeatedBytesReceived => Volatile.Read(ref _repeatedBytesReceived);
+
+    private long _repeatedBytesSent;
+
+    /// <summary><see cref="RepeatedBytesReceived"/> for uploads.</summary>
+    [JsonIgnore]
+    public long RepeatedBytesSent => Volatile.Read(ref _repeatedBytesSent);
+
+    private long _repeatedLocalBytes;
+
+    /// <summary>
+    /// The repeated bytes, both ways, whose far end has a local address, a company's server inside
+    /// the tunnel for one. Rules take that for the local network. None of it is in
+    /// <see cref="LocalBytesReceived"/> and <see cref="LocalBytesSent"/>, since it went where the
+    /// tunnel goes.
+    /// </summary>
+    [JsonIgnore]
+    public long RepeatedLocalBytes
     {
-        Interlocked.Add(ref _totalBytesReceived, count);
-        if (local != 0)
-            Interlocked.Add(ref _localBytesReceived, local);
+        get => Volatile.Read(ref _repeatedLocalBytes);
+        set => Volatile.Write(ref _repeatedLocalBytes, value);
     }
 
-    /// <summary>Counts bytes, <paramref name="local"/> of them to the local network.</summary>
-    public void AddBytesSent(long count, long local = 0)
+    /// <summary>
+    /// Counts bytes, <paramref name="local"/> of them from the local network. <paramref name="repeated"/>
+    /// says they count for the PC elsewhere (<see cref="RepeatedBytesReceived"/>).
+    /// </summary>
+    public void AddBytesReceived(long count, long local = 0, bool repeated = false)
+    {
+        Interlocked.Add(ref _totalBytesReceived, count);
+        if (repeated)
+            Interlocked.Add(ref _repeatedBytesReceived, count);
+        if (local != 0)
+            Interlocked.Add(ref repeated ? ref _repeatedLocalBytes : ref _localBytesReceived, local);
+    }
+
+    /// <summary><see cref="AddBytesReceived"/> for uploads.</summary>
+    public void AddBytesSent(long count, long local = 0, bool repeated = false)
     {
         Interlocked.Add(ref _totalBytesSent, count);
+        if (repeated)
+            Interlocked.Add(ref _repeatedBytesSent, count);
         if (local != 0)
-            Interlocked.Add(ref _localBytesSent, local);
+            Interlocked.Add(ref repeated ? ref _repeatedLocalBytes : ref _localBytesSent, local);
     }
 
     public long? DownloadLimitBytesPerSecond { get; set; }

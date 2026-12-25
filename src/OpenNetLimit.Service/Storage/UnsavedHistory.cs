@@ -35,7 +35,8 @@ internal sealed class UnsavedHistory(int maxRows = UnsavedHistory.DefaultMaxRows
             {
                 apps[app.ProcessName] = new ProcessUsageDelta(0, app.ProcessName,
                     kept.BytesReceived + app.BytesReceived, kept.BytesSent + app.BytesSent,
-                    kept.LocalBytesReceived + app.LocalBytesReceived, kept.LocalBytesSent + app.LocalBytesSent);
+                    kept.LocalBytesReceived + app.LocalBytesReceived, kept.LocalBytesSent + app.LocalBytesSent,
+                    kept.RepeatedBytesReceived + app.RepeatedBytesReceived, kept.RepeatedBytesSent + app.RepeatedBytesSent);
                 continue;
             }
             if (Rows >= maxRows && !DropOldestHourExcept(hour))
@@ -55,8 +56,8 @@ internal sealed class UnsavedHistory(int maxRows = UnsavedHistory.DefaultMaxRows
     {
         Timestamp = hour.Key,
         Processes = [.. hour.Value.Values],
-        TotalBytesReceived = hour.Value.Values.Sum(app => app.BytesReceived),
-        TotalBytesSent = hour.Value.Values.Sum(app => app.BytesSent)
+        TotalBytesReceived = hour.Value.Values.Sum(app => app.BytesReceived - app.RepeatedBytesReceived),
+        TotalBytesSent = hour.Value.Values.Sum(app => app.BytesSent - app.RepeatedBytesSent)
     });
 
     /// <summary>Forgets what's kept once it's written. <see cref="DroppedHours"/> stays, since those never will be.</summary>
