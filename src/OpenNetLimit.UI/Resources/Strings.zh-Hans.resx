@@ -714,4 +714,5 @@
   <data name="Ask_MeteredTurnedOn" xml:space="preserve"><value>连接按流量计费时，询问模式会自动开启。</value></data>
   <data name="Ask_MeteredTurnedOff" xml:space="preserve"><value>询问模式不会再自动开启。</value></data>
   <data name="Ask_OnForMetered" xml:space="preserve"><value>询问模式已开启：当前连接按流量计费</value></data>
+  <data name="RuleEditor_EachProcessAlways" xml:space="preserve"><value>该程序用来运行其他应用，因此它的每个进程始终单独享有全部限速额度。</value></data>
 </root>

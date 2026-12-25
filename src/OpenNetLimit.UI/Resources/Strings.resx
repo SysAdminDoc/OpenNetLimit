@@ -713,4 +713,5 @@
   <data name="Ask_MeteredTurnedOn" xml:space="preserve"><value>Ask mode will come on by itself on metered connections.</value></data>
   <data name="Ask_MeteredTurnedOff" xml:space="preserve"><value>Ask mode won't come on by itself anymore.</value></data>
   <data name="Ask_OnForMetered" xml:space="preserve"><value>Ask mode is on: metered connection</value></data>
+  <data name="RuleEditor_EachProcessAlways" xml:space="preserve"><value>This program runs other apps, so each of its processes always gets the whole limit.</value></data>
 </root>

@@ -28,6 +28,9 @@ public partial class RuleEditorDialog : Window
     private readonly NetworkState? _currentNetwork;
     private readonly RateDisplayUnit _rateUnit;
 
+    /// <summary>The "each process" box as the user left it, while the program holds it ticked. Null otherwise.</summary>
+    private bool? _eachProcessChoice;
+
     /// <param name="currentNetwork">The network the service last said the PC is on, for "Add current network".</param>
     /// <param name="availableProfiles">Named rule profiles configured on the service.</param>
     /// <param name="countriesWork">False when the service said it can't look countries up, so a rule on one matches nothing.</param>
@@ -136,6 +139,7 @@ public partial class RuleEditorDialog : Window
         Show(QuotaExpander, RuleSections.DataCap(draft, LabelOf(PeriodCombo)));
         Show(ConnectionFiltersExpander, RuleSections.Connections(draft));
         Show(OrganizeExpander, RuleSections.Organize(draft, draft.ProfileName.Length == 0 ? null : LabelOf(ProfileCombo)));
+        ShowEachProcess(draft.AlwaysEachProcess);
 
         static string LabelOf(WpfComboBox combo) => (combo.SelectedItem as WpfComboBoxItem)?.Content as string ?? string.Empty;
         static void Show(WpfExpander section, string summary)
@@ -143,6 +147,23 @@ public partial class RuleEditorDialog : Window
             section.Tag = summary;
             AutomationProperties.SetHelpText(section, summary);
         }
+    }
+
+    /// <summary>
+    /// Holds the "each process" box ticked for a program that runs other apps, and says why. The
+    /// rule keeps what the user chose, so the box goes back to it with another program.
+    /// </summary>
+    private void ShowEachProcess(bool always)
+    {
+        if (always == _eachProcessChoice.HasValue)
+            return;
+        var choice = _eachProcessChoice ?? EachProcessCheck.IsChecked == true;
+        _eachProcessChoice = always ? choice : null;
+        EachProcessCheck.IsChecked = always || choice;
+        EachProcessCheck.IsEnabled = !always;
+        EachProcessAlwaysText.Visibility = always ? Visibility.Visible : Visibility.Collapsed;
+        if (always && IsLoaded)
+            Announce.Now(EachProcessAlwaysText);
     }
 
     /// <summary>"= ↓ 67.1 Mbps  ↑ 8.4 Mbps" under the boxes, and no "KB/s" beside a speed that says its own unit.</summary>
@@ -283,7 +304,7 @@ public partial class RuleEditorDialog : Window
             RateUnit = _rateUnit,
             DownloadKbps = DownloadBox.Text,
             UploadKbps = UploadBox.Text,
-            LimitEachProcess = EachProcessCheck.IsChecked == true,
+            LimitEachProcess = _eachProcessChoice ?? EachProcessCheck.IsChecked == true,
             ScheduleStart = StartBox.Text,
             ScheduleEnd = EndBox.Text,
             Duration = EditorChoices.Selected(DurationCombo, RuleDurationPreset.Forever),

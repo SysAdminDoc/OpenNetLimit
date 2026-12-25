@@ -84,6 +84,17 @@ public sealed class RuleDraft
 
     /// <summary>Every process of the program gets the speeds to itself instead of sharing them.</summary>
     public bool LimitEachProcess { get; set; }
+
+    /// <summary>
+    /// The program runs other apps (<see cref="HostPrograms"/>), so each of its processes gets the
+    /// speeds to itself whatever <see cref="LimitEachProcess"/> says. A connection filter makes one
+    /// limit for everything the rule matches, so not with one.
+    /// </summary>
+    internal bool AlwaysEachProcess =>
+        HostPrograms.Contains(ProcessName, ProcessPath.Trim().Trim('"').Trim() is { Length: > 0 } path ? path : null)
+        && TrafficScope == TrafficScope.All
+        && new[] { RemoteAddressFilter, RemotePortFilter, ProtocolFilter, DnsDomainFilter, CountryFilter }.All(string.IsNullOrWhiteSpace);
+
     public string ScheduleStart { get; set; } = string.Empty;
     public string ScheduleEnd { get; set; } = string.Empty;
 

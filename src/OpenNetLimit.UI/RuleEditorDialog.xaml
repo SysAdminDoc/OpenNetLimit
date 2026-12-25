@@ -98,6 +98,8 @@
                                       Content="{loc:Loc RuleEditor_EachProcess}"
                                       ToolTip="{loc:Loc RuleEditor_EachProcessHint}"
                                       AutomationProperties.HelpText="{loc:Loc RuleEditor_EachProcessHint}"/>
+                            <TextBlock x:Name="EachProcessAlwaysText" Text="{loc:Loc RuleEditor_EachProcessAlways}" Style="{StaticResource RowHint}"
+                                       AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
                         </StackPanel>
                         <CheckBox x:Name="SkipPcLimitCheck" Margin="142,0,0,10" HorizontalAlignment="Left"
                                   Content="{loc:Loc Menu_LeaveOutOfPcLimit}"

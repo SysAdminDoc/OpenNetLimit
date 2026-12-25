@@ -99,6 +99,37 @@ public sealed class NetworkRuleUiTests
     });
 
     [Fact]
+    public void TheEditorWindow_HoldsTheEachProcessBoxTickedForAProgramThatRunsOtherApps() => WpfApp.Run(() =>
+    {
+        BandwidthRule? saved = null;
+        var rule = new BandwidthRule { ProcessName = "java", DownloadBytesPerSecond = 65_536 };
+        var editor = new RuleEditorDialog(rule, edited =>
+        {
+            saved = edited;
+            return Task.FromResult<string?>(null);
+        });
+        (bool?, bool, Visibility) Box() =>
+            (editor.EachProcessCheck.IsChecked, editor.EachProcessCheck.IsEnabled, editor.EachProcessAlwaysText.Visibility);
+        (bool?, bool, Visibility) held = (true, false, Visibility.Visible);
+        (bool?, bool, Visibility) free = (false, true, Visibility.Collapsed);
+
+        Assert.Equal(held, Box());
+        // One limit for all of them with a connection filter, and another program goes by the box.
+        editor.RemotePortBox.Text = "443";
+        Assert.Equal(free, Box());
+        editor.RemotePortBox.Text = "";
+        editor.PathBox.Text = "\"C:\\Games\\steam.exe\"";
+        Assert.Equal(free, Box());
+        editor.PathBox.Text = @"C:\Tools\python3.12.exe";
+        Assert.Equal(held, Box());
+        editor.SaveButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+        // Saved as the user left it, and the list says what it comes to.
+        Assert.False(saved!.LimitEachProcess);
+        Assert.EndsWith(" · " + LocalizationManager.Text("Rules_EachProcessNote"), RuleRow.LimitAndPriorityOf(saved));
+    });
+
+    [Fact]
     public void TheEditorWindow_LeavesTheProgramOutOfTheWholePcLimit() => WpfApp.Run(() =>
     {
         BandwidthRule? saved = null;

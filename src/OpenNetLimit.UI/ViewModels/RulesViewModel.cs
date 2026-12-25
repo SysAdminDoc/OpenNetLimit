@@ -1019,7 +1019,8 @@ public sealed class RuleRow
         if (rule.Action == RuleAction.Limit)
             parts.Add(LimitOf(rule));
         // With a connection filter the rule has one limit for all it matches.
-        if (rule.Action != RuleAction.Block && rule.LimitEachProcess && !rule.HasConnectionFilters)
+        if (rule.Action != RuleAction.Block && !rule.HasConnectionFilters
+            && (rule.LimitEachProcess || HostPrograms.Contains(rule.ProcessName ?? string.Empty, rule.ProcessPath)))
             parts.Add(LocalizationManager.Text("Rules_EachProcessNote"));
         if (rule.Action != RuleAction.Block && rule.TrafficPriority != TrafficPriority.Normal)
             parts.Add(LocalizationManager.Format("Rules_PriorityNote", AppLimitActions.PriorityName(rule.TrafficPriority)));
