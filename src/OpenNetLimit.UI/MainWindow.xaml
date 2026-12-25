@@ -540,6 +540,7 @@
                                     <Style TargetType="DataGridRow" BasedOn="{StaticResource GridRow}">
                                         <Setter Property="DetailsVisibility"
                                                 Value="{Binding IsExpanded, Converter={StaticResource BoolToVisibility}}"/>
+                                        <Setter Property="AutomationProperties.Name" Value="{Binding ListName}"/>
                                     </Style>
                                 </DataGrid.RowStyle>
                                 <DataGrid.RowDetailsTemplate>
@@ -547,6 +548,55 @@
                                         <Border Background="{DynamicResource PanelBackgroundBrush}" Padding="36,8,0,10"
                                                 BorderBrush="{DynamicResource GridLineBrush}" BorderThickness="0,1,0,0">
                                             <StackPanel>
+                                                <StackPanel Margin="0,0,0,8" Visibility="{Binding HasProcesses, Converter={StaticResource BoolToVisibility}}">
+                                                    <Grid Margin="0,0,0,2" TextElement.FontSize="11">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="{loc:Loc Processes_Column}" Style="{StaticResource ConnectionText}"/>
+                                                        <TextBlock Grid.Column="1" Text="{loc:Loc Column_DownloadPerSecond}" Style="{StaticResource ConnectionNumber}" Width="{Binding Columns[3].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                                        <TextBlock Grid.Column="2" Text="{loc:Loc Column_UploadPerSecond}" Style="{StaticResource ConnectionNumber}" Width="{Binding Columns[4].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                                        <TextBlock Grid.Column="3" Text="{loc:Loc History_Received}" Style="{StaticResource ConnectionNumber}" Width="{Binding Columns[5].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                                        <TextBlock Grid.Column="4" Text="{loc:Loc History_Sent}" Style="{StaticResource ConnectionNumber}" Width="{Binding Columns[6].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                                        <StackPanel Grid.Column="5" Orientation="Horizontal">
+                                                            <Border Width="{Binding Columns[7].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                                            <Border Width="{Binding Columns[8].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                                            <Border Width="{Binding Columns[9].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                    <ItemsControl ItemsSource="{Binding ProcessRows}" Focusable="False"
+                                                                  AutomationProperties.Name="{loc:Loc Processes_Automation}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Grid Margin="0,3">
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="*"/>
+                                                                        <ColumnDefinition Width="Auto"/>
+                                                                        <ColumnDefinition Width="Auto"/>
+                                                                        <ColumnDefinition Width="Auto"/>
+                                                                        <ColumnDefinition Width="Auto"/>
+                                                                        <ColumnDefinition Width="Auto"/>
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <TextBlock Text="{Binding Name}" Style="{StaticResource ConnectionText}" Foreground="{DynamicResource TextBrush}"/>
+                                                                    <TextBlock Grid.Column="1" Text="{Binding DownloadDisplay}" Style="{StaticResource ConnectionNumber}" Width="{Binding Columns[3].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}" Foreground="{DynamicResource DownloadBrush}"/>
+                                                                    <TextBlock Grid.Column="2" Text="{Binding UploadDisplay}" Style="{StaticResource ConnectionNumber}" Width="{Binding Columns[4].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}" Foreground="{DynamicResource UploadBrush}"/>
+                                                                    <TextBlock Grid.Column="3" Text="{Binding ReceivedDisplay}" Style="{StaticResource ConnectionNumber}" Width="{Binding Columns[5].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}" Foreground="{DynamicResource TextBrush}"/>
+                                                                    <TextBlock Grid.Column="4" Text="{Binding SentDisplay}" Style="{StaticResource ConnectionNumber}" Width="{Binding Columns[6].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}" Foreground="{DynamicResource TextBrush}"/>
+                                                                    <StackPanel Grid.Column="5" Orientation="Horizontal">
+                                                                        <Border Width="{Binding Columns[7].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                                                        <Border Width="{Binding Columns[8].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                                                        <Border Width="{Binding Columns[9].ActualWidth, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                                                    </StackPanel>
+                                                                </Grid>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
                                                 <TextBlock Text="{Binding ConnectionsMessage}">
                                                     <TextBlock.Style>
                                                         <Style TargetType="TextBlock" BasedOn="{StaticResource ConnectionText}">
@@ -699,8 +749,8 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Process}" Binding="{Binding DisplayName}" Width="*" MinWidth="120" ElementStyle="{StaticResource AppNameCell}"/>
-                                    <DataGridTextColumn x:Name="PidColumn" Header="{loc:Loc Column_PID}" Binding="{Binding ProcessId}" Width="66"
+                                    <DataGridTextColumn Header="{loc:Loc Column_Process}" Binding="{Binding ListName}" SortMemberPath="DisplayName" Width="*" MinWidth="120" ElementStyle="{StaticResource AppNameCell}"/>
+                                    <DataGridTextColumn x:Name="PidColumn" Header="{loc:Loc Column_PID}" Binding="{Binding ProcessIdText}" SortMemberPath="ProcessId" Width="66"
                                                         HeaderStyle="{StaticResource GridHeaderNumber}" ElementStyle="{StaticResource CellNumber}"/>
                                     <DataGridTextColumn Header="{loc:Loc Column_DownloadPerSecond}" Binding="{Binding DownloadDisplay}" SortMemberPath="DownloadBytesPerSecond" Width="92"
                                                         HeaderStyle="{StaticResource GridHeaderNumber}" ElementStyle="{StaticResource CellNumber}"/>

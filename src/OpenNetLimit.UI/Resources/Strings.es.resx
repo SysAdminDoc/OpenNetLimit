@@ -370,7 +370,7 @@
   <data name="Crash_Details" xml:space="preserve"><value>Los detalles están guardados en {0}.</value></data>
   <data name="Connections_None" xml:space="preserve"><value>Ahora mismo no hay conexiones abiertas.</value></data>
   <data name="Connections_Automation" xml:space="preserve"><value>Conexiones abiertas</value></data>
-  <data name="Connections_Expand" xml:space="preserve"><value>Ver conexiones abiertas</value></data>
+  <data name="Connections_Expand" xml:space="preserve"><value>Ver sus procesos y conexiones abiertas</value></data>
   <data name="Ask_ModeLabel" xml:space="preserve"><value>Preguntar antes de que se conecten apps nuevas</value></data>
   <data name="Ask_ModeHint" xml:space="preserve"><value>Una app que ninguna regla nombra espera sin conexión hasta que la permitas, la bloquees o la limites. Los programas de Windows y el tráfico que no sale del PC nunca esperan.</value></data>
   <data name="Ask_WaitingOne" xml:space="preserve"><value>{0} app esperando</value></data>
@@ -683,4 +683,7 @@
   <data name="RuleEditor_ScopeInternet" xml:space="preserve"><value>Solo Internet</value></data>
   <data name="RuleEditor_ScopeLocal" xml:space="preserve"><value>Solo la red local</value></data>
   <data name="RuleEditor_ScopeHint" xml:space="preserve"><value>La red local es lo que está de tu lado del router, como un NAS, una impresora u otro PC. El tráfico que no sale de este PC no cuenta en ninguno de los dos.</value></data>
+  <data name="Process_CountHint" xml:space="preserve"><value>{0} procesos. Abre la fila para ver cada uno.</value></data>
+  <data name="Processes_Column" xml:space="preserve"><value>Proceso</value></data>
+  <data name="Processes_Automation" xml:space="preserve"><value>Procesos de esta app</value></data>
 </root>

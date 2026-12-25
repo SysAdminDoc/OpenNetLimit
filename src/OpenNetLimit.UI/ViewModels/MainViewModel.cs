@@ -1278,7 +1278,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private void UpdateProcessList(IReadOnlyList<ProcessTrafficInfo> processes, long poll)
+    internal void UpdateProcessList(IReadOnlyList<ProcessTrafficInfo> processes, long poll)
     {
         _lastProcesses = processes;
         OnPcLimitChanged(_pcLimitCard.ReportLeftOut(processes));
@@ -1286,17 +1286,30 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         // Rows hold still while one is edited or the pointer is on the list, and catch up after.
         var held = ProcessListOrder.Holds(Processes, IsPointerOnAppList);
         var existingByPid = new Dictionary<uint, ProcessViewModel>();
+        var existingByPath = new Dictionary<string, ProcessViewModel>(StringComparer.OrdinalIgnoreCase);
         foreach (var p in Processes)
-            existingByPid[p.ProcessId] = p;
-
-        var activePids = new HashSet<uint>();
-        foreach (var proc in processes)
         {
-            activePids.Add(proc.ProcessId);
+            existingByPid[p.ProcessId] = p;
+            if (p.SharedPath is not null)
+                existingByPath[p.SharedPath] = p;
+        }
 
-            var existing = ProcessRowText.RowFor(existingByPid, proc);
+        var shown = new HashSet<ProcessViewModel>();
+        foreach (var app in AppTraffic.Of(processes))
+        {
+            var proc = app.Total;
+            // An app keeps its row when the process it went by exits. A process that had a row to
+            // itself brings that along when it joins its app, or takes the app's when it's on its own again.
+            var existing = app.Path is not null && existingByPath.TryGetValue(app.Path, out var row) && !shown.Contains(row)
+                ? row
+                : ProcessRowText.RowFor(existingByPid, proc) is { } own && !shown.Contains(own) ? own : null;
             if (existing is not null)
             {
+                shown.Add(existing);
+                existing.SharedPath = app.Path;
+                existing.ProcessId = proc.ProcessId;
+                existing.FirstSeenAt = proc.FirstSeenAt;
+                existing.ShowProcesses(app.Processes);
                 existing.DownloadBytesPerSecond = proc.CurrentDownloadBytesPerSecond;
                 existing.UploadBytesPerSecond = proc.CurrentUploadBytesPerSecond;
                 existing.TotalBytesReceived = proc.TotalBytesReceived;
@@ -1323,10 +1336,9 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             }
             else
             {
-                if (existingByPid.Remove(proc.ProcessId, out var replaced))
-                    Processes.Remove(replaced);
-                var row = new ProcessViewModel
+                row = new ProcessViewModel
                 {
+                    SharedPath = app.Path,
                     ProcessId = proc.ProcessId,
                     ProcessName = proc.ProcessName,
                     FirstSeenAt = proc.FirstSeenAt,
@@ -1347,6 +1359,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
                     LimitDisplay = ProcessRowText.LimitText(proc),
                     PriorityPicked = OnPriorityPicked
                 };
+                shown.Add(row);
+                row.ShowProcesses(app.Processes);
                 ShowRowControls(row, proc, poll);
                 if (held)
                     Processes.Add(row);
@@ -1357,7 +1371,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
         for (int i = Processes.Count - 1; i >= 0; i--)
         {
-            if (!activePids.Contains(Processes[i].ProcessId))
+            if (!shown.Contains(Processes[i]))
                 Processes.RemoveAt(i);
         }
 
@@ -1438,25 +1452,35 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         foreach (var row in Processes.Where(p => p.IsExpanded).ToList())
         {
-            var reply = await _client.SendCommandAsync($"CONNECTIONS {row.ProcessId}");
+            List<OpenConnection>? open = [];
+            foreach (var processId in row.ProcessIds)
+            {
+                List<OpenConnection>? some = null;
+                var reply = await _client.SendCommandAsync($"CONNECTIONS {processId}");
+                if (reply is not null && RulesViewModel.ErrorOf(reply) is null)
+                {
+                    try
+                    {
+                        some = JsonSerializer.Deserialize<List<OpenConnection>>(reply, JsonOptions);
+                    }
+                    catch (JsonException)
+                    {
+                        // An answer that can't be read counts as no answer.
+                    }
+                }
+                if (some is null)
+                {
+                    open = null;
+                    break;
+                }
+                open.AddRange(some);
+            }
             if (!row.IsExpanded)
                 continue;
-            List<OpenConnection>? open = null;
-            if (reply is not null && RulesViewModel.ErrorOf(reply) is null)
-            {
-                try
-                {
-                    open = JsonSerializer.Deserialize<List<OpenConnection>>(reply, JsonOptions);
-                }
-                catch (JsonException)
-                {
-                    // An answer that can't be read counts as no answer.
-                }
-            }
             if (open is null)
                 row.ShowConnectionsFailed();
             else
-                row.ShowConnections(open, DateTime.UtcNow);
+                row.ShowConnections(open.OrderByDescending(c => c.EstablishedAt).ToList(), DateTime.UtcNow);
         }
     }
 

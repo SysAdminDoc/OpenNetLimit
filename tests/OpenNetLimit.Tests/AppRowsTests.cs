@@ -1,0 +1,98 @@
+using OpenNetLimit.Core.Models;
+using OpenNetLimit.Engine.Monitoring;
+using OpenNetLimit.Engine.RateLimiting;
+using OpenNetLimit.UI.ViewModels;
+using Xunit;
+
+namespace OpenNetLimit.Tests;
+
+/// <summary>One row per app in the list, with its processes inside. The rows resolve text, so no other test may switch the language.</summary>
+[Collection(CultureSwitchingCollection.Name)]
+public sealed class AppRowsTests
+{
+    private const string EdgePath = @"C:\Program Files\Edge\msedge.exe";
+    private static readonly DateTime Start = new(2026, 12, 25, 12, 0, 0, DateTimeKind.Utc);
+
+    private static ProcessTrafficInfo Process(uint id, string name, string? path, long down, long? limit = null, bool ownLimit = false) => new()
+    {
+        ProcessId = id,
+        ProcessName = name,
+        ProcessPath = path,
+        FirstSeenAt = Start.AddSeconds(id),
+        CurrentDownloadBytesPerSecond = down,
+        CurrentUploadBytesPerSecond = 10,
+        TotalBytesReceived = 1000 * down,
+        DownloadLimitBytesPerSecond = limit,
+        HasOwnLimit = ownLimit
+    };
+
+    [Fact]
+    public void AnAppsProcesses_ShareARow_ThatStaysTheSameFromPollToPoll()
+    {
+        WpfApp.Run(() =>
+        {
+            using var vm = new MainViewModel();
+            vm.UpdateProcessList(
+            [
+                Process(10, "msedge", EdgePath, 100),
+                Process(11, "msedge", EdgePath.ToUpperInvariant(), 4000, limit: 50 * 1024),
+                Process(12, "msedge", null, 5),
+                Process(20, "steam", @"C:\Games\steam.exe", 3000)
+            ], poll: 1);
+
+            // Fastest first, by the speeds added up. The one with no path yet has a row to itself.
+            Assert.Equal(["msedge (2)", "steam", "msedge"], vm.Processes.Select(r => r.ListName));
+            var edge = vm.Processes[0];
+            Assert.Equal(4100, edge.DownloadBytesPerSecond);
+            Assert.Equal(20, edge.UploadBytesPerSecond);
+            Assert.Equal(4_100_000, edge.TotalBytesReceived);
+            Assert.Equal("50", edge.DownloadLimitText);
+            Assert.Empty(edge.ProcessRows);
+
+            edge.IsExpanded = true;
+            Assert.Equal([ProcessViewModel.FormatBytes(100), ProcessViewModel.FormatBytes(4000)], edge.ProcessRows.Select(p => p.DownloadDisplay));
+            var second = edge.ProcessRows[1];
+
+            // The process the row went by exits, and the third one's path is read.
+            vm.UpdateProcessList(
+            [
+                Process(11, "msedge", EdgePath, 200, limit: 50 * 1024),
+                Process(12, "msedge", EdgePath, 5, limit: 50 * 1024),
+                Process(20, "steam", @"C:\Games\steam.exe", 3000)
+            ], poll: 2);
+
+            Assert.Equal(["steam", "msedge (2)"], vm.Processes.Select(r => r.ListName));
+            Assert.Same(edge, vm.Processes[1]);
+            Assert.Equal([11u, 12u], edge.ProcessIds);
+            Assert.Same(second, edge.ProcessRows[0]);
+            Assert.Equal(ProcessViewModel.FormatBytes(200), second.DownloadDisplay);
+
+            // A rule that gives each process the whole limit gives each one its own row and boxes.
+            vm.UpdateProcessList(
+            [
+                Process(11, "msedge", EdgePath, 200, limit: 70 * 1024, ownLimit: true),
+                Process(12, "msedge", EdgePath, 5)
+            ], poll: 3);
+
+            Assert.Equal(["msedge", "msedge"], vm.Processes.Select(r => r.ListName));
+            Assert.Equal(["70", ""], vm.Processes.Select(r => r.DownloadLimitText));
+            Assert.Same(edge, vm.Processes[0]);
+            Assert.Empty(edge.ProcessRows);
+        });
+    }
+
+    [Fact]
+    public void Snapshot_SaysWhichProcessesHaveTheirLimitToThemselves()
+    {
+        var limiter = new ProcessRateLimiter();
+        limiter.SetLimit(1, 1000, 0, sharedBy: null);
+        limiter.SetLimit(2, 1000, 0, sharedBy: "rule|app");
+        using var monitor = new TrafficMonitor(TimeSpan.FromSeconds(1), limiter, sampleOnTimer: false);
+        foreach (uint id in new uint[] { 1, 2, 3 })
+            monitor.RecordBytes(id, "app", 100, isUpload: false);
+
+        monitor.SampleRates();
+
+        Assert.Equal([1u], monitor.TakeSnapshot().Processes.Where(p => p.HasOwnLimit).Select(p => p.ProcessId));
+    }
+}

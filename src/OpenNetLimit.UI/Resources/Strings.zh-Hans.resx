@@ -371,7 +371,7 @@
   <data name="Crash_Details" xml:space="preserve"><value>详细信息已保存到 {0}。</value></data>
   <data name="Connections_None" xml:space="preserve"><value>目前没有打开的连接。</value></data>
   <data name="Connections_Automation" xml:space="preserve"><value>打开的连接</value></data>
-  <data name="Connections_Expand" xml:space="preserve"><value>显示打开的连接</value></data>
+  <data name="Connections_Expand" xml:space="preserve"><value>显示它的进程和打开的连接</value></data>
   <data name="Ask_ModeLabel" xml:space="preserve"><value>新应用联网前先询问</value></data>
   <data name="Ask_ModeHint" xml:space="preserve"><value>没有规则的应用会先保持断网，直到你放行、封禁或为它限速。Windows 自带程序和只在本机内传输的流量不会等待。</value></data>
   <data name="Ask_WaitingOne" xml:space="preserve"><value>{0} 个应用在等待</value></data>
@@ -684,4 +684,7 @@
   <data name="RuleEditor_ScopeInternet" xml:space="preserve"><value>仅互联网</value></data>
   <data name="RuleEditor_ScopeLocal" xml:space="preserve"><value>仅局域网</value></data>
   <data name="RuleEditor_ScopeHint" xml:space="preserve"><value>局域网指路由器内侧的设备，例如 NAS、打印机或另一台电脑。不离开本机的流量两者都不算。</value></data>
+  <data name="Process_CountHint" xml:space="preserve"><value>{0} 个进程。展开此行可查看每个进程。</value></data>
+  <data name="Processes_Column" xml:space="preserve"><value>进程</value></data>
+  <data name="Processes_Automation" xml:space="preserve"><value>此应用的进程</value></data>
 </root>

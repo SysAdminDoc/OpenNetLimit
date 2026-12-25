@@ -428,6 +428,9 @@ public class ProcessRateLimiter : IRateLimiter
             && (buckets.Download is not null || buckets.Upload is not null || buckets.Quota is not null);
     }
 
+    public bool HasOwnLimit(uint processId) =>
+        _buckets.TryGetValue(processId, out var buckets) && buckets.Limit is { Key: null };
+
     private sealed record ProcessBuckets(Budget? Limit = null, bool Blocked = false,
         TrafficPriority Priority = TrafficPriority.Normal, Budget? Quota = null, bool SkipsPcLimit = false)
     {

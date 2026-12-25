@@ -310,6 +310,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
                     bool limited = _rateLimiter.TryGetLimit(pid, out var downLimit, out var upLimit);
                     info.DownloadLimitBytesPerSecond = limited && downLimit > 0 ? downLimit : null;
                     info.UploadLimitBytesPerSecond = limited && upLimit > 0 ? upLimit : null;
+                    info.HasOwnLimit = _rateLimiter.HasOwnLimit(pid);
                     info.TrafficPriority = _rateLimiter.PriorityOf(pid);
                     info.SkipsPcLimit = _rateLimiter.SkipsPcLimit(pid);
                 }
@@ -403,6 +404,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         info.CurrentUploadBytesPerSecond = 0;
         info.DownloadLimitBytesPerSecond = null;
         info.UploadLimitBytesPerSecond = null;
+        info.HasOwnLimit = false;
         info.IsBlocked = false;
         info.TrafficPriority = TrafficPriority.Normal;
         info.SkipsPcLimit = false;
@@ -565,6 +567,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         TotalBytesSent = info.TotalBytesSent,
         DownloadLimitBytesPerSecond = info.DownloadLimitBytesPerSecond,
         UploadLimitBytesPerSecond = info.UploadLimitBytesPerSecond,
+        HasOwnLimit = info.HasOwnLimit,
         IsBlocked = info.IsBlocked,
         TrafficPriority = info.TrafficPriority,
         SkipsPcLimit = info.SkipsPcLimit,

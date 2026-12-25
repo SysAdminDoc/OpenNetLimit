@@ -94,6 +94,9 @@ public interface IRateLimiter
     bool HasRateLimit(uint processId) =>
         TryGetLimit(processId, out var dl, out var ul) && (dl > 0 || ul > 0);
 
+    /// <summary>Whether the process was given a limit with nothing to share it by, so it has the limit to itself.</summary>
+    bool HasOwnLimit(uint processId) => false;
+
     /// <summary>
     /// Replaces the set of active connection-filtered rule rate limits. Rules whose rates did not
     /// change keep their existing buckets; rules absent from <paramref name="activeLimits"/> are removed.

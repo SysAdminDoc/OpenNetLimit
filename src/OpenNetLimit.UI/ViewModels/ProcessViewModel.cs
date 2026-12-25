@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using OpenNetLimit.Core;
 using OpenNetLimit.Core.Models;
@@ -15,11 +16,74 @@ public class ProcessViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(ConnectionsMessage));
     };
 
-    public uint ProcessId { get; init; }
+    private uint _processId;
+
+    /// <summary>The process, or the one of the app's that was seen first, which changes when that one exits.</summary>
+    public uint ProcessId
+    {
+        get => _processId;
+        set
+        {
+            if (!SetField(ref _processId, value))
+                return;
+            OnPropertyChanged(nameof(ProcessIdText));
+            OnPropertyChanged(nameof(NameHint));
+        }
+    }
+
+    /// <summary>The process ID, empty for an app with several. The opened row lists those.</summary>
+    public string ProcessIdText => HasProcesses ? string.Empty : ProcessId.ToString(CultureInfo.InvariantCulture);
+
     public string ProcessName { get; init; } = string.Empty;
 
     /// <summary>When the service first saw the process, which tells it apart from an earlier one with its ID.</summary>
-    public DateTime FirstSeenAt { get; init; }
+    public DateTime FirstSeenAt { get; set; }
+
+    /// <summary>The path whose processes the row is for, null when it's for one process on its own.</summary>
+    internal string? SharedPath { get; set; }
+
+    private IReadOnlyList<ProcessTrafficInfo> _processes = [];
+
+    /// <summary>The app runs more than one process, and the opened row lists them.</summary>
+    public bool HasProcesses => _processes.Count > 1;
+
+    /// <summary>The processes the row is for.</summary>
+    internal IReadOnlyList<uint> ProcessIds => _processes.Count > 0 ? _processes.Select(p => p.ProcessId).ToList() : [ProcessId];
+
+    /// <summary>The app's processes while the row is open.</summary>
+    public ObservableCollection<AppProcessRow> ProcessRows { get; } = [];
+
+    /// <summary>The processes the service reports for the app. Each one's speeds are only worded while the row is open.</summary>
+    internal void ShowProcesses(IReadOnlyList<ProcessTrafficInfo> processes)
+    {
+        var count = _processes.Count;
+        _processes = processes;
+        if (processes.Count != count)
+        {
+            OnPropertyChanged(nameof(HasProcesses));
+            OnPropertyChanged(nameof(ProcessIdText));
+            OnPropertyChanged(nameof(ListName));
+            OnPropertyChanged(nameof(NameHint));
+        }
+        UpdateProcessRows();
+    }
+
+    private void UpdateProcessRows()
+    {
+        IReadOnlyList<ProcessTrafficInfo> shown = IsExpanded && HasProcesses ? _processes : [];
+        for (int i = ProcessRows.Count - 1; i >= 0; i--)
+        {
+            if (!shown.Any(ProcessRows[i].IsFor))
+                ProcessRows.RemoveAt(i);
+        }
+        foreach (var process in shown)
+        {
+            if (ProcessRows.FirstOrDefault(r => r.IsFor(process)) is { } row)
+                row.Update(process);
+            else
+                ProcessRows.Add(new AppProcessRow(process));
+        }
+    }
 
     private string? _processPath;
 
@@ -48,17 +112,25 @@ public class ProcessViewModel : INotifyPropertyChanged
             _services = value;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Services)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DisplayName)));
+            OnPropertyChanged(nameof(ListName));
             OnPropertyChanged(nameof(NameHint));
         }
     }
 
     public string DisplayName => ProcessRowText.DisplayName(ProcessName, Services);
 
-    /// <summary>The tooltip on the name: all of it, the process ID and where the program runs from.</summary>
+    /// <summary>The name in the list, with how many processes the app runs when it's more than one.</summary>
+    public string ListName => HasProcesses
+        ? string.Create(CultureInfo.InvariantCulture, $"{DisplayName} ({_processes.Count})")
+        : DisplayName;
+
+    /// <summary>The tooltip on the name: all of it, the process ID (or how many there are) and where the program runs from.</summary>
     public string NameHint => string.Join(Environment.NewLine, new[]
     {
         DisplayName,
-        LocalizationManager.Format("Process_IdHint", ProcessId),
+        HasProcesses
+            ? LocalizationManager.Format("Process_CountHint", _processes.Count)
+            : LocalizationManager.Format("Process_IdHint", ProcessId),
         ProcessPath
     }.Where(line => !string.IsNullOrEmpty(line)));
 
@@ -180,6 +252,8 @@ public class ProcessViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(UploadLimitAutomationName));
         OnPropertyChanged(nameof(NameHint));
         OnPropertyChanged(nameof(ConnectionsMessage));
+        foreach (var process in ProcessRows)
+            process.Relocalize();
     }
 
     private TrafficPriority _priority = TrafficPriority.Normal;
@@ -288,7 +362,7 @@ public class ProcessViewModel : INotifyPropertyChanged
 
     private bool _isExpanded;
 
-    /// <summary>The row shows its open connections under it.</summary>
+    /// <summary>The row shows its processes, when there are several, and its open connections under it.</summary>
     public bool IsExpanded
     {
         get => _isExpanded;
@@ -296,6 +370,7 @@ public class ProcessViewModel : INotifyPropertyChanged
         {
             if (!SetField(ref _isExpanded, value))
                 return;
+            UpdateProcessRows();
             if (!value)
             {
                 _connectionsReadAt = null;
@@ -360,6 +435,8 @@ public class ProcessViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(UploadLimitAutomationName));
         if (!IsEditingLimit)
             RevertLimitText();
+        foreach (var process in ProcessRows)
+            process.RefreshRateDisplays();
         foreach (var conn in Connections)
             conn.RefreshRateDisplays();
     }

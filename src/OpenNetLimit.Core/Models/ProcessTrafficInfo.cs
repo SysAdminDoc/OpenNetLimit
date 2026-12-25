@@ -59,6 +59,12 @@ public class ProcessTrafficInfo
     public long? UploadLimitBytesPerSecond { get; set; }
 
     /// <summary>
+    /// The rule on it gives each process of the program the whole limit, or the program runs other
+    /// apps, so its limit isn't one it shares with the program's other processes.
+    /// </summary>
+    public bool HasOwnLimit { get; set; }
+
+    /// <summary>
     /// Every packet it sends or gets is dropped: a Block rule on it, or a used-up quota that blocks.
     /// A Block rule that only covers some of its connections doesn't count.
     /// </summary>

@@ -528,7 +528,7 @@ public sealed class ServiceRuleUiTests
         row.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
 
         row.Services = ["BITS", "DoSvc"];
-        Assert.Equal(new string?[] { nameof(ProcessViewModel.Services), nameof(ProcessViewModel.DisplayName), nameof(ProcessViewModel.NameHint) }, changed);
+        Assert.Equal(new string?[] { nameof(ProcessViewModel.Services), nameof(ProcessViewModel.DisplayName), nameof(ProcessViewModel.ListName), nameof(ProcessViewModel.NameHint) }, changed);
         Assert.Equal("svchost (BITS, DoSvc)", row.DisplayName);
 
         changed.Clear();
@@ -537,11 +537,11 @@ public sealed class ServiceRuleUiTests
 
         row.Services = ["BITS"];
         Assert.Equal("svchost (BITS)", row.DisplayName);
-        Assert.Equal(3, changed.Count);
+        Assert.Equal(4, changed.Count);
 
         changed.Clear();
         row.Services = null;
-        Assert.Equal(3, changed.Count);
+        Assert.Equal(4, changed.Count);
         Assert.Equal("svchost", row.DisplayName);
 
         changed.Clear();

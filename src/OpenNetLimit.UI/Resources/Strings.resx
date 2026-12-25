@@ -370,7 +370,7 @@
   <data name="Crash_Details" xml:space="preserve"><value>The details are saved in {0}.</value></data>
   <data name="Connections_None" xml:space="preserve"><value>No open connections right now.</value></data>
   <data name="Connections_Automation" xml:space="preserve"><value>Open connections</value></data>
-  <data name="Connections_Expand" xml:space="preserve"><value>Show open connections</value></data>
+  <data name="Connections_Expand" xml:space="preserve"><value>Show its processes and open connections</value></data>
   <data name="Ask_ModeLabel" xml:space="preserve"><value>Ask before new apps connect</value></data>
   <data name="Ask_ModeHint" xml:space="preserve"><value>An app no rule names waits offline until you allow, block or limit it. Windows' own programs and traffic that stays on this PC never wait.</value></data>
   <data name="Ask_WaitingOne" xml:space="preserve"><value>{0} app waiting</value></data>
@@ -683,4 +683,7 @@
   <data name="RuleEditor_ScopeInternet" xml:space="preserve"><value>Internet only</value></data>
   <data name="RuleEditor_ScopeLocal" xml:space="preserve"><value>Local network only</value></data>
   <data name="RuleEditor_ScopeHint" xml:space="preserve"><value>The local network is what's on your side of the router, like a NAS, a printer or another PC. Traffic that stays inside this PC is on neither side.</value></data>
+  <data name="Process_CountHint" xml:space="preserve"><value>{0} processes. Open the row to see each one.</value></data>
+  <data name="Processes_Column" xml:space="preserve"><value>Process</value></data>
+  <data name="Processes_Automation" xml:space="preserve"><value>Processes of this app</value></data>
 </root>
