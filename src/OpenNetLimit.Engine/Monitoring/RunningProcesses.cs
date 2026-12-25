@@ -13,7 +13,7 @@ namespace OpenNetLimit.Engine.Monitoring;
 /// <param name="Name">Its file's name, without ".exe".</param>
 internal readonly record struct RunningProcess(uint ProcessId, uint ParentId, long StartedAt, string Name);
 
-/// <summary>Lists every process on the PC with the one that started it, in one call to the kernel.</summary>
+/// <summary>Lists every program running on the PC with the one that started it, in one call to the kernel.</summary>
 internal static class RunningProcesses
 {
     private const int SystemProcessInformationClass = 5;
@@ -58,8 +58,12 @@ internal static class RunningProcesses
             var name = process->NameLength > 0 && process->Name is not null
                 ? new string(process->Name, 0, process->NameLength / sizeof(char))
                 : string.Empty;
-            processes.Add(new RunningProcess((uint)process->ProcessId, (uint)process->ParentId, process->CreateTime,
-                ProcessNames.Normalize(name)!));
+            // One that has exited stays listed until its last thread is off the processor for good, up
+            // to 70 ms later on a busy PC. Its handles are closed before anyone hears it exited, and
+            // nothing that runs a program has none.
+            if (process->HandleCount != 0)
+                processes.Add(new RunningProcess((uint)process->ProcessId, (uint)process->ParentId, process->CreateTime,
+                    ProcessNames.Normalize(name)!));
             if (process->NextEntryOffset == 0)
                 return processes;
             entry += process->NextEntryOffset;
@@ -85,6 +89,7 @@ internal static class RunningProcesses
         public int BasePriority;
         public nint ProcessId;
         public nint ParentId;
+        public uint HandleCount;
     }
 
     [DllImport("ntdll.dll")]
