@@ -448,7 +448,8 @@ public static partial class DiagnoseBundle
                     continue;
                 }
 
-                if (!includeApps && AppIdentityKeys.Contains(key))
+                // A rule's note is in the user's own words, and nobody needs it to find a bug.
+                if (key.Equals("note", StringComparison.OrdinalIgnoreCase) || (!includeApps && AppIdentityKeys.Contains(key)))
                 {
                     obj[key] = "[OMITTED]";
                     continue;

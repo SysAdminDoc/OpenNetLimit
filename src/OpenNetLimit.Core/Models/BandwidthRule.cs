@@ -260,6 +260,16 @@ public class BandwidthRule
 
     public string? GroupName { get; set; }
 
+    public const int MaxNoteLength = 500;
+    private string? _note;
+
+    /// <summary>What the user wrote down about the rule, like why it's there. Nothing goes by it.</summary>
+    public string? Note
+    {
+        get => _note;
+        set => _note = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
+
     public int Priority { get; set; }
 
     /// <summary>
@@ -621,6 +631,7 @@ public class BandwidthRule
         },
         ProfileName = ProfileName,
         GroupName = GroupName,
+        Note = Note,
         Priority = Priority
     };
 

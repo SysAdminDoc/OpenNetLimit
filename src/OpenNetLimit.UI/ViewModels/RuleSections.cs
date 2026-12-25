@@ -42,7 +42,7 @@ public static class RuleSections
 
     /// <param name="profile">The chosen profile's label, or null for every profile.</param>
     public static string Organize(RuleDraft draft, string? profile) =>
-        Join(LocalizationManager.Text("RuleEditor_NotSet"), draft.Name, draft.GroupName, profile);
+        Join(LocalizationManager.Text("RuleEditor_NotSet"), draft.Name, draft.GroupName, profile, draft.Note);
 
     private static string Join(string whenEmpty, params string?[] parts)
     {

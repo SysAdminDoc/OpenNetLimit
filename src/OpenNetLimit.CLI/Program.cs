@@ -998,7 +998,7 @@ public static class Program
     private static readonly string[] AddRuleOptions =
     [
         "--process", "--service", "--download", "--upload", "--action", "--priority", "--group", "--profile", "--name",
-        "--scope", "--protocol", "--ip", "--port", "--domain", "--country", "--publisher", "--duration"
+        "--scope", "--protocol", "--ip", "--port", "--domain", "--country", "--publisher", "--duration", "--note"
     ];
 
     internal static Dictionary<string, object?>? BuildAddRuleBody(string[] args, TextWriter error, DateTime? utcNow = null)
@@ -1055,6 +1055,8 @@ public static class Program
 
         var name = options.Value("--name");
         if (name is not null) body["name"] = name;
+
+        if (options.Value("--note") is { } note) body["note"] = note;
 
         if (options.Value("--scope") is { } scope)
         {
@@ -1416,6 +1418,7 @@ public static class Program
                 [--group <name>]                Assign to a rule group
                 [--profile <name>]              Apply only when this rule profile is active
                 [--name <label>]                Human-readable rule name
+                [--note <text>]                 Why the rule is there, for you to read later
                 [--scope All|Internet|Local]    Only internet traffic, or only the local network
                 [--protocol Tcp|Udp]            Protocol filter
                 [--ip <addr or CIDR>]           Remote IP/subnet filter

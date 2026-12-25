@@ -134,14 +134,14 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         : LocalizationManager.Format("Rules_FilterCount", Rules.Count(MatchesFilter), Rules.Count);
 
     /// <summary>
-    /// Matches a row by its program, name, group, profile and state. A rule for all profiles isn't
+    /// Matches a row by its program, name, group, note, profile and state. A rule for all profiles isn't
     /// matched by those words, since the column that shows them may not be there.
     /// </summary>
     private bool MatchesFilter(RuleRow row)
     {
         var needle = RuleFilter.Trim();
         return needle.Length == 0
-            || new[] { row.Target, row.Name, row.GroupDisplay, row.Rule.ProfileName is null ? string.Empty : row.ProfileDisplay, row.StateDisplay }
+            || new[] { row.Target, row.Name, row.GroupDisplay, row.NoteDisplay, row.Rule.ProfileName is null ? string.Empty : row.ProfileDisplay, row.StateDisplay }
                 .Any(text => text.Contains(needle, StringComparison.CurrentCultureIgnoreCase));
     }
 
@@ -1062,14 +1062,15 @@ public sealed class RulesViewModel : INotifyPropertyChanged
 }
 
 /// <summary>The optional rule columns that at least one rule fills.</summary>
-public readonly record struct RuleColumns(bool Name, bool Network, bool Group, bool Profile, bool Quota)
+public readonly record struct RuleColumns(bool Name, bool Network, bool Group, bool Profile, bool Quota, bool Note = false)
 {
     internal static RuleColumns In(IReadOnlyCollection<BandwidthRule> rules) => new(
         Name: rules.Any(r => !string.IsNullOrWhiteSpace(r.Name)),
         Network: rules.Any(r => r.MeteredOnly || r.NetworkNames is { Length: > 0 }),
         Group: rules.Any(r => !string.IsNullOrWhiteSpace(r.GroupName)),
         Profile: rules.Any(r => !string.IsNullOrWhiteSpace(r.ProfileName)),
-        Quota: rules.Any(r => r.Quota is not null));
+        Quota: rules.Any(r => r.Quota is not null),
+        Note: rules.Any(r => r.Note is not null));
 }
 
 /// <summary>One line of the rules list, worded in the language the row was built in.</summary>
@@ -1098,6 +1099,8 @@ public sealed class RuleRow
         LimitDisplay = LimitAndPriorityOf(rule);
         ScheduleDisplay = ScheduleOf(rule.Schedule);
         GroupDisplay = rule.GroupName ?? string.Empty;
+        // A row is one line high, and a note from the API can have more.
+        NoteDisplay = rule.Note?.ReplaceLineEndings(" ") ?? string.Empty;
         ProfileDisplay = string.IsNullOrWhiteSpace(rule.ProfileName)
             ? LocalizationManager.Text("Rules_ProfileAll")
             : ProfileText.NameOf(rule.ProfileName);
@@ -1122,6 +1125,7 @@ public sealed class RuleRow
     public string ScheduleDisplay { get; }
     public string NetworkDisplay { get; }
     public string GroupDisplay { get; }
+    public string NoteDisplay { get; }
     public string ProfileDisplay { get; }
     public string QuotaDisplay { get; }
     public long MatchedConnections { get; }

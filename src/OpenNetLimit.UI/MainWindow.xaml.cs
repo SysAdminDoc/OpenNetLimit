@@ -919,6 +919,7 @@ public partial class MainWindow : Window
         RuleGroupColumn.Visibility = Shown(used.Group);
         RuleProfileColumn.Visibility = Shown(used.Profile);
         RuleQuotaColumn.Visibility = Shown(used.Quota);
+        RuleNoteColumn.Visibility = Shown(used.Note);
     }
 
     private async void OnNoticeAction(object sender, RoutedEventArgs e)

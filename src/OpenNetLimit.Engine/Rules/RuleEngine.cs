@@ -782,6 +782,8 @@ public class RuleEngine : IRuleEngine
         if (rule.CountryFilter?.FirstOrDefault(code => code is not { Length: 2 } || !code.All(char.IsAsciiLetter)) is { } notACode
             && existing?.CountryFilter?.SequenceEqual(rule.CountryFilter, StringComparer.Ordinal) != true)
             throw new ArgumentException($"\"{notACode}\" isn't a country code. Use the two-letter ones, like US or DE.");
+        if (rule.Note is { Length: > BandwidthRule.MaxNoteLength } note && note != existing?.Note)
+            throw new ArgumentException($"A note can have at most {BandwidthRule.MaxNoteLength} characters. This one has {note.Length}.");
         if (rule.IncludeChildren && !rule.CanIncludeChildren && existing?.IncludeChildren != true)
             throw new ArgumentException(rule.ServiceName is null
                 ? "Windows starts most programs from this one, so a rule on it can't include the programs it starts."

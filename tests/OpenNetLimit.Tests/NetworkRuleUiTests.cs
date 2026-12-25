@@ -3,6 +3,7 @@ using System.Windows.Controls.Primitives;
 using OpenNetLimit.Core;
 using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
+using OpenNetLimit.Engine.Rules;
 using OpenNetLimit.UI;
 using OpenNetLimit.UI.Services;
 using OpenNetLimit.UI.ViewModels;
@@ -171,6 +172,33 @@ public sealed class NetworkRuleUiTests
 
         Assert.True(saved!.SkipPcLimit);
         Assert.Equal(LocalizationManager.Text("Rules_SkipPcLimitNote"), RuleRow.LimitAndPriorityOf(saved));
+    });
+
+    [Fact]
+    public void ANote_GoesFromOnlToTheEditor_AndThroughExportAndImport() => WpfApp.Run(() =>
+    {
+        BandwidthRule? saved = null;
+        var body = OpenNetLimit.CLI.Program.BuildAddRuleBody(["--process", "steam", "--action", "Block", "--note", "Bedtime"], TextWriter.Null)!;
+        var editor = new RuleEditorDialog(new BandwidthRule { ProcessName = "steam", Action = RuleAction.Block, Note = (string?)body["note"] }, edited =>
+        {
+            saved = edited;
+            return Task.FromResult<string?>(null);
+        });
+        Assert.Equal("Bedtime", editor.NoteBox.Text);
+        Assert.Equal("Bedtime", editor.OrganizeExpander.Tag);
+        editor.NoteBox.Text = " Bedtime, ask Ana ";
+        editor.SaveButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+        var engine = new RuleEngine();
+        engine.AddRule(saved!);
+        var other = new RuleEngine();
+        other.ImportRules(engine.ExportRules());
+
+        Assert.Equal("Bedtime, ask Ana", Assert.Single(other.GetAllRules()).Note);
+        // A bug report never carries it.
+        Assert.DoesNotContain("Bedtime", OpenNetLimit.Core.Diagnostics.DiagnoseBundle.RedactJson(engine.ExportRules(), includeApps: true));
+        saved!.Note = new string('x', BandwidthRule.MaxNoteLength + 1);
+        Assert.Throws<ArgumentException>(() => other.AddRule(saved));
     });
 
     [Fact]

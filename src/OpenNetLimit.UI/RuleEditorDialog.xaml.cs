@@ -254,6 +254,7 @@ public partial class RuleEditorDialog : Window
         MeteredOnlyCheck.IsChecked = draft.MeteredOnly;
         NetworksBox.Text = draft.NetworkNames;
         GroupBox.Text = draft.GroupName;
+        NoteBox.Text = draft.Note;
         SelectProfile(draft.ProfileName);
         EnabledCheck.IsChecked = draft.Enabled;
         EditorChoices.Select(ScopeCombo, draft.TrafficScope);
@@ -314,6 +315,7 @@ public partial class RuleEditorDialog : Window
             MeteredOnly = MeteredOnlyCheck.IsChecked == true,
             NetworkNames = NetworksBox.Text,
             GroupName = GroupBox.Text,
+            Note = NoteBox.Text,
             ProfileName = ProfileCombo.SelectedItem is WpfComboBoxItem { Tag: string prof } ? prof : string.Empty,
             Enabled = EnabledCheck.IsChecked == true,
             TrafficScope = EditorChoices.Selected(ScopeCombo, TrafficScope.All),

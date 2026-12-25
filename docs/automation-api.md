@@ -68,7 +68,7 @@ A rule covers all of an app's traffic unless you narrow it:
 
 With `--scope`, a data cap counts only the traffic on that side of the network. The other filters don't narrow what a cap counts: on a rule for one port, protocol, address, domain or country it still counts all of the app's traffic.
 
-`--duration` ends the rule that long from now: `15m`, `2h`, `1d12h`, up to 365 days. The Rules tab lists it as Expired until you turn it back on or delete it. `--profile` keeps the rule to one profile, `--group` files it under a group and `--name` gives it a label.
+`--duration` ends the rule that long from now: `15m`, `2h`, `1d12h`, up to 365 days. The Rules tab lists it as Expired until you turn it back on or delete it. `--profile` keeps the rule to one profile, `--group` files it under a group and `--name` gives it a label. `--note "Until the new router comes"` keeps the reason with the rule, up to 500 characters. In the API that's `note`, and it goes through export and import with the rest.
 
 Profiles are named sets of rules you switch between. A rule with a profile applies only while that profile is active, and a rule without one always does. `profile list` shows them, `profile add` makes one, `profile use` switches right away and `profile delete` removes one. `Default` can't be deleted.
 

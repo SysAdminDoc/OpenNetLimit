@@ -609,7 +609,7 @@
   <data name="RuleEditor_NoCap" xml:space="preserve"><value>无</value></data>
   <data name="RuleEditor_QuotaUse" xml:space="preserve"><value>限制可用流量</value></data>
   <data name="RuleEditor_AllConnections" xml:space="preserve"><value>所有连接</value></data>
-  <data name="RuleEditor_SectionOrganize" xml:space="preserve"><value>名称、分组与配置文件</value></data>
+  <data name="RuleEditor_SectionOrganize" xml:space="preserve"><value>名称、分组、备注与配置文件</value></data>
   <data name="RuleEditor_NotSet" xml:space="preserve"><value>未设置</value></data>
   <data name="RuleEditor_NameShort" xml:space="preserve"><value>名称</value></data>
   <data name="RuleEditor_PortSummary" xml:space="preserve"><value>端口 {0}</value></data>
@@ -770,4 +770,5 @@
   <data name="Rules_IncludeChildrenNote" xml:space="preserve"><value>包括它启动的程序</value></data>
   <data name="Row_StartedByHint" xml:space="preserve"><value>此应用由「{0}」启动，因此按其规则执行。要更改，请为此应用添加规则。</value></data>
   <data name="Rules_NoNamesSeen" xml:space="preserve"><value>开，但尚无匹配。该应用建立的连接没有可供判断的域名。开启了安全 DNS 的浏览器会私下查询域名，请在浏览器中将其关闭，或使用不带域名的规则。</value></data>
+  <data name="Column_Note" xml:space="preserve"><value>备注</value></data>
 </root>

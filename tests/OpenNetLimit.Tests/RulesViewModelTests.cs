@@ -1125,6 +1125,21 @@ public sealed class RulesViewModelTests : IDisposable
         Assert.Equal(new RuleColumns(Name: true, Network: false, Group: true, Profile: false, Quota: true), vm.UsedColumns);
     }
 
+    [Fact]
+    public async Task ANote_HasItsOwnColumn_AndTheFilterFindsIt()
+    {
+        _replies["RULES"] = """[{"processName":"steam","note":"Kids' bedtime\nask Ana first"},{"processName":"zoom"}]""";
+        var vm = Create();
+        await vm.RefreshAsync();
+
+        Assert.True(vm.UsedColumns.Note);
+        Assert.Equal("Kids' bedtime ask Ana first", vm.Rules[0].NoteDisplay);
+
+        vm.RuleFilter = "BEDTIME";
+
+        Assert.Equal("steam", Assert.Single(vm.RulesView.Cast<RuleRow>()).Target);
+    }
+
     [Theory]
     [InlineData(@"C:\Program Files\Steam\steam.exe", "steam.exe")]
     [InlineData(@"C:\Program Files\Steam\*", @"C:\Program Files\Steam\*")]

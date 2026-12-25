@@ -608,7 +608,7 @@
   <data name="RuleEditor_NoCap" xml:space="preserve"><value>Ninguno</value></data>
   <data name="RuleEditor_QuotaUse" xml:space="preserve"><value>Limitar cuánto puede usar</value></data>
   <data name="RuleEditor_AllConnections" xml:space="preserve"><value>Todas las conexiones</value></data>
-  <data name="RuleEditor_SectionOrganize" xml:space="preserve"><value>Nombre, grupo y perfil</value></data>
+  <data name="RuleEditor_SectionOrganize" xml:space="preserve"><value>Nombre, grupo, nota y perfil</value></data>
   <data name="RuleEditor_NotSet" xml:space="preserve"><value>Sin definir</value></data>
   <data name="RuleEditor_NameShort" xml:space="preserve"><value>Nombre</value></data>
   <data name="RuleEditor_PortSummary" xml:space="preserve"><value>puerto {0}</value></data>
@@ -769,4 +769,5 @@
   <data name="Rules_IncludeChildrenNote" xml:space="preserve"><value>con los programas que inicia</value></data>
   <data name="Row_StartedByHint" xml:space="preserve"><value>Sigue la regla de {0}, que la inició. Para cambiarlo, agrega una regla para esta app.</value></data>
   <data name="Rules_NoNamesSeen" xml:space="preserve"><value>Activada, sin coincidencias aún. El programa abrió conexiones sin un nombre por el que guiarse. Un navegador con el DNS seguro activado busca los nombres en privado, así que desactívalo en el navegador o usa la regla sin dominio.</value></data>
+  <data name="Column_Note" xml:space="preserve"><value>Nota</value></data>
 </root>

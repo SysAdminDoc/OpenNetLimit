@@ -120,6 +120,7 @@ public sealed class RuleDraft
     public string NetworkNames { get; set; } = string.Empty;
 
     public string GroupName { get; set; } = string.Empty;
+    public string Note { get; set; } = string.Empty;
     public string ProfileName { get; set; } = string.Empty;
     public bool Enabled { get; set; } = true;
     public RuleDurationPreset Duration { get; set; } = RuleDurationPreset.Forever;
@@ -168,6 +169,7 @@ public sealed class RuleDraft
             MeteredOnly = rule.MeteredOnly,
             NetworkNames = string.Join(Environment.NewLine, rule.NetworkNames ?? []),
             GroupName = rule.GroupName ?? string.Empty,
+            Note = rule.Note ?? string.Empty,
             ProfileName = rule.ProfileName ?? string.Empty,
             Enabled = rule.Enabled,
             Duration = rule.ActiveUntil.HasValue ? RuleDurationPreset.KeepExisting : RuleDurationPreset.Forever,
@@ -226,6 +228,7 @@ public sealed class RuleDraft
         rule.IncludeChildren = IncludeChildren && rule.CanIncludeChildren;
         rule.Enabled = Enabled;
         rule.GroupName = GroupName.Trim() is { Length: > 0 } group ? group : null;
+        rule.Note = Note;
         rule.ProfileName = ProfileName.Trim() is { Length: > 0 } profile ? profile : null;
         rule.MeteredOnly = MeteredOnly;
         var networks = NetworkLines(NetworkNames);

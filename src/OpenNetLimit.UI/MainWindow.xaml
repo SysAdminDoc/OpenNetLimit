@@ -1069,6 +1069,7 @@
                                     <DataGridTextColumn x:Name="RuleGroupColumn" Header="{loc:Loc Column_Group}" Binding="{Binding GroupDisplay}" Width="0.65*" ElementStyle="{StaticResource CellText}"/>
                                     <DataGridTextColumn x:Name="RuleProfileColumn" Header="{loc:Loc Column_Profile}" Binding="{Binding ProfileDisplay}" Width="0.8*" MinWidth="92" ElementStyle="{StaticResource CellText}"/>
                                     <DataGridTextColumn x:Name="RuleQuotaColumn" Header="{loc:Loc Column_Quota}" Binding="{Binding QuotaDisplay}" Width="1.5*" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn x:Name="RuleNoteColumn" Header="{loc:Loc Column_Note}" Binding="{Binding NoteDisplay}" Width="1.2*" ElementStyle="{StaticResource CellText}"/>
                                     <DataGridTextColumn Header="{loc:Loc Column_Matched}" Binding="{Binding MatchedDisplay}" SortMemberPath="MatchedConnections" Width="0.95*" ElementStyle="{StaticResource CellText}"/>
                                     <DataGridTextColumn x:Name="RuleStateColumn" Header="{loc:Loc Column_State}" Binding="{Binding StateDisplay}" Width="Auto" MinWidth="72" MaxWidth="190" ElementStyle="{StaticResource CellText}"/>
                                 </DataGrid.Columns>
