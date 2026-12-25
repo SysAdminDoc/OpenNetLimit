@@ -1,6 +1,9 @@
 using System.Diagnostics;
+using System.Net;
+using System.Net.NetworkInformation;
 using OpenNetLimit.Core.Interfaces;
 using OpenNetLimit.Core.Models;
+using OpenNetLimit.Engine.Interception;
 
 namespace OpenNetLimit.Engine.Monitoring;
 
@@ -29,7 +32,52 @@ public sealed class NetworkWatcher : INetworkWatcher, IDisposable
 
     public NetworkWatcher() : this(NlmNetworks.Read, NlmNetworks.Watch, PollEvery)
     {
+        NetworkChange.NetworkAddressChanged += OnAddressChanged;
+        ReadOwnNetworks();
     }
+
+    /// <summary>One read of the PC's own networks at a time, so an older one can't land after a newer one.</summary>
+    private readonly object _ownNetworksLock = new();
+
+    private void OnAddressChanged(object? sender, EventArgs e) => ReadOwnNetworks();
+
+    /// <summary>
+    /// Reads the IPv6 networks the PC's adapters are on, at the start and whenever an address
+    /// changes, never for a packet. A failed read keeps the last ones.
+    /// </summary>
+    private void ReadOwnNetworks()
+    {
+        lock (_ownNetworksLock)
+        {
+            if (_disposed)
+                return;
+            try
+            {
+                SetOwnNetworks(NetworkInterface.GetAllNetworkInterfaces()
+                    .Where(adapter => adapter.OperationalStatus == OperationalStatus.Up
+                        && adapter.Supports(NetworkInterfaceComponent.IPv6))
+                    .Select(adapter => (adapter.NetworkInterfaceType, adapter.Description,
+                        adapter.GetIPProperties().UnicastAddresses.Select(unicast => (unicast.Address, unicast.PrefixLength)))));
+            }
+            catch (Exception ex)
+            {
+                // Every kind: this runs on a thread of Windows' notice, where a throw would end the service.
+                Trace.TraceWarning($"The PC's own IPv6 networks couldn't be read, so the last ones stay: {ex.Message}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Hands the PC's IPv6 networks to <see cref="PcLimitScope"/>. Tunnels, dial-up links and VPN
+    /// adapters that pose as Ethernet are left out: what's past them isn't the local network.
+    /// </summary>
+    internal static void SetOwnNetworks(
+        IEnumerable<(NetworkInterfaceType Type, string Description, IEnumerable<(IPAddress, int)> Addresses)> adapters) =>
+        PcLimitScope.SetOwnNetworks(adapters
+            .Where(adapter => adapter.Type is not (NetworkInterfaceType.Tunnel or NetworkInterfaceType.Ppp
+                    or NetworkInterfaceType.Loopback)
+                && !TunnelAdapters.IsTunnel((int)adapter.Type, adapter.Description))
+            .SelectMany(adapter => adapter.Addresses));
 
     /// <param name="read">Reads the network. A throw keeps the network as last read.</param>
     /// <param name="watch">Asks Windows to call back when something changed, or returns null when it won't.</param>
@@ -117,6 +165,7 @@ public sealed class NetworkWatcher : INetworkWatcher, IDisposable
                 return;
             _disposed = true;
         }
+        NetworkChange.NetworkAddressChanged -= OnAddressChanged;
         _poll.Dispose();
         _subscription?.Dispose();
     }

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.NetworkInformation;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenNetLimit.Core.Interfaces;
 using OpenNetLimit.Core.Models;
@@ -43,6 +44,33 @@ public sealed class NetworkWatcherTests : IDisposable
     private readonly ProcessRateLimiter _limiter = new();
     private readonly FlowTracker _flows = new();
     private readonly ControlPlaneState _controlPlane = new();
+
+    [Fact]
+    public void ANeighborOnThePcsOwnIPv6Network_IsLocal_ButNotOnePastAVpn()
+    {
+        static IPAddress A(string address) => IPAddress.Parse(address);
+        try
+        {
+            NetworkWatcher.SetOwnNetworks(
+            [
+                (NetworkInterfaceType.Ethernet, "Intel(R) Ethernet Connection",
+                    new[] { (A("2001:db8:77:2:1c2d:3e4f:5a6b:7c8d"), 64), (A("2001:db8:77:2:aaaa::5"), 64), (A("fe80::1"), 64) }),
+                (NetworkInterfaceType.Ethernet, "TAP-Windows Adapter V9", new[] { (A("2001:db8:77:9::5"), 64) }),
+                ((NetworkInterfaceType)53, "WireGuard Tunnel", new[] { (A("2001:db8:77:a::5"), 64) }),
+                (NetworkInterfaceType.Tunnel, "Teredo Tunneling Pseudo-Interface", new[] { (A("2001:0:77::5"), 32) })
+            ]);
+
+            Assert.Equal(TrafficScope.Local, PcLimitScope.ScopeOf(A("2001:db8:77:2::99"), loopback: false, pastALink: false));
+            Assert.False(PcLimitScope.Applies(new WholePcLimit { DownloadBytesPerSecond = 1000 }, isUpload: false,
+                A("2001:db8:77:2::99"), loopback: false));
+            foreach (var outside in new[] { "2001:db8:77:3::99", "2001:db8:77:9::99", "2001:db8:77:a::99", "2001:0:77::99" })
+                Assert.Equal(TrafficScope.Internet, PcLimitScope.ScopeOf(A(outside), loopback: false, pastALink: false));
+        }
+        finally
+        {
+            PcLimitScope.SetOwnNetworks([]);
+        }
+    }
 
     [Fact]
     public async Task JoiningAMeteredNetwork_PutsAMeteredOnlyRuleInForce_AndLeavingLiftsIt()

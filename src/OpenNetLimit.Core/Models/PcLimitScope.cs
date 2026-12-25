@@ -41,12 +41,55 @@ public static class PcLimitScope
             remote = remote.MapToIPv4();
         if (loopback || IPAddress.IsLoopback(remote))
             return TrafficScope.All;
-        return IsLocalNetwork(remote) && !(pastALink && IsPrivate(remote)) ? TrafficScope.Local : TrafficScope.Internet;
+        return IsLocalNetwork(remote) && !(pastALink && (IsPrivate(remote) || OnOwnNetwork(remote)))
+            ? TrafficScope.Local
+            : TrafficScope.Internet;
+    }
+
+    /// <summary>
+    /// The IPv6 networks the PC's own adapters are on, tunnels and VPN adapters left out. Swapped
+    /// whole when the network changes, and read without a lock for every packet.
+    /// </summary>
+    private static volatile IPNetwork[] _ownNetworks = [];
+
+    /// <summary>
+    /// Takes the PC's IPv6 addresses with their prefix lengths, so a neighbor reached over its
+    /// public IPv6 address counts as the local network. Link-local addresses are local anyway,
+    /// and prefixes shorter than /48 (a provider's, not a home network's) or a whole /128 are left
+    /// out. Temporary addresses on the same network count once.
+    /// </summary>
+    public static void SetOwnNetworks(IEnumerable<(IPAddress Address, int PrefixLength)> addresses)
+    {
+        var networks = new List<IPNetwork>();
+        Span<byte> bytes = stackalloc byte[16];
+        foreach (var (address, prefixLength) in addresses)
+        {
+            if (address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6 || address.IsIPv6LinkLocal
+                || address.IsIPv4MappedToIPv6 || prefixLength is < 48 or >= 128 || !address.TryWriteBytes(bytes, out _))
+                continue;
+            for (int i = 0; i < bytes.Length; i++)
+                bytes[i] &= (byte)(0xFF << (8 - Math.Clamp(prefixLength - i * 8, 0, 8)));
+            var network = new IPNetwork(new IPAddress(bytes), prefixLength);
+            if (!networks.Contains(network))
+                networks.Add(network);
+        }
+        _ownNetworks = [.. networks];
+    }
+
+    private static bool OnOwnNetwork(IPAddress address)
+    {
+        foreach (var network in _ownNetworks)
+        {
+            if (network.Contains(address))
+                return true;
+        }
+        return false;
     }
 
     /// <summary>
     /// Private (RFC 1918), link-local, unique local (fc00::/7), the old IPv6 site-local
-    /// (fec0::/10) and multicast or broadcast addresses. Carrier-grade NAT (100.64.0.0/10) is the provider's side, so it isn't local.
+    /// (fec0::/10) and multicast or broadcast addresses, and an address on one of the PC's own
+    /// IPv6 networks (<see cref="SetOwnNetworks"/>). Carrier-grade NAT (100.64.0.0/10) is the provider's side, so it isn't local.
     /// </summary>
     public static bool IsLocalNetwork(IPAddress address)
     {
@@ -62,7 +105,8 @@ public static class PcLimitScope
                 || b[0] == 0
                 || b[0] >= 224;
         return (b[0] == 0xFE && (b[1] & 0xC0) == 0x80)
-            || b[0] == 0xFF;
+            || b[0] == 0xFF
+            || OnOwnNetwork(address);
     }
 
     /// <summary>
