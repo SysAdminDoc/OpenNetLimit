@@ -25,7 +25,6 @@
   <data name="Action_Cancel" xml:space="preserve"><value>Cancelar</value></data>
   <data name="Action_Finish" xml:space="preserve"><value>Finalizar</value></data>
   <data name="Action_Next" xml:space="preserve"><value>Siguiente</value></data>
-  <data name="Action_Ok" xml:space="preserve"><value>Aceptar</value></data>
   <data name="Action_Skip" xml:space="preserve"><value>Omitir</value></data>
   <data name="Alert_BalloonTitle" xml:space="preserve"><value>Alerta de ancho de banda de OpenNetLimit</value></data>
   <data name="Chart_Automation" xml:space="preserve"><value>Gráfico de tráfico en tiempo real</value></data>
@@ -92,7 +91,6 @@
   <data name="Setup_RequirementsStorage" xml:space="preserve"><value>Las reglas, el historial y los registros se guardan en este PC, en:</value></data>
   <data name="Setup_RequirementsTitle" xml:space="preserve"><value>Qué necesita</value></data>
   <data name="Setup_Title" xml:space="preserve"><value>Configurar OpenNetLimit</value></data>
-  <data name="Setup_WelcomeBody" xml:space="preserve"><value>OpenNetLimit muestra cuánto ancho de banda usa cada aplicación y te deja limitarlas o bloquearlas.</value></data>
   <data name="Setup_WelcomeHint" xml:space="preserve"><value>Dos pasos cortos: qué necesita y cómo empezar.</value></data>
   <data name="Setup_WelcomeTitle" xml:space="preserve"><value>Bienvenido a OpenNetLimit</value></data>
   <data name="Status_Connected" xml:space="preserve"><value>Conectado</value></data>
@@ -464,7 +462,7 @@
   <data name="ConnLog_Empty" xml:space="preserve"><value>Ninguna conexión coincide. Prueba otra búsqueda u otro filtro.</value></data>
   <data name="Settings_Button" xml:space="preserve"><value>Configuración</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Configuración</value></data>
-  <data name="Settings_SectionDisplay" xml:space="preserve"><value>Unidades de velocidad</value></data>
+  <data name="Settings_SectionDisplay" xml:space="preserve"><value>Pantalla</value></data>
   <data name="Settings_UnitBytes" xml:space="preserve"><value>Bytes por segundo (B/s, KB/s, MB/s)</value></data>
   <data name="Settings_UnitBits" xml:space="preserve"><value>Bits por segundo (bps, Kbps, Mbps)</value></data>
   <data name="Settings_SectionBehavior" xml:space="preserve"><value>Bandeja e inicio</value></data>
@@ -835,4 +833,12 @@
   <data name="DiagnoseWarning_SelfTest" xml:space="preserve"><value>No se pudo leer la última autoprueba: {0}</value></data>
   <data name="List_Separator" xml:space="preserve"><value>, </value></data>
   <data name="List_PhraseSeparator" xml:space="preserve"><value>, </value></data>
+  <data name="Settings_SpeedUnits" xml:space="preserve"><value>Unidades de velocidad</value></data>
+  <data name="Limit_SetButton" xml:space="preserve"><value>Aplicar límite</value></data>
+  <data name="Settings_HistoryUnknown" xml:space="preserve"><value>No se sabe</value></data>
+  <data name="Setup_FeatureLive" xml:space="preserve"><value>Mira lo que descarga y sube cada app en el momento.</value></data>
+  <data name="Setup_FeatureLimit" xml:space="preserve"><value>Limita o bloquea cualquier app, o dale prioridad sobre las demás.</value></data>
+  <data name="Setup_FeatureRules" xml:space="preserve"><value>Crea reglas que siguen la hora, la red en la que estás o un límite de datos.</value></data>
+  <data name="Setup_FeatureAsk" xml:space="preserve"><value>Haz que las apps nuevas pregunten antes de conectarse.</value></data>
+  <data name="Limit_NonePlaceholder" xml:space="preserve"><value>Sin límite</value></data>
 </root>

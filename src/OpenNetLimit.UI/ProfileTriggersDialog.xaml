@@ -20,28 +20,36 @@
         </Border>
 
         <StackPanel Margin="20,16,20,18">
-            <CheckBox x:Name="AutomaticCheck" Content="{loc:Loc Profile_TriggersAutomatic}"
-                      AutomationProperties.Name="{loc:Loc Profile_TriggersAutomatic}"/>
-            <TextBlock Text="{loc:Loc Profile_TriggersAutomaticHint}" Style="{StaticResource FieldHint}" Margin="0,4,0,14"/>
+            <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                <StackPanel>
+                    <CheckBox x:Name="AutomaticCheck" Content="{loc:Loc Profile_TriggersAutomatic}"
+                              AutomationProperties.Name="{loc:Loc Profile_TriggersAutomatic}"/>
+                    <TextBlock Text="{loc:Loc Profile_TriggersAutomaticHint}" Style="{StaticResource FieldHint}" Margin="0,4,0,0"/>
+                </StackPanel>
+            </Border>
 
-            <TextBlock Text="{loc:Loc Profile_Label}" Style="{StaticResource FieldLabel}"/>
-            <ComboBox x:Name="ProfileCombo" SelectionChanged="OnProfilePicked"
-                      AutomationProperties.Name="{loc:Loc Profile_Label}"/>
+            <Border Style="{StaticResource CardBorder}">
+                <StackPanel>
+                    <TextBlock Text="{loc:Loc Profile_Label}" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox x:Name="ProfileCombo" SelectionChanged="OnProfilePicked"
+                              AutomationProperties.Name="{loc:Loc Profile_Label}"/>
 
-            <TextBlock Text="{loc:Loc Settings_AutoPauseListLabel}" Style="{StaticResource FieldLabel}" Margin="0,12,0,4"/>
-            <TextBox x:Name="ProgramsBox" Height="72"
-                     AcceptsReturn="True" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
-                     TextChanged="OnProgramsChanged"
-                     AutomationProperties.Name="{loc:Loc Settings_AutoPauseListLabel}"/>
+                    <TextBlock Text="{loc:Loc Settings_AutoPauseListLabel}" Style="{StaticResource FieldLabel}" Margin="0,12,0,4"/>
+                    <TextBox x:Name="ProgramsBox" Height="72"
+                             AcceptsReturn="True" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                             TextChanged="OnProgramsChanged"
+                             AutomationProperties.Name="{loc:Loc Settings_AutoPauseListLabel}"/>
 
-            <TextBlock Text="{loc:Loc Profile_TriggersNetworks}" Style="{StaticResource FieldLabel}" Margin="0,12,0,4"/>
-            <!-- One name per line: a Wi-Fi name can hold a comma, so commas don't split names. -->
-            <TextBox x:Name="NetworksBox" Height="56"
-                     AcceptsReturn="True" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
-                     AutomationProperties.Name="{loc:Loc Profile_TriggersNetworks}"/>
-            <Button x:Name="AddNetworkButton" Content="{loc:Loc RuleEditor_AddNetwork}" Style="{StaticResource CompactButton}"
-                    HorizontalAlignment="Left" Margin="0,6,0,0" Click="OnAddNetwork" ToolTipService.ShowOnDisabled="True"/>
-            <TextBlock Text="{loc:Loc Profile_TriggersOrderHint}" Style="{StaticResource FieldHint}" Margin="0,8,0,0"/>
+                    <TextBlock Text="{loc:Loc Profile_TriggersNetworks}" Style="{StaticResource FieldLabel}" Margin="0,12,0,4"/>
+                    <!-- One name per line: a Wi-Fi name can hold a comma, so commas don't split names. -->
+                    <TextBox x:Name="NetworksBox" Height="56"
+                             AcceptsReturn="True" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                             AutomationProperties.Name="{loc:Loc Profile_TriggersNetworks}"/>
+                    <Button x:Name="AddNetworkButton" Content="{loc:Loc RuleEditor_AddNetwork}"
+                            HorizontalAlignment="Left" Margin="0,8,0,0" Click="OnAddNetwork" ToolTipService.ShowOnDisabled="True"/>
+                    <TextBlock Text="{loc:Loc Profile_TriggersOrderHint}" Style="{StaticResource FieldHint}" Margin="0,8,0,0"/>
+                </StackPanel>
+            </Border>
 
             <DockPanel>
                 <TextBlock Style="{StaticResource DialogErrorMark}" Margin="0,8,8,0"

@@ -29,6 +29,7 @@
                 <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
                     <StackPanel>
                         <TextBlock Text="{loc:Loc Settings_SectionDisplay}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
+                        <TextBlock Text="{loc:Loc Settings_SpeedUnits}" Style="{StaticResource FieldLabel}"/>
                         <RadioButton x:Name="BytesPerSecondRadio" GroupName="RateDisplayUnit" Margin="0,0,0,4"
                                      Content="{loc:Loc Settings_UnitBytes}" AutomationProperties.Name="{loc:Loc Settings_UnitBytes}"/>
                         <RadioButton x:Name="BitsPerSecondRadio" GroupName="RateDisplayUnit"
@@ -82,8 +83,8 @@
                                  ToolTipService.ShowOnDisabled="True"
                                  AutomationProperties.Name="{loc:Loc Profile_TriggersNetworks}"
                                  AutomationProperties.HelpText="{loc:Loc Settings_MeteredHint}"/>
-                        <Button x:Name="AddMeteredButton" Content="{loc:Loc Settings_MeteredAdd}" Style="{StaticResource CompactButton}"
-                                HorizontalAlignment="Left" Margin="0,6,0,0" Click="OnAddMetered" ToolTipService.ShowOnDisabled="True"/>
+                        <Button x:Name="AddMeteredButton" Content="{loc:Loc Settings_MeteredAdd}"
+                                HorizontalAlignment="Left" Margin="0,8,0,0" Click="OnAddMetered" ToolTipService.ShowOnDisabled="True"/>
                         <TextBlock x:Name="MeteredHintText" Text="{loc:Loc Settings_MeteredHint}" Style="{StaticResource FieldHint}"/>
                     </StackPanel>
                 </Border>
@@ -109,9 +110,9 @@
                     <StackPanel>
                         <TextBlock Text="{loc:Loc Settings_SectionBackup}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
                         <StackPanel Orientation="Horizontal">
-                            <Button x:Name="BackupButton" Content="{loc:Loc Settings_BackUp}" Style="{StaticResource CompactButton}"
+                            <Button x:Name="BackupButton" Content="{loc:Loc Settings_BackUp}" MinWidth="96"
                                     Margin="0,0,8,0" Click="OnBackUp" ToolTipService.ShowOnDisabled="True"/>
-                            <Button x:Name="RestoreButton" Content="{loc:Loc Settings_Restore}" Style="{StaticResource CompactButton}"
+                            <Button x:Name="RestoreButton" Content="{loc:Loc Settings_Restore}" MinWidth="96"
                                     Click="OnRestore" ToolTipService.ShowOnDisabled="True"/>
                         </StackPanel>
                         <TextBlock x:Name="BackupHintText" Text="{loc:Loc Settings_BackupHint}" Style="{StaticResource FieldHint}"/>

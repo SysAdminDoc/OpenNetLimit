@@ -172,7 +172,12 @@ public partial class SettingsDialog : Window
     private static void FillHistoryChoices(System.Windows.Controls.ComboBox combo, int[] choices, int? kept)
     {
         if (kept is not { } days)
+        {
+            // An empty box reads as broken; say the service didn't tell us.
+            combo.ItemsSource = new[] { LocalizationManager.Text("Settings_HistoryUnknown") };
+            combo.SelectedIndex = 0;
             return;
+        }
         combo.ItemsSource = choices.Append(days).Distinct()
             .OrderBy(choice => choice == HistoryRetention.Keep ? int.MaxValue : choice)
             .Select(choice => new HistoryChoice(choice)).ToList();

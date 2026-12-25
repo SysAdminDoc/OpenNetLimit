@@ -82,14 +82,43 @@
                         <StackPanel>
                             <TextBlock x:Name="StepLabel" Text="{loc:Loc Setup_StepOneOfThree}" Style="{StaticResource EyebrowText}"/>
                             <TextBlock Text="{loc:Loc Setup_WelcomeTitle}" Style="{StaticResource DialogTitle}" FontSize="24"
-                                       TextTrimming="None" TextWrapping="Wrap" Margin="0,6,0,10"/>
-                            <TextBlock Text="{loc:Loc Setup_WelcomeBody}" TextWrapping="Wrap" LineHeight="20" Margin="0,0,0,18"/>
+                                       TextTrimming="None" TextWrapping="Wrap" Margin="0,6,0,16"/>
                             <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
                                 <StackPanel>
-                                    <TextBlock Text="{loc:Loc Setup_WelcomeCardTitle}" Style="{StaticResource SectionTitle}" TextWrapping="Wrap"/>
-                                    <TextBlock Text="{loc:Loc Setup_WelcomeHint}" TextWrapping="Wrap" LineHeight="20" Foreground="{DynamicResource MutedTextBrush}" Margin="0,4,0,0"/>
+                                    <StackPanel.Resources>
+                                        <!-- A symbol in the accent color, then one line on what it does. -->
+                                        <Style x:Key="FeatureIcon" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+                                            <Setter Property="FontSize" Value="16"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                            <Setter Property="Width" Value="28"/>
+                                            <Setter Property="Margin" Value="0,1,0,0"/>
+                                            <Setter Property="VerticalAlignment" Value="Top"/>                                        </Style>
+                                        <Style x:Key="FeatureText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                            <Setter Property="TextWrapping" Value="Wrap"/>
+                                            <Setter Property="LineHeight" Value="20"/>
+                                        </Style>
+                                    </StackPanel.Resources>
+                                    <TextBlock Text="{loc:Loc Setup_WelcomeCardTitle}" Style="{StaticResource SectionTitle}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                                    <DockPanel Margin="0,0,0,10">
+                                        <TextBlock Text="&#xE9D2;" Style="{StaticResource FeatureIcon}"/>
+                                        <TextBlock Text="{loc:Loc Setup_FeatureLive}" Style="{StaticResource FeatureText}"/>
+                                    </DockPanel>
+                                    <DockPanel Margin="0,0,0,10">
+                                        <TextBlock Text="&#xE916;" Style="{StaticResource FeatureIcon}"/>
+                                        <TextBlock Text="{loc:Loc Setup_FeatureLimit}" Style="{StaticResource FeatureText}"/>
+                                    </DockPanel>
+                                    <DockPanel Margin="0,0,0,10">
+                                        <TextBlock Text="&#xE787;" Style="{StaticResource FeatureIcon}"/>
+                                        <TextBlock Text="{loc:Loc Setup_FeatureRules}" Style="{StaticResource FeatureText}"/>
+                                    </DockPanel>
+                                    <DockPanel>
+                                        <TextBlock Text="&#xE8D7;" Style="{StaticResource FeatureIcon}"/>
+                                        <TextBlock Text="{loc:Loc Setup_FeatureAsk}" Style="{StaticResource FeatureText}"/>
+                                    </DockPanel>
                                 </StackPanel>
                             </Border>
+                            <TextBlock Text="{loc:Loc Setup_WelcomeHint}" TextWrapping="Wrap" LineHeight="20" Foreground="{DynamicResource MutedTextBrush}"/>
                         </StackPanel>
                     </ScrollViewer>
                 </TabItem>

@@ -25,7 +25,6 @@
   <data name="Action_Cancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="Action_Finish" xml:space="preserve"><value>Finish</value></data>
   <data name="Action_Next" xml:space="preserve"><value>Next</value></data>
-  <data name="Action_Ok" xml:space="preserve"><value>OK</value></data>
   <data name="Action_Skip" xml:space="preserve"><value>Skip</value></data>
   <data name="Alert_BalloonTitle" xml:space="preserve"><value>OpenNetLimit bandwidth alert</value></data>
   <data name="Chart_Automation" xml:space="preserve"><value>Real-time traffic chart</value></data>
@@ -92,7 +91,6 @@
   <data name="Setup_RequirementsStorage" xml:space="preserve"><value>Rules, history and logs are saved on this PC, in:</value></data>
   <data name="Setup_RequirementsTitle" xml:space="preserve"><value>What it needs</value></data>
   <data name="Setup_Title" xml:space="preserve"><value>Set up OpenNetLimit</value></data>
-  <data name="Setup_WelcomeBody" xml:space="preserve"><value>OpenNetLimit shows how much bandwidth each app uses and lets you limit or block any of them.</value></data>
   <data name="Setup_WelcomeHint" xml:space="preserve"><value>Two short steps: what it needs, then how to start.</value></data>
   <data name="Setup_WelcomeTitle" xml:space="preserve"><value>Welcome to OpenNetLimit</value></data>
   <data name="Status_Connected" xml:space="preserve"><value>Connected</value></data>
@@ -464,7 +462,7 @@
   <data name="ConnLog_Empty" xml:space="preserve"><value>No connections match. Try another search or filter.</value></data>
   <data name="Settings_Button" xml:space="preserve"><value>Settings</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Settings</value></data>
-  <data name="Settings_SectionDisplay" xml:space="preserve"><value>Speed units</value></data>
+  <data name="Settings_SectionDisplay" xml:space="preserve"><value>Display</value></data>
   <data name="Settings_UnitBytes" xml:space="preserve"><value>Bytes per second (B/s, KB/s, MB/s)</value></data>
   <data name="Settings_UnitBits" xml:space="preserve"><value>Bits per second (bps, Kbps, Mbps)</value></data>
   <data name="Settings_SectionBehavior" xml:space="preserve"><value>Tray and startup</value></data>
@@ -835,4 +833,12 @@
   <data name="DiagnoseWarning_SelfTest" xml:space="preserve"><value>Could not read the last self test: {0}</value></data>
   <data name="List_Separator" xml:space="preserve"><value>, </value></data>
   <data name="List_PhraseSeparator" xml:space="preserve"><value>, </value></data>
+  <data name="Settings_SpeedUnits" xml:space="preserve"><value>Speed units</value></data>
+  <data name="Limit_SetButton" xml:space="preserve"><value>Set limit</value></data>
+  <data name="Settings_HistoryUnknown" xml:space="preserve"><value>Not known</value></data>
+  <data name="Setup_FeatureLive" xml:space="preserve"><value>See what each app downloads and uploads, as it happens.</value></data>
+  <data name="Setup_FeatureLimit" xml:space="preserve"><value>Limit or block any app, or put it ahead of the others.</value></data>
+  <data name="Setup_FeatureRules" xml:space="preserve"><value>Make rules that follow the clock, the network you're on or a data cap.</value></data>
+  <data name="Setup_FeatureAsk" xml:space="preserve"><value>Have new apps ask before they go online.</value></data>
+  <data name="Limit_NonePlaceholder" xml:space="preserve"><value>No limit</value></data>
 </root>

@@ -20,9 +20,13 @@
         </Border>
 
         <StackPanel Margin="20,16,20,18">
-            <TextBlock Text="{loc:Loc Profile_NameLabel}" Style="{StaticResource FieldLabel}"/>
-            <TextBox x:Name="NameBox" TextChanged="OnNameChanged"
-                     AutomationProperties.Name="{loc:Loc Profile_NameLabel}"/>
+            <Border Style="{StaticResource CardBorder}">
+                <StackPanel>
+                    <TextBlock Text="{loc:Loc Profile_NameLabel}" Style="{StaticResource FieldLabel}"/>
+                    <TextBox x:Name="NameBox" TextChanged="OnNameChanged"
+                             AutomationProperties.Name="{loc:Loc Profile_NameLabel}"/>
+                </StackPanel>
+            </Border>
             <DockPanel>
                 <TextBlock Style="{StaticResource DialogErrorMark}" Margin="0,6,8,0"
                            Visibility="{Binding Visibility, ElementName=ErrorText}"/>

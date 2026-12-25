@@ -94,7 +94,7 @@
                 </DockPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="{loc:Loc Action_Cancel}" MinWidth="90" Margin="0,0,8,0" IsCancel="True"/>
-                    <Button Content="{loc:Loc Action_Ok}" Style="{StaticResource PrimaryButton}" MinWidth="96"
+                    <Button Content="{loc:Loc Limit_SetButton}" Style="{StaticResource PrimaryButton}" MinWidth="96"
                             IsDefault="True" Click="OnOk"/>
                 </StackPanel>
             </Grid>

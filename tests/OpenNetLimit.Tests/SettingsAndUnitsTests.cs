@@ -273,7 +273,7 @@ public sealed class SettingsAndUnitsTests
                 dialog.Close();
             }
 
-            // Without the rights to change it, it still shows what's set. Without a service there's nothing to show.
+            // Without the rights to change it, it still shows what's set. Without a service it says it isn't known, not a blank box.
             var readOnly = new SettingsDialog(new UiPreferencesData(), false, new DiagnosticInfo { Running = true }, history: new HistoryRetentionStatus());
             var offline = new SettingsDialog(new UiPreferencesData(), false, null, canEditHistory: true);
             try
@@ -281,8 +281,10 @@ public sealed class SettingsAndUnitsTests
                 Assert.Equal(new SettingsDialog.HistoryChoice(90), readOnly.DailyKeptCombo.SelectedItem);
                 Assert.False(readOnly.HourlyKeptCombo.IsEnabled || readOnly.DailyKeptCombo.IsEnabled);
                 Assert.Equal(LocalizationManager.Text("Settings_AutoPauseReadOnly"), readOnly.HistoryHintText.Text);
-                Assert.Empty(offline.DailyKeptCombo.Items);
+                Assert.Equal(LocalizationManager.Text("Settings_HistoryUnknown"), offline.DailyKeptCombo.SelectedItem);
+                Assert.Single(offline.DailyKeptCombo.Items);
                 Assert.False(offline.DailyKeptCombo.IsEnabled);
+                Assert.Null(offline.PickedHistoryChange());
             }
             finally
             {

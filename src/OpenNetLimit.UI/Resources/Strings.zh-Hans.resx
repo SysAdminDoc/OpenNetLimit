@@ -26,7 +26,6 @@
   <data name="Action_Cancel" xml:space="preserve"><value>取消</value></data>
   <data name="Action_Finish" xml:space="preserve"><value>完成</value></data>
   <data name="Action_Next" xml:space="preserve"><value>下一步</value></data>
-  <data name="Action_Ok" xml:space="preserve"><value>确定</value></data>
   <data name="Action_Skip" xml:space="preserve"><value>跳过</value></data>
   <data name="Alert_BalloonTitle" xml:space="preserve"><value>OpenNetLimit 带宽告警</value></data>
   <data name="Chart_Automation" xml:space="preserve"><value>实时流量图表</value></data>
@@ -93,7 +92,6 @@
   <data name="Setup_RequirementsStorage" xml:space="preserve"><value>规则、历史和日志保存在本机的这个文件夹：</value></data>
   <data name="Setup_RequirementsTitle" xml:space="preserve"><value>运行要求</value></data>
   <data name="Setup_Title" xml:space="preserve"><value>设置 OpenNetLimit</value></data>
-  <data name="Setup_WelcomeBody" xml:space="preserve"><value>OpenNetLimit 会显示每个应用占用的带宽，并让你为任意应用限速或封禁它。</value></data>
   <data name="Setup_WelcomeHint" xml:space="preserve"><value>只有两个简短步骤：运行要求，以及如何开始。</value></data>
   <data name="Setup_WelcomeTitle" xml:space="preserve"><value>欢迎使用 OpenNetLimit</value></data>
   <data name="Status_Connected" xml:space="preserve"><value>已连接</value></data>
@@ -465,7 +463,7 @@
   <data name="ConnLog_Empty" xml:space="preserve"><value>没有匹配的连接。请换个搜索词或筛选条件。</value></data>
   <data name="Settings_Button" xml:space="preserve"><value>设置</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>设置</value></data>
-  <data name="Settings_SectionDisplay" xml:space="preserve"><value>速率单位</value></data>
+  <data name="Settings_SectionDisplay" xml:space="preserve"><value>显示</value></data>
   <data name="Settings_UnitBytes" xml:space="preserve"><value>字节每秒（B/s、KB/s、MB/s）</value></data>
   <data name="Settings_UnitBits" xml:space="preserve"><value>比特每秒（bps、Kbps、Mbps）</value></data>
   <data name="Settings_SectionBehavior" xml:space="preserve"><value>托盘与启动</value></data>
@@ -836,4 +834,12 @@
   <data name="DiagnoseWarning_SelfTest" xml:space="preserve"><value>无法读取上次自检结果：{0}</value></data>
   <data name="List_Separator" xml:space="preserve"><value>、</value></data>
   <data name="List_PhraseSeparator" xml:space="preserve"><value>，</value></data>
+  <data name="Settings_SpeedUnits" xml:space="preserve"><value>速率单位</value></data>
+  <data name="Limit_SetButton" xml:space="preserve"><value>设置限速</value></data>
+  <data name="Settings_HistoryUnknown" xml:space="preserve"><value>未知</value></data>
+  <data name="Setup_FeatureLive" xml:space="preserve"><value>实时查看每个应用的下载和上传。</value></data>
+  <data name="Setup_FeatureLimit" xml:space="preserve"><value>给任意应用限速或封禁，或让它优先于其他应用。</value></data>
+  <data name="Setup_FeatureRules" xml:space="preserve"><value>按时段、所在网络或流量上限设置规则。</value></data>
+  <data name="Setup_FeatureAsk" xml:space="preserve"><value>让新应用在联网前先询问你。</value></data>
+  <data name="Limit_NonePlaceholder" xml:space="preserve"><value>不限速</value></data>
 </root>
