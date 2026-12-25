@@ -45,6 +45,7 @@
 - A rule can hold in more than one stretch of the day, such as 08:00 to 12:00 and 13:00 to 17:00. **Add hours** in the rule form adds one, and `onl rules add` takes `--hours` once per stretch plus `--days`
 - When a signed program runs from a temp folder, the Ask window can make your answer cover anything the same publisher runs from there, so an updater that unpacks to a new folder every time doesn't ask again. An unsigned program, or one signed by someone else, is still asked about
 - A domain rule now holds for a browser that has secure DNS on. When no lookup named a connection, the rule goes by the site name an HTTPS connection starts with. It works over TCP only, so QUIC (HTTP/3) and sites with Encrypted Client Hello still need secure DNS off
+- Settings can save your whole setup to one file and bring it back, on this PC or another. That covers rules, alerts, profiles, the whole-PC limit, auto-pause, Ask mode and metered networks. Keys, webhook addresses and history stay out of it. Restoring checks the whole file before it changes anything, and **Undo** puts things back. `onl backup` and `onl restore` do the same, and `onl restore --preview` says what would change
 
 ### Changed
 - The whole app got a redesign pass, dark and light. Every dialog has the same header, rows and buttons, labels say what they do in fewer words, and speeds and sizes line up so you can compare them
@@ -140,6 +141,7 @@
 - Programs that have just closed no longer stay in the list of running programs
 - A connection's totals no longer miss a packet that was waiting for its limit when the connection closed or its program was looked up again
 - A NAS or another PC on your own network, reached over its public IPv6 address, now counts as local. It was taken for the internet, so the whole-PC limit, **Internet only** rules and their caps held it back and the internet and local split showed it on the wrong side. VPN and tunnel adapters are left out, so the far side of a VPN still counts as the internet
+- **Include programs it starts** now also covers a program started through a helper that exits at once, such as a launcher that runs a script host. It used to miss anything whose starter was gone within half a second
 
 ## 1.2.0 (2026-12-21)
 
