@@ -826,7 +826,10 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         var usedUp = _quotas.Values.Where(q => q.IsExceeded).Select(q => q.RuleId).ToHashSet();
         foreach (var standing in RuleStandings.Of(_rules, new RuleMoment(DateTime.UtcNow, Network, _activeProfile, usedUp)))
         {
-            var state = RuleRow.StateOf(standing, _rules.Find(r => r.Id == standing.OverriddenBy));
+            var state = standing.State == RuleState.Applies && !string.IsNullOrEmpty(standing.Rule.DnsDomainFilter)
+                && _matches.GetValueOrDefault(standing.Rule.Id) is { MatchedConnections: 0, UnnamedConnections: > 0 }
+                    ? LocalizationManager.Text("Rules_NoNamesSeen")
+                    : RuleRow.StateOf(standing, _rules.Find(r => r.Id == standing.OverriddenBy));
             states[standing.Rule.Id] = !_missing.Contains(standing.Rule.Id) ? state
                 // One that's off says so too, since that's what the Turn on button goes by.
                 : standing.State is RuleState.Off or RuleState.Expired ? LocalizationManager.Format("Rules_StateProgramMissing", state)
@@ -1036,7 +1039,8 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     internal sealed record QuotaUsage(Guid RuleId, long UsedBytes, bool IsExceeded, bool? WillLast = null, DateTime? RunsOutAt = null);
 
     /// <summary>The part of a RULES reply that says what each rule matched.</summary>
-    internal sealed record RuleMatch(Guid Id, long MatchedConnections = 0, DateTime? LastMatchedAt = null);
+    internal sealed record RuleMatch(Guid Id, long MatchedConnections = 0, DateTime? LastMatchedAt = null,
+        long UnnamedConnections = 0);
 
     /// <summary>A list that didn't load, with the reply as it came so the words follow the language.</summary>
     private sealed record FailedLoad(string? Reply)

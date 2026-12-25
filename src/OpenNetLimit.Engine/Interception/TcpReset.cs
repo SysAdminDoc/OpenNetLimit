@@ -63,6 +63,9 @@ internal sealed class TcpState
     /// <summary>Someone asked for this one connection to be closed, so whatever still comes by on it gets a reset.</summary>
     public bool Closing { get => _closing; set => _closing = value; }
 
+    /// <summary>The app was seen opening it, and whether its name turned up hasn't been looked at yet.</summary>
+    public bool NameUnchecked { get; set; }
+
     /// <summary>The number the far end's last reset went out with, and when by the tick count.</summary>
     public uint AnsweredWith { get; set; }
     public long AnsweredAtMs { get; set; }

@@ -68,6 +68,9 @@ public class RuleEngine : IRuleEngine
     /// <summary>What each rule matched, by its id. A removed rule keeps its count, so the Rules tab's undo gets it back.</summary>
     private readonly ConcurrentDictionary<Guid, RuleMatches> _matches = [];
 
+    /// <summary>See <see cref="UnnamedOf"/>.</summary>
+    private readonly ConcurrentDictionary<Guid, long> _unnamed = [];
+
     public event Action? OnRulesChanged;
 
     private volatile NetworkState? _network;
@@ -318,6 +321,26 @@ public class RuleEngine : IRuleEngine
 
     /// <summary>What the rule matched so far, or null when no connection has fallen under it yet.</summary>
     public RuleMatches? MatchesOf(Guid ruleId) => _matches.GetValueOrDefault(ruleId);
+
+    /// <summary>
+    /// Counts a connection nobody saw a name for, under every domain rule in force that it fits
+    /// apart from the name. An app that looks names up itself over HTTPS leaves nothing to match.
+    /// </summary>
+    internal void CountUnnamed(string processName, string? processPath, IPAddress remoteAddress, int remotePort,
+        string protocol, string? countryCode, IReadOnlyList<string>? services, bool pastALink)
+    {
+        foreach (var rule in _snapshot)
+        {
+            if (!string.IsNullOrEmpty(rule.DnsDomainFilter) && rule.IsActiveNow(_network, _activeProfile)
+                && rule.MatchesProcess(processName, processPath, services, PublisherResolver)
+                && rule.MatchesConnection(remoteAddress, remotePort, protocol, pastALink: pastALink)
+                && rule.MatchesCountry(countryCode))
+                _unnamed.AddOrUpdate(rule.Id, 1, (_, count) => count + 1);
+        }
+    }
+
+    /// <summary>How many connections a domain rule couldn't go by since the engine started, for want of a name.</summary>
+    public long UnnamedOf(Guid ruleId) => _unnamed.GetValueOrDefault(ruleId);
 
     /// <summary>What the rules in the list matched, to be kept across a restart.</summary>
     public IReadOnlyList<RuleMatches> SaveMatches() => [.. _snapshot.Select(rule => MatchesOf(rule.Id)).OfType<RuleMatches>()];

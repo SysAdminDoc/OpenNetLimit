@@ -92,6 +92,9 @@ public class FlowTracker : IFlowTracker
         return flow.RemoteNames = cache.LookupDomains(remote) ?? flow.RemoteNames;
     }
 
+    /// <summary>Whether the flow is past <see cref="NamesSettleAfter"/>, so one without a name had no lookup anyone saw.</summary>
+    internal bool NamesSettled(ConnectionInfo connection) => connection is Tracked flow && _tickMs() >= flow.NamesSettleAtMs;
+
     /// <summary>Whether the flow was closed by <see cref="EndQuietFlow"/>, so a packet on it means it's open after all.</summary>
     internal static bool EndedQuiet(ConnectionInfo connection) => connection is Tracked { EndedQuiet: true };
 

@@ -197,6 +197,21 @@ public sealed class RulesViewModelTests : IDisposable
             ], vm.Rules.Select(row => row.MatchedDisplay));
     }
 
+    [Fact]
+    public async Task ADomainRule_ThatNeverMatched_SaysWhenItsAppsConnectionsHadNoName()
+    {
+        string Rule(string app, int matched, int unnamed) => $$"""
+            {"id":"{{Guid.NewGuid()}}","processName":"{{app}}","action":"Block","dnsDomainFilter":"*.example.com","matchedConnections":{{matched}},"unnamedConnections":{{unnamed}}}
+            """;
+        _replies["RULES"] = $"[{Rule("a", 0, 12)},{Rule("b", 3, 12)},{Rule("c", 0, 0)}]";
+        var vm = Create();
+
+        await vm.RefreshAsync();
+
+        var on = LocalizationManager.Text("Rules_On");
+        Assert.Equal([LocalizationManager.Text("Rules_NoNamesSeen"), on, on], vm.Rules.Select(row => row.StateDisplay));
+    }
+
     [Theory]
     [InlineData("en-US", "Dec 15")]
     [InlineData("es-ES", "15 de dic")]

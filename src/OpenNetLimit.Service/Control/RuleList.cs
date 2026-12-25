@@ -7,8 +7,9 @@ using OpenNetLimit.Engine.Rules;
 namespace OpenNetLimit.Service.Control;
 
 /// <summary>
-/// The rules as the pipe and the REST API list them: each with how many connections it matched and
-/// when the last one was. Those aren't part of the rule, so a saved or exported one doesn't have them.
+/// The rules as the pipe and the REST API list them: each with how many connections it matched,
+/// when the last one was and how many came without a name for it to match. Those aren't part of the
+/// rule, so a saved or exported one doesn't have them.
 /// </summary>
 internal static class RuleList
 {
@@ -21,6 +22,7 @@ internal static class RuleList
         var matches = (engine as RuleEngine)?.MatchesOf(rule.Id);
         listed["matchedConnections"] = matches?.Connections ?? 0;
         listed["lastMatchedAt"] = matches?.LastUtc;
+        listed["unnamedConnections"] = (engine as RuleEngine)?.UnnamedOf(rule.Id) ?? 0;
         return listed;
     }
 }

@@ -318,6 +318,49 @@ public class WinDivertInterceptorTests
     }
 
     [Fact]
+    public void ADomainRule_CountsTheConnectionsItsAppOpenedWithoutAName()
+    {
+        long tick = 1_000;
+        var flows = new FlowTracker(() => DateTime.UtcNow, () => tick);
+        var rules = new RuleEngine();
+        var rule = new BandwidthRule { ProcessName = "browser", Action = RuleAction.Block, DnsDomainFilter = "*.video.example" };
+        rules.AddRule(rule);
+        using var monitor = NewMonitor();
+        using var interceptor = new WinDivertInterceptor(flows, new ProcessRateLimiter(), rules, monitor,
+            new DriverPreflightTests.FakeDriverService(), new FakeServiceHosts());
+        void Send(FlowKey flow, bool opens)
+        {
+            var packet = Segment(flow, outbound: true, 1000, 5000, payload: 0);
+            if (opens)
+                packet[33] = 0x02; // SYN
+            interceptor.ProcessNetworkPacket(packet, Network(outbound: true));
+        }
+        long CountedFor(string app, IPAddress remote, bool opens = true)
+        {
+            long before = rules.UnnamedOf(rule.Id);
+            var flow = new FlowKey(TransportProtocol.Tcp, Pc, 50123, remote, 443);
+            flows.RegisterFlow(flow, 4242, app, null);
+            Send(flow, opens);
+            // The report of a lookup can still come in.
+            Assert.Equal(before, rules.UnnamedOf(rule.Id));
+            tick += (long)FlowTracker.NamesSettleAfter.TotalMilliseconds;
+            Send(flow, opens: false);
+            Send(flow, opens: false);
+            flows.UnregisterFlow(flow);
+            return rules.UnnamedOf(rule.Id) - before;
+        }
+
+        Assert.Equal(1, CountedFor("browser", Server));
+        Assert.Equal(0, CountedFor("game", Server));
+        // A printer on the local network has no name to miss, and one open since before the engine
+        // started had its lookup before anyone listened.
+        Assert.Equal(0, CountedFor("browser", IPAddress.Parse("192.168.1.40")));
+        Assert.Equal(0, CountedFor("browser", Server, opens: false));
+        interceptor.DnsCache.RecordMapping(Server, "www.other.example", TimeSpan.FromMinutes(1));
+        Assert.Equal(0, CountedFor("browser", Server));
+    }
+
+    [Fact]
     public void ADomainRule_HoldsForAConnectionThatOutlivesTheLookup()
     {
         long tick = 1_000;

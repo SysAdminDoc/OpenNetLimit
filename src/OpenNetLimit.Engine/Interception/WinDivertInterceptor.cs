@@ -931,6 +931,18 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             addr.Loopback, side);
         if (matchingRule is not null && protection == ProcessProtection.None && FlowTracker.IsFirstUnder(connection, matchingRule))
             (_ruleEngine as RuleEngine)?.CountMatch(matchingRule.Id);
+        // Only one seen opening: the lookup for one that was open before the engine started went by unseen.
+        if (tcp is not null && segment.AsksToConnect && connection.FlowKey == flowKey)
+            tcp.NameUnchecked = true;
+        else if (tcp is { NameUnchecked: true } && (_flowTracker as FlowTracker)?.NamesSettled(connection) == true)
+        {
+            tcp.NameUnchecked = false;
+            if (resolvedDomain is null && protection == ProcessProtection.None && PcLimitScope.ScopeOf(remoteAddr,
+                addr.Loopback, side == TunnelAdapters.Side.PastALink) == TrafficScope.Internet)
+                (_ruleEngine as RuleEngine)?.CountUnnamed(processName, connection.ProcessPath, remoteAddr, remotePort,
+                    protocolStr, _countryLookup?.Invoke(remoteAddr), _serviceHosts.ServicesIn(processId),
+                    side == TunnelAdapters.Side.PastALink);
+        }
         bool blockedByRule = matchingRule?.Action == RuleAction.Block;
         if (matchingRule is null && _askGate is { Enabled: true } askGate)
         {
