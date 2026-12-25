@@ -72,6 +72,18 @@ A data cap on a narrowed rule still counts all of the app's traffic.
 
 Profiles are named sets of rules you switch between. A rule with a profile applies only while that profile is active, and a rule without one always does. `profile list` shows them, `profile add` makes one, `profile use` switches right away and `profile delete` removes one. `Default` can't be deleted.
 
+A profile can also switch on by itself. `profile when` lists the programs and networks for it:
+
+```powershell
+./onl.exe profile when Gaming --program steam --program cod
+./onl.exe profile when Work --network Office
+./onl.exe profile automatic
+```
+
+`Gaming` is then active while `steam` or `cod` runs, from within about 2 seconds of the program starting. When the last of them closes, the earlier profile comes back. If several match, a program wins over a network, and then the profile higher in the list. Program names are the ones auto-pause takes, and network names are the ones Windows shows. A list you don't give stays as it is, and `--clear` empties it.
+
+A profile you pick with `profile use` stays until `profile automatic`, whatever starts or connects. In the app that's **Automatic** in the profile list, and the status bar says what chose the profile.
+
 `auto-pause` watches for games whose anti-cheat won't run beside a packet driver. While a program on its list is open, filtering stops and the driver unloads, and it comes back once the last of them closes. Plain `auto-pause` shows the list, `add` and `remove` take one program, `set` replaces the list with the names you give it, separated by commas, and `clear` empties it. `off` keeps the list for later. A name that can't be a program is refused and the list stays as it was.
 
 `./onl.exe pc-limit set` caps every app's traffic added together. A direction you leave out isn't capped, and it counts only internet traffic unless you add `--include-lan`. Traffic that never leaves the PC isn't counted either way. `pc-limit off` turns it off, and plain `pc-limit` shows what's set. Like `rules add`, it needs `OPENNETLIMIT_API_KEY` or a prompt run as administrator (see below).
@@ -216,7 +228,7 @@ A cap keeps what it has counted when you change its `resetDay`. If the new day m
 
 An alert rule needs a `thresholdBytesPerSecond` above 0. `processName` and `processPath` pick the program, and leaving both out watches every one. `direction` is `Download`, `Upload` or `Both`, and `cooldownSeconds` (300 unless you say) is how long it stays quiet after going off. `PUT` on an alert that isn't there gets `404`.
 
-`PUT /api/v1/auto-pause` takes `{"enabled": true, "processes": ["VALORANT-Win64-Shipping"]}`. A field you leave out keeps its value, so sending only `processes` doesn't turn auto-pause back on. A name that can't be a program gets `400` and nothing changes. `POST /api/v1/profiles` and `PUT /api/v1/profiles/active` both take `{"name": "Gaming"}`. Every profile request answers with `activeProfile` and the list of `profiles`.
+`PUT /api/v1/auto-pause` takes `{"enabled": true, "processes": ["VALORANT-Win64-Shipping"]}`. A field you leave out keeps its value, so sending only `processes` doesn't turn auto-pause back on. A name that can't be a program gets `400` and nothing changes. `POST /api/v1/profiles` and `PUT /api/v1/profiles/active` both take `{"name": "Gaming"}`. To let programs and networks switch the profile again, send `{"automatic": true}` to `PUT /api/v1/profiles/active`. `PUT /api/v1/profiles/{name}/triggers` takes `{"programs": ["steam"], "networks": ["Office"]}`, and a list you leave out stays as it is. Every profile request answers with `activeProfile`, the list of `profiles` with their `programs` and `networks`, `automatic`, and `choice`. Its `by` is `Hand`, `Program` (with `programName`), `Network` (with `networkName`) or `Nothing`, when no listed program or network is on. `GET /api/v1/status` has the same as `profileChoice`.
 
 `GET /api/v1/status` has the network the service last read as `network`, with `metered` and `networkNames`, or `null` before it could read one, and `activeRules` counts only the rules in force on it. `driverBlockWarnedAt` is when Windows last logged that it's going to [block the WinDivert driver](enterprise-driver-deployment.md#windows-plans-to-block-the-driver), in UTC, or `null` when it hasn't. Limits still work until it does. `onl status` prints the same JSON, and adds a note about the driver on stderr. `historyProblem` says since when and why the traffic history isn't being saved, and which hours were lost if that went on for too long. It's `null` when nothing is wrong with it. `statsHourlyRetentionDays` and `statsRetentionDays` are the days hourly traffic and daily totals are kept, with 0 for daily totals kept for good. `limitOverruns` lists the last 20 times a limit didn't hold since the service started, newest first: an app more than 25% over its limit for 10 seconds. Each has `time`, `processName`, `ruleId`, `ruleName`, `direction`, `limitBytesPerSecond`, `measuredBytesPerSecond` and the network `adapter`. `PUT /api/v1/ask` takes `{"enabled": true}`, `{"askWhenMetered": true}` for turning it on by itself on metered connections, or both. It answers with the Ask mode status: `enabled`, `askWhenMetered`, `onForMetered` (it's on only because the connection is metered) and `pending`, the programs waiting with their `id`, `processName`, `processPath`, `processIds`, where they tried to go (`protocol`, `remoteAddress`, `remotePort`, `remoteHost`), `firstAttemptAt`, `lastAttemptAt` and `heldPackets`. `POST /api/v1/ask/answer` takes `{"id": "<prompt id>", "choice": "Block"}`, where `choice` is `Allow`, `AllowOnce`, `Block` or `Limit` (with `downloadBytesPerSecond` and/or `uploadBytesPerSecond`), and answers with the new status. A prompt that's no longer waiting gets `404`, and a Limit with no rate gets `400`.
 
@@ -327,7 +339,8 @@ While that runs, `onl` on the other PC reaches the service at its default `http:
 | `PUT /api/v1/auto-pause` | Key required | Turn auto-pause on or off, or change its list |
 | `GET /api/v1/profiles` | Local read or keyed remote | List profiles and the active one |
 | `POST /api/v1/profiles` | Key required | Add a profile |
-| `PUT /api/v1/profiles/active` | Key required | Switch profiles |
+| `PUT /api/v1/profiles/active` | Key required | Switch profiles, or go back to automatic |
+| `PUT /api/v1/profiles/{name}/triggers` | Key required | Set the programs and networks that switch to a profile |
 | `DELETE /api/v1/profiles/{name}` | Key required | Delete a profile |
 | `GET /api/v1/alerts/events` | Local read or keyed remote | Recent alert events |
 | `GET /api/v1/alerts/rules` | Local read or keyed remote | List alert rules |

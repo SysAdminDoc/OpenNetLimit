@@ -48,6 +48,9 @@ public class DiagnosticInfo
     /// <summary>Name of the active rule profile (e.g. "Default", "Gaming", "Work").</summary>
     public string ActiveProfile { get; set; } = ProfilesState.DefaultProfileName;
 
+    /// <summary>What chose the active profile. Null from a service too old to say.</summary>
+    public ProfileChoice? ProfileChoice { get; set; }
+
     /// <summary>
     /// The network the service last read: whether the connection is metered and the names of the
     /// connected networks. Null when it couldn't be read, and rules that follow the network wait.

@@ -61,16 +61,17 @@ public static partial class DiagnoseBundle
 
     private static readonly HashSet<string> AppIdentityKeys = new(StringComparer.OrdinalIgnoreCase)
     {
-        "processName", "processPath", "serviceName", "services", "appxPackage", "name", "ruleName", "autoPausedByProcess", "publisherFilter"
+        "processName", "processPath", "serviceName", "services", "appxPackage", "name", "ruleName", "autoPausedByProcess", "publisherFilter", "programName"
     };
 
     /// <summary>
-    /// Lists of network names: the networks the PC is on, and the ones a rule follows. A Wi-Fi name
-    /// can say whose home it is, so these go even with --include-apps. How many there were stays.
+    /// Network names: the networks the PC is on, the ones a rule follows and the one that switched
+    /// the profile. A Wi-Fi name can say whose home it is, so these go even with --include-apps. How
+    /// many there were stays.
     /// </summary>
     private static readonly HashSet<string> NetworkNameKeys = new(StringComparer.OrdinalIgnoreCase)
     {
-        "networkNames"
+        "networkNames", "networkName"
     };
 
     /// <summary>Comments and trailing commas are allowed, as in the files people edit by hand.</summary>
@@ -450,6 +451,12 @@ public static partial class DiagnoseBundle
                 if (!includeApps && AppIdentityKeys.Contains(key))
                 {
                     obj[key] = "[OMITTED]";
+                    continue;
+                }
+
+                if (NetworkNameKeys.Contains(key) && child is JsonValue)
+                {
+                    obj[key] = "[REDACTED-NETWORK]";
                     continue;
                 }
 

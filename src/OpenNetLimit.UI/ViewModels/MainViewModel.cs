@@ -548,14 +548,74 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     public string? ProfileHint => EditHint;
     public string ProfileAddHint => ProfileHint ?? LocalizationManager.Text("Profile_AddHint");
     public string ProfileDeleteHint => ProfileHint ?? LocalizationManager.Text("Profile_DeleteHint");
+    public string ProfileTriggersHint => ProfileHint ?? LocalizationManager.Text("Profile_TriggersHint");
     public event Action? ProfilesChanged;
+
+    /// <summary>What the service last said about the profiles: what switches to each, and what chose the active one.</summary>
+    private ProfilesSnapshot _profilesSnapshot = new();
+
+    /// <summary>The profile list as the pickers show it: Automatic first when a program or network can switch the profile.</summary>
+    public ObservableCollection<string> ProfileChoices { get; } = [ProfilesState.DefaultProfileName];
+
+    public string SelectedProfileChoice => HasProfileTriggers && _profilesSnapshot.Automatic ? ProfileText.Automatic : ActiveProfile;
+
+    private bool HasProfileTriggers => _profilesSnapshot.Profiles.Any(p => p.Programs.Count > 0 || p.Networks.Count > 0);
+
+    /// <summary>What chose the active profile. Null while no program or network can, since it's always the one picked then.</summary>
+    public string? ProfileReason => HasProfileTriggers && _profilesSnapshot.Choice is { } choice ? ProfileText.ReasonOf(ActiveProfile, choice) : null;
+    public bool HasProfileReason => ProfileReason is not null;
+
+    /// <summary>The profiles with what switches to each, for the dialog that changes it.</summary>
+    internal IReadOnlyList<ProfileSummary> ProfileDetails => _profilesSnapshot.Profiles;
+
+    /// <summary>Automatic stands until someone picks a profile. With nothing listed yet, listing something is how it's asked for.</summary>
+    internal bool WantsAutomaticProfile => !HasProfileTriggers || _profilesSnapshot.Automatic;
+
+    /// <summary>True when the list changed, which leaves a picker without its selection.</summary>
+    private bool ShowProfileChoices()
+    {
+        List<string> choices = HasProfileTriggers ? [ProfileText.Automatic, .. Profiles] : [.. Profiles];
+        bool changed = !choices.SequenceEqual(ProfileChoices, StringComparer.Ordinal);
+        if (changed)
+        {
+            ProfileChoices.Clear();
+            foreach (var choice in choices)
+                ProfileChoices.Add(choice);
+        }
+        OnPropertyChanged(nameof(SelectedProfileChoice));
+        OnPropertyChanged(nameof(ProfileReason));
+        OnPropertyChanged(nameof(HasProfileReason));
+        return changed;
+    }
+
+    /// <summary>Saves what switches to the profiles in <paramref name="changed"/>, then turns Automatic on or off.</summary>
+    /// <param name="automatic">Null leaves it as it is.</param>
+    public async Task SaveProfileTriggersAsync(IReadOnlyDictionary<string, ProfileTriggers> changed, bool? automatic)
+    {
+        string? error = null, reply = null;
+        foreach (var (name, triggers) in changed)
+        {
+            (error, reply) = await SendProfileCommandAsync(
+                $"SET_PROFILE_TRIGGERS {JsonSerializer.Serialize(new { name, triggers.Programs, triggers.Networks }, JsonOptions)}");
+            if (error is not null)
+                break;
+        }
+        if (error is null && automatic is { } on && on != _profilesSnapshot.Automatic)
+            (error, reply) = await UseProfileAsync(on ? ProfileText.Automatic : ActiveProfile);
+        if (error is not null)
+            ShowError(error);
+        else if (reply is not null)
+            Notice.Show(ViewModels.Notice.ForChange(LocalizationManager.Text("Profile_TriggersSaved"), reply));
+    }
 
     private void OnProfilesAccessChanged()
     {
+        ShowProfileChoices();
         OnPropertyChanged(nameof(CanManageProfiles));
         OnPropertyChanged(nameof(CanDeleteActiveProfile));
         OnPropertyChanged(nameof(ProfileHint));
         OnPropertyChanged(nameof(ProfileAddHint));
+        OnPropertyChanged(nameof(ProfileTriggersHint));
         OnPropertyChanged(nameof(ProfileDeleteHint));
         ProfilesChanged?.Invoke();
     }
@@ -598,7 +658,10 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             : snapshot.ActiveProfile;
         bool activeChanged = !string.Equals(_activeProfile, nextActive, StringComparison.Ordinal);
         _activeProfile = nextActive;
-        if (listChanged || activeChanged)
+        bool automaticChanged = snapshot.Automatic != _profilesSnapshot.Automatic;
+        _profilesSnapshot = snapshot;
+        bool choicesChanged = ShowProfileChoices();
+        if (listChanged || activeChanged || automaticChanged || choicesChanged)
         {
             RulesViewModel.ActiveProfile = nextActive;
             OnPropertyChanged(nameof(ActiveProfile));
@@ -620,12 +683,17 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     private Task<(string? Error, string? Reply)> UseProfileAsync(string name) =>
-        SendProfileCommandAsync($"USE_PROFILE {JsonSerializer.Serialize(new { name }, JsonOptions)}");
+        SendProfileCommandAsync(name == ProfileText.Automatic
+            ? """USE_PROFILE {"automatic":true}"""
+            : $"USE_PROFILE {JsonSerializer.Serialize(new { name }, JsonOptions)}");
+
+    private Task<(string? Error, string? Reply)> CreateProfileAsync(string name) =>
+        SendProfileCommandAsync($"ADD_PROFILE {JsonSerializer.Serialize(new { name }, JsonOptions)}");
 
     /// <summary>Makes the profile and switches to it, so its first rule can go in right away.</summary>
     private async Task<(string? Error, string? Reply)> CreateAndUseProfileAsync(string name)
     {
-        var created = await SendProfileCommandAsync($"ADD_PROFILE {JsonSerializer.Serialize(new { name }, JsonOptions)}");
+        var created = await CreateProfileAsync(name);
         return created.Error is null ? await UseProfileAsync(name) : created;
     }
 
@@ -653,6 +721,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         if (!CanDeleteActiveProfile)
             return;
         var name = ActiveProfile;
+        var before = _profilesSnapshot;
         var (error, reply) = await SendProfileCommandAsync($"DELETE_PROFILE {JsonSerializer.Serialize(new { name }, JsonOptions)}");
         if (error is not null)
         {
@@ -662,13 +731,25 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         Notice.Show(ViewModels.Notice.ForChange(LocalizationManager.Format("Profile_Deleted", name), reply) with
         {
             ActionText = LocalizationManager.Text("Rules_Undo"),
-            Action = () => RestoreProfileAsync(name)
+            Action = () => RestoreProfileAsync(name, before)
         });
     }
 
-    private async Task RestoreProfileAsync(string name)
+    /// <param name="before">The profiles as they were, so what switched to this one comes back with it.</param>
+    private async Task RestoreProfileAsync(string name, ProfilesSnapshot before)
     {
-        var (error, reply) = await CreateAndUseProfileAsync(name);
+        // One a program or network had switched to comes back by itself, over the same profile as before.
+        bool switchedTo = before.Choice is { By: ProfileChooser.Program or ProfileChooser.Network };
+        var (error, reply) = switchedTo ? await CreateProfileAsync(name) : await CreateAndUseProfileAsync(name);
+        if (error is null
+            && before.Profiles.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } was
+            && (was.Programs.Count > 0 || was.Networks.Count > 0))
+        {
+            (error, reply) = await SendProfileCommandAsync(
+                $"SET_PROFILE_TRIGGERS {JsonSerializer.Serialize(new { name, was.Programs, was.Networks }, JsonOptions)}");
+        }
+        if (error is null && before.Automatic && !switchedTo)
+            (error, reply) = await UseProfileAsync(ProfileText.Automatic);
         Notice.Show(ViewModels.Notice.ForChange(error ?? LocalizationManager.Format("Profile_Restored", name), reply, isError: error is not null));
     }
 
@@ -1191,6 +1272,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         Profiles.Add("Gaming");
         Profiles.Add("Work");
         ActiveProfile = ProfilesState.DefaultProfileName;
+        ShowProfileChoices();
         HistoryViewModel.ApplyMarketingFixture();
         ConnectionLogViewModel.ApplyMarketingFixture();
         RulesViewModel.ApplyMarketingFixture();
@@ -1292,7 +1374,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             if (poll % QuotaPollEvery == 1)
                 await PollQuotasAsync();
             if (poll % QuotaPollEvery == 1
-                || (diagnostics is not null && !string.Equals(diagnostics.ActiveProfile, ActiveProfile, StringComparison.OrdinalIgnoreCase)))
+                || (diagnostics is not null && (!string.Equals(diagnostics.ActiveProfile, ActiveProfile, StringComparison.OrdinalIgnoreCase)
+                    || diagnostics.ProfileChoice != _profilesSnapshot.Choice)))
                 ApplyProfilesReply(await _client.SendCommandAsync("PROFILES"));
             RulesViewModel.ShowRulesThatRanOut();
             await PollConnectionsAsync();
@@ -1770,6 +1853,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         OnLimitMenuChanged();
         UpdateRulesAccess();
         RulesViewModel.Relocalize();
+        OnPropertyChanged(nameof(ProfileReason));
         PermissionDisplay = IsAdmin
             ? LocalizationManager.Text("Mode_Administrator")
             : LocalizationManager.Text("Mode_ReadOnly");
@@ -1837,6 +1921,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         AskMode.Reset();
         _powerWatch.OnServiceDisconnected();
         NotifyPowerWatchChanged();
+        _profilesSnapshot = new ProfilesSnapshot();
         Profiles.Clear();
         Profiles.Add(ProfilesState.DefaultProfileName);
         ActiveProfile = ProfilesState.DefaultProfileName;

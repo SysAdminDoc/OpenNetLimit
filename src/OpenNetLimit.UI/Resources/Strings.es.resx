@@ -751,4 +751,17 @@
   <data name="Column_Matched" xml:space="preserve"><value>Coincidencias</value></data>
   <data name="Rules_Matched" xml:space="preserve"><value>{0} · última {1}</value></data>
   <data name="Rules_NotMatched" xml:space="preserve"><value>Ninguna aún</value></data>
+  <data name="Profile_Automatic" xml:space="preserve"><value>Automático ({0})</value></data>
+  <data name="Profile_ReasonProgram" xml:space="preserve"><value>Perfil {0}: {1} está abierto</value></data>
+  <data name="Profile_ReasonNetwork" xml:space="preserve"><value>Perfil {0}: en la red {1}</value></data>
+  <data name="Profile_ReasonHand" xml:space="preserve"><value>Perfil {0}: lo elegiste tú</value></data>
+  <data name="Profile_ReasonNothing" xml:space="preserve"><value>Perfil {0}: ningún programa ni red de las listas</value></data>
+  <data name="Profile_TriggersTitle" xml:space="preserve"><value>Cambiar de perfil automáticamente</value></data>
+  <data name="Profile_TriggersHint" xml:space="preserve"><value>Cambiar de perfil según el programa o la red</value></data>
+  <data name="Profile_TriggersPrompt" xml:space="preserve"><value>Un perfil se activa mientras uno de sus programas está abierto o el PC está en una de sus redes. Cuando termina el último, vuelve el perfil anterior.</value></data>
+  <data name="Profile_TriggersAutomatic" xml:space="preserve"><value>Automático</value></data>
+  <data name="Profile_TriggersAutomaticHint" xml:space="preserve"><value>El perfil que elijas tú se queda hasta que vuelvas a activar esto.</value></data>
+  <data name="Profile_TriggersNetworks" xml:space="preserve"><value>Redes, una por línea</value></data>
+  <data name="Profile_TriggersOrderHint" xml:space="preserve"><value>Si coinciden varios, un programa gana a una red y, después, el perfil que esté más arriba en la lista.</value></data>
+  <data name="Profile_TriggersSaved" xml:space="preserve"><value>Se guardó cuándo se activa cada perfil.</value></data>
 </root>

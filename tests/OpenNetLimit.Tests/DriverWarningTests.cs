@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
 using OpenNetLimit.UI;
 using OpenNetLimit.UI.Services;
 using OpenNetLimit.UI.ViewModels;
@@ -107,6 +109,62 @@ public sealed class DriverWarningTests
                 window.Close();
             }
         });
+
+    [Theory]
+    [InlineData("en", "Profile Gaming: steam is running", "Automatic (Gaming)")]
+    [InlineData("es", "Perfil Gaming: steam está abierto", "Automático (Gaming)")]
+    [InlineData("zh-Hans", "配置文件「Gaming」：steam 正在运行", "自动（Gaming）")]
+    public void TheStatusBar_SaysWhatChoseTheProfile(string language, string reason, string choice) =>
+        DialogLayoutTests.InLanguage(language, () =>
+        {
+            var window = new MainWindow { Width = 980, Height = 860 };
+            try
+            {
+                var viewModel = Assert.IsType<MainViewModel>(window.DataContext);
+                LayOut(window);
+                double tabs = window.MainTabs.ActualHeight;
+                Assert.Equal(Visibility.Collapsed, window.ProfileReasonText.Visibility);
+
+                Assert.True(viewModel.ApplyProfilesReply("""
+                    {"activeProfile":"Gaming","automatic":true,"choice":{"by":"Program","programName":"steam"},
+                     "profiles":[{"name":"Default"},{"name":"Gaming","isActive":true,"programs":["steam"]}]}
+                    """));
+                LayOut(window);
+                Assert.Equal(reason, window.ProfileReasonText.Text);
+                Assert.Equal(Visibility.Visible, window.ProfileReasonText.Visibility);
+                Assert.Equal(ProfileText.Automatic, window.ProfileCombo.SelectedItem);
+                Assert.Equal(choice, Descendants<TextBlock>(window.ProfileCombo).First(block => block.Text.Length > 0).Text);
+                Assert.True(tabs - window.MainTabs.ActualHeight <= 40,
+                    $"The tabs went from {tabs} to {window.MainTabs.ActualHeight} tall.");
+
+                var dialog = new ProfileTriggersDialog(viewModel.ProfileDetails, "Gaming", viewModel.WantsAutomaticProfile, network: null);
+                Assert.Equal("steam", dialog.ProgramsBox.Text);
+                dialog.NetworksBox.Text = "Office";
+                Assert.True(dialog.TryRead());
+                Assert.Equal(["Office"], Assert.Single(dialog.Changed).Value.Networks);
+                Assert.True(dialog.Automatic);
+                dialog.ProgramsBox.Text = @"C:\Games\steam.exe";
+                Assert.False(dialog.TryRead());
+                dialog.Close();
+            }
+            finally
+            {
+                window.RequestForceClose();
+                window.Close();
+            }
+        });
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match)
+                yield return match;
+            foreach (var below in Descendants<T>(child))
+                yield return below;
+        }
+    }
 
     /// <summary>Lays the window out at the size it opens with, less its frame, without showing it.</summary>
     private static void LayOut(MainWindow window)

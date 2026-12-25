@@ -1,0 +1,61 @@
+<Window x:Class="OpenNetLimit.UI.ProfileTriggersDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:OpenNetLimit.UI.Services"
+        Title="{loc:Loc Profile_TriggersTitle}"
+        Icon="Assets/OpenNetLimit.ico"
+        Style="{StaticResource AppWindowStyle}"
+        Width="500" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize">
+    <StackPanel Background="{DynamicResource WindowBackgroundBrush}">
+        <Border Style="{StaticResource DialogHeader}">
+            <DockPanel>
+                <Image Source="Assets/OpenNetLimit.png" Style="{StaticResource DialogLogo}"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{loc:Loc Profile_TriggersTitle}" Style="{StaticResource DialogTitle}"/>
+                    <TextBlock Text="{loc:Loc Profile_TriggersPrompt}" Style="{StaticResource SectionSubtitle}"
+                               TextWrapping="Wrap" Margin="0,2,0,0"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <StackPanel Margin="20,16,20,18">
+            <CheckBox x:Name="AutomaticCheck" Content="{loc:Loc Profile_TriggersAutomatic}"
+                      AutomationProperties.Name="{loc:Loc Profile_TriggersAutomatic}"/>
+            <TextBlock Text="{loc:Loc Profile_TriggersAutomaticHint}" Style="{StaticResource FieldHint}" Margin="0,4,0,14"/>
+
+            <TextBlock Text="{loc:Loc Profile_Label}" Style="{StaticResource FieldLabel}"/>
+            <ComboBox x:Name="ProfileCombo" SelectionChanged="OnProfilePicked"
+                      AutomationProperties.Name="{loc:Loc Profile_Label}"/>
+
+            <TextBlock Text="{loc:Loc Settings_AutoPauseListLabel}" Style="{StaticResource FieldLabel}" Margin="0,12,0,4"/>
+            <TextBox x:Name="ProgramsBox" Height="72"
+                     AcceptsReturn="True" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                     TextChanged="OnProgramsChanged"
+                     AutomationProperties.Name="{loc:Loc Settings_AutoPauseListLabel}"/>
+
+            <TextBlock Text="{loc:Loc Profile_TriggersNetworks}" Style="{StaticResource FieldLabel}" Margin="0,12,0,4"/>
+            <!-- One name per line: a Wi-Fi name can hold a comma, so commas don't split names. -->
+            <TextBox x:Name="NetworksBox" Height="56"
+                     AcceptsReturn="True" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                     AutomationProperties.Name="{loc:Loc Profile_TriggersNetworks}"/>
+            <Button x:Name="AddNetworkButton" Content="{loc:Loc RuleEditor_AddNetwork}" Style="{StaticResource CompactButton}"
+                    HorizontalAlignment="Left" Margin="0,6,0,0" Click="OnAddNetwork" ToolTipService.ShowOnDisabled="True"/>
+            <TextBlock Text="{loc:Loc Profile_TriggersOrderHint}" Style="{StaticResource FieldHint}" Margin="0,8,0,0"/>
+
+            <DockPanel>
+                <TextBlock Style="{StaticResource DialogErrorMark}" Margin="0,8,8,0"
+                           Visibility="{Binding Visibility, ElementName=ErrorText}"/>
+                <TextBlock x:Name="ErrorText" Style="{StaticResource DialogError}" Margin="0,8,0,0" Visibility="Collapsed"/>
+            </DockPanel>
+        </StackPanel>
+
+        <Border Style="{StaticResource DialogFooter}">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="CancelButton" Content="{loc:Loc Action_Cancel}" MinWidth="90" Margin="0,0,8,0" IsCancel="True"/>
+                <Button x:Name="SaveButton" Content="{loc:Loc Action_Save}" Style="{StaticResource PrimaryButton}" MinWidth="96"
+                        IsDefault="True" Click="OnSave"/>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</Window>

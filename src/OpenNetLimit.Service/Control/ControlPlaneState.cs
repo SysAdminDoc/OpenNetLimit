@@ -98,6 +98,18 @@ public sealed class ControlPlaneState
     public Func<string, ProfilesSnapshot>? ProfileSwitchHandler { get; set; }
     public Func<string, ProfilesSnapshot>? ProfileDeleteHandler { get; set; }
 
+    /// <summary>Lets programs and networks switch the profile again after one was picked by hand.</summary>
+    public Func<ProfilesSnapshot>? ProfileAutomaticHandler { get; set; }
+
+    /// <summary>
+    /// Changes the programs and networks that switch to a profile, from its name and the change as
+    /// JSON. Throws <see cref="ArgumentException"/> or <see cref="KeyNotFoundException"/> like the others.
+    /// </summary>
+    public Func<string, string, ProfilesSnapshot>? ProfileTriggersHandler { get; set; }
+
+    /// <summary>What chose the active profile, for <see cref="DiagnosticInfo.ProfileChoice"/>.</summary>
+    public Func<ProfileChoice>? ProfileChoiceProvider { get; set; }
+
     /// <summary>Saves or removes the REST API key for <c>onl api-key</c>.</summary>
     public ApiKeySettings? ApiKeys { get; set; }
 
@@ -158,6 +170,7 @@ public sealed class ControlPlaneState
     public DiagnosticInfo Stamp(DiagnosticInfo diag)
     {
         diag.HistoryProblem = HistoryProblem;
+        diag.ProfileChoice = ProfileChoiceProvider?.Invoke();
         var kept = GetHistoryRetention();
         diag.StatsRetentionDays = kept.DailyDays;
         diag.StatsHourlyRetentionDays = kept.HourlyDays;

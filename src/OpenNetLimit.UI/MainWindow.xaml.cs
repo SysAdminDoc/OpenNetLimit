@@ -183,7 +183,7 @@ public partial class MainWindow : Window
         _syncingProfileCombo = true;
         try
         {
-            ProfileCombo.SelectedItem = _viewModel.ActiveProfile;
+            ProfileCombo.SelectedItem = _viewModel.SelectedProfileChoice;
         }
         finally
         {
@@ -205,12 +205,15 @@ public partial class MainWindow : Window
             oldItem.Dispose();
         bool canManage = _viewModel.CanManageProfiles;
         var hint = _viewModel.ProfileHint;
-        foreach (var profile in _viewModel.Profiles)
+        foreach (var profile in _viewModel.ProfileChoices)
         {
             var profileName = profile;
-            var item = new Forms.ToolStripMenuItem(ProfileText.NameOf(profileName).Replace("&", "&&", StringComparison.Ordinal))
+            var text = profileName == ProfileText.Automatic
+                ? ProfileText.AutomaticName(_viewModel.ActiveProfile)
+                : ProfileText.NameOf(profileName);
+            var item = new Forms.ToolStripMenuItem(text.Replace("&", "&&", StringComparison.Ordinal))
             {
-                Checked = string.Equals(profileName, _viewModel.ActiveProfile, StringComparison.OrdinalIgnoreCase),
+                Checked = string.Equals(profileName, _viewModel.SelectedProfileChoice, StringComparison.OrdinalIgnoreCase),
                 Enabled = canManage,
                 ToolTipText = hint
             };
@@ -717,7 +720,7 @@ public partial class MainWindow : Window
         if (_syncingProfileCombo || MarketingCapture.IsEnabled)
             return;
         if (ProfileCombo.SelectedItem is not string selected
-            || string.Equals(selected, _viewModel.ActiveProfile, StringComparison.OrdinalIgnoreCase))
+            || string.Equals(selected, _viewModel.SelectedProfileChoice, StringComparison.OrdinalIgnoreCase))
             return;
 
         await _viewModel.PickProfileAsync(selected);
@@ -733,6 +736,17 @@ public partial class MainWindow : Window
         var dialog = new ProfileNameDialog { Owner = this, Taken = [.. _viewModel.Profiles, ProfileText.NameOf(ProfilesState.DefaultProfileName)] };
         if (dialog.ShowDialog() == true)
             await _viewModel.AddProfileAsync(dialog.ProfileName);
+    }
+
+    private async void OnEditProfileTriggers(object sender, RoutedEventArgs e)
+    {
+        if (!_viewModel.CanManageProfiles || _viewModel.ProfileDetails.Count == 0)
+            return;
+
+        var dialog = new ProfileTriggersDialog(_viewModel.ProfileDetails, _viewModel.ActiveProfile,
+            _viewModel.WantsAutomaticProfile, _viewModel.CurrentNetwork) { Owner = this };
+        if (dialog.ShowDialog() == true)
+            await _viewModel.SaveProfileTriggersAsync(dialog.Changed, dialog.Automatic);
     }
 
     private async void OnDeleteProfile(object sender, RoutedEventArgs e)

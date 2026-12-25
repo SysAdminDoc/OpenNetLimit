@@ -69,20 +69,22 @@ public sealed class AutoPauseWatcher
             watched = [.. _config.Processes];
         }
 
-        var running = _enumerateProcesses();
-        if (running.Count == 0)
-            return null;
-
-        var runningSet = running is HashSet<string> hs && ReferenceEquals(hs.Comparer, StringComparer.OrdinalIgnoreCase)
-            ? hs
-            : new HashSet<string>(running, StringComparer.OrdinalIgnoreCase);
-
+        var runningSet = GetRunningPrograms();
         foreach (var candidate in watched)
         {
             if (runningSet.Contains(candidate))
                 return candidate;
         }
         return null;
+    }
+
+    /// <summary>The names of the running programs, without .exe and matched whatever their case.</summary>
+    public IReadOnlySet<string> GetRunningPrograms()
+    {
+        var running = _enumerateProcesses();
+        return running is HashSet<string> hs && ReferenceEquals(hs.Comparer, StringComparer.OrdinalIgnoreCase)
+            ? hs
+            : new HashSet<string>(running, StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>

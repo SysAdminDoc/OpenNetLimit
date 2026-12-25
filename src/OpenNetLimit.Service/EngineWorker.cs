@@ -60,6 +60,9 @@ public class EngineWorker : BackgroundService
     private readonly object _profilesLock = new();
     private ProfilesState _profiles = new();
 
+    /// <summary>What chose the profile the rules go by, kept in step with it under <see cref="_profilesLock"/>.</summary>
+    private volatile ProfileChoice _profileChoice = new(ProfileChooser.Nothing);
+
     /// <summary>Tests hold the boot start here so a pause or resume can get in first.</summary>
     internal Task? BootStartHold { get; set; }
 
@@ -164,7 +167,7 @@ public class EngineWorker : BackgroundService
         _stateStore = new StateFileStore(dataDir, controlPlane, logger);
         _maintenance = new PeriodicMaintenanceRunner(
             trafficMonitor, flowTracker, alertTracker, controlPlane, _stateStore.StatsDbPath,
-            () => _quotaTracker, () => _reconciler, SaveQuotas, driverBlockWatch, logger, EvaluateAutoPauseAsync);
+            () => _quotaTracker, () => _reconciler, SaveQuotas, driverBlockWatch, logger, WatchProgramsAsync);
         _lifecycle = new EngineLifecycleController(
             interceptor, ruleEngine, flowTracker, driverUnloader, controlPlane, _stateStore,
             driverBlockWatch, _maintenance.Start, logger);
@@ -215,6 +218,9 @@ public class EngineWorker : BackgroundService
         _controlPlane.ProfileCreateHandler = CreateProfile;
         _controlPlane.ProfileSwitchHandler = SwitchProfile;
         _controlPlane.ProfileDeleteHandler = DeleteProfile;
+        _controlPlane.ProfileAutomaticHandler = UseAutomaticProfile;
+        _controlPlane.ProfileTriggersHandler = SetProfileTriggers;
+        _controlPlane.ProfileChoiceProvider = () => _profileChoice;
         return base.StartAsync(cancellationToken);
     }
 
@@ -273,6 +279,14 @@ public class EngineWorker : BackgroundService
         _stateStore.SaveAutoPauseConfig(config, normalized => _autoPauseWatcher.SetConfig(normalized));
         await EvaluateAutoPauseAsync(_shutdown.Token);
         return _autoPauseWatcher.GetConfig();
+    }
+
+    /// <summary>Every 2 seconds: programs that started or closed can switch the profile and pause the engine.</summary>
+    private Task WatchProgramsAsync(CancellationToken ct)
+    {
+        if (_prerequisitesMet && !ct.IsCancellationRequested)
+            EvaluateProfile();
+        return EvaluateAutoPauseAsync(ct);
     }
 
     internal async Task EvaluateAutoPauseAsync(CancellationToken ct)
@@ -368,7 +382,7 @@ public class EngineWorker : BackgroundService
         lock (_profilesLock)
         {
             _profiles = _stateStore.LoadProfiles();
-            _ruleEngine.ActiveProfile = _profiles.ActiveProfile;
+            ApplyProfile();
         }
         _pcLimit = _stateStore.LoadPcLimit();
         _rateLimiter.SetPcLimit(_pcLimit);
@@ -435,6 +449,8 @@ public class EngineWorker : BackgroundService
         {
             var network = _network?.Current;
             _ruleEngine.Network = network;
+            lock (_profilesLock)
+                ApplyProfile();
             _logger.LogInformation("The network changed: {Count} connected, metered {Metered}",
                 network?.NetworkNames.Length ?? 0, network?.Metered);
             UpdateAskMetered();
@@ -452,8 +468,14 @@ public class EngineWorker : BackgroundService
     internal ProfilesSnapshot GetProfilesSnapshot()
     {
         ProfilesState copy;
+        string active;
+        ProfileChoice choice;
         lock (_profilesLock)
+        {
             copy = _profiles.Clone();
+            active = _ruleEngine.ActiveProfile;
+            choice = _profileChoice;
+        }
 
         var rules = _ruleEngine.GetAllRules();
         var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -468,13 +490,17 @@ public class EngineWorker : BackgroundService
 
         return new ProfilesSnapshot
         {
-            ActiveProfile = copy.ActiveProfile,
+            ActiveProfile = active,
+            Automatic = copy.IsAutomatic,
+            Choice = choice,
             Profiles = copy.Profiles.Select(name => new ProfileSummary
             {
                 Name = name,
-                IsActive = name.Equals(copy.ActiveProfile, StringComparison.OrdinalIgnoreCase),
+                IsActive = name.Equals(active, StringComparison.OrdinalIgnoreCase),
                 IsDefault = ProfilesState.IsDefaultName(name),
-                RuleCount = counts.GetValueOrDefault(name)
+                RuleCount = counts.GetValueOrDefault(name),
+                Programs = copy.TriggersOf(name).Programs,
+                Networks = copy.TriggersOf(name).Networks
             }).ToList()
         };
     }
@@ -500,34 +526,76 @@ public class EngineWorker : BackgroundService
         return GetProfilesSnapshot();
     }
 
+    /// <summary>
+    /// Puts the profile in force that a running program or a connected network switches to, or the
+    /// one last picked when none does. Call it with <see cref="_profilesLock"/> held, then reconcile
+    /// when it says the profile changed.
+    /// </summary>
+    private bool ApplyProfile()
+    {
+        var triggered = _profiles.FindTriggered(_autoPauseWatcher.GetRunningPrograms, _ruleEngine.Network);
+        _profileChoice = triggered?.Choice
+            ?? new ProfileChoice(_profiles.IsAutomatic ? ProfileChooser.Nothing : ProfileChooser.Hand);
+        var profile = triggered?.Profile ?? _profiles.ActiveProfile;
+        if (profile.Equals(_ruleEngine.ActiveProfile, StringComparison.OrdinalIgnoreCase))
+            return false;
+        _ruleEngine.ActiveProfile = profile;
+        // The program or network stays out of the log, which can end up in a bug report.
+        _logger.LogInformation("The active rule profile is now {Profile}, chosen by {Chooser}", profile, _profileChoice.By);
+        return true;
+    }
+
+    /// <summary>Switches the profile when a listed program started or closed.</summary>
+    internal void EvaluateProfile()
+    {
+        bool changed;
+        lock (_profilesLock)
+            changed = ApplyProfile();
+        if (changed)
+            ReconcileAfterProfileChange();
+    }
+
+    /// <summary>Saves the change to the profiles, then puts the profile it leaves in force.</summary>
+    private ProfilesSnapshot ChangeProfiles(Action<ProfilesState> change)
+    {
+        bool changed;
+        lock (_profilesLock)
+        {
+            var next = _profiles.Clone();
+            change(next);
+            _stateStore.SaveProfiles(next, saved => _profiles = saved);
+            changed = ApplyProfile();
+        }
+        if (changed)
+            ReconcileAfterProfileChange();
+        return GetProfilesSnapshot();
+    }
+
+    internal ProfilesSnapshot UseAutomaticProfile() => ChangeProfiles(next => next.Automatic = true);
+
+    internal ProfilesSnapshot SetProfileTriggers(string rawName, string json)
+    {
+        if (!ProfilesState.TryNormalizeName(rawName, out var name, out var error))
+            throw new ArgumentException(error ?? "Invalid profile name.");
+        return ChangeProfiles(next => next.Triggers[FindProfile(next, name)] = ProfileTriggers.Apply(json, next.TriggersOf(name)));
+    }
+
+    /// <summary>The profile's name as it was made.</summary>
+    private static string FindProfile(ProfilesState state, string name) =>
+        state.Profiles.FirstOrDefault(p => p.Equals(name, StringComparison.OrdinalIgnoreCase))
+            ?? throw new KeyNotFoundException($"Profile \"{name}\" does not exist.");
+
     internal ProfilesSnapshot SwitchProfile(string rawName)
     {
         if (!ProfilesState.TryNormalizeName(rawName, out var name, out var error))
             throw new ArgumentException(error ?? "Invalid profile name.");
 
-        string canonical;
-        bool changed;
-        lock (_profilesLock)
+        // Picked by hand, so it stays until someone picks Automatic.
+        return ChangeProfiles(next =>
         {
-            canonical = _profiles.Profiles.FirstOrDefault(p => p.Equals(name, StringComparison.OrdinalIgnoreCase))
-                ?? throw new KeyNotFoundException($"Profile \"{name}\" does not exist.");
-
-            changed = !_profiles.ActiveProfile.Equals(canonical, StringComparison.OrdinalIgnoreCase);
-            var next = _profiles.Clone();
-            next.ActiveProfile = canonical;
-            _stateStore.SaveProfiles(next, saved =>
-            {
-                _profiles = saved;
-                _ruleEngine.ActiveProfile = saved.ActiveProfile;
-            });
-        }
-
-        if (changed)
-        {
-            _logger.LogInformation("Switched active rule profile to {Profile}", canonical);
-            ReconcileAfterProfileChange();
-        }
-        return GetProfilesSnapshot();
+            next.ActiveProfile = FindProfile(next, name);
+            next.Automatic = false;
+        });
     }
 
     internal ProfilesSnapshot DeleteProfile(string rawName)
@@ -537,32 +605,19 @@ public class EngineWorker : BackgroundService
         if (ProfilesState.IsDefaultName(name))
             throw new ArgumentException($"The {ProfilesState.DefaultProfileName} profile cannot be deleted.");
 
-        bool activeChanged;
-        string removedName;
-        lock (_profilesLock)
+        var snapshot = ChangeProfiles(next =>
         {
-            int idx = _profiles.Profiles.FindIndex(p => p.Equals(name, StringComparison.OrdinalIgnoreCase));
-            if (idx < 0)
-                throw new KeyNotFoundException($"Profile \"{name}\" does not exist.");
-
-            removedName = _profiles.Profiles[idx];
-            var next = _profiles.Clone();
-            next.Profiles.RemoveAt(idx);
-            activeChanged = next.ActiveProfile.Equals(removedName, StringComparison.OrdinalIgnoreCase);
-            if (activeChanged)
-                next.ActiveProfile = ProfilesState.DefaultProfileName;
-
-            _stateStore.SaveProfiles(next, saved =>
-            {
-                _profiles = saved;
-                _ruleEngine.ActiveProfile = saved.ActiveProfile;
-            });
-        }
-
-        _logger.LogInformation("Deleted rule profile {Profile} (active reset={ActiveReset})", removedName, activeChanged);
-        if (activeChanged)
-            ReconcileAfterProfileChange();
-        return GetProfilesSnapshot();
+            var removed = FindProfile(next, name);
+            next.Profiles.Remove(removed);
+            next.Triggers.Remove(removed);
+            if (!next.ActiveProfile.Equals(removed, StringComparison.OrdinalIgnoreCase))
+                return;
+            next.ActiveProfile = ProfilesState.DefaultProfileName;
+            // The pick went with the profile, and nobody picked Default.
+            next.Automatic = true;
+        });
+        _logger.LogInformation("Deleted rule profile {Profile}", name);
+        return snapshot;
     }
 
     private void OnPublisherVerified(string path, string? publisher)

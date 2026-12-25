@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace OpenNetLimit.Core.Models;
 
@@ -9,6 +10,12 @@ public sealed class ProfileSummary
     public bool IsActive { get; set; }
     public bool IsDefault { get; set; }
     public int RuleCount { get; set; }
+
+    /// <summary>The programs that switch to it while they run.</summary>
+    public List<string> Programs { get; set; } = [];
+
+    /// <summary>The networks that switch to it while the PC is on them.</summary>
+    public List<string> Networks { get; set; } = [];
 }
 
 /// <summary>Snapshot of all configured profiles and the currently active profile.</summary>
@@ -16,6 +23,12 @@ public sealed class ProfilesSnapshot
 {
     public string ActiveProfile { get; set; } = ProfilesState.DefaultProfileName;
     public List<ProfileSummary> Profiles { get; set; } = [];
+
+    /// <summary>Programs and networks may switch the profile. False while one picked by hand stays.</summary>
+    public bool Automatic { get; set; }
+
+    /// <summary>What chose the active profile. Null from a service too old to say.</summary>
+    public ProfileChoice? Choice { get; set; }
 }
 
 /// <summary>Persisted set of named rule profiles and the active profile selection.</summary>
@@ -31,8 +44,52 @@ public sealed class ProfilesState
         PropertyNameCaseInsensitive = true
     };
 
+    /// <summary>
+    /// The profile last picked by hand. A program or network that switches the profile doesn't
+    /// change it, so it's the one that comes back when the last of them ends.
+    /// </summary>
     public string ActiveProfile { get; set; } = DefaultProfileName;
     public List<string> Profiles { get; set; } = [DefaultProfileName];
+
+    /// <summary>Whether programs and networks switch the profile. Null in a file from before they could.</summary>
+    public bool? Automatic { get; set; }
+
+    /// <summary>What switches to each profile, for the profiles that have anything listed.</summary>
+    public Dictionary<string, ProfileTriggers> Triggers { get; set; } = [];
+
+    /// <summary>A file from before this existed keeps the profile someone had picked, and Default is where nobody had.</summary>
+    [JsonIgnore]
+    public bool IsAutomatic => Automatic ?? IsDefaultName(ActiveProfile);
+
+    public ProfileTriggers TriggersOf(string profile) =>
+        Triggers.FirstOrDefault(t => t.Key.Equals(profile, StringComparison.OrdinalIgnoreCase)).Value ?? new ProfileTriggers();
+
+    /// <summary>
+    /// The profile a running program or a connected network switches to, or null when none does. A
+    /// program wins over a network, and then the profile listed first.
+    /// </summary>
+    /// <param name="runningPrograms">Reads the running programs. Called only when a profile lists one.</param>
+    public (string Profile, ProfileChoice Choice)? FindTriggered(Func<IReadOnlySet<string>> runningPrograms, NetworkState? network)
+    {
+        if (!IsAutomatic || Triggers.Count == 0)
+            return null;
+        var listed = Profiles.Select(profile => (Profile: profile, Triggers: TriggersOf(profile))).ToList();
+        if (listed.Any(entry => entry.Triggers.Programs.Count > 0))
+        {
+            var running = runningPrograms();
+            foreach (var (profile, triggers) in listed)
+            {
+                if (triggers.Programs.FirstOrDefault(running.Contains) is { } program)
+                    return (profile, new ProfileChoice(ProfileChooser.Program, ProgramName: program));
+            }
+        }
+        foreach (var (profile, triggers) in listed)
+        {
+            if (network is not null && triggers.Networks.FirstOrDefault(network.IsOn) is { } name)
+                return (profile, new ProfileChoice(ProfileChooser.Network, NetworkName: name));
+        }
+        return null;
+    }
 
     public static bool IsDefaultName(string? name) =>
         !string.IsNullOrWhiteSpace(name)
@@ -98,17 +155,29 @@ public sealed class ProfilesState
                 active = match;
         }
 
+        var triggers = new Dictionary<string, ProfileTriggers>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (profile, listed) in Triggers ?? [])
+        {
+            if (listed?.Normalized() is { IsEmpty: false } normalized
+                && list.FirstOrDefault(p => p.Equals(profile.Trim(), StringComparison.OrdinalIgnoreCase)) is { } name)
+                triggers[name] = normalized;
+        }
+
         return new ProfilesState
         {
             ActiveProfile = active,
-            Profiles = list
+            Profiles = list,
+            Automatic = Automatic ?? IsDefaultName(active),
+            Triggers = triggers
         };
     }
 
     public ProfilesState Clone() => new()
     {
         ActiveProfile = ActiveProfile,
-        Profiles = [.. Profiles]
+        Profiles = [.. Profiles],
+        Automatic = Automatic,
+        Triggers = Triggers.ToDictionary(t => t.Key, t => t.Value.Normalized(), StringComparer.OrdinalIgnoreCase)
     };
 
     public static bool TryParseJson(string? json, out ProfilesState? state, out string? error)

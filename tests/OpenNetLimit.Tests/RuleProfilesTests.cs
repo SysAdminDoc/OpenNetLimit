@@ -215,6 +215,77 @@ public sealed class RuleProfilesTests
     }
 
     [Fact]
+    public async Task AProfileWithTriggers_IsOnWhileOneIs_AndAHandPickStaysUntilAutomatic()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"onl-profile-triggers-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var running = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var network = new FakeNetworkWatcher();
+            var rules = new RuleEngine();
+            var monitor = new TrafficMonitor();
+            var control = new ControlPlaneState();
+            using (var worker = CreateWorker(dir, rules, new ProcessRateLimiter(), new FlowTracker(), monitor, control,
+                programs: new AutoPauseWatcher(() => running), network: network))
+            {
+                await worker.StartAsync(CancellationToken.None);
+                worker.CreateProfile("Gaming");
+                worker.CreateProfile("Work");
+                // The way onl sends it: arguments, then the pipe command the request maps to.
+                var pipe = new PipeServer(monitor, rules, new BandwidthAlertTracker(monitor), control, new NullVerifier(), new NullGeoIp(),
+                    new PluginManager(new PluginOptions(), NullLogger<PluginManager>.Instance), NullLogger<PipeServer>.Instance);
+                foreach (var args in new string[][] { ["Gaming", "--program", "Steam.exe"], ["Work", "--network", "Office"] })
+                {
+                    var (name, body) = Cli.ProfileTriggersBody(args, TextWriter.Null)!.Value;
+                    var command = OpenNetLimit.CLI.LocalPipeTransport.TryMapToPipeCommand(
+                        HttpMethod.Put, $"/api/v1/profiles/{name}/triggers", JsonSerializer.Serialize(body))!.Split(' ', 2);
+                    Assert.DoesNotContain("\"error\"", await pipe.ProcessCommandAsync(command[0], command[1], CancellationToken.None));
+                }
+
+                network.Set(new NetworkState { NetworkNames = ["office"] });
+                Assert.Equal("Work", rules.ActiveProfile);
+                running.Add("steam");
+                worker.EvaluateProfile();
+                Assert.Equal("Gaming", rules.ActiveProfile);
+                Assert.Equal(new ProfileChoice(ProfileChooser.Program, ProgramName: "Steam"), worker.GetDiagnosticInfo().ProfileChoice);
+                running.Clear();
+                worker.EvaluateProfile();
+                Assert.Equal("Work", rules.ActiveProfile);
+                network.Set(new NetworkState());
+                Assert.Equal("Default", rules.ActiveProfile);
+
+                worker.SwitchProfile("Work");
+                running.Add("steam");
+                worker.EvaluateProfile();
+                Assert.Equal("Work", rules.ActiveProfile);
+                Assert.Equal(ProfileChooser.Hand, worker.GetProfilesSnapshot().Choice?.By);
+                await worker.StopAsync(CancellationToken.None);
+            }
+
+            // The hand pick and the lists are still there after a restart, and Automatic goes by what's running.
+            var restarted = new RuleEngine();
+            using (var worker = CreateWorker(dir, restarted, new ProcessRateLimiter(), new FlowTracker(), new TrafficMonitor(), new ControlPlaneState(),
+                programs: new AutoPauseWatcher(() => running), network: network))
+            {
+                await worker.StartAsync(CancellationToken.None);
+                Assert.Equal("Work", restarted.ActiveProfile);
+                Assert.Equal("Gaming", worker.UseAutomaticProfile().ActiveProfile);
+                running.Clear();
+                worker.EvaluateProfile();
+                Assert.Equal("Work", restarted.ActiveProfile);
+                await worker.StopAsync(CancellationToken.None);
+            }
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task RestApiAndPipeServer_ExposeProfileCrudAndEnforceAuth()
     {
         var dir = Path.Combine(Path.GetTempPath(), $"onl-prof-api-{Guid.NewGuid():N}");
@@ -358,7 +429,9 @@ public sealed class RuleProfilesTests
         TrafficMonitor monitor,
         ControlPlaneState controlPlane,
         BandwidthAlertTracker? alerts = null,
-        PluginManager? plugins = null) =>
+        PluginManager? plugins = null,
+        AutoPauseWatcher? programs = null,
+        INetworkWatcher? network = null) =>
         new(
             new FakeInterceptor(),
             rules,
@@ -372,7 +445,9 @@ public sealed class RuleProfilesTests
             NullLogger<EngineWorker>.Instance,
             dataDir,
             () => true,
-            new DriverUnloader(new FakeDriverService()));
+            new DriverUnloader(new FakeDriverService()),
+            network: network,
+            autoPauseWatcher: programs);
 
     private sealed class FakeInterceptor : IPacketInterceptor
     {

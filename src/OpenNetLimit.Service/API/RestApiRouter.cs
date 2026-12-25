@@ -188,6 +188,9 @@ public sealed class RestApiRouter
                 ? HandleGroupByName(path)
                 : path.StartsWith("/api/v1/profiles/", StringComparison.OrdinalIgnoreCase) && method == "DELETE"
                     ? DeleteProfile(path)
+                : path.StartsWith("/api/v1/profiles/", StringComparison.OrdinalIgnoreCase)
+                    && path.EndsWith("/triggers", StringComparison.OrdinalIgnoreCase) && method == "PUT"
+                    ? SetProfileTriggers(path, request.Body)
                     : path.StartsWith("/api/v1/alerts/rules/", StringComparison.OrdinalIgnoreCase)
                         ? HandleAlertRuleById(method, path, request.Body)
                         : HandleRuleById(method, path, request.Body)
@@ -273,7 +276,7 @@ public sealed class RestApiRouter
         return RestApiResponse.Json(200, saved, JsonOptions);
     }
 
-    private sealed record ProfileNameBody(string? Name);
+    private sealed record ProfileNameBody(string? Name, bool? Automatic = null);
 
     private RestApiResponse CreateProfile(string body)
     {
@@ -304,12 +307,35 @@ public sealed class RestApiRouter
         {
             var parsed = JsonSerializer.Deserialize<ProfileNameBody>(body, AnyCase);
             if (string.IsNullOrWhiteSpace(parsed?.Name))
-                return RestApiResponse.Error(400, "profile name is required: {\"name\": \"Gaming\"}", JsonOptions);
+            {
+                return parsed?.Automatic == true && _controlPlane.ProfileAutomaticHandler is { } automatic
+                    ? RestApiResponse.Json(200, automatic(), JsonOptions)
+                    : RestApiResponse.Error(400, "send a profile's name or automatic: {\"name\": \"Gaming\"} or {\"automatic\": true}", JsonOptions);
+            }
             return RestApiResponse.Json(200, use(parsed.Name), JsonOptions);
         }
         catch (JsonException ex)
         {
             return RestApiResponse.Error(400, $"invalid JSON: {ex.Message}", JsonOptions);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return RestApiResponse.Error(404, ex.Message, JsonOptions);
+        }
+        catch (ArgumentException ex)
+        {
+            return RestApiResponse.Error(400, ex.Message, JsonOptions);
+        }
+    }
+
+    private RestApiResponse SetProfileTriggers(string path, string body)
+    {
+        if (_controlPlane.ProfileTriggersHandler is not { } set)
+            return RestApiResponse.Error(503, "engine control unavailable", JsonOptions);
+        var name = Uri.UnescapeDataString(path["/api/v1/profiles/".Length..^"/triggers".Length]);
+        try
+        {
+            return RestApiResponse.Json(200, set(name, body), JsonOptions);
         }
         catch (KeyNotFoundException ex)
         {

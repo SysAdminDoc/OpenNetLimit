@@ -52,8 +52,8 @@
                     <TextBlock Text="{loc:Loc Profile_Label}" Style="{StaticResource SectionSubtitle}"
                                VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <ComboBox x:Name="ProfileCombo"
-                              ItemsSource="{Binding Profiles}"
-                              SelectedItem="{Binding ActiveProfile, Mode=OneWay}"
+                              ItemsSource="{Binding ProfileChoices}"
+                              SelectedItem="{Binding SelectedProfileChoice, Mode=OneWay}"
                               MinWidth="110" MaxWidth="150"
                               MinHeight="28" Height="28" Padding="8,2" FontSize="12"
                               VerticalAlignment="Center"
@@ -64,16 +64,31 @@
                               AutomationProperties.Name="{loc:Loc Profile_SelectorAutomation}">
                         <ComboBox.ItemTemplate>
                             <DataTemplate>
-                                <TextBlock TextTrimming="CharacterEllipsis">
+                                <TextBlock TextTrimming="CharacterEllipsis" loc:TrimmedText.ShowInFullOnHover="True">
                                     <TextBlock.Text>
                                         <MultiBinding Converter="{StaticResource ProfileName}">
                                             <Binding/>
                                             <Binding Path="[Profile_DefaultName]" Source="{x:Static loc:LocalizationManager.Instance}"/>
+                                            <Binding Path="DataContext.ActiveProfile" RelativeSource="{RelativeSource AncestorType=ComboBox}"/>
                                         </MultiBinding>
                                     </TextBlock.Text>
                                 </TextBlock>
                             </DataTemplate>
                         </ComboBox.ItemTemplate>
+                        <!-- A screen reader reads the stored name otherwise, which is only a slash for Automatic. -->
+                        <ComboBox.ItemContainerStyle>
+                            <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
+                                <Setter Property="AutomationProperties.Name">
+                                    <Setter.Value>
+                                        <MultiBinding Converter="{StaticResource ProfileName}">
+                                            <Binding/>
+                                            <Binding Path="[Profile_DefaultName]" Source="{x:Static loc:LocalizationManager.Instance}"/>
+                                            <Binding Path="DataContext.ActiveProfile" RelativeSource="{RelativeSource AncestorType=ComboBox}"/>
+                                        </MultiBinding>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ComboBox.ItemContainerStyle>
                     </ComboBox>
                     <Button x:Name="AddProfileButton"
                             Content="&#xE710;"
@@ -91,6 +106,14 @@
                             IsEnabled="{Binding CanDeleteActiveProfile}"
                             ToolTip="{Binding ProfileDeleteHint}"
                             AutomationProperties.Name="{loc:Loc Profile_DeleteAutomation}"/>
+                    <Button x:Name="ProfileTriggersButton"
+                            Content="&#xE8AB;"
+                            Style="{StaticResource IconButton}"
+                            Margin="4,0,0,0"
+                            Click="OnEditProfileTriggers"
+                            IsEnabled="{Binding CanManageProfiles}"
+                            ToolTip="{Binding ProfileTriggersHint}"
+                            AutomationProperties.Name="{loc:Loc Profile_TriggersTitle}"/>
                     <Border Width="1" Height="20" Background="{DynamicResource BorderBrush}" Margin="12,0"/>
                     <Button x:Name="SettingsButton"
                             Content="{loc:Loc Settings_Button}"
@@ -1387,6 +1410,10 @@
                     <TextBlock x:Name="AskOnReasonText" Text="{Binding AskOnReason}" Style="{StaticResource StatusItem}" Margin="8,2,4,2"
                                Visibility="{Binding HasAskOnReason, Converter={StaticResource BoolToVisibility}}"
                                loc:Announce.Text="{Binding AskOnReason}"/>
+                    <TextBlock x:Name="ProfileReasonText" Text="{Binding ProfileReason}" Style="{StaticResource StatusItem}" Margin="8,2,4,2"
+                               MaxWidth="360" TextTrimming="CharacterEllipsis" loc:TrimmedText.ShowInFullOnHover="True"
+                               Visibility="{Binding HasProfileReason, Converter={StaticResource BoolToVisibility}}"
+                               loc:Announce.Text="{Binding ProfileReason}"/>
                     <Button Content="{Binding UpdateAvailableDisplay}" Click="OnOpenReleasePage"
                             BorderBrush="{DynamicResource AccentBrush}"
                             Visibility="{Binding IsUpdateAvailable, Converter={StaticResource BoolToVisibility}}"

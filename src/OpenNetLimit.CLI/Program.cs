@@ -560,6 +560,10 @@ public static class Program
     {
         if (args.Length == 0 || args[0].Equals("list", StringComparison.OrdinalIgnoreCase))
             return await GetJson("/api/v1/profiles");
+        if (args[0].Equals("when", StringComparison.OrdinalIgnoreCase))
+            return ProfileTriggersBody(args[1..], Console.Error) is { } change
+                ? await PutJson($"/api/v1/profiles/{Uri.EscapeDataString(change.Name)}/triggers", change.Body)
+                : 1;
 
         if (CommandOptions.Parse(args[1..], Console.Error, maxArguments: 1) is null)
             return 1;
@@ -581,6 +585,8 @@ public static class Program
                     return 1;
                 }
                 return await PutJson("/api/v1/profiles/active", new { name = args[1] });
+            case "automatic" or "auto" when args.Length == 1:
+                return await PutJson("/api/v1/profiles/active", new { automatic = true });
             case "delete":
             case "remove":
                 if (args.Length < 2 || string.IsNullOrWhiteSpace(args[1]))
@@ -592,6 +598,31 @@ public static class Program
             default:
                 return NoSuchCommand($"profile {args[0]}");
         }
+    }
+
+    /// <summary>
+    /// What <c>profile when &lt;name&gt; --program x --network y</c> sends. A list that isn't given stays
+    /// as it is, and <c>--clear</c> empties the ones that aren't. Null, with why on
+    /// <paramref name="error"/>, when the arguments don't make a change.
+    /// </summary>
+    internal static (string Name, Dictionary<string, object> Body)? ProfileTriggersBody(string[] args, TextWriter error)
+    {
+        if (CommandOptions.Parse(args, error, repeated: ["--program", "--network"], switches: ["--clear"], maxArguments: 1) is not { } options)
+            return null;
+        var programs = options.Values("--program");
+        var networks = options.Values("--network");
+        bool clear = options.Has("--clear");
+        if (options.Arguments.Count == 0 || (programs.Count == 0 && networks.Count == 0 && !clear))
+        {
+            error.WriteLine("Error: give a profile and what switches to it, like `onl profile when Gaming --program steam`. --clear empties its lists.");
+            return null;
+        }
+        var body = new Dictionary<string, object>();
+        if (programs.Count > 0 || clear)
+            body["programs"] = programs;
+        if (networks.Count > 0 || clear)
+            body["networks"] = networks;
+        return (options.Arguments[0], body);
     }
 
     private static async Task<int> HandlePcLimit(string[] args)
@@ -1338,6 +1369,12 @@ public static class Program
               profile list                    List rule profiles and the active profile
               profile add <name>              Create a named rule profile
               profile use <name>              Switch the active rule profile immediately
+              profile when <name>             Switch to it while a program runs or on a network
+                [--program <name>]              Program to switch on. Give it again for more
+                [--network <name>]              Network to switch on. Give it again for more
+                [--clear]                       Empty the lists you don't give
+              profile automatic               Let programs and networks switch the profile
+                                              again after you picked one
               profile delete <name>           Delete a named rule profile (except Default)
 
               pc-limit                        Show the whole-PC limit

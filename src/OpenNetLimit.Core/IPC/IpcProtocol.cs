@@ -23,7 +23,7 @@ public static class IpcProtocol
         "ADD_ALERT_RULE", "UPDATE_ALERT_RULE", "REMOVE_ALERT_RULE", "RELOAD_PLUGINS",
         "PAUSE", "RESUME", "SET_PC_LIMIT", "CHANGE_PC_LIMIT", "SET_ASK_MODE", "ASK_ANSWER", "SET_AUTO_PAUSE",
         "CLOSE_CONNECTION",
-        "ADD_PROFILE", "USE_PROFILE", "DELETE_PROFILE", "SET_HISTORY",
+        "ADD_PROFILE", "USE_PROFILE", "DELETE_PROFILE", "SET_PROFILE_TRIGGERS", "SET_HISTORY",
         // The REST API key lets a caller make every change above, so only administrators set it.
         "SET_API_KEY", "CLEAR_API_KEY",
         // This one is an account's own at VirusTotal, with its own daily allowance.

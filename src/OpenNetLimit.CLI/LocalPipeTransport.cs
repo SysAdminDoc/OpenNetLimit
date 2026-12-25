@@ -264,6 +264,13 @@ internal static class LocalPipeTransport
                 return $"SET_AUTO_PAUSE {CompactJson(jsonBody)}";
             if (path.Equals("/api/v1/profiles/active", StringComparison.OrdinalIgnoreCase))
                 return $"USE_PROFILE {CompactJson(jsonBody)}";
+            if (path.StartsWith("/api/v1/profiles/", StringComparison.OrdinalIgnoreCase)
+                && path.EndsWith("/triggers", StringComparison.OrdinalIgnoreCase)
+                && JsonNode.Parse(jsonBody ?? "{}") is JsonObject triggers)
+            {
+                triggers["name"] = Uri.UnescapeDataString(path["/api/v1/profiles/".Length..^"/triggers".Length]);
+                return $"SET_PROFILE_TRIGGERS {triggers.ToJsonString()}";
+            }
             if (path.Equals("/api/v1/pc-limit", StringComparison.OrdinalIgnoreCase))
                 return $"SET_PC_LIMIT {CompactJson(jsonBody)}";
             if (path.Equals("/api/v1/history", StringComparison.OrdinalIgnoreCase))

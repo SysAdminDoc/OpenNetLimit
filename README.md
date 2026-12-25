@@ -143,6 +143,8 @@ The **Rules** tab lists every rule the service applies, and the box above the li
 
 **Limit Windows downloads**, above the list, keeps a big update from ruining a call. Type a speed, and Windows Update, Delivery Optimization, BITS, the Microsoft Store and OneDrive each get a rule at that speed. A service that isn't on your PC is skipped, and the app says which. The rules share a group called **Windows downloads**, so **Undo** takes them all back at once, and **Turn off group** switches off every rule in the selected one's group until you turn it back on. Use the button again to change the speed.
 
+**Profile** at the top switches between named sets of rules. You pick one by hand, or list the programs and networks that turn it on, such as a game or the office Wi-Fi.
+
 **Export** saves your rules to a JSON file and **Import** loads one, on this PC or another. Import also reads the `rules.json` the service keeps in `%ProgramData%\OpenNetLimit`, which it saves every time a rule changes. The alerts list under the rules tells you when an app, or every app, goes over a speed you pick. Changing rules or alerts needs the app running as administrator.
 
 ### Check traffic history

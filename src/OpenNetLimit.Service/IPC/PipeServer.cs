@@ -672,7 +672,7 @@ public class PipeServer
     private static readonly HashSet<string> RuleChanges = new(StringComparer.OrdinalIgnoreCase)
     {
         "ADD_RULE", "REMOVE_RULE", "UPDATE_RULE", "IMPORT_RULES", "ADD_ALERT_RULE", "UPDATE_ALERT_RULE", "REMOVE_ALERT_RULE",
-        "SET_PC_LIMIT", "CHANGE_PC_LIMIT", "SET_AUTO_PAUSE", "ADD_PROFILE", "USE_PROFILE", "DELETE_PROFILE", "SET_HISTORY"
+        "SET_PC_LIMIT", "CHANGE_PC_LIMIT", "SET_AUTO_PAUSE", "ADD_PROFILE", "USE_PROFILE", "DELETE_PROFILE", "SET_PROFILE_TRIGGERS", "SET_HISTORY"
     };
 
     internal async Task<string> ProcessCommandAsync(string action, string payload, CancellationToken ct)
@@ -736,8 +736,10 @@ public class PipeServer
             "SET_AUTO_PAUSE" => SetAutoPause(payload),
             "PROFILES" => Task.FromResult(JsonSerializer.Serialize(_controlPlane.GetProfiles(), JsonOptions)),
             "ADD_PROFILE" => Task.FromResult(HandleProfileMutation(payload, _controlPlane.ProfileCreateHandler)),
-            "USE_PROFILE" => Task.FromResult(HandleProfileMutation(payload, _controlPlane.ProfileSwitchHandler)),
+            "USE_PROFILE" => Task.FromResult(UseProfile(payload)),
             "DELETE_PROFILE" => Task.FromResult(HandleProfileMutation(payload, _controlPlane.ProfileDeleteHandler)),
+            "SET_PROFILE_TRIGGERS" => Task.FromResult(HandleProfileMutation(payload,
+                _controlPlane.ProfileTriggersHandler is { } setTriggers ? name => setTriggers(name, payload) : null)),
             _ => Task.FromResult(ErrorResponse("unknown command"))
         };
     }
@@ -869,7 +871,25 @@ public class PipeServer
 
     private sealed record AskModeRequest(bool? Enabled, bool? AskWhenMetered);
 
-    private sealed record ProfileNameRequest(string? Name);
+    private sealed record ProfileNameRequest(string? Name, bool? Automatic = null);
+
+    /// <summary>Switches to the profile the payload names, or lets programs and networks pick it with <c>{"automatic":true}</c>.</summary>
+    private string UseProfile(string payload)
+    {
+        if (payload.TrimStart().StartsWith('{') && _controlPlane.ProfileAutomaticHandler is { } automatic)
+        {
+            try
+            {
+                if (JsonSerializer.Deserialize<ProfileNameRequest>(payload, AnyCase) is { Automatic: true, Name: null })
+                    return JsonSerializer.Serialize(automatic(), JsonOptions);
+            }
+            catch (JsonException ex)
+            {
+                return ErrorResponse($"invalid JSON: {ex.Message}");
+            }
+        }
+        return HandleProfileMutation(payload, _controlPlane.ProfileSwitchHandler);
+    }
 
     private string HandleProfileMutation(string payload, Func<string, ProfilesSnapshot>? handler)
     {

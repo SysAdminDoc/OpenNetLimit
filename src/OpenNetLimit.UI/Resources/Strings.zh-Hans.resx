@@ -752,4 +752,17 @@
   <data name="Column_Matched" xml:space="preserve"><value>匹配</value></data>
   <data name="Rules_Matched" xml:space="preserve"><value>{0} 次 · 最近 {1}</value></data>
   <data name="Rules_NotMatched" xml:space="preserve"><value>尚无</value></data>
+  <data name="Profile_Automatic" xml:space="preserve"><value>自动（{0}）</value></data>
+  <data name="Profile_ReasonProgram" xml:space="preserve"><value>配置文件「{0}」：{1} 正在运行</value></data>
+  <data name="Profile_ReasonNetwork" xml:space="preserve"><value>配置文件「{0}」：已连接网络「{1}」</value></data>
+  <data name="Profile_ReasonHand" xml:space="preserve"><value>配置文件「{0}」：由你手动选择</value></data>
+  <data name="Profile_ReasonNothing" xml:space="preserve"><value>配置文件「{0}」：没有列出的程序或网络</value></data>
+  <data name="Profile_TriggersTitle" xml:space="preserve"><value>自动切换配置文件</value></data>
+  <data name="Profile_TriggersHint" xml:space="preserve"><value>按程序或网络切换配置文件</value></data>
+  <data name="Profile_TriggersPrompt" xml:space="preserve"><value>当列出的程序正在运行，或电脑连接到列出的网络时，对应的配置文件会启用。最后一个结束后，恢复之前的配置文件。</value></data>
+  <data name="Profile_TriggersAutomatic" xml:space="preserve"><value>自动</value></data>
+  <data name="Profile_TriggersAutomaticHint" xml:space="preserve"><value>你手动选择的配置文件会一直保持，直到再次开启此项。</value></data>
+  <data name="Profile_TriggersNetworks" xml:space="preserve"><value>网络，每行一个</value></data>
+  <data name="Profile_TriggersOrderHint" xml:space="preserve"><value>如果同时有多个匹配，程序优先于网络，其次是列表中靠前的配置文件。</value></data>
+  <data name="Profile_TriggersSaved" xml:space="preserve"><value>已保存配置文件的切换条件。</value></data>
 </root>

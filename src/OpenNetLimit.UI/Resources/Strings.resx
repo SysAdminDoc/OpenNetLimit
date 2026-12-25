@@ -751,4 +751,17 @@
   <data name="Column_Matched" xml:space="preserve"><value>Matched</value></data>
   <data name="Rules_Matched" xml:space="preserve"><value>{0} · last {1}</value></data>
   <data name="Rules_NotMatched" xml:space="preserve"><value>None yet</value></data>
+  <data name="Profile_Automatic" xml:space="preserve"><value>Automatic ({0})</value></data>
+  <data name="Profile_ReasonProgram" xml:space="preserve"><value>Profile {0}: {1} is running</value></data>
+  <data name="Profile_ReasonNetwork" xml:space="preserve"><value>Profile {0}: on the network {1}</value></data>
+  <data name="Profile_ReasonHand" xml:space="preserve"><value>Profile {0}: you picked it</value></data>
+  <data name="Profile_ReasonNothing" xml:space="preserve"><value>Profile {0}: no listed program or network</value></data>
+  <data name="Profile_TriggersTitle" xml:space="preserve"><value>Switch profiles automatically</value></data>
+  <data name="Profile_TriggersHint" xml:space="preserve"><value>Switch profiles by program or network</value></data>
+  <data name="Profile_TriggersPrompt" xml:space="preserve"><value>A profile turns on while one of its programs runs or the PC is on one of its networks. After the last one ends, the earlier profile comes back.</value></data>
+  <data name="Profile_TriggersAutomatic" xml:space="preserve"><value>Automatic</value></data>
+  <data name="Profile_TriggersAutomaticHint" xml:space="preserve"><value>A profile you pick yourself stays until you turn this on again.</value></data>
+  <data name="Profile_TriggersNetworks" xml:space="preserve"><value>Networks, one per line</value></data>
+  <data name="Profile_TriggersOrderHint" xml:space="preserve"><value>If several match, a program wins over a network, and then the profile higher in the list.</value></data>
+  <data name="Profile_TriggersSaved" xml:space="preserve"><value>Saved when each profile turns on.</value></data>
 </root>
