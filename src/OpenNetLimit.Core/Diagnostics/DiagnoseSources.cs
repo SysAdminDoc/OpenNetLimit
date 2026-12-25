@@ -8,8 +8,8 @@ namespace OpenNetLimit.Core.Diagnostics;
 
 /// <summary>
 /// Where <see cref="DiagnoseBundle"/> reads what Windows knows: the services, the event logs, the
-/// Windows build, Memory Integrity and the antivirus products. A reader throws when it can't read
-/// its part, and the bundle notes that as a warning. Tests swap in their own.
+/// Windows build, Memory Integrity, the antivirus products and the accounts. A reader throws when it
+/// can't read its part, and the bundle notes that as a warning. Tests swap in their own.
 /// </summary>
 public sealed record DiagnoseSources
 {
@@ -42,6 +42,10 @@ public sealed record DiagnoseSources
 
     /// <summary>The antivirus products Windows Security Center knows about.</summary>
     public Func<CancellationToken, Task<string>> Antivirus { get; init; } = ReadAntivirusAsync;
+
+    /// <summary>Whose accounts are on this PC, so their names can be taken out of the bundle.</summary>
+    public Func<CancellationToken, Task<IReadOnlyList<LocalAccount>>> Accounts { get; init; } =
+        ct => OperatingSystem.IsWindows() ? LocalAccounts.ReadAsync(ct) : throw new PlatformNotSupportedException("This isn't Windows.");
 
     /// <summary>
     /// Authenticode signer and expiry summary for a driver binary, without echoing its file path.

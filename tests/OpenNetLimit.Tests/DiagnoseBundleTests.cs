@@ -390,6 +390,44 @@ public sealed class DiagnoseBundleTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task CreateAsync_HidesTheNamesOfEveryAccountOnThePc_InEveryFile()
+    {
+        var dataDir = Path.Combine(_tempDir, "data-accounts");
+        Directory.CreateDirectory(dataDir);
+        const string logged = @"OFFICE\dana and CONTOSO\José signed in. Couldn't open D:\Profiles\Dana.OFFICE\game.cfg or \Device\HarddiskVolume3\Users\José\x.txt";
+        File.WriteAllText(Path.Combine(dataDir, "last-error.txt"), logged);
+        File.WriteAllText(Path.Combine(dataDir, "rules.json"),
+            JsonSerializer.Serialize(new[] { new { processName = "game", processPath = @"D:\Profiles\José\game.exe" } }));
+        var sources = Quiet() with
+        {
+            Accounts = _ => Task.FromResult<IReadOnlyList<LocalAccount>>(
+                [new(@"OFFICE\Dana", null), new(null, "Dana.OFFICE"), new(@"CONTOSO\José", "José")]),
+            QueryServiceConfig = (name, _) => Task.FromResult($"SERVICE_NAME: {name}\n        SERVICE_START_NAME : CONTOSO\\José\n"),
+            ServiceEvents = _ => Task.FromResult($"Event[0]:\n  User Name: OFFICE\\Dana\n  Description:\n{logged}\n"),
+            Antivirus = _ => throw new InvalidOperationException(@"Access is denied for CONTOSO\José.")
+        };
+        var zipPath = Path.Combine(_tempDir, "diag-accounts.zip");
+
+        await DiagnoseBundle.CreateAsync(zipPath, includeApps: true, dataDir,
+            (endpoint, _) => Task.FromResult<string?>(endpoint == "/api/v1/status" ? JsonSerializer.Serialize(new { running = true, engineError = logged }) : null),
+            sources);
+
+        using var zip = ZipFile.OpenRead(zipPath);
+        foreach (var entry in zip.Entries)
+        {
+            var text = Read(zip, entry.FullName);
+            Assert.DoesNotContain("Dana", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Jos", text);
+            if (entry.FullName.EndsWith(".json", StringComparison.Ordinal))
+                JsonDocument.Parse(text).Dispose();
+        }
+        Assert.Equal(@"[REDACTED-ACCOUNT] and [REDACTED-ACCOUNT] signed in. Couldn't open D:\Profiles\<user>\game.cfg or \Device\HarddiskVolume3\Users\<user>\x.txt",
+            Read(zip, "last-error.txt"));
+        Assert.Contains("SERVICE_START_NAME : [REDACTED-ACCOUNT]", Read(zip, "environment.txt"));
+        Assert.Contains("game.exe", Read(zip, "data/rules.json"));
+    }
+
     [Theory]
     [InlineData("Quota warning for Baldur's Gate: 3: 80% used (8/10 bytes)", "Quota warning for [REDACTED-APP]: 80% used (8/10 bytes)")]
     [InlineData("Quota exceeded for chrome: 11/10 bytes — action: Block", "Quota exceeded for [REDACTED-APP]: 11/10 bytes — action: Block")]
@@ -631,6 +669,7 @@ public sealed class DiagnoseBundleTests : IDisposable
         WindowsBuild = _ => Task.FromResult("26100.1"),
         MemoryIntegrity = _ => Task.FromResult("off"),
         Antivirus = _ => Task.FromResult("Windows Defender"),
+        Accounts = _ => Task.FromResult<IReadOnlyList<LocalAccount>>([]),
         LastSelfTestFile = Path.Combine(Path.GetTempPath(), $"onl-no-selftest-{Guid.NewGuid():N}.txt")
     };
 }

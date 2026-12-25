@@ -14,7 +14,7 @@ namespace OpenNetLimit.Core.Diagnostics;
 /// <summary>
 /// Builds a privacy-safe diagnostic .zip bundle for bug reports, for <c>onl diagnose</c> and the
 /// desktop app alike. Automatically redacts API keys, tokens, webhook secrets, user-profile names,
-/// remote IP addresses, and the PC's name and account SIDs in its event log entries. Process names,
+/// remote IP addresses, the PC's name, and the names and SIDs of its accounts. Process names,
 /// paths, and rules are excluded by default unless <c>--include-apps</c> is passed.
 /// </summary>
 public static partial class DiagnoseBundle
@@ -106,7 +106,6 @@ public static partial class DiagnoseBundle
         if (!string.IsNullOrEmpty(outDir))
             Directory.CreateDirectory(outDir);
 
-        var entries = new List<string>();
         var warnings = new List<string>();
         var cautions = new List<string>();
 
@@ -114,6 +113,11 @@ public static partial class DiagnoseBundle
         using var archive = new ZipArchive(
             new FileStream(fullOutput, FileMode.Create, FileAccess.Write, FileShare.None),
             ZipArchiveMode.Create);
+
+        var accounts = await ReadPartAsync(() => sources.Accounts(ct), ct);
+        if (accounts.Value is null)
+            warnings.Add($"Could not read the names of the accounts on this PC, so look for them in the files before you share this: {RedactText(accounts.Error ?? string.Empty)}");
+        var zip = new BundleZip(archive, LocalAccounts.Pattern(accounts.Value ?? []));
 
         // Read side by side, since most of these wait on a program of Windows' own.
         var build = ReadPartAsync(() => sources.WindowsBuild(ct), ct);
@@ -155,37 +159,37 @@ public static partial class DiagnoseBundle
             anyCandidateChecked: driverCandidates.Count > 0, sources.ReadDriverSignature, warnings);
         envBuilder.AppendLine("--- Last self test ---");
         var selfTest = await ReadSelfTestAsync(sources.LastSelfTestFile, envBuilder, warnings, ct);
-        WriteEntry(archive, "environment.txt", envBuilder.ToString(), entries);
+        zip.Write("environment.txt", envBuilder.ToString());
 
         // The service's warnings and errors, newest first, and what onl selftest said last.
         var eventsPart = await events;
         if (eventsPart.Error is not null)
             warnings.Add($"Could not read the service's entries in the event log: {RedactText(eventsPart.Error)}");
         else
-            WriteEntry(archive, "service-events.txt", string.IsNullOrWhiteSpace(eventsPart.Value)
+            zip.Write("service-events.txt", string.IsNullOrWhiteSpace(eventsPart.Value)
                 ? "The Application event log has no entries from OpenNetLimit."
-                : RedactLog(Capped(eventsPart.Value, MaxEventsText), includeApps), entries);
+                : RedactLog(Capped(eventsPart.Value, MaxEventsText), includeApps));
 
         // Whether Windows refused to load the driver, or would have, and which policy it was
         var blocksPart = await driverBlocks;
         if (blocksPart.Value is null)
             warnings.Add($"Could not read the Code Integrity event log: {RedactText(blocksPart.Error ?? string.Empty)}");
         else
-            WriteEntry(archive, "driver-block-events.txt", RedactText(Capped(
-                DriverBlockEvents.Describe(DriverBlockEvents.Match(blocksPart.Value, ServiceDriverPaths(serviceConfigText))), MaxEventsText)), entries);
+            zip.Write("driver-block-events.txt", RedactText(Capped(
+                DriverBlockEvents.Describe(DriverBlockEvents.Match(blocksPart.Value, ServiceDriverPaths(serviceConfigText))), MaxEventsText)));
         if (selfTest is not null)
-            WriteEntry(archive, "last-selftest.txt", RedactText(Capped(selfTest, MaxSelfTestText)), entries);
+            zip.Write("last-selftest.txt", RedactText(Capped(selfTest, MaxSelfTestText)));
 
         // 2. Live service status & whole-PC limit
         var status = await SafeFetchAsync("/api/v1/status", fetchEndpoint, warnings, ct);
         if (status is not null)
         {
-            WriteEntry(archive, "service-status.json", RedactJson(status, includeApps), entries);
+            zip.Write("service-status.json", RedactJson(status, includeApps));
             if (ReadableVirusTotalKey(status) is { } caution)
                 cautions.Add(caution);
         }
-        await TryCollectEndpointAsync(archive, "pc-limit.json", "/api/v1/pc-limit",
-            includeApps, fetchEndpoint, entries, warnings, ct);
+        await TryCollectEndpointAsync(zip, "pc-limit.json", "/api/v1/pc-limit",
+            includeApps, fetchEndpoint, warnings, ct);
 
         // 3. Rules summary (always safe) and opt-in app details
         string? rulesJson = await SafeFetchAsync("/api/v1/rules", fetchEndpoint, warnings, ct);
@@ -200,28 +204,28 @@ public static partial class DiagnoseBundle
         }
         if (rulesJson is not null)
         {
-            WriteEntry(archive, "rules-summary.json", SummarizeRules(rulesJson), entries);
+            zip.Write("rules-summary.json", SummarizeRules(rulesJson));
             if (includeApps)
-                WriteEntry(archive, "rules.json", RedactJson(rulesJson, includeApps: true), entries);
+                zip.Write("rules.json", RedactJson(rulesJson, includeApps: true));
         }
 
         if (includeApps)
         {
-            await TryCollectEndpointAsync(archive, "snapshot.json", "/api/v1/snapshot",
-                includeApps: true, fetchEndpoint, entries, warnings, ct);
-            await TryCollectEndpointAsync(archive, "quotas.json", "/api/v1/quotas",
-                includeApps: true, fetchEndpoint, entries, warnings, ct);
+            await TryCollectEndpointAsync(zip, "snapshot.json", "/api/v1/snapshot",
+                includeApps: true, fetchEndpoint, warnings, ct);
+            await TryCollectEndpointAsync(zip, "quotas.json", "/api/v1/quotas",
+                includeApps: true, fetchEndpoint, warnings, ct);
         }
 
         // 4. The service's data folder: last-error.txt and its state files, redacted
-        await TryCollectTextFileAsync(archive, Path.Combine(dataDir, "last-error.txt"), "last-error.txt", includeApps, entries, warnings, ct);
+        await TryCollectTextFileAsync(zip, Path.Combine(dataDir, "last-error.txt"), "last-error.txt", includeApps, warnings, ct);
         foreach (var file in DataFiles)
-            await TryCollectJsonFileAsync(archive, Path.Combine(dataDir, file), $"data/{file}", includeApps, entries, warnings, ct);
+            await TryCollectJsonFileAsync(zip, Path.Combine(dataDir, file), $"data/{file}", includeApps, warnings, ct);
         if (includeApps)
-            await TryCollectJsonFileAsync(archive, Path.Combine(dataDir, "rules.json"), "data/rules.json", includeApps, entries, warnings, ct);
+            await TryCollectJsonFileAsync(zip, Path.Combine(dataDir, "rules.json"), "data/rules.json", includeApps, warnings, ct);
 
         if (File.Exists(Path.Combine(dataDir, "paused")))
-            WriteEntry(archive, "data/paused.txt", "stay-paused marker is present", entries);
+            zip.Write("data/paused.txt", "stay-paused marker is present");
 
         // 5. Manifest (written last so it lists all collected entries)
         var manifest = new
@@ -233,15 +237,15 @@ public static partial class DiagnoseBundle
             {
                 "API keys & tokens", "Webhook addresses", "Remote IP addresses and domains",
                 "Windows user profile names", "Email addresses", "Tokens in web addresses",
-                "The PC's name, and account names and SIDs, in event log entries"
+                "The PC's name, and the names and SIDs of its accounts"
             },
-            entries,
+            entries = zip.Entries,
             warnings,
             cautions
         };
-        WriteEntry(archive, "manifest.json", JsonSerializer.Serialize(manifest, IndentedJson), entries);
+        zip.Write("manifest.json", JsonSerializer.Serialize(manifest, IndentedJson));
 
-        return new DiagnoseResult(fullOutput, entries, warnings) { Cautions = cautions };
+        return new DiagnoseResult(fullOutput, zip.Entries, warnings) { Cautions = cautions };
     }
 
     /// <summary>What to say when the service's status says its environment holds a VirusTotal key, or null.</summary>
@@ -513,18 +517,17 @@ public static partial class DiagnoseBundle
         obj.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.Array && prop.GetArrayLength() > 0;
 
     private static async Task TryCollectEndpointAsync(
-        ZipArchive archive,
+        BundleZip zip,
         string entryName,
         string endpoint,
         bool includeApps,
         Func<string, CancellationToken, Task<string?>> fetchEndpoint,
-        List<string> entries,
         List<string> warnings,
         CancellationToken ct)
     {
         var body = await SafeFetchAsync(endpoint, fetchEndpoint, warnings, ct);
         if (body is not null)
-            WriteEntry(archive, entryName, RedactJson(body, includeApps), entries);
+            zip.Write(entryName, RedactJson(body, includeApps));
     }
 
     private static async Task<string?> SafeFetchAsync(
@@ -545,11 +548,10 @@ public static partial class DiagnoseBundle
     }
 
     private static async Task TryCollectTextFileAsync(
-        ZipArchive archive,
+        BundleZip zip,
         string filePath,
         string entryName,
         bool includeApps,
-        List<string> entries,
         List<string> warnings,
         CancellationToken ct)
     {
@@ -558,7 +560,7 @@ public static partial class DiagnoseBundle
         try
         {
             var text = await File.ReadAllTextAsync(filePath, ct);
-            WriteEntry(archive, entryName, RedactLog(text, includeApps), entries);
+            zip.Write(entryName, RedactLog(text, includeApps));
         }
         catch (Exception ex)
         {
@@ -567,11 +569,10 @@ public static partial class DiagnoseBundle
     }
 
     private static async Task TryCollectJsonFileAsync(
-        ZipArchive archive,
+        BundleZip zip,
         string filePath,
         string entryName,
         bool includeApps,
-        List<string> entries,
         List<string> warnings,
         CancellationToken ct)
     {
@@ -580,7 +581,7 @@ public static partial class DiagnoseBundle
         try
         {
             var text = await File.ReadAllTextAsync(filePath, ct);
-            WriteEntry(archive, entryName, RedactJson(text, includeApps), entries);
+            zip.Write(entryName, RedactJson(text, includeApps));
         }
         catch (Exception ex)
         {
@@ -588,12 +589,20 @@ public static partial class DiagnoseBundle
         }
     }
 
-    private static void WriteEntry(ZipArchive archive, string entryName, string content, List<string> entries)
+    /// <summary>The bundle being written. Every file goes through <see cref="Write"/>, which takes the accounts' names out.</summary>
+    private sealed class BundleZip(ZipArchive archive, Regex? accounts)
     {
-        var entry = archive.CreateEntry(entryName, CompressionLevel.Optimal);
-        using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        writer.Write(content);
-        entries.Add(entryName);
+        public List<string> Entries { get; } = [];
+
+        public void Write(string entryName, string content)
+        {
+            if (accounts is not null)
+                content = accounts.Replace(content, match => match.Groups[1].Success ? "[REDACTED-ACCOUNT]" : "<user>");
+            var entry = archive.CreateEntry(entryName, CompressionLevel.Optimal);
+            using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            writer.Write(content);
+            Entries.Add(entryName);
+        }
     }
 
     [GeneratedRegex(@"(?i)(Bearer\s+)[A-Za-z0-9\-._~+/]+=*")]

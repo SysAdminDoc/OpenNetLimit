@@ -56,6 +56,7 @@ public sealed class DiagnosticsFileTests : IDisposable
             WindowsBuild = _ => Task.FromResult("26100.1"),
             MemoryIntegrity = _ => Task.FromResult("off"),
             Antivirus = _ => Task.FromResult("Windows Defender"),
+            Accounts = _ => Task.FromResult<IReadOnlyList<LocalAccount>>([]),
             LastSelfTestFile = Path.Combine(_tempDir, "no-selftest.txt")
         });
 
