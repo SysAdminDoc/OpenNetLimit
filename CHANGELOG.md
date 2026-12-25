@@ -38,6 +38,7 @@
 - A rule can carry a note of up to 500 characters, set in the rule form, with `onl rules add --note` or through the API. The Rules tab shows it in its own column while any rule has one, the filter box searches it, and it goes through export and import. `onl diagnose` always leaves it out
 - The speeds at the top of the window are the internet's, with the local network's part under each, and the History tab says how much of a range was internet use and how much stayed on the local network. `GET /api/v1/snapshot`, the stats replies and both CSV exports carry the parts too, at the end of each CSV row. History recorded before this update isn't split
 - You can name networks that count as metered, for a wired line or a shared hotspot that Windows doesn't mark. While the PC is on one, metered rules and Ask on metered treat the connection as metered. Settings has **Treat this network as metered** and the list, `onl metered` and the API change it too, and the status bar and `onl status` say when it's your own choice
+- Right-click an app and pick **Pin to top** to keep it above the rest of the list, with a small mark on its row. The list also remembers the column you sorted by after a restart
 
 ### Changed
 - The whole app got a redesign pass, dark and light. Every dialog has the same header, rows and buttons, labels say what they do in fewer words, and speeds and sizes line up so you can compare them
@@ -74,6 +75,7 @@
 - Setup and `Install-Service.ps1` check the folders above the install folder too. An account that can rename or replace one of them could swap the whole install folder while the service is stopped, so both refuse and say which folder and which account. `C:\Program Files` and a new folder on a data drive still work
 - The diagnostics file hides every account on the PC, each one's `DOMAIN\name` and profile folder, where it only hid the PC's name and whoever made the file. People post these files in public issues
 - The charts' drawing library, SkiaSharp, is now 3.119.4, which carries newer copies of libexpat and libpng
+- `onl diagnose` takes a work or school account's ID out of the bundle too, and the warning about a rules file it couldn't read no longer carries the raw error text
 
 ### Fixed
 - **Set limit** opens with the limit the app has, a rule on its folder included. It opened at 0 and 0, so changing the download took the upload limit off
@@ -125,6 +127,7 @@
 - A blocked app's new connections are refused at once. They used to hang for about 20 seconds before the app gave up
 - Traffic between two programs on the same PC no longer adds to an app's totals, the history or a data cap. The live speed still shows it
 - A data cap on a rule with hours stands still outside those hours, and a cap on an **Internet only** or **Local only** rule counts just that side of the network. A cap on a rule for a port, protocol, address, domain or country still counts all of the app's traffic
+- With a VPN on, the PC's totals and the history count each byte once. They used to count the app's traffic and then the VPN program carrying it. The app's row and the VPN program's row each still show what went through them, and history from before this update keeps what it had
 
 ## 1.2.0 (2026-12-21)
 
