@@ -67,6 +67,19 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     internal const WinDivert.Flag ForwardLayerFlags = 0;
 
     /// <summary>
+    /// What the network and forward handles take: everything but DHCP (UDP 67 and 68) and DHCPv6
+    /// (546 and 547). Taken and put back, even unchanged, those can fail to arrive, and then the
+    /// PC can't get or renew its address (basil00/WinDivert#320). A test on a port fails for a
+    /// packet that isn't UDP, so those are let in by name first.
+    /// </summary>
+    internal const string PacketFilter =
+        "not udp or (udp.SrcPort != 67 and udp.SrcPort != 68 and udp.SrcPort != 546 and udp.SrcPort != 547"
+        + " and udp.DstPort != 67 and udp.DstPort != 68 and udp.DstPort != 546 and udp.DstPort != 547)";
+
+    /// <summary>The flow layer has no packets to look at, so it takes every event.</summary>
+    private const string FlowFilter = "true";
+
+    /// <summary>
     /// What packets no process owns are charged as: what the PC routes or translates for WSL, a
     /// VM or another device, and what nothing here can read. No process has this ID, since
     /// Windows hands out multiples of four.
@@ -366,8 +379,8 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         {
             if (_preflight.WaitWhileDriverIsChanging(_cts.Token) is { } waited)
                 Trace.TraceInformation(waited);
-            _flowHandle = _preflight.OpenLoadingDriver(() => OpenHandle(WinDivert.Layer.Flow, FlowLayerFlags), DriverFolder, _cts.Token);
-            _networkHandle = OpenHandle(WinDivert.Layer.Network, NetworkLayerFlags);
+            _flowHandle = _preflight.OpenLoadingDriver(() => OpenHandle(FlowFilter, WinDivert.Layer.Flow, FlowLayerFlags), DriverFolder, _cts.Token);
+            _networkHandle = OpenHandle(PacketFilter, WinDivert.Layer.Network, NetworkLayerFlags);
             _networkHandle.QueueLength = NetworkQueueLength;
             _networkHandle.QueueSize = NetworkQueueBytes;
             _forwardHandle = TryOpenForwardHandle();
@@ -451,7 +464,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         ForwardLayerError = null;
         try
         {
-            handle = OpenHandle(WinDivert.Layer.NetworkForward, ForwardLayerFlags);
+            handle = OpenHandle(PacketFilter, WinDivert.Layer.NetworkForward, ForwardLayerFlags);
             handle.QueueLength = NetworkQueueLength;
             handle.QueueSize = NetworkQueueBytes;
             return handle;
@@ -465,11 +478,11 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         }
     }
 
-    private static WinDivert OpenHandle(WinDivert.Layer layer, WinDivert.Flag flags)
+    private static WinDivert OpenHandle(string filter, WinDivert.Layer layer, WinDivert.Flag flags)
     {
         try
         {
-            return new WinDivert("true", layer, 0, flags);
+            return new WinDivert(filter, layer, 0, flags);
         }
         catch (WinDivertException ex)
         {

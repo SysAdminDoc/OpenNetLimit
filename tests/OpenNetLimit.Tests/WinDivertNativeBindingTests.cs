@@ -1,3 +1,4 @@
+using System.Net;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using OpenNetLimit.Engine.Interception;
@@ -101,6 +102,45 @@ namespace OpenNetLimit.Tests
             Assert.Equal("WinDivertOpen", ex.WinDivertNativeMethod);
             Assert.Equal(87, ex.NativeErrorCode);
         }
+
+        [Theory]
+        // Address renewals, both ways, on IPv4 and IPv6.
+        [InlineData(68, 67, false)]
+        [InlineData(67, 68, false)]
+        [InlineData(546, 547, false)]
+        [InlineData(547, 546, false)]
+        // A server may answer from another port.
+        [InlineData(40000, 68, false)]
+        [InlineData(40000, 546, false)]
+        [InlineData(50000, 53, true)]
+        [InlineData(443, 50000, true)]
+        public void PacketFilter_LeavesDhcpOut_OnBothPacketLayers(int from, int to, bool taken)
+        {
+            var source = IPAddress.Parse("10.0.0.1");
+            var destination = IPAddress.Parse("10.0.0.2");
+            var udp = WinDivertInterceptorTests.Ipv4Udp(source, (ushort)from, destination, (ushort)to, new byte[300]);
+            var tcp = WinDivertInterceptorTests.Ipv4Tcp(source, (ushort)from, destination, (ushort)to, 300);
+
+            foreach (var layer in new[] { WinDivert.Layer.Network, WinDivert.Layer.NetworkForward })
+            {
+                Assert.Equal(taken, Takes(udp, layer));
+                Assert.True(Takes(tcp, layer));
+            }
+        }
+
+        /// <summary>What WinDivert itself makes of the filter, without the driver.</summary>
+        private static bool Takes(byte[] packet, WinDivert.Layer layer)
+        {
+            var addr = new WinDivertAddress { Layer = layer };
+            bool taken = WinDivertHelperEvalFilter(WinDivertInterceptor.PacketFilter, packet, (uint)packet.Length, addr);
+            // It also says no for a filter it can't read.
+            Assert.Equal(0, taken ? 0 : Marshal.GetLastPInvokeError());
+            return taken;
+        }
+
+        [DllImport("WinDivert.dll", CharSet = CharSet.Ansi, SetLastError = true)]
+        private static extern bool WinDivertHelperEvalFilter(string filter, byte[] packet, uint packetLength,
+            in WinDivertAddress addr);
 
         private static void AssertFlagBit(byte expectedMask)
         {
