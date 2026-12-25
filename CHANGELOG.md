@@ -139,6 +139,7 @@
 - A UDP datagram too large for one packet now counts against its app's limit in full. Only its first part did before, so an app receiving 8 KB datagrams got far more than its limit
 - Programs that have just closed no longer stay in the list of running programs
 - A connection's totals no longer miss a packet that was waiting for its limit when the connection closed or its program was looked up again
+- A NAS or another PC on your own network, reached over its public IPv6 address, now counts as local. It was taken for the internet, so the whole-PC limit, **Internet only** rules and their caps held it back and the internet and local split showed it on the wrong side. VPN and tunnel adapters are left out, so the far side of a VPN still counts as the internet
 
 ## 1.2.0 (2026-12-21)
 
