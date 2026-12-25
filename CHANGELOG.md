@@ -151,6 +151,10 @@
 - In Spanish and Chinese, the message after the **Diagnostics file** button now gives its cautions, and says which parts couldn't be read, in that language instead of in English
 - The speed boxes in the app list are wider, so a gigabit limit in Kbps or a typed "20 Mbps" no longer runs past the edge
 - The connection log shows a connection held by Ask mode in the app's language, and a search in that language finds it. Spanish and Chinese users saw "Ask mode" in English in the Rule column
+- In Chinese, lists the app builds itself, like a rule's days or the services a svchost runs, use the Chinese list comma (、) instead of an English comma
+- The power watch's "enter a speed" message names its top speed as 1 GB/s (or 8.5 Gbps) instead of a seven-digit number
+- In Chinese, messages made of two or more sentences, like the **Limit Windows downloads** result, no longer put a space after each 。
+- Settings no longer shows anti-cheat auto-pause as turned on when the service isn't running and the real setting can't be read
 
 ## 1.2.0 (2026-12-21)
 
