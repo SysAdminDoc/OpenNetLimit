@@ -748,9 +748,9 @@
   <data name="PcLimit_CheckNoAnswer" xml:space="preserve"><value>{0} no respondió. Puede que la red o un cortafuegos bloquee los pings.</value></data>
   <data name="PcLimit_CheckNeverQuiet" xml:space="preserve"><value>Las descargas no pararon, así que no hubo un momento de calma para medir. Detenlas y prueba otra vez.</value></data>
   <data name="PcLimit_CheckNoDownload" xml:space="preserve"><value>No hubo ninguna descarga grande, así que solo están los {0} ms con la línea en calma.</value></data>
-  <data name="Column_Matched" xml:space="preserve"><value>Coincidencias</value></data>
+  <data name="Column_Matched" xml:space="preserve"><value>Aciertos</value></data>
   <data name="Rules_Matched" xml:space="preserve"><value>{0} · última {1}</value></data>
-  <data name="Rules_NotMatched" xml:space="preserve"><value>Ninguna aún</value></data>
+  <data name="Rules_NotMatched" xml:space="preserve"><value>Aún no</value></data>
   <data name="Profile_Automatic" xml:space="preserve"><value>Automático ({0})</value></data>
   <data name="Profile_ReasonProgram" xml:space="preserve"><value>Perfil {0}: {1} está abierto</value></data>
   <data name="Profile_ReasonNetwork" xml:space="preserve"><value>Perfil {0}: en la red {1}</value></data>
@@ -814,4 +814,5 @@
   <data name="Caution_TurnOff_cFosSpeed" xml:space="preserve"><value>desactiva el control de tráfico desde el icono de cFosSpeed junto al reloj</value></data>
   <data name="Caution_VirusTotalKeyReadable" xml:space="preserve"><value>Cualquier cuenta de este PC puede leer la clave de VirusTotal en {0}. Guarda la clave con "onl virustotal-key set" en un terminal de administrador, luego quita la variable y reinicia el servicio.</value></data>
   <data name="Caution_VirusTotalKeyReadableSaved" xml:space="preserve"><value>Cualquier cuenta de este PC puede leer la clave de VirusTotal en {0}. El servicio usa la clave guardada e ignora esta, así que quita la variable.</value></data>
+  <data name="ConnLog_RuleAskMode" xml:space="preserve"><value>Modo de pregunta</value></data>
 </root>

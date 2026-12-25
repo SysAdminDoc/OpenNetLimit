@@ -42,6 +42,11 @@ public sealed class ConnectionLogRow : INotifyPropertyChanged
         _ => Action
     };
 
+    // The service names Ask mode in English, as it does the actions.
+    public string RuleDisplay => RuleName.Equals("Ask mode", StringComparison.Ordinal)
+        ? LocalizationManager.Text("ConnLog_RuleAskMode")
+        : RuleName;
+
     public string RemoteDisplay => string.IsNullOrWhiteSpace(RemoteDomain)
         ? RemoteEndpoint
         : $"{RemoteDomain} ({RemoteEndpoint})";
@@ -81,6 +86,7 @@ public sealed class ConnectionLogRow : INotifyPropertyChanged
     internal void Relocalize()
     {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ActionDisplay)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RuleDisplay)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(TimestampDisplay)));
     }
 
@@ -202,6 +208,7 @@ public sealed class ConnectionLogViewModel : INotifyPropertyChanged
             || row.RemoteEndpoint.Contains(needle, StringComparison.OrdinalIgnoreCase)
             || (row.RemoteDomain?.Contains(needle, StringComparison.OrdinalIgnoreCase) ?? false)
             || row.RuleName.Contains(needle, StringComparison.OrdinalIgnoreCase)
+            || row.RuleDisplay.Contains(needle, StringComparison.OrdinalIgnoreCase)
             || row.Protocol.Contains(needle, StringComparison.OrdinalIgnoreCase)
             || row.Action.Contains(needle, StringComparison.OrdinalIgnoreCase)
             || row.ActionDisplay.Contains(needle, StringComparison.OrdinalIgnoreCase);

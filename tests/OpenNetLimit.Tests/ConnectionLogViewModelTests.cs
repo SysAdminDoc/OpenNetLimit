@@ -54,6 +54,32 @@ public sealed class ConnectionLogViewModelTests
     });
 
     [Fact]
+    public void AskModeRule_ShowsInTheChosenLanguage_AndFindsBySearch()
+    {
+        WpfApp.RunAndWait(async () =>
+        {
+            var previous = LocalizationManager.CurrentCultureCode;
+            try
+            {
+                LocalizationManager.SetCulture("zh-Hans", save: false);
+                var vm = new ConnectionLogViewModel(_ => Task.FromResult<string?>(SampleLogJson(DateTime.UtcNow)), () => true);
+                await vm.LoadAsync();
+
+                var waiting = vm.Entries.Single(row => row.ProcessName == "updater");
+                Assert.Equal("询问模式", waiting.RuleDisplay);
+                Assert.Equal("Block telemetry", vm.Entries.Single(row => row.ProcessName == "telemetry").RuleDisplay);
+
+                vm.SearchText = "询问";
+                Assert.Equal("updater", Assert.Single(vm.EntriesView.Cast<ConnectionLogRow>()).ProcessName);
+            }
+            finally
+            {
+                LocalizationManager.SetCulture(previous, save: false);
+            }
+        });
+    }
+
+    [Fact]
     public void LoadAsync_OrdersNewestFirst_AndFiltersByActionAndSearch()
     {
         WpfApp.RunAndWait(async () =>

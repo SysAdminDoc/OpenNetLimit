@@ -1365,7 +1365,7 @@
                                     </DataGridTemplateColumn>
                                     <DataGridTextColumn Header="{loc:Loc ConnLog_ColumnProtocol}" Binding="{Binding Protocol}" SortMemberPath="Protocol" Width="0.6*" MinWidth="76" ElementStyle="{StaticResource CellText}"/>
                                     <DataGridTextColumn Header="{loc:Loc ConnLog_ColumnRemote}" Binding="{Binding RemoteDisplay}" SortMemberPath="RemoteDisplay" Width="2.1*" ElementStyle="{StaticResource CellText}"/>
-                                    <DataGridTextColumn Header="{loc:Loc ConnLog_ColumnRule}" Binding="{Binding RuleName}" SortMemberPath="RuleName" Width="1.2*" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn Header="{loc:Loc ConnLog_ColumnRule}" Binding="{Binding RuleDisplay}" SortMemberPath="RuleDisplay" Width="1.2*" ElementStyle="{StaticResource CellText}"/>
                                 </DataGrid.Columns>
                             </DataGrid>
                             <TextBlock x:Name="ConnectionLogEmptyText" Text="{Binding EmptyMessage}"

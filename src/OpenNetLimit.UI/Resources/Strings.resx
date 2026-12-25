@@ -814,4 +814,5 @@
   <data name="Caution_TurnOff_cFosSpeed" xml:space="preserve"><value>turn off traffic shaping from the cFosSpeed icon by the clock</value></data>
   <data name="Caution_VirusTotalKeyReadable" xml:space="preserve"><value>Every account on this PC can read the VirusTotal key in {0}. Save the key with "onl virustotal-key set" in an Administrator terminal, then remove the variable and restart the service.</value></data>
   <data name="Caution_VirusTotalKeyReadableSaved" xml:space="preserve"><value>Every account on this PC can read the VirusTotal key in {0}. The service uses the saved key and ignores this one, so remove the variable.</value></data>
+  <data name="ConnLog_RuleAskMode" xml:space="preserve"><value>Ask mode</value></data>
 </root>

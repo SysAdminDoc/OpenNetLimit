@@ -815,4 +815,5 @@
   <data name="Caution_TurnOff_cFosSpeed" xml:space="preserve"><value>通过时钟旁的 cFosSpeed 图标关闭流量整形</value></data>
   <data name="Caution_VirusTotalKeyReadable" xml:space="preserve"><value>本机的任何账户都能读取 {0} 中的 VirusTotal 密钥。请在管理员终端中用「onl virustotal-key set」保存密钥，然后删除该变量并重启服务。</value></data>
   <data name="Caution_VirusTotalKeyReadableSaved" xml:space="preserve"><value>本机的任何账户都能读取 {0} 中的 VirusTotal 密钥。服务使用已保存的密钥并忽略此密钥，因此请删除该变量。</value></data>
+  <data name="ConnLog_RuleAskMode" xml:space="preserve"><value>询问模式</value></data>
 </root>
