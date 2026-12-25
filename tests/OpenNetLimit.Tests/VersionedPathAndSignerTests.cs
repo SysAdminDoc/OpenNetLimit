@@ -519,7 +519,9 @@ public sealed class VersionedPathAndSignerTests
                 return "Stale Publisher";
             });
 
-            var slowTask = Task.Run(() => cache.GetVerifiedPublisher(tempFile));
+            // A thread of its own: on a busy PC a thread-pool task could wait longer than 5 seconds to start.
+            var slow = new Thread(() => cache.GetVerifiedPublisher(tempFile)) { IsBackground = true };
+            slow.Start();
             Assert.True(enteredVerify.Wait(TimeSpan.FromSeconds(5)));
 
             // Delete the file while the older verification is still in-flight, and record a newer check.
@@ -527,7 +529,7 @@ public sealed class VersionedPathAndSignerTests
             Assert.Null(cache.GetVerifiedPublisher(tempFile));
 
             releaseVerify.Set();
-            await slowTask;
+            slow.Join();
 
             // The newer negative entry must win over the older in-flight positive result.
             Assert.Null(cache.GetCachedPublisher(tempFile));
