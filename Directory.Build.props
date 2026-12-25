@@ -13,6 +13,11 @@
     <NuGetAudit>true</NuGetAudit>
     <NuGetAuditLevel>moderate</NuGetAuditLevel>
     <NuGetAuditMode>all</NuGetAuditMode>
+    <!-- Each project's packages.lock.json holds the exact version and hash of every package, for both
+         processors a release is built for. CI restores in locked mode, so a package that isn't the
+         one recorded fails there. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
   </PropertyGroup>
 
 </Project>

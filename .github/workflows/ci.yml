@@ -9,6 +9,9 @@ on:
 jobs:
   build-and-test:
     runs-on: windows-latest
+    env:
+      # Every restore below fails when a package differs from the packages.lock.json files.
+      RestoreLockedMode: true
 
     steps:
       - name: Checkout
@@ -20,7 +23,7 @@ jobs:
           global-json-file: global.json
 
       - name: Restore dependencies
-        run: dotnet restore OpenNetLimit.sln
+        run: dotnet restore OpenNetLimit.sln --locked-mode
 
       - name: Build (Release)
         run: dotnet build OpenNetLimit.sln -c Release --no-restore

@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0-windows7.0": {
+      "Native.WinDivert": {
+        "type": "Direct",
+        "requested": "[2.2.2, )",
+        "resolved": "2.2.2",
+        "contentHash": "JmzAWenCVCSsUDgA66FG9VetLmezMDLRJH8nRfFMlaRydLcLiV7uyzP+J+3n/C6qx4M3bHuRLHNsaOEIBBMpQQ=="
+      },
+      "opennetlimit.core": {
+        "type": "Project"
+      }
+    },
+    "net10.0-windows7.0/win-arm64": {
+      "Native.WinDivert": {
+        "type": "Direct",
+        "requested": "[2.2.2, )",
+        "resolved": "2.2.2",
+        "contentHash": "JmzAWenCVCSsUDgA66FG9VetLmezMDLRJH8nRfFMlaRydLcLiV7uyzP+J+3n/C6qx4M3bHuRLHNsaOEIBBMpQQ=="
+      }
+    },
+    "net10.0-windows7.0/win-x64": {
+      "Native.WinDivert": {
+        "type": "Direct",
+        "requested": "[2.2.2, )",
+        "resolved": "2.2.2",
+        "contentHash": "JmzAWenCVCSsUDgA66FG9VetLmezMDLRJH8nRfFMlaRydLcLiV7uyzP+J+3n/C6qx4M3bHuRLHNsaOEIBBMpQQ=="
+      }
+    }
+  }
+}
