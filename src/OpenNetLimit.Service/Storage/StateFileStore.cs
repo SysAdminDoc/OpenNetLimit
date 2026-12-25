@@ -56,6 +56,9 @@ internal sealed class StateFileStore
     private readonly ControlPlaneState _controlPlane;
     private readonly object _saveLock = new();
     private AskModeFile _askMode = new(false);
+
+    /// <summary>Setting files that didn't load and haven't been saved over since, so a default stands in for what's in them.</summary>
+    private readonly HashSet<string> _unreadFiles = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _quotaSaveLock = new();
     private readonly object _lastErrorLock = new();
     private readonly Dictionary<string, string> _lastErrors = new(StringComparer.OrdinalIgnoreCase);
@@ -225,6 +228,7 @@ internal sealed class StateFileStore
         {
             _logger.LogError(ex, "Failed to load the whole-PC limit from {Path}; starting without one", PcLimitPath);
             RecordLastError("pc-limit", $"Failed to load the whole-PC limit, so it's off until it's set again: {ex.Message}");
+            MarkUnread(PcLimitPath);
             return WholePcLimit.Off;
         }
     }
@@ -242,6 +246,7 @@ internal sealed class StateFileStore
             {
                 File.WriteAllText(temp, JsonSerializer.Serialize(limit, PcLimitJson));
                 File.Move(temp, PcLimitPath, overwrite: true);
+                _unreadFiles.Remove(PcLimitPath);
                 SaveWorked("pc-limit");
                 _logger.LogInformation("Saved the whole-PC limit to {Path}", PcLimitPath);
             }
@@ -341,14 +346,23 @@ internal sealed class StateFileStore
         }
     }
 
-    /// <summary>The rules or alerts file, when it's one that didn't load, so what's in it isn't in force. Null when both did.</summary>
+    /// <summary>
+    /// A file of settings a backup holds that didn't load, so what's in it isn't in force and
+    /// isn't saved over yet. Null when every one did.
+    /// </summary>
     public string? UnreadFile
     {
         get
         {
             lock (_saveLock)
-                return RulesFile.LoadFailed ? RulesPath : AlertsFile.LoadFailed ? AlertsPath : null;
+                return RulesFile.LoadFailed ? RulesPath : AlertsFile.LoadFailed ? AlertsPath : _unreadFiles.Order().FirstOrDefault();
         }
+    }
+
+    private void MarkUnread(string path)
+    {
+        lock (_saveLock)
+            _unreadFiles.Add(path);
     }
 
     public void LoadAskMode(AskGate? askGate)
@@ -375,6 +389,7 @@ internal sealed class StateFileStore
         {
             _logger.LogError(ex, "Failed to read Ask mode from {Path}; it's off", AskModePath);
             RecordLastError("ask-mode", $"Failed to read whether Ask mode was on, so it's off until it's turned on again: {ex.Message}");
+            MarkUnread(AskModePath);
         }
     }
 
@@ -407,6 +422,7 @@ internal sealed class StateFileStore
         {
             File.WriteAllText(temp, JsonSerializer.Serialize(file, PcLimitJson));
             File.Move(temp, AskModePath, overwrite: true);
+            _unreadFiles.Remove(AskModePath);
             SaveWorked("ask-mode");
             _logger.LogInformation("{State}", inForce);
         }
@@ -434,6 +450,7 @@ internal sealed class StateFileStore
         {
             _logger.LogError(ex, "Failed to load auto-pause watchlist from {Path}; using empty list", AutoPausePath);
             RecordLastError("auto-pause", $"Failed to load the auto-pause watchlist: {ex.Message}");
+            MarkUnread(AutoPausePath);
             return new AutoPauseConfig();
         }
     }
@@ -449,6 +466,7 @@ internal sealed class StateFileStore
             {
                 File.WriteAllText(temp, JsonSerializer.Serialize(normalized, PcLimitJson));
                 File.Move(temp, AutoPausePath, overwrite: true);
+                _unreadFiles.Remove(AutoPausePath);
                 SaveWorked("auto-pause");
                 _logger.LogInformation("Saved auto-pause watchlist ({Count} processes, enabled={Enabled}) to {Path}",
                     normalized.Processes.Count, normalized.Enabled, AutoPausePath);
@@ -479,6 +497,7 @@ internal sealed class StateFileStore
         {
             _logger.LogError(ex, "Failed to load profiles from {Path}; using Default profile", ProfilesPath);
             RecordLastError("profiles", $"Failed to load profiles: {ex.Message}");
+            MarkUnread(ProfilesPath);
             return new ProfilesState();
         }
     }
@@ -494,6 +513,7 @@ internal sealed class StateFileStore
             {
                 File.WriteAllText(temp, JsonSerializer.Serialize(normalized, PcLimitJson));
                 File.Move(temp, ProfilesPath, overwrite: true);
+                _unreadFiles.Remove(ProfilesPath);
                 SaveWorked("profiles");
                 _logger.LogInformation("Saved {Count} profiles (active: {Active}) to {Path}",
                     normalized.Profiles.Count, normalized.ActiveProfile, ProfilesPath);
@@ -522,6 +542,7 @@ internal sealed class StateFileStore
         {
             _logger.LogError(ex, "Failed to load the networks that count as metered from {Path}; going by Windows alone", MeteredNetworksPath);
             RecordLastError("metered-networks", $"Failed to load the networks you set as metered, so only what Windows says counts until they're set again: {ex.Message}");
+            MarkUnread(MeteredNetworksPath);
             return new MeteredNetworks();
         }
     }
@@ -537,6 +558,7 @@ internal sealed class StateFileStore
             {
                 File.WriteAllText(temp, JsonSerializer.Serialize(normalized, PcLimitJson));
                 File.Move(temp, MeteredNetworksPath, overwrite: true);
+                _unreadFiles.Remove(MeteredNetworksPath);
                 SaveWorked("metered-networks");
                 _logger.LogInformation("Saved {Count} networks that count as metered to {Path}", normalized.Names.Count, MeteredNetworksPath);
             }

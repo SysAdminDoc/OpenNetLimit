@@ -484,10 +484,14 @@ public sealed class RuleProfilesTests
     }
 
     /// <summary>One PC with its own data folder, driven through the REST API.</summary>
-    private static async Task OnAPcAsync(Func<Func<string, string, string, Task<RestApiResponse>>, RuleEngine, Task> use)
+    /// <param name="savedFiles">Files in the data folder before the service starts, by name.</param>
+    private static async Task OnAPcAsync(Func<Func<string, string, string, Task<RestApiResponse>>, RuleEngine, Task> use,
+        params (string Name, string Text)[] savedFiles)
     {
         var dir = Path.Combine(Path.GetTempPath(), $"onl-setup-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
+        foreach (var (name, text) in savedFiles)
+            File.WriteAllText(Path.Combine(dir, name), text);
         try
         {
             var rules = new RuleEngine();
@@ -562,6 +566,26 @@ public sealed class RuleProfilesTests
             Assert.Equal(backup, (await send("GET", "/api/v1/backup", "")).Body);
             Assert.Equal("Gaming", rules.ActiveProfile);
         });
+    }
+
+    [Theory]
+    [InlineData("pc-limit.json", "PUT", "/api/v1/pc-limit", """{"downloadBytesPerSecond":1048576}""")]
+    [InlineData("profiles.json", "POST", "/api/v1/profiles", """{"name":"Gaming"}""")]
+    [InlineData("auto-pause.json", "PUT", "/api/v1/auto-pause", """{"enabled":false}""")]
+    [InlineData("metered-networks.json", "PUT", "/api/v1/metered-networks", """{"names":[]}""")]
+    [InlineData("ask-mode.json", "PUT", "/api/v1/ask", """{"enabled":false}""")]
+    public async Task ASettingsFileThatDidntLoad_StopsABackupUntilItsSavedOver(string file, string method, string change, string body)
+    {
+        await OnAPcAsync(async (send, _) =>
+        {
+            // What's in force is a default, which would look like the real setup in a backup.
+            var refused = await send("GET", "/api/v1/backup", "");
+            Assert.Equal(503, refused.StatusCode);
+            Assert.Contains(file, refused.Body);
+
+            Assert.Equal(change == "/api/v1/profiles" ? 201 : 200, (await send(method, change, body)).StatusCode);
+            Assert.Equal(200, (await send("GET", "/api/v1/backup", "")).StatusCode);
+        }, (file, "not json"));
     }
 
     [Theory]
