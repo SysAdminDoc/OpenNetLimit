@@ -25,6 +25,7 @@
 - The Rules tab has a filter box. Type part of a program, group, profile or state and the list narrows to match, with a count like "12 of 80" beside the box
 - The tray icon's tooltip shows the PC's current download and upload speed beside the count of active limits, in your units and language
 - **Also ask on metered connections** turns Ask mode on by itself when the connection becomes metered, like a phone hotspot, and puts it back the way it was when that ends. Apps you allowed stay allowed, and the status bar says why Ask mode is on. It's off until you turn it on, and `onl ask metered on` does the same
+- Each app in the list shows its own icon, which is quicker to spot than a process name. The idea comes from the [OpenNetLimit-ZH](https://github.com/linbei45545-stack/OpenNetLimit-ZH) fork
 
 ### Changed
 - The whole app got a redesign pass, dark and light. Every dialog has the same header, rows and buttons, labels say what they do in fewer words, and speeds and sizes line up so you can compare them
