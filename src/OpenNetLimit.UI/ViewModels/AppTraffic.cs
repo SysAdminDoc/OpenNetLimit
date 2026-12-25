@@ -57,6 +57,9 @@ internal sealed record AppTraffic(string? Path, ProcessTrafficInfo Total, IReadO
         // They share one limit, but a process with nothing open when the rule was made hasn't got it yet.
         DownloadLimitBytesPerSecond = processes.Min(p => p.DownloadLimitBytesPerSecond),
         UploadLimitBytesPerSecond = processes.Min(p => p.UploadLimitBytesPerSecond),
+        // Each one that shares the limit already says what they all move together.
+        DownloadOverLimitBytesPerSecond = processes.Max(p => p.DownloadOverLimitBytesPerSecond),
+        UploadOverLimitBytesPerSecond = processes.Max(p => p.UploadOverLimitBytesPerSecond),
         TrafficPriority = processes.Select(p => p.TrafficPriority).FirstOrDefault(p => p != TrafficPriority.Normal),
         IsBlocked = processes.Any(p => p.IsBlocked),
         Services = processes.Any(p => p.Services is not null)

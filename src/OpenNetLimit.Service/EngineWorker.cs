@@ -199,6 +199,7 @@ public class EngineWorker : BackgroundService
         _controlPlane.PcLimitChangeHandler = ChangePcLimit;
         _controlPlane.HistoryRetentionProvider = () => _maintenance.RetentionStatus;
         _controlPlane.HistoryRetentionHandler = ChangeHistoryRetention;
+        _controlPlane.LimitOverrunsProvider = _trafficMonitor.GetLimitOverruns;
         _controlPlane.OpenConnectionsProvider = _interceptor.GetOpenConnections;
         _controlPlane.AskStatusProvider = AskStatus;
         _controlPlane.AskModeHandler = SetAskMode;

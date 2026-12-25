@@ -698,4 +698,6 @@
   <data name="Update_OtherAddress" xml:space="preserve"><value>GitHub apuntó a una dirección ajena a las versiones de este proyecto, así que no se instaló nada: {0}</value></data>
   <data name="Update_Mismatch" xml:space="preserve"><value>El SHA-256 de la descarga no es el que GitHub tiene. Se eliminó y no se instaló nada.</value></data>
   <data name="Update_Failed" xml:space="preserve"><value>La actualización no funcionó y no se cambió nada: {0}</value></data>
+  <data name="Row_OverLimit" xml:space="preserve"><value>Por encima de su límite: {0}</value></data>
+  <data name="Row_OverLimitHint" xml:space="preserve"><value>Lleva al menos 10 segundos moviendo datos un 25 % por encima de su límite o más, así que el límite no se cumple. Para avisar del fallo, guarda un archivo de diagnóstico con el botón de la parte inferior de la ventana.</value></data>
 </root>

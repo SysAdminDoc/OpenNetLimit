@@ -27,5 +27,9 @@ public interface ITrafficMonitor
 
     /// <summary>The raw byte deltas each process moved since the previous call, for the usage history.</summary>
     TrafficUsageDelta TakeUsage();
+
+    /// <summary>The last 20 times a limit didn't hold since the service started, newest first.</summary>
+    IReadOnlyList<LimitOverrun> GetLimitOverruns() => [];
+
     event Action<TrafficSnapshot>? OnSnapshot;
 }

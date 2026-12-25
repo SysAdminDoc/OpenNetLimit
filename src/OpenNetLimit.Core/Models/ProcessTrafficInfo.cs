@@ -65,6 +65,15 @@ public class ProcessTrafficInfo
     public bool HasOwnLimit { get; set; }
 
     /// <summary>
+    /// The speed of everything under its download limit, set only once that has been well past the
+    /// limit for 10 seconds and while it still is: the limit isn't holding.
+    /// </summary>
+    public long? DownloadOverLimitBytesPerSecond { get; set; }
+
+    /// <summary><see cref="DownloadOverLimitBytesPerSecond"/> for uploads.</summary>
+    public long? UploadOverLimitBytesPerSecond { get; set; }
+
+    /// <summary>
     /// Every packet it sends or gets is dropped: a Block rule on it, or a used-up quota that blocks.
     /// A Block rule that only covers some of its connections doesn't count.
     /// </summary>

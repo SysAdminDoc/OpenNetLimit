@@ -86,4 +86,7 @@ public class DiagnosticInfo
     /// be for too long. Null while every interval since the service started is in it.
     /// </summary>
     public string? HistoryProblem { get; set; }
+
+    /// <summary>The last 20 times a limit didn't hold since the service started, newest first.</summary>
+    public IReadOnlyList<LimitOverrun> LimitOverruns { get; set; } = [];
 }

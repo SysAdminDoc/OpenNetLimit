@@ -698,4 +698,6 @@
   <data name="Update_OtherAddress" xml:space="preserve"><value>GitHub pointed at an address outside this project's releases, so nothing was installed: {0}</value></data>
   <data name="Update_Mismatch" xml:space="preserve"><value>The download's SHA-256 isn't the one GitHub has for it. It was deleted, and nothing was installed.</value></data>
   <data name="Update_Failed" xml:space="preserve"><value>The update didn't work, and nothing was changed: {0}</value></data>
+  <data name="Row_OverLimit" xml:space="preserve"><value>Over its limit: {0}</value></data>
+  <data name="Row_OverLimitHint" xml:space="preserve"><value>It has moved data at least a quarter faster than its limit for 10 seconds or longer, so the limit isn't holding. To report it, save a diagnostics file with the button at the bottom of the window.</value></data>
 </root>

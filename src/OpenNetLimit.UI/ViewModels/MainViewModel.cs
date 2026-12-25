@@ -1488,6 +1488,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         row.IsBlocked = proc.IsBlocked;
         row.ShowPriority(proc.TrafficPriority);
         row.ShowLimits(proc.DownloadLimitBytesPerSecond ?? 0, proc.UploadLimitBytesPerSecond ?? 0);
+        row.ShowOverLimit(proc.DownloadOverLimitBytesPerSecond ?? 0, proc.UploadOverLimitBytesPerSecond ?? 0);
     }
 
     private async Task PollConnectionsAsync()

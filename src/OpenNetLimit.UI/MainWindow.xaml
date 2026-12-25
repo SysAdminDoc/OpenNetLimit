@@ -749,7 +749,25 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Process}" Binding="{Binding ListName}" SortMemberPath="DisplayName" Width="*" MinWidth="120" ElementStyle="{StaticResource AppNameCell}"/>
+                                    <DataGridTextColumn Header="{loc:Loc Column_Process}" Binding="{Binding ListName}" SortMemberPath="DisplayName" Width="*" MinWidth="120" ElementStyle="{StaticResource AppNameCell}">
+                                        <DataGridTextColumn.CellStyle>
+                                            <Style TargetType="DataGridCell" BasedOn="{StaticResource GridCell}">
+                                                <Style.Triggers>
+                                                    <!-- The second line needs the room the padding takes. -->
+                                                    <DataTrigger Binding="{Binding IsOverLimit}" Value="True">
+                                                        <Setter Property="Padding" Value="10,0"/>
+                                                    </DataTrigger>
+                                                    <MultiDataTrigger>
+                                                        <MultiDataTrigger.Conditions>
+                                                            <Condition Binding="{Binding IsOverLimit}" Value="True"/>
+                                                            <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="False"/>
+                                                        </MultiDataTrigger.Conditions>
+                                                        <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                                                    </MultiDataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </DataGridTextColumn.CellStyle>
+                                    </DataGridTextColumn>
                                     <DataGridTextColumn x:Name="PidColumn" Header="{loc:Loc Column_PID}" Binding="{Binding ProcessIdText}" SortMemberPath="ProcessId" Width="66"
                                                         HeaderStyle="{StaticResource GridHeaderNumber}" ElementStyle="{StaticResource CellNumber}"/>
                                     <DataGridTextColumn Header="{loc:Loc Column_DownloadPerSecond}" Binding="{Binding DownloadDisplay}" SortMemberPath="DownloadBytesPerSecond" Width="92"

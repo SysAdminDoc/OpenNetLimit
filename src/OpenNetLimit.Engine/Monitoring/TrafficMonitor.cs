@@ -1,6 +1,9 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Net;
 using OpenNetLimit.Core.Interfaces;
 using OpenNetLimit.Core.Models;
+using OpenNetLimit.Engine.Interception;
 
 namespace OpenNetLimit.Engine.Monitoring;
 
@@ -23,6 +26,15 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     private readonly Func<long> _tickMs;
     private readonly Func<uint, TokenCheck>? _tokenCheck;
     private readonly object _sampleLock = new();
+    private readonly Func<IPAddress, string?> _adapterOf;
+
+    /// <summary>Only used under <see cref="_sampleLock"/>.</summary>
+    private readonly LimitWatch _limitWatch = new();
+
+    private const int OverrunsKept = 20;
+
+    /// <summary>The last times a limit didn't hold, oldest first. Its own lock.</summary>
+    private readonly Queue<LimitOverrun> _overruns = new();
 
     /// <summary>When <see cref="SampleRates"/> last ran, on <see cref="_tickMs"/>. Only used under <see cref="_sampleLock"/>.</summary>
     private long _lastSampleTickMs;
@@ -80,12 +92,13 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     /// Without <paramref name="holdProcess"/> no process is held and none leaves the list.
     /// A process that leaves it takes its flows in <paramref name="flows"/> with it.
     /// <paramref name="ruleEngine"/> tells which apps a Block rule drops: those never reach the rate limiter.
-    /// <paramref name="tickMs"/> stands in for <see cref="Environment.TickCount64"/>.
+    /// <paramref name="tickMs"/> stands in for <see cref="Environment.TickCount64"/>, and
+    /// <paramref name="adapterOf"/> for reading which network adapter has an address.
     /// </summary>
     internal TrafficMonitor(TimeSpan snapshotInterval, IRateLimiter? rateLimiter, bool sampleOnTimer,
         IServiceHosts? serviceHosts = null, HoldProcess? holdProcess = null, Func<DateTime>? utcNow = null,
         IFlowTracker? flows = null, IRuleEngine? ruleEngine = null, Func<uint, TokenCheck>? tokenCheck = null,
-        Func<long>? tickMs = null)
+        Func<long>? tickMs = null, Func<IPAddress, string?>? adapterOf = null)
     {
         _intervalSeconds = snapshotInterval.TotalSeconds;
         _rateLimiter = rateLimiter;
@@ -97,6 +110,7 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         _tickMs = tickMs ?? (() => Environment.TickCount64);
         _lastSampleTickMs = _tickMs();
         _tokenCheck = tokenCheck;
+        _adapterOf = adapterOf ?? AdapterWith;
         _snapshotTimer = sampleOnTimer
             ? new Timer(OnSnapshotTick, null, snapshotInterval, snapshotInterval)
             : new Timer(OnSnapshotTick, null, Timeout.Infinite, Timeout.Infinite);
@@ -273,6 +287,8 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     public void SampleRates()
     {
         List<(uint ProcessId, IHeldProcess? Process)>? retired = null;
+        var watched = new List<LimitWatch.Limited>();
+        IReadOnlyList<(LimitOverrun Overrun, uint ProcessId)> overruns;
         lock (_sampleLock)
         {
             // A tick already on its way when the monitor was disposed would hold processes again.
@@ -316,9 +332,16 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
                 }
                 info.IsBlocked = !info.IsProtected
                     && (_rateLimiter?.IsBlocked(pid) == true || BlockedByRule(rules, info, network));
+                if (LimitOn(rules, info, network) is { } limit)
+                    watched.Add(limit);
+                else
+                    info.DownloadOverLimitBytesPerSecond = info.UploadOverLimitBytesPerSecond = null;
             }
+            overruns = _limitWatch.Sample(watched, seconds, _utcNow());
             FoldExited();
         }
+        foreach (var (overrun, processId) in overruns)
+            Record(overrun, processId);
         // Out of the lock: the socket owners may be mid-read of the socket tables, and the next
         // tick shouldn't wait for that.
         if (retired is not null)
@@ -343,6 +366,86 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
             return rule.Action == RuleAction.Block;
         }
         return false;
+    }
+
+    /// <summary>
+    /// The limit that should hold everything the process moves, or null when none does. One the
+    /// rule sets and the rate limiter doesn't have counts too: that's a limit that isn't holding.
+    /// A process some of whose connections go by another rule's limit, or are let through, may
+    /// move more than its own, so it isn't watched.
+    /// </summary>
+    private LimitWatch.Limited? LimitOn(IReadOnlyList<BandwidthRule>? rules, ProcessTrafficInfo info, NetworkState? network)
+    {
+        if (_rateLimiter is null || info.IsProtected || info.IsBlocked)
+            return null;
+        BandwidthRule? rule = null;
+        foreach (var candidate in rules ?? [])
+        {
+            if (!candidate.IsActiveNow(network)
+                || !candidate.MatchesProcess(info.ProcessName, info.ProcessPath, info.Services))
+                continue;
+            if (!candidate.HasConnectionFilters)
+            {
+                rule = candidate;
+                break;
+            }
+            // What a Block rule drops doesn't count as traffic.
+            if (candidate.Action != RuleAction.Block)
+                return null;
+        }
+
+        bool sets = rule?.Action == RuleAction.Limit;
+        long download = info.DownloadLimitBytesPerSecond
+            ?? (sets && rule!.Direction is RuleDirection.Both or RuleDirection.Download ? rule!.DownloadBytesPerSecond : 0);
+        long upload = info.UploadLimitBytesPerSecond
+            ?? (sets && rule!.Direction is RuleDirection.Both or RuleDirection.Upload ? rule!.UploadBytesPerSecond : 0);
+        if (download <= 0 && upload <= 0)
+            return null;
+
+        // A used-up data cap's slowdown can be each process's own while the rule's limit is
+        // shared, so those are watched one by one, as is a process the rate limiter doesn't have.
+        bool slowed = _rateLimiter.HasQuotaThrottle(info.ProcessId);
+        bool shared = !slowed && !info.HasOwnLimit && _rateLimiter.HasRateLimit(info.ProcessId);
+        if (slowed)
+            rule = rules?.FirstOrDefault(r => r.Quota is { OnExceeded: QuotaAction.Throttle } && r.IsActiveNow(network)
+                && r.MatchesProcess(info.ProcessName, info.ProcessPath, info.Services)) ?? rule;
+        return new LimitWatch.Limited(info, shared ? _rateLimiter.ShareOf(info.ProcessId) : info.ProcessId, download, upload, rule);
+    }
+
+    /// <summary>Keeps a limit that didn't hold, with the adapter the process's busiest connection is on.</summary>
+    private void Record(LimitOverrun overrun, uint processId)
+    {
+        var busiest = _flows?.GetConnectionsByProcess(processId)
+            .MaxBy(c => overrun.Direction == RuleDirection.Upload ? c.BytesSent : c.BytesReceived);
+        overrun = overrun with { Adapter = busiest is null ? null : _adapterOf(busiest.FlowKey.LocalAddress) };
+        lock (_overruns)
+        {
+            _overruns.Enqueue(overrun);
+            if (_overruns.Count > OverrunsKept)
+                _overruns.Dequeue();
+        }
+    }
+
+    /// <summary>What Windows calls the adapter with this address, null when none has it or they can't be read.</summary>
+    private static string? AdapterWith(IPAddress address)
+    {
+        try
+        {
+            return TunnelAdapters.ReadAdapters()
+                .FirstOrDefault(adapter => adapter.Addresses?.Contains(address) == true).Description;
+        }
+        catch (Exception ex)
+        {
+            // This runs on the sample timer, where anything thrown would end the service.
+            Trace.TraceWarning($"Couldn't read the network adapters: {ex.Message}");
+            return null;
+        }
+    }
+
+    public IReadOnlyList<LimitOverrun> GetLimitOverruns()
+    {
+        lock (_overruns)
+            return _overruns.Reverse().ToList();
     }
 
     /// <summary>
@@ -405,6 +508,8 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         info.DownloadLimitBytesPerSecond = null;
         info.UploadLimitBytesPerSecond = null;
         info.HasOwnLimit = false;
+        info.DownloadOverLimitBytesPerSecond = null;
+        info.UploadOverLimitBytesPerSecond = null;
         info.IsBlocked = false;
         info.TrafficPriority = TrafficPriority.Normal;
         info.SkipsPcLimit = false;
@@ -568,6 +673,8 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         DownloadLimitBytesPerSecond = info.DownloadLimitBytesPerSecond,
         UploadLimitBytesPerSecond = info.UploadLimitBytesPerSecond,
         HasOwnLimit = info.HasOwnLimit,
+        DownloadOverLimitBytesPerSecond = info.DownloadOverLimitBytesPerSecond,
+        UploadOverLimitBytesPerSecond = info.UploadOverLimitBytesPerSecond,
         IsBlocked = info.IsBlocked,
         TrafficPriority = info.TrafficPriority,
         SkipsPcLimit = info.SkipsPcLimit,

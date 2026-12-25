@@ -119,19 +119,50 @@ public class ProcessViewModel : INotifyPropertyChanged
 
     public string DisplayName => ProcessRowText.DisplayName(ProcessName, Services);
 
-    /// <summary>The name in the list, with how many processes the app runs when it's more than one.</summary>
-    public string ListName => HasProcesses
-        ? string.Create(CultureInfo.InvariantCulture, $"{DisplayName} ({_processes.Count})")
-        : DisplayName;
+    /// <summary>
+    /// The name in the list, with how many processes the app runs when it's more than one. While
+    /// its limit isn't holding, a second line says so.
+    /// </summary>
+    public string ListName
+    {
+        get
+        {
+            var name = HasProcesses
+                ? string.Create(CultureInfo.InvariantCulture, $"{DisplayName} ({_processes.Count})")
+                : DisplayName;
+            return IsOverLimit
+                ? name + Environment.NewLine + LocalizationManager.Format("Row_OverLimit",
+                    ProcessRowText.RatesText(_overLimit.Download, _overLimit.Upload))
+                : name;
+        }
+    }
 
-    /// <summary>The tooltip on the name: all of it, the process ID (or how many there are) and where the program runs from.</summary>
+    /// <summary>What the app moves each way its limit isn't holding, 0 where it holds.</summary>
+    private (long Download, long Upload) _overLimit;
+
+    /// <summary>The app's limit isn't holding: it has been well over it for 10 seconds.</summary>
+    public bool IsOverLimit => _overLimit != default;
+
+    internal void ShowOverLimit(long download, long upload)
+    {
+        if (!SetField(ref _overLimit, (download, upload), nameof(IsOverLimit)))
+            return;
+        OnPropertyChanged(nameof(ListName));
+        OnPropertyChanged(nameof(NameHint));
+    }
+
+    /// <summary>
+    /// The tooltip on the name: all of it, the process ID (or how many there are), where the
+    /// program runs from, and what being over the limit means while it is.
+    /// </summary>
     public string NameHint => string.Join(Environment.NewLine, new[]
     {
         DisplayName,
         HasProcesses
             ? LocalizationManager.Format("Process_CountHint", _processes.Count)
             : LocalizationManager.Format("Process_IdHint", ProcessId),
-        ProcessPath
+        ProcessPath,
+        IsOverLimit ? LocalizationManager.Text("Row_OverLimitHint") : null
     }.Where(line => !string.IsNullOrEmpty(line)));
 
     private string? _protectedReason;
@@ -250,6 +281,7 @@ public class ProcessViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(BlockHint));
         OnPropertyChanged(nameof(DownloadLimitAutomationName));
         OnPropertyChanged(nameof(UploadLimitAutomationName));
+        OnPropertyChanged(nameof(ListName));
         OnPropertyChanged(nameof(NameHint));
         OnPropertyChanged(nameof(ConnectionsMessage));
         foreach (var process in ProcessRows)
@@ -430,6 +462,7 @@ public class ProcessViewModel : INotifyPropertyChanged
         UploadDisplay = FormatBytes(UploadBytesPerSecond);
         if (ProtectedReason is null && !IsBlocked)
             LimitDisplay = ProcessRowText.RatesText(DownloadLimitBytes, UploadLimitBytes);
+        OnPropertyChanged(nameof(ListName));
         OnPropertyChanged(nameof(LimitHint));
         OnPropertyChanged(nameof(DownloadLimitAutomationName));
         OnPropertyChanged(nameof(UploadLimitAutomationName));

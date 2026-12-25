@@ -97,6 +97,9 @@ public sealed class ControlPlaneState
     /// <summary>Saves or removes the VirusTotal key for <c>onl virustotal-key</c>.</summary>
     public VirusTotalKeySettings? VirusTotalKeys { get; set; }
 
+    /// <summary>The times a limit didn't hold, for <see cref="DiagnosticInfo.LimitOverruns"/>.</summary>
+    public Func<IReadOnlyList<LimitOverrun>>? LimitOverrunsProvider { get; set; }
+
     /// <summary>Optional hook that stamps non-secret integration status onto <see cref="DiagnosticInfo"/>.</summary>
     public Action<DiagnosticInfo>? IntegrationStatusStamper { get; set; }
 
@@ -132,6 +135,7 @@ public sealed class ControlPlaneState
         var kept = GetHistoryRetention();
         diag.StatsRetentionDays = kept.DailyDays;
         diag.StatsHourlyRetentionDays = kept.HourlyDays;
+        diag.LimitOverruns = LimitOverrunsProvider?.Invoke() ?? [];
         IntegrationStatusStamper?.Invoke(diag);
         return diag;
     }
