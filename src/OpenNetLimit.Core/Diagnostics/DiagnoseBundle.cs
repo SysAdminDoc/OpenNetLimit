@@ -124,6 +124,7 @@ public static partial class DiagnoseBundle
         var build = ReadPartAsync(() => sources.WindowsBuild(ct), ct);
         var memoryIntegrity = ReadPartAsync(() => sources.MemoryIntegrity(ct), ct);
         var antivirus = ReadPartAsync(() => sources.Antivirus(ct), ct);
+        var shapers = ReadPartAsync(async () => TrafficShapers.In(await sources.RunningServices(ct)), ct);
         var events = ReadPartAsync(() => sources.ServiceEvents(ct), ct);
         var driverBlocks = ReadPartAsync(() => sources.DriverBlocks(ct), ct);
         var serviceState = ReadPartAsync(() => sources.QueryService(ServiceName, ct), ct);
@@ -140,6 +141,10 @@ public static partial class DiagnoseBundle
         envBuilder.AppendLine($"Windows build: {Show(await build, "Could not read the Windows build", warnings)}");
         envBuilder.AppendLine($"Memory Integrity: {Show(await memoryIntegrity, "Could not read the Memory Integrity setting", warnings)}");
         envBuilder.AppendLine($"Antivirus: {Show(await antivirus, "Could not read the antivirus products", warnings)}");
+        var (running, shapersError) = await shapers;
+        var shaperNames = running is { Count: > 0 } ? string.Join(", ", running.Select(shaper => shaper.Name)) : "none running";
+        envBuilder.AppendLine($"Other traffic shapers: {Show((shaperNames, shapersError), "Could not read which services are running", warnings)}");
+        cautions.AddRange((running ?? []).Select(shaper => shaper.Note));
         envBuilder.AppendLine($"Framework: {RuntimeInformation.FrameworkDescription}");
         envBuilder.AppendLine($"OPENNETLIMIT_API_URL set: {!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENNETLIMIT_API_URL"))}");
         envBuilder.AppendLine($"OPENNETLIMIT_API_KEY set: {!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENNETLIMIT_API_KEY"))}");
@@ -965,7 +970,7 @@ public sealed record DiagnoseResult(
     IReadOnlyList<string> Entries,
     IReadOnlyList<string> Warnings)
 {
-    /// <summary>What the bundle's maker should fix on this PC, unlike <see cref="Warnings"/>, which name the parts left out.</summary>
+    /// <summary>What the bundle's maker should fix or check on this PC, unlike <see cref="Warnings"/>, which name the parts left out.</summary>
     public IReadOnlyList<string> Cautions { get; init; } = [];
 
     /// <summary>The folder the bundle is in, for the app to open.</summary>

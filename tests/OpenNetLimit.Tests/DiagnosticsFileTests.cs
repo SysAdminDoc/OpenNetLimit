@@ -51,6 +51,7 @@ public sealed class DiagnosticsFileTests : IDisposable
         {
             QueryService = (name, _) => Task.FromResult($"SERVICE_NAME: {name} STATE: RUNNING"),
             QueryServiceConfig = (name, _) => Task.FromResult($"SERVICE_NAME: {name}"),
+            RunningServices = _ => Task.FromResult("SERVICE_NAME: Dhcp"),
             ServiceEvents = _ => Task.FromResult(string.Empty),
             DriverBlocks = _ => Task.FromResult<IReadOnlyList<DriverBlockEvent>>([]),
             WindowsBuild = _ => Task.FromResult("26100.1"),

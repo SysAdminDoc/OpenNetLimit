@@ -188,6 +188,39 @@ public sealed class DiagnoseBundleTests : IDisposable
     }
 
     [Fact]
+    public async Task AnotherTrafficShaperThatsRunning_IsNamed_WithWhereToTurnItOff()
+    {
+        // The way sc query lists a running service, with Killer's bandwidth manager among them.
+        const string running = """
+
+            SERVICE_NAME: Dhcp
+            DISPLAY_NAME: DHCP Client
+                    TYPE               : 20  WIN32_SHARE_PROCESS
+                    STATE              : 4  RUNNING
+
+            SERVICE_NAME: KNDBWM
+            DISPLAY_NAME: Killer Dynamic Bandwidth Management
+                    TYPE               : 10  WIN32_OWN_PROCESS
+                    STATE              : 4  RUNNING
+            """;
+        var zipPath = Path.Combine(_tempDir, "shapers.zip");
+
+        var result = await DiagnoseBundle.CreateAsync(zipPath, includeApps: false, Path.Combine(_tempDir, "no-data"),
+            (_, _) => Task.FromResult<string?>(null), Quiet() with { RunningServices = _ => Task.FromResult(running) });
+
+        using var zip = ZipFile.OpenRead(zipPath);
+        Assert.Contains("Other traffic shapers: Killer networking", Read(zip, "environment.txt"));
+        var caution = Assert.Single(result.Cautions);
+        Assert.StartsWith("Killer networking is running on this PC.", caution);
+        Assert.Contains("Killer Intelligence Center", caution);
+
+        var status = new StringWriter();
+        OpenNetLimit.CLI.Program.NoteTrafficShapers(running, status);
+        Assert.Equal($"Note: {caution}{Environment.NewLine}", status.ToString());
+        Assert.Empty(TrafficShapers.In("SERVICE_NAME: Dhcp"));
+    }
+
+    [Fact]
     public async Task CreateAsync_IncludeAppsMode_PreservesAutoPausedByProcessInServiceStatus()
     {
         var zipPath = Path.Combine(_tempDir, "status-include.zip");
@@ -666,6 +699,7 @@ public sealed class DiagnoseBundleTests : IDisposable
     {
         QueryService = (name, _) => Task.FromResult($"SERVICE_NAME: {name} STATE: RUNNING"),
         QueryServiceConfig = (name, _) => Task.FromResult($"SERVICE_NAME: {name}"),
+        RunningServices = _ => Task.FromResult("SERVICE_NAME: Dhcp"),
         ServiceEvents = _ => Task.FromResult(string.Empty),
         DriverBlocks = _ => Task.FromResult<IReadOnlyList<DriverBlockEvent>>([]),
         WindowsBuild = _ => Task.FromResult("26100.1"),

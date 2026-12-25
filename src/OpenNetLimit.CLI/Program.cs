@@ -137,6 +137,17 @@ public static class Program
             return 1;
         NotePlannedDriverBlock(body, Console.Error);
         NoteMeteredByUser(body, Console.Error);
+        // The services looked through are this PC's, so a status read from another PC gets no such note.
+        if (!LocalPipeTransport.IsThisPc(BaseUrl))
+            return 0;
+        try
+        {
+            NoteTrafficShapers(await new DiagnoseSources().RunningServices(CancellationToken.None), Console.Error);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or TimeoutException)
+        {
+            Console.Error.WriteLine($"Note: couldn't check for other programs that slow apps down: {ex.Message}");
+        }
         return 0;
     }
 
@@ -152,6 +163,13 @@ public static class Program
         TryParseStatus(statusJson, TextWriter.Null, out var status) && status.TryGetProperty("network", out var network)
             ? network.Deserialize<NetworkState>(JsonSerializerOptions.Web)
             : null;
+
+    /// <summary>Names the other traffic shapers running on the PC and where to turn them off, on stderr as well.</summary>
+    internal static void NoteTrafficShapers(string runningServices, TextWriter error)
+    {
+        foreach (var (_, note) in TrafficShapers.In(runningServices))
+            error.WriteLine($"Note: {note}");
+    }
 
     /// <summary>
     /// Says in words what <c>driverBlockWarnedAt</c> in the status means, while the engine runs. It

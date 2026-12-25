@@ -27,6 +27,10 @@ public sealed record DiagnoseSources
     public Func<string, CancellationToken, Task<string>> QueryServiceConfig { get; init; } =
         (name, ct) => RunScAsync("qc", name, ct);
 
+    /// <summary><c>sc query</c> with no name: every service that's running.</summary>
+    public Func<CancellationToken, Task<string>> RunningServices { get; init; } =
+        ct => RunAsync(Path.Combine(Environment.SystemDirectory, "sc.exe"), ["query"], QuickProgram, exitCodeFails: true, ct);
+
     /// <summary>The service's latest entries in the Application event log, newest first.</summary>
     public Func<CancellationToken, Task<string>> ServiceEvents { get; init; } = ReadServiceEventsAsync;
 
