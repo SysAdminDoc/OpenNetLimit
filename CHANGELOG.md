@@ -32,6 +32,7 @@
 - **Suggest** in the whole-PC limit window fills in 90% of the highest speed this PC has reached, taken from the traffic history. **Check round trip** times a ping with the line quiet and again during a download of yours, so you can see whether a limit will help calls and games. It pings 1.1.1.1 only when you start it. From the command line it's `onl pc-limit suggest` and `onl pc-limit check`, and the API has `GET /api/v1/pc-limit/suggestion`
 - The Rules tab shows how many connections each rule has decided and when the last one was, so a rule that never matches stands out. `GET /api/v1/rules` has the same
 - A profile can switch on by itself. Give it programs and network names, such as a game or the office Wi-Fi, and it's active while one of them is running or connected. The earlier profile comes back afterwards. A profile you pick by hand stays until you choose **Automatic**, and the status bar says what chose the current one. From the command line it's `onl profile when` and `onl profile automatic`
+- A rule can cover the programs its program starts, so a limit on a game launcher also holds the helpers it downloads with, even after the launcher closes. For now it's set with `"includeChildren": true` through the REST API or a rules import
 
 ### Changed
 - The whole app got a redesign pass, dark and light. Every dialog has the same header, rows and buttons, labels say what they do in fewer words, and speeds and sizes line up so you can compare them
