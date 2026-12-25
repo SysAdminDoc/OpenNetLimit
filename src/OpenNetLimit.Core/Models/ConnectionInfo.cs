@@ -32,22 +32,36 @@ public class ConnectionInfo
     public DateTime IdentifiedAt { get; init; } = DateTime.UtcNow;
     public DateTime? ClosedAt { get; set; }
 
-    private long _bytesSent;
+    private sealed class ByteCounts
+    {
+        public long Sent;
+        public long Received;
+    }
+
+    private ByteCounts _bytes = new();
+
     public long BytesSent
     {
-        get => Volatile.Read(ref _bytesSent);
-        set => Volatile.Write(ref _bytesSent, value);
+        get => Volatile.Read(ref _bytes.Sent);
+        set => Volatile.Write(ref _bytes.Sent, value);
     }
 
-    private long _bytesReceived;
     public long BytesReceived
     {
-        get => Volatile.Read(ref _bytesReceived);
-        set => Volatile.Write(ref _bytesReceived, value);
+        get => Volatile.Read(ref _bytes.Received);
+        set => Volatile.Write(ref _bytes.Received, value);
     }
 
-    public void AddBytesSent(long count) => Interlocked.Add(ref _bytesSent, count);
-    public void AddBytesReceived(long count) => Interlocked.Add(ref _bytesReceived, count);
+    public void AddBytesSent(long count) => Interlocked.Add(ref _bytes.Sent, count);
+    public void AddBytesReceived(long count) => Interlocked.Add(ref _bytes.Received, count);
+
+    /// <summary>
+    /// Carries on from the entry this one replaces by sharing its counts, not copying them. A
+    /// thread that looked up <paramref name="earlier"/> just before the swap still counts its
+    /// packet where the totals are read; a copy would leave that packet on the dropped entry.
+    /// Call it before this entry is shared with other threads.
+    /// </summary>
+    public void CarryOnFrom(ConnectionInfo earlier) => _bytes = earlier._bytes;
 
     public bool IsIPv6 => FlowKey.LocalAddress.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6;
     public bool IsActive => ClosedAt is null;

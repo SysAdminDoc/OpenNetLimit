@@ -215,8 +215,7 @@ public class FlowTracker : IFlowTracker
                 Tcp = sameConnection ? earlier.Tcp : connection.Tcp,
                 CountedFor = sameConnection ? earlier.CountedFor : kept?.CountedFor
             };
-            updated.AddBytesSent(existing.BytesSent);
-            updated.AddBytesReceived(existing.BytesReceived);
+            updated.CarryOnFrom(existing);
             return updated;
         });
         // Forgotten while this went in, and missed by the forget's sweep of the flows. The clock
@@ -329,8 +328,7 @@ public class FlowTracker : IFlowTracker
             };
             // What it moved stays with it: the connection list shows a closed flow's totals, and
             // a flow established again on the same ports carries on from them.
-            closed.AddBytesSent(existing.BytesSent);
-            closed.AddBytesReceived(existing.BytesReceived);
+            closed.CarryOnFrom(existing);
             if (_flows.TryUpdate(flowKey, closed, existing))
                 return;
         }

@@ -101,6 +101,25 @@ public class FlowTrackerTests
     }
 
     [Fact]
+    public void APacketCountedOnTheEntryItsFlowJustReplaced_StillCounts()
+    {
+        var tracker = new FlowTracker();
+        var flow = MakeFlowKey();
+        tracker.RegisterFlow(flow, 1234, "game", null);
+        // The packet loop looks the flow up, and before it counts, the flow is named again and then closed.
+        var lookedUp = tracker.LookupConnection(flow)!;
+        tracker.RegisterFlow(flow, 1234, "game", null);
+        var named = tracker.LookupConnection(flow)!;
+        tracker.UnregisterFlow(flow);
+        lookedUp.AddBytesReceived(1400);
+        named.AddBytesSent(60);
+
+        var now = tracker.LookupConnection(flow)!;
+        Assert.False(now.IsActive);
+        Assert.Equal((60L, 1400L), (now.BytesSent, now.BytesReceived));
+    }
+
+    [Fact]
     public void ForgetProcess_DropsItsOpenAndClosedFlows_AndKeepsEveryoneElses()
     {
         var tracker = new FlowTracker();
