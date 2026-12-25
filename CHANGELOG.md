@@ -44,6 +44,7 @@
 - `onl status` and `onl diagnose` say when Killer's network tool, Dell SmartByte, Lenovo Vantage or cFosSpeed is running, since those can hold apps back whatever OpenNetLimit is set to, and where to turn it off
 - A rule can hold in more than one stretch of the day, such as 08:00 to 12:00 and 13:00 to 17:00. **Add hours** in the rule form adds one, and `onl rules add` takes `--hours` once per stretch plus `--days`
 - When a signed program runs from a temp folder, the Ask window can make your answer cover anything the same publisher runs from there, so an updater that unpacks to a new folder every time doesn't ask again. An unsigned program, or one signed by someone else, is still asked about
+- A domain rule now holds for a browser that has secure DNS on. When no lookup named a connection, the rule goes by the site name an HTTPS connection starts with. It works over TCP only, so QUIC (HTTP/3) and sites with Encrypted Client Hello still need secure DNS off
 
 ### Changed
 - The whole app got a redesign pass, dark and light. Every dialog has the same header, rows and buttons, labels say what they do in fewer words, and speeds and sizes line up so you can compare them
