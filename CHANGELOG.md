@@ -44,6 +44,7 @@
 - Webhook addresses stay private. The API and the pipe show only the scheme and host, and only administrators and the system can read the `plugins` folder
 - A VirusTotal key in `OPENNETLIMIT_VIRUSTOTAL_API_KEY` still works, but every account on the PC can read it there. The service's log and `onl diagnose` now say so
 - Asking which rule decides for a program can no longer make the service check the signatures of files that aren't running. Names and paths over 1024 characters are refused
+- `onl` checks who holds the service's local port before it sends an API key. While the service was stopped, another program could listen on `127.0.0.1:47719` and get the key. The service now reserves its address with Windows for the system account and administrators, and `onl` sends a key only there. Anything else gets no key and is named in the error. If you reach the API through an SSH tunnel, set `OPENNETLIMIT_API_TUNNEL=1`
 
 ### Fixed
 - **Set limit** opens with the limit the app has, a rule on its folder included. It opened at 0 and 0, so changing the download took the upload limit off
