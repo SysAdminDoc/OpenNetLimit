@@ -23,6 +23,14 @@ public sealed class CultureSwitchingCollection
 [Collection(CultureSwitchingCollection.Name)]
 public class LocalizationManagerTests
 {
+    [Theory]
+    [InlineData("Done.|Two skipped.", "Done. Two skipped.")]
+    [InlineData("已限制。|跳过两个。", "已限制。跳过两个。")]
+    [InlineData("无法读取上次自检结果：E:\\x|驱动已加载。", "无法读取上次自检结果：E:\\x 驱动已加载。")]
+    [InlineData("|Only one.|", "Only one.")]
+    public void JoinSentences_SpacesThemOut_ExceptAfterAFullWidthStop(string sentences, string expected) =>
+        Assert.Equal(expected, LocalizationManager.JoinSentences(sentences.Split('|')));
+
     [Fact]
     public void SetCulture_LocalizesKnownKeysAndFallsBackToEnglish()
     {

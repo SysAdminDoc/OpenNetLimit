@@ -54,7 +54,7 @@ public partial class RuleEditorDialog : Window
             ? LocalizationManager.JoinList(currentNetwork.NetworkNames)
             : LocalizationManager.Text("RuleEditor_AddNetworkDisabledHint");
         if (!countriesWork)
-            CountryHintText.Text = $"{LocalizationManager.Text("RuleEditor_CountryHint")} {LocalizationManager.Text("RuleEditor_CountryOff")}";
+            CountryHintText.Text = LocalizationManager.JoinSentences([LocalizationManager.Text("RuleEditor_CountryHint"), LocalizationManager.Text("RuleEditor_CountryOff")]);
         Title = HeaderTitle.Text = LocalizationManager.Text(original is null ? "RuleEditor_AddTitle" : "RuleEditor_EditTitle");
 
         EditorChoices.Fill(ActionCombo,

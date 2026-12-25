@@ -648,7 +648,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         });
         var done = LocalizationManager.Format("Quiet_Done", LocalizationManager.JoinList(plan.Limited), plan.Group);
         if (plan.Skipped.Count > 0)
-            done += " " + LocalizationManager.Format("Quiet_Skipped", LocalizationManager.JoinList(plan.Skipped));
+            done = LocalizationManager.JoinSentences([done, LocalizationManager.Format("Quiet_Skipped", LocalizationManager.JoinList(plan.Skipped))]);
         await ReloadAfterChangeAsync(done, reply, offerUndo: true);
     }
 

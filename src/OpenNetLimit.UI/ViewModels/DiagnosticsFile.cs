@@ -45,10 +45,10 @@ internal sealed class DiagnosticsFile(
         IReadOnlyList<string> warnings = [.. result.Warnings.Select(DiagnoseWarningText.For)];
         var saved = warnings.Count == 0
             ? LocalizationManager.Format("Diagnose_Saved", result.OutputPath)
-            : LocalizationManager.Format("Diagnose_SavedWithWarnings", result.OutputPath, string.Join(" ", warnings));
+            : LocalizationManager.Format("Diagnose_SavedWithWarnings", result.OutputPath, LocalizationManager.JoinSentences(warnings));
         IReadOnlyList<string> cautions = [.. result.Cautions.Select(DiagnoseCautionText.For)];
         if (cautions.Count > 0)
-            saved += " " + LocalizationManager.Format("Diagnose_Cautions", string.Join(" ", cautions));
+            saved = LocalizationManager.JoinSentences([saved, LocalizationManager.Format("Diagnose_Cautions", LocalizationManager.JoinSentences(cautions))]);
         try
         {
             showFile(result.OutputPath);

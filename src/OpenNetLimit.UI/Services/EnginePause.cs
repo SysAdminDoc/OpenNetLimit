@@ -177,7 +177,7 @@ public static class EnginePause
         if (reason is not null && (error is null || !error.Contains(reason, StringComparison.Ordinal)))
             parts.Add(reason);
 
-        return parts.Count == 0 ? null : string.Join(" ", parts);
+        return parts.Count == 0 ? null : LocalizationManager.JoinSentences(parts);
     }
 
     private static string? Reason(string? reply, DiagnosticInfo? status)

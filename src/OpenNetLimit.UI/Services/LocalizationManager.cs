@@ -75,6 +75,24 @@ public sealed class LocalizationManager : INotifyPropertyChanged
     /// <summary>Phrases of different kinds in a row, such as hours and days: "9:00 to 17:00, Mon" or "9:00 至 17:00，周一".</summary>
     public static string JoinPhrases(IEnumerable<string> phrases) => string.Join(Text("List_PhraseSeparator"), phrases);
 
+    /// <summary>
+    /// Sentences in a row. A space follows each one, except one that ends in a full-width stop ("。", "！", "？"),
+    /// since Chinese runs its sentences on. A sentence that ends in a value, like a path or an error, still gets the space.
+    /// </summary>
+    public static string JoinSentences(IEnumerable<string> sentences)
+    {
+        var text = new System.Text.StringBuilder();
+        foreach (var sentence in sentences)
+        {
+            if (sentence.Length == 0)
+                continue;
+            if (text.Length > 0 && text[text.Length - 1] is not ('。' or '！' or '？'))
+                text.Append(' ');
+            text.Append(sentence);
+        }
+        return text.ToString();
+    }
+
     public static void ApplySavedCulture()
     {
         Instance.ApplyCulture(LoadSavedCulture(), save: false);
