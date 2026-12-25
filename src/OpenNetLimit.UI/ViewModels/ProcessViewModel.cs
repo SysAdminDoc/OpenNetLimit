@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Windows.Media;
 using OpenNetLimit.Core;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.UI.Services;
@@ -118,9 +119,44 @@ public class ProcessViewModel : INotifyPropertyChanged
         get => _processPath;
         set
         {
-            if (SetField(ref _processPath, value))
-                OnPropertyChanged(nameof(NameHint));
+            if (!SetField(ref _processPath, value))
+                return;
+            OnPropertyChanged(nameof(NameHint));
+            _iconAsked = false;
+            _appIcon = null;
+            OnPropertyChanged(nameof(AppIcon));
         }
+    }
+
+    private ImageSource? _appIcon;
+    private bool _iconAsked;
+
+    /// <summary>
+    /// The program's own icon, asked for once the row first comes on screen. Null until it's read,
+    /// and for a program with none or a file that can't be read.
+    /// </summary>
+    public ImageSource? AppIcon
+    {
+        get
+        {
+            if (!_iconAsked && ProcessPath is { Length: > 0 } path)
+            {
+                _iconAsked = true;
+                var icon = AppIcons.Of(path);
+                if (icon.IsCompleted)
+                    _appIcon = icon.Result;
+                else
+                    _ = ShowIconAsync(icon, path);
+            }
+            return _appIcon;
+        }
+    }
+
+    private async Task ShowIconAsync(Task<ImageSource?> icon, string path)
+    {
+        var read = await icon;
+        if (path == ProcessPath)
+            SetField(ref _appIcon, read, nameof(AppIcon));
     }
 
     private IReadOnlyList<string>? _services;

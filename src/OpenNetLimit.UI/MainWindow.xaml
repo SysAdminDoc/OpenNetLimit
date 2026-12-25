@@ -720,13 +720,13 @@
                                     </ContextMenu>
                                 </DataGrid.ContextMenu>
                                 <DataGrid.Columns>
-                                    <DataGridTemplateColumn Width="36" CanUserResize="False">
+                                    <DataGridTemplateColumn Width="56" CanUserResize="False">
                                         <DataGridTemplateColumn.CellStyle>
                                             <Style TargetType="DataGridCell" BasedOn="{StaticResource GridCell}">
                                                 <Setter Property="Padding" Value="6,0,2,0"/>
                                                 <Setter Property="Focusable" Value="False"/>
                                                 <Style.Triggers>
-                                                    <!-- Holds only the arrow, so it needs less than the first column's usual margin. -->
+                                                    <!-- Holds only the arrow and the icon, so it needs less than the first column's usual margin. -->
                                                     <DataTrigger Binding="{Binding Column.DisplayIndex, RelativeSource={RelativeSource Self}}" Value="0">
                                                         <Setter Property="Padding" Value="6,0,2,0"/>
                                                     </DataTrigger>
@@ -735,38 +735,61 @@
                                         </DataGridTemplateColumn.CellStyle>
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
-                                                <ToggleButton IsChecked="{Binding IsExpanded, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                              Width="26" Height="26" Padding="0" Focusable="True" Cursor="Hand"
-                                                              FocusVisualStyle="{StaticResource FocusRingInset}"
-                                                              ToolTip="{loc:Loc Connections_Expand}"
-                                                              AutomationProperties.Name="{loc:Loc Connections_Expand}">
-                                                    <ToggleButton.Template>
-                                                        <ControlTemplate TargetType="ToggleButton">
-                                                            <Border x:Name="Back" Background="Transparent" CornerRadius="4">
-                                                                <TextBlock x:Name="Arrow" Text="&#xE76C;" Style="{StaticResource Glyph}"
-                                                                           FontSize="11" Foreground="{DynamicResource MutedTextBrush}"
-                                                                           HorizontalAlignment="Center"/>
-                                                            </Border>
-                                                            <ControlTemplate.Triggers>
-                                                                <Trigger Property="IsChecked" Value="True">
-                                                                    <Setter TargetName="Arrow" Property="Text" Value="&#xE70D;"/>
-                                                                    <Setter TargetName="Arrow" Property="Foreground" Value="{DynamicResource AccentBrush}"/>
-                                                                </Trigger>
-                                                                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
-                                                                    <Setter TargetName="Arrow" Property="Foreground" Value="{DynamicResource SelectionTextBrush}"/>
-                                                                </DataTrigger>
-                                                                <Trigger Property="IsMouseOver" Value="True">
-                                                                    <Setter TargetName="Back" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
-                                                                    <Setter TargetName="Arrow" Property="Foreground" Value="{DynamicResource TextBrush}"/>
-                                                                </Trigger>
-                                                            </ControlTemplate.Triggers>
-                                                        </ControlTemplate>
-                                                    </ToggleButton.Template>
-                                                </ToggleButton>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <ToggleButton IsChecked="{Binding IsExpanded, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                  Width="26" Height="26" Padding="0" Focusable="True" Cursor="Hand"
+                                                                  FocusVisualStyle="{StaticResource FocusRingInset}"
+                                                                  ToolTip="{loc:Loc Connections_Expand}"
+                                                                  AutomationProperties.Name="{loc:Loc Connections_Expand}">
+                                                        <ToggleButton.Template>
+                                                            <ControlTemplate TargetType="ToggleButton">
+                                                                <Border x:Name="Back" Background="Transparent" CornerRadius="4">
+                                                                    <TextBlock x:Name="Arrow" Text="&#xE76C;" Style="{StaticResource Glyph}"
+                                                                               FontSize="11" Foreground="{DynamicResource MutedTextBrush}"
+                                                                               HorizontalAlignment="Center"/>
+                                                                </Border>
+                                                                <ControlTemplate.Triggers>
+                                                                    <Trigger Property="IsChecked" Value="True">
+                                                                        <Setter TargetName="Arrow" Property="Text" Value="&#xE70D;"/>
+                                                                        <Setter TargetName="Arrow" Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                                                    </Trigger>
+                                                                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                                                                        <Setter TargetName="Arrow" Property="Foreground" Value="{DynamicResource SelectionTextBrush}"/>
+                                                                    </DataTrigger>
+                                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                                        <Setter TargetName="Back" Property="Background" Value="{DynamicResource ControlHoverBrush}"/>
+                                                                        <Setter TargetName="Arrow" Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                                                                    </Trigger>
+                                                                </ControlTemplate.Triggers>
+                                                            </ControlTemplate>
+                                                        </ToggleButton.Template>
+                                                    </ToggleButton>
+                                                    <!-- The program's own icon, or an empty window outline without one. The name is right beside
+                                                         it, so it's drawn with elements a screen reader isn't shown. -->
+                                                    <Border Width="18" Height="18" Margin="4,0,0,0" VerticalAlignment="Center"
+                                                            RenderOptions.BitmapScalingMode="HighQuality">
+                                                        <Border.Background>
+                                                            <ImageBrush ImageSource="{Binding AppIcon}" Stretch="Uniform"/>
+                                                        </Border.Background>
+                                                        <Path Data="M2,3.5 H16 V14.5 H2 Z M2,6.5 H16" StrokeThickness="1" Opacity="0.6"
+                                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=DataGridCell}}">
+                                                            <Path.Style>
+                                                                <Style TargetType="Path">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding AppIcon}" Value="{x:Null}">
+                                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Path.Style>
+                                                        </Path>
+                                                    </Border>
+                                                </StackPanel>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="{loc:Loc Column_Process}" Binding="{Binding ListName}" SortMemberPath="DisplayName" Width="*" MinWidth="120" ElementStyle="{StaticResource AppNameCell}">
+                                    <DataGridTextColumn Header="{loc:Loc Column_Process}" Binding="{Binding ListName}" SortMemberPath="DisplayName" Width="*" MinWidth="100" ElementStyle="{StaticResource AppNameCell}">
                                         <DataGridTextColumn.CellStyle>
                                             <Style TargetType="DataGridCell" BasedOn="{StaticResource GridCell}">
                                                 <Style.Triggers>

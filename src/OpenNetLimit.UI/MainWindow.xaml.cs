@@ -430,7 +430,7 @@ public partial class MainWindow : Window
     /// The least width at which the process ID gets a column. Below it the room goes to the app's
     /// name, which has the ID in its tooltip.
     /// </summary>
-    private const double PidColumnMinWidth = 960;
+    private const double PidColumnMinWidth = 980;
 
     private void OnAppListSizeChanged(object sender, SizeChangedEventArgs e)
     {
