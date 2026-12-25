@@ -785,7 +785,8 @@ public partial class MainWindow : Window
             if (dialog.ShowDialog() != true)
                 return;
 
-            UiPreferences.Save(dialog.ResultPreferences);
+            // An Ask prompt that came up while the dialog was open saved its own choice.
+            UiPreferences.Save(dialog.ResultPreferences with { AskDuration = UiPreferences.Load().AskDuration });
             DisplayUnits.SetUseBitsPerSecond(dialog.ResultPreferences.UseBitsPerSecond);
             if (dialog.ResultPreferences.TextSizePercent is not null)
                 TextScale.Set(TextScale.For(dialog.ResultPreferences));

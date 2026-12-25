@@ -364,6 +364,29 @@ public sealed class DialogLayoutTests
         window.Close();
     });
 
+    [Fact]
+    public void TheAskPrompt_StartsOnTheDurationPickedLast() => InEnglish(() =>
+    {
+        using var vm = new MainViewModel { IsAdmin = true };
+        vm.ApplyEngineStatus(new DiagnosticInfo { Running = true }, announceUnload: false);
+        ShowPrompts(vm, Prompt("first"));
+        var window = new AskPromptWindow(vm);
+        EditorChoices.Select(window.DurationCombo, RuleDurationPreset.Hours1);
+        window.AllowButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        window.Close();
+        try
+        {
+            // A new window reads it back from the settings file, as one after a restart does.
+            var next = new AskPromptWindow(vm);
+            Assert.Equal(RuleDurationPreset.Hours1, EditorChoices.Selected(next.DurationCombo, RuleDurationPreset.Forever));
+            next.Close();
+        }
+        finally
+        {
+            UiPreferences.Save(new UiPreferencesData());
+        }
+    });
+
     private static AskPrompt Prompt(string name) => new()
     {
         ProcessName = name, Protocol = "Tcp", RemoteAddress = "93.184.216.34", RemotePort = 443,

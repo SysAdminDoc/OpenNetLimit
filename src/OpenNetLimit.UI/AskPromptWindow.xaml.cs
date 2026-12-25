@@ -148,7 +148,8 @@ public partial class AskPromptWindow : Window
         if (prompt.Id != _shownId)
         {
             DownloadBox.Text = UploadBox.Text = string.Empty;
-            EditorChoices.Select(DurationCombo, RuleDurationPreset.Forever);
+            EditorChoices.Select(DurationCombo,
+                MarketingCapture.IsEnabled ? RuleDurationPreset.Forever : UiPreferences.Load().AskDuration);
             _wildcardCheckboxTouched = false;
             WildcardPathCheck.IsChecked = !string.IsNullOrWhiteSpace(prompt.SuggestedWildcardPath)
                 && !string.IsNullOrWhiteSpace(prompt.VerifiedPublisher);
@@ -286,6 +287,9 @@ public partial class AskPromptWindow : Window
 
     private async Task SendAsync(AskAnswer answer)
     {
+        // Allow once has no duration, so it leaves the last one picked alone.
+        if (answer.Choice != AskChoice.AllowOnce)
+            UiPreferences.Save(UiPreferences.Load() with { AskDuration = EditorChoices.Selected(DurationCombo, RuleDurationPreset.Forever) });
         _answering = true;
         Refresh();
         string? error;

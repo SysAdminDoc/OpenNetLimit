@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.Win32;
 
 using OpenNetLimit.Core;
+using OpenNetLimit.UI.ViewModels;
 
 namespace OpenNetLimit.UI.Services;
 
@@ -22,6 +23,9 @@ public sealed record UiPreferencesData
 
     /// <summary>The text size picked in Settings. Null until one is, which follows Windows' own.</summary>
     public int? TextSizePercent { get; init; }
+
+    /// <summary>How long the last answer in the Ask window was for, which the next prompt starts on.</summary>
+    public RuleDurationPreset AskDuration { get; init; } = RuleDurationPreset.Forever;
 }
 
 /// <summary>
