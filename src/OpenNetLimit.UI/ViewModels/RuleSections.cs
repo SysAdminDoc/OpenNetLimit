@@ -13,14 +13,14 @@ public static class RuleSections
     /// <param name="duration">The chosen duration's label, or null when the rule doesn't run out.</param>
     public static string When(RuleDraft draft, string? duration)
     {
-        var start = draft.ScheduleStart.Trim();
-        var end = draft.ScheduleEnd.Trim();
-        var hours = start.Length > 0 && end.Length > 0
-            ? LocalizationManager.Format("Rules_TimeRange", start, end)
-            : start + end;
         var days = Enumerable.Range(0, 7).Where(i => draft.Days[i]).Select(i => (DayOfWeek)i).ToArray();
         return Join(LocalizationManager.Text("Rules_Always"),
-            hours, days.Length > 0 ? RuleRow.DaysOf(days, CultureInfo.CurrentCulture) : null, duration);
+            [Hours(draft.ScheduleStart, draft.ScheduleEnd), .. draft.MoreHours.Select(h => Hours(h.Start, h.End)),
+                days.Length > 0 ? RuleRow.DaysOf(days, CultureInfo.CurrentCulture) : null, duration]);
+
+        static string Hours(string start, string end) => start.Trim().Length > 0 && end.Trim().Length > 0
+            ? LocalizationManager.Format("Rules_TimeRange", start.Trim(), end.Trim())
+            : start.Trim() + end.Trim();
     }
 
     public static string Networks(RuleDraft draft) => Join(LocalizationManager.Text("RuleEditor_AnyNetwork"),

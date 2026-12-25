@@ -616,6 +616,7 @@ public class BandwidthRule
         {
             StartTime = Schedule.StartTime,
             EndTime = Schedule.EndTime,
+            MoreHours = Schedule.MoreHours?.ToArray(),
             ActiveDays = Schedule.ActiveDays?.ToArray()
         },
         MeteredOnly = MeteredOnly,
@@ -859,7 +860,18 @@ public class RuleSchedule
 {
     public TimeOnly? StartTime { get; set; }
     public TimeOnly? EndTime { get; set; }
+
+    /// <summary>More hours on the same days, beside <see cref="StartTime"/> to <see cref="EndTime"/>.</summary>
+    public ScheduleHours[]? MoreHours { get; set; }
+
     public DayOfWeek[]? ActiveDays { get; set; }
+
+    /// <summary>
+    /// Whether <see cref="MoreHours"/> can't work: a time is missing in them, or there are no hours
+    /// for them to stand beside and the rule would be on all day.
+    /// </summary>
+    public bool HasWrongMoreHours() => MoreHours is { Length: > 0 } more
+        && (StartTime is null || EndTime is null || more.Any(hours => hours is not { StartTime: not null, EndTime: not null }));
 
     /// <summary>
     /// Whether the schedule is on. Hours that run past midnight belong to the day they started on:
@@ -871,7 +883,18 @@ public class RuleSchedule
 
         if (StartTime is not { } start || EndTime is not { } end)
             return IsActiveDay(localNow.DayOfWeek);
+        if (IsWithin(start, end, localNow))
+            return true;
+        foreach (var hours in MoreHours ?? [])
+        {
+            if (hours is { StartTime: { } from, EndTime: { } to } && IsWithin(from, to, localNow))
+                return true;
+        }
+        return false;
+    }
 
+    private bool IsWithin(TimeOnly start, TimeOnly end, DateTime localNow)
+    {
         var timeNow = TimeOnly.FromDateTime(localNow);
         if (start <= end)
             return timeNow >= start && timeNow <= end && IsActiveDay(localNow.DayOfWeek);
@@ -886,15 +909,23 @@ public class RuleSchedule
     /// </summary>
     public DateTime? NextStart(DateTime localNow)
     {
-        var start = EndTime is null ? TimeOnly.MinValue : StartTime ?? TimeOnly.MinValue;
+        TimeOnly[] starts = StartTime is { } first && EndTime is not null
+            ? [.. (MoreHours ?? []).Where(h => h is { StartTime: not null, EndTime: not null }).Select(h => h.StartTime!.Value).Append(first).Order()]
+            : [TimeOnly.MinValue];
         for (int day = 0; day <= 7; day++)
         {
-            var begins = localNow.Date.AddDays(day).Add(start.ToTimeSpan());
-            if (begins > localNow && IsActiveDay(begins.DayOfWeek))
-                return begins;
+            foreach (var start in starts)
+            {
+                var begins = localNow.Date.AddDays(day).Add(start.ToTimeSpan());
+                if (begins > localNow && IsActiveDay(begins.DayOfWeek))
+                    return begins;
+            }
         }
         return null;
     }
 
     private bool IsActiveDay(DayOfWeek day) => ActiveDays is not { Length: > 0 } || ActiveDays.Contains(day);
 }
+
+/// <summary>One stretch of a day. An end before the start is on the next day.</summary>
+public sealed record ScheduleHours(TimeOnly? StartTime, TimeOnly? EndTime);

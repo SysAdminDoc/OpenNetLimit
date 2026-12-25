@@ -131,8 +131,11 @@
                                         <TextBlock Text="{loc:Loc RuleEditor_To}" Style="{StaticResource InlineText}"/>
                                         <TextBox x:Name="EndBox" Width="80"
                                                  AutomationProperties.Name="{loc:Loc RuleEditor_EndTimeAutomation}"/>
+                                        <Button x:Name="AddHoursButton" Content="{loc:Loc RuleEditor_AddHours}" Margin="8,0,0,0"
+                                                Click="OnAddHours"/>
                                     </StackPanel>
                                 </DockPanel>
+                                <StackPanel x:Name="MoreHoursPanel"/>
                                 <DockPanel Style="{StaticResource FormRow}">
                                     <TextBlock Text="{loc:Loc RuleEditor_DaysLabel}" Style="{StaticResource RowLabel}"/>
                                     <WrapPanel x:Name="DaysPanel"/>

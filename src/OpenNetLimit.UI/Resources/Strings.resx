@@ -787,4 +787,6 @@
   <data name="PcLimit_ProfileSubtitle" xml:space="preserve"><value>You're changing the limit of the profile {0}. It takes the place of the usual one while that profile is active.</value></data>
   <data name="PcLimit_SharedSubtitle" xml:space="preserve"><value>You're changing the usual limit, the one cap that every app shares. It holds in every profile without a limit of its own.</value></data>
   <data name="PcLimit_OfProfile" xml:space="preserve"><value>Limit of the profile {0}. {1}</value></data>
+  <data name="RuleEditor_AddHours" xml:space="preserve"><value>Add hours</value></data>
+  <data name="RuleEditor_RemoveHours" xml:space="preserve"><value>Take these hours out</value></data>
 </root>

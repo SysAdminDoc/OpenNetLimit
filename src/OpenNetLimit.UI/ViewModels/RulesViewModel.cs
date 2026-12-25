@@ -1211,8 +1211,13 @@ public sealed class RuleRow
         var culture = CultureInfo.CurrentCulture;
         var parts = new List<string>(2);
         if (schedule is { StartTime: { } start, EndTime: { } end })
-            parts.Add(LocalizationManager.Format("Rules_TimeRange",
-                start.ToString("t", culture), end.ToString("t", culture)));
+        {
+            foreach (var hours in (schedule.MoreHours ?? []).Prepend(new ScheduleHours(start, end)))
+            {
+                if (hours is { StartTime: { } from, EndTime: { } to })
+                    parts.Add(LocalizationManager.Format("Rules_TimeRange", from.ToString("t", culture), to.ToString("t", culture)));
+            }
+        }
         if (schedule.ActiveDays is { Length: > 0 } days)
             parts.Add(DaysOf(days, culture));
         return string.Join(", ", parts);

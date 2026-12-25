@@ -135,6 +135,35 @@ public class RuleScheduleTests
     }
 
     [Fact]
+    public void MoreHours_HoldInEveryStretchAndNotBetween_AndSurviveTheRulesFile()
+    {
+        // What onl sends for it, saved the way the service saves it.
+        var body = OpenNetLimit.CLI.Program.BuildAddRuleBody(
+            ["--process", "steam", "--download", "100", "--hours", "8:00-12:00", "--hours", "13:00-17:00", "--hours", "22:00-02:00", "--days", "Mon,friday"],
+            TextWriter.Null);
+        var engine = new OpenNetLimit.Engine.Rules.RuleEngine();
+        engine.ImportRules($"[{System.Text.Json.JsonSerializer.Serialize(body)}]");
+        var again = new OpenNetLimit.Engine.Rules.RuleEngine();
+        again.ImportRules(engine.ExportRules());
+        var schedule = Assert.Single(again.GetAllRules()).Clone().Schedule!;
+
+        // 2025-06-16 was a Monday.
+        bool On(int day, int hour, int minute = 0) => schedule.IsActiveAt(new DateTime(2025, 6, day, hour, minute, 0, DateTimeKind.Local));
+        Assert.True(On(16, 9));
+        Assert.False(On(16, 12, 30));
+        Assert.True(On(16, 14));
+        Assert.False(On(16, 18));
+        Assert.True(On(16, 23));
+        Assert.True(On(17, 1));
+        Assert.False(On(17, 9));
+        Assert.Equal(new DateTime(2025, 6, 16, 13, 0, 0), schedule.NextStart(new DateTime(2025, 6, 16, 12, 30, 0)));
+
+        var noEnd = Assert.Throws<ArgumentException>(() => engine.ImportRules(
+            """[{"processName":"steam","downloadBytesPerSecond":1024,"schedule":{"startTime":"08:00:00","endTime":"12:00:00","moreHours":[{"startTime":"13:00:00"}]}}]"""));
+        Assert.Contains("moreHours", noEnd.Message);
+    }
+
+    [Fact]
     public void IsActiveAt_BoundaryExactStart()
     {
         var schedule = new RuleSchedule

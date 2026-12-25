@@ -6,7 +6,7 @@ using OpenNetLimit.UI.Services;
 namespace OpenNetLimit.UI.ViewModels;
 
 /// <summary>The editor field an error is about, so the dialog can put the cursor there.</summary>
-public enum DraftField { None, Target, Service, Download, Upload, Start, End, Quota, Throttle, RemoteAddress, RemotePort, Domain, Country }
+public enum DraftField { None, Target, Service, Download, Upload, Start, End, MoreHours, Quota, Throttle, RemoteAddress, RemotePort, Domain, Country }
 
 /// <summary>Preset duration choices offered in SetLimitDialog, RuleEditorDialog, and AskPromptWindow.</summary>
 public enum RuleDurationPreset
@@ -110,6 +110,9 @@ public sealed class RuleDraft
     public string ScheduleStart { get; set; } = string.Empty;
     public string ScheduleEnd { get; set; } = string.Empty;
 
+    /// <summary>More hours on the same days. A pair with nothing in it doesn't count.</summary>
+    public List<(string Start, string End)> MoreHours { get; set; } = [];
+
     /// <summary>Checked days, indexed by <see cref="DayOfWeek"/>. None checked means every day.</summary>
     public bool[] Days { get; } = new bool[7];
 
@@ -166,6 +169,9 @@ public sealed class RuleDraft
             IncludeChildren = rule.IncludeChildren,
             ScheduleStart = rule.Schedule?.StartTime is { } start ? FormatTime(start) : string.Empty,
             ScheduleEnd = rule.Schedule?.EndTime is { } end ? FormatTime(end) : string.Empty,
+            MoreHours = [.. (rule.Schedule?.MoreHours ?? []).Select(hours => (
+                hours?.StartTime is { } from ? FormatTime(from) : string.Empty,
+                hours?.EndTime is { } to ? FormatTime(to) : string.Empty))],
             MeteredOnly = rule.MeteredOnly,
             NetworkNames = string.Join(Environment.NewLine, rule.NetworkNames ?? []),
             GroupName = rule.GroupName ?? string.Empty,
@@ -292,14 +298,36 @@ public sealed class RuleDraft
             return Fail("RuleEditor_BadTime", DraftField.Start);
         if (!ReadTime(ScheduleEnd, oldEnd, out var endTime))
             return Fail("RuleEditor_BadTime", DraftField.End);
+        var moreHours = new List<ScheduleHours>();
+        foreach (var (start, end) in MoreHours.Where(hours => !IsBlank(hours)))
+        {
+            var kept = original?.Schedule?.MoreHours?.FirstOrDefault(hours => hours is { StartTime: { } from, EndTime: { } to }
+                && FormatTime(from) == start.Trim() && FormatTime(to) == end.Trim());
+            if (!ReadTime(start, kept?.StartTime, out var moreStart) || !ReadTime(end, kept?.EndTime, out var moreEnd)
+                || moreStart is null || moreEnd is null)
+                return Fail("RuleEditor_BadTime", DraftField.MoreHours);
+            moreHours.Add(new ScheduleHours(moreStart, moreEnd));
+        }
         // A time window needs both ends. A lone time the rule already had (set through the API,
         // where it does nothing) is left as it was, so the rest of the rule can still be edited.
-        if (startTime.HasValue != endTime.HasValue && (startTime != oldStart || endTime != oldEnd))
+        if (startTime.HasValue != endTime.HasValue && (startTime != oldStart || endTime != oldEnd || moreHours.Count > 0))
             return Fail("RuleEditor_BadTime", startTime is null ? DraftField.Start : DraftField.End);
+        // The first hours were emptied, so the next ones take their place.
+        if (startTime is null && moreHours.Count > 0)
+        {
+            (startTime, endTime) = moreHours[0];
+            moreHours.RemoveAt(0);
+        }
         var days = Enumerable.Range(0, 7).Where(i => Days[i]).Select(i => (DayOfWeek)i).ToArray();
         rule.Schedule = startTime is null && endTime is null && days.Length == 0
             ? null
-            : new RuleSchedule { StartTime = startTime, EndTime = endTime, ActiveDays = days.Length > 0 ? days : null };
+            : new RuleSchedule
+            {
+                StartTime = startTime,
+                EndTime = endTime,
+                MoreHours = moreHours.Count > 0 ? [.. moreHours] : null,
+                ActiveDays = days.Length > 0 ? days : null
+            };
 
         if (!HasQuota)
         {
@@ -423,6 +451,10 @@ public sealed class RuleDraft
         time = parsed;
         return true;
     }
+
+    internal static bool IsTime(string text) => ReadTime(text, null, out var time) && time is not null;
+
+    internal static bool IsBlank((string Start, string End) hours) => string.IsNullOrWhiteSpace(hours.Start + hours.End);
 }
 
 /// <summary>An alert built from the editor, or the resource key that says what to fix.</summary>

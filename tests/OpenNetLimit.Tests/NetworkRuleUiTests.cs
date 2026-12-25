@@ -100,6 +100,36 @@ public sealed class NetworkRuleUiTests
     });
 
     [Fact]
+    public void TheEditorWindow_AddsHoursAndTheRulesTabListsThem() => WpfApp.Run(() =>
+    {
+        BandwidthRule? saved = null;
+        var rule = new BandwidthRule
+        {
+            ProcessName = "steam",
+            DownloadBytesPerSecond = 65_536,
+            Schedule = new RuleSchedule { StartTime = new TimeOnly(8, 0), EndTime = new TimeOnly(12, 0) }
+        };
+        var editor = new RuleEditorDialog(rule, edited =>
+        {
+            saved = edited;
+            return Task.FromResult<string?>(null);
+        });
+        System.Windows.Controls.TextBox[] Boxes() =>
+            [.. editor.MoreHoursPanel.Children.OfType<System.Windows.Controls.StackPanel>().SelectMany(row => row.Children.OfType<System.Windows.Controls.TextBox>())];
+
+        editor.AddHoursButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Boxes()[0].Text = "13:00";
+        editor.SaveButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Assert.Null(saved);
+        Boxes()[1].Text = "17:00";
+        editor.SaveButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+        Assert.Equal([new ScheduleHours(new TimeOnly(13, 0), new TimeOnly(17, 0))], saved!.Schedule!.MoreHours!);
+        Assert.Contains(LocalizationManager.Format("Rules_TimeRange", new TimeOnly(13, 0).ToString("t"), new TimeOnly(17, 0).ToString("t")),
+            RuleRow.ScheduleOf(saved.Schedule));
+    });
+
+    [Fact]
     public void TheEditorWindow_HoldsTheEachProcessBoxTickedForAProgramThatRunsOtherApps() => WpfApp.Run(() =>
     {
         BandwidthRule? saved = null;

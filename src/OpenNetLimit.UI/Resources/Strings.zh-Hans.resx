@@ -788,4 +788,6 @@
   <data name="PcLimit_ProfileSubtitle" xml:space="preserve"><value>正在更改配置文件「{0}」的限速。该配置文件启用期间，它会取代平时的全机限速。</value></data>
   <data name="PcLimit_SharedSubtitle" xml:space="preserve"><value>正在更改平时的全机限速，即所有应用共享的总上限。它适用于所有没有自己限速的配置文件。</value></data>
   <data name="PcLimit_OfProfile" xml:space="preserve"><value>配置文件「{0}」的限速。{1}</value></data>
+  <data name="RuleEditor_AddHours" xml:space="preserve"><value>添加时段</value></data>
+  <data name="RuleEditor_RemoveHours" xml:space="preserve"><value>移除此时段</value></data>
 </root>

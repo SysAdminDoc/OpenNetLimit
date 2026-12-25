@@ -25,6 +25,7 @@ public partial class RuleEditorDialog : Window
     private readonly BandwidthRule? _original;
     private readonly Func<BandwidthRule, Task<string?>> _save;
     private readonly WpfCheckBox[] _dayChecks = new WpfCheckBox[7];
+    private readonly List<(WpfTextBox Start, WpfTextBox End)> _moreHours = [];
     private readonly NetworkState? _currentNetwork;
     private readonly RateDisplayUnit _rateUnit;
 
@@ -197,6 +198,42 @@ public partial class RuleEditorDialog : Window
         }
     }
 
+    /// <summary>Another start and end under the first ones, with a button that takes them out again.</summary>
+    private WpfTextBox AddHours(string start, string end)
+    {
+        var startBox = new WpfTextBox { Width = 80, Text = start };
+        var endBox = new WpfTextBox { Width = 80, Text = end };
+        AutomationProperties.SetName(startBox, LocalizationManager.Text("RuleEditor_StartTimeAutomation"));
+        AutomationProperties.SetName(endBox, LocalizationManager.Text("RuleEditor_EndTimeAutomation"));
+        var remove = new System.Windows.Controls.Button
+        {
+            Content = "\uE74D",
+            Style = (Style)FindResource("IconButton"),
+            Margin = new Thickness(8, 0, 0, 0),
+            ToolTip = LocalizationManager.Text("RuleEditor_RemoveHours")
+        };
+        AutomationProperties.SetName(remove, LocalizationManager.Text("RuleEditor_RemoveHours"));
+        var row = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new Thickness(142, 0, 0, 10) };
+        row.Children.Add(startBox);
+        row.Children.Add(new TextBlock { Text = LocalizationManager.Text("RuleEditor_To"), Style = (Style)FindResource("InlineText") });
+        row.Children.Add(endBox);
+        row.Children.Add(remove);
+        var boxes = (startBox, endBox);
+        remove.Click += (_, _) =>
+        {
+            _moreHours.Remove(boxes);
+            MoreHoursPanel.Children.Remove(row);
+            UpdateSections();
+            // The button that had the focus is gone.
+            AddHoursButton.Focus();
+        };
+        _moreHours.Add(boxes);
+        MoreHoursPanel.Children.Add(row);
+        return startBox;
+    }
+
+    private void OnAddHours(object sender, RoutedEventArgs e) => AddHours(string.Empty, string.Empty).Focus();
+
     private void FillProfileChoices(IReadOnlyList<string>? availableProfiles, string? existingProfile)
     {
         ProfileCombo.Items.Add(new WpfComboBoxItem
@@ -248,6 +285,8 @@ public partial class RuleEditorDialog : Window
         EachProcessCheck.IsChecked = draft.LimitEachProcess;
         StartBox.Text = draft.ScheduleStart;
         EndBox.Text = draft.ScheduleEnd;
+        foreach (var (start, end) in draft.MoreHours)
+            AddHours(start, end);
         for (var i = 0; i < 7; i++)
             _dayChecks[i].IsChecked = draft.Days[i];
         EditorChoices.Select(DurationCombo, draft.Duration);
@@ -311,6 +350,7 @@ public partial class RuleEditorDialog : Window
             LimitEachProcess = _eachProcessChoice ?? EachProcessCheck.IsChecked == true,
             ScheduleStart = StartBox.Text,
             ScheduleEnd = EndBox.Text,
+            MoreHours = [.. _moreHours.Select(boxes => (boxes.Start.Text, boxes.End.Text))],
             Duration = EditorChoices.Selected(DurationCombo, RuleDurationPreset.Forever),
             MeteredOnly = MeteredOnlyCheck.IsChecked == true,
             NetworkNames = NetworksBox.Text,
@@ -479,6 +519,8 @@ public partial class RuleEditorDialog : Window
         DraftField.Upload => UploadBox,
         DraftField.Start => StartBox,
         DraftField.End => EndBox,
+        DraftField.MoreHours => _moreHours.Where(boxes => !RuleDraft.IsBlank((boxes.Start.Text, boxes.End.Text)))
+            .SelectMany(boxes => new[] { boxes.Start, boxes.End }).FirstOrDefault(box => !RuleDraft.IsTime(box.Text)),
         DraftField.Quota => QuotaBox,
         DraftField.Throttle => ThrottleBox,
         DraftField.RemoteAddress => RemoteAddressBox,

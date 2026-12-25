@@ -1119,14 +1119,14 @@ public static class Program
     private static readonly string[] AddRuleOptions =
     [
         "--process", "--service", "--download", "--upload", "--action", "--priority", "--group", "--profile", "--name",
-        "--scope", "--protocol", "--ip", "--port", "--domain", "--country", "--publisher", "--duration", "--note"
+        "--scope", "--protocol", "--ip", "--port", "--domain", "--country", "--publisher", "--duration", "--note", "--days"
     ];
 
     internal static Dictionary<string, object?>? BuildAddRuleBody(string[] args, TextWriter error, DateTime? utcNow = null)
     {
         // Everything typed has to be used. A filter that was dropped for a typo or a missing value
         // would leave a rule on all of the app's traffic, and nothing would say so.
-        if (CommandOptions.Parse(args, error, valued: AddRuleOptions, repeated: ["--network"], switches: ["--metered-only", "--each-process", "--include-children", "--skip-pc-limit"]) is not { } options)
+        if (CommandOptions.Parse(args, error, valued: AddRuleOptions, repeated: ["--network", "--hours"], switches: ["--metered-only", "--each-process", "--include-children", "--skip-pc-limit"]) is not { } options)
             return null;
         var body = RuleTarget(args, error);
         if (body is null)
@@ -1257,10 +1257,50 @@ public static class Program
             body["activeUntil"] = RuleDuration.ActiveUntilFrom(span, utcNow);
         }
 
-        if (!AddNetworkCondition(args, body, error))
+        if (!AddSchedule(options, body, error) || !AddNetworkCondition(args, body, error))
             return null;
 
         return body;
+    }
+
+    /// <summary>
+    /// Puts the hours and days a rule applies in into its body. The first --hours is the schedule's
+    /// own, and any more go beside it. False, with why on <paramref name="error"/>, for a time or a
+    /// day that isn't one.
+    /// </summary>
+    private static bool AddSchedule(CommandOptions options, Dictionary<string, object?> body, TextWriter error)
+    {
+        var hours = new List<Dictionary<string, object?>>();
+        foreach (var value in options.Values("--hours"))
+        {
+            if (value.Split('-', StringSplitOptions.TrimEntries) is not [var from, var to]
+                || !TimeOnly.TryParseExact(from, "H:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start)
+                || !TimeOnly.TryParseExact(to, "H:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var end))
+            {
+                error.WriteLine($"Error: --hours value '{value}' isn't a start and an end like 08:00-12:00");
+                return false;
+            }
+            hours.Add(new() { ["startTime"] = start, ["endTime"] = end });
+        }
+        var days = new List<string>();
+        foreach (var value in options.Value("--days")?.Split(',', StringSplitOptions.TrimEntries) ?? [])
+        {
+            if (value.Length < 3 || Enum.GetNames<DayOfWeek>().FirstOrDefault(d => d.StartsWith(value, StringComparison.OrdinalIgnoreCase)) is not { } day)
+            {
+                error.WriteLine($"Error: --days value '{value}' isn't a day. Use names like Mon,Tue,Wed");
+                return false;
+            }
+            days.Add(day);
+        }
+        if (hours.Count == 0 && days.Count == 0)
+            return true;
+        var schedule = hours.FirstOrDefault() ?? [];
+        if (hours.Count > 1)
+            schedule["moreHours"] = hours[1..];
+        if (days.Count > 0)
+            schedule["activeDays"] = days;
+        body["schedule"] = schedule;
+        return true;
     }
 
     private static async Task<int> RemoveRule(string[] args)
@@ -1557,6 +1597,9 @@ public static class Program
                 [--country <codes>]             Comma-separated 2-letter country codes (e.g. US,DE)
                 [--publisher <name>]            Require verified Authenticode publisher name
                 [--duration <span>]             Temporary expiry from now (e.g. 15m, 1h, 4h, 2d)
+                [--hours <from-to>]             Apply only in these hours, like 08:00-12:00.
+                                                Repeat for more hours on the same days
+                [--days <names>]                Apply only on these days, like Mon,Tue,Wed
                 [--metered-only]                Apply only while the connection is metered
                 [--network <name>]              Apply only on this network, by the name
                                                 Windows shows. Repeat for more networks

@@ -746,6 +746,10 @@ public class RuleEngine : IRuleEngine
         }
         foreach (var day in rule.Schedule?.ActiveDays ?? [])
             Known(day, existing?.Schedule?.ActiveDays?.Contains(day) == true ? day : (DayOfWeek?)null, "day");
+        // Without both times the hours would never hold, or hold all day.
+        if (rule.Schedule?.HasWrongMoreHours() == true && existing?.Schedule?.HasWrongMoreHours() != true)
+            throw new ArgumentException(
+                "Each of the moreHours in a schedule needs a startTime and an endTime, and so does the schedule they're in.");
         if (rule.RemotePortFilter is { Error: { } wrongPorts } ports && !ports.Equals(existing?.RemotePortFilter))
             throw new ArgumentException($"{wrongPorts} Leave the filter out for any port.");
         // A filter that can't match anything, a blank one included, would leave a rule that never

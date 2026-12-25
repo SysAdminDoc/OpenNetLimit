@@ -53,7 +53,7 @@ The release ZIP includes `onl.exe`.
 
 `--download` and `--upload` take a whole number of KB/s, or a speed that says its unit, like `20Mbps`, `2.5MB/s` or `800kbps`. A capital `B` means bytes and a small `b` means bits. `20mb` and `20MBPS` could mean either, so they're refused with an error that says how to write it. Thousands separators are refused too: write `1500`, not `1,500`. The REST API takes bytes per second. Rule actions accept `Limit`, `Block`, or `Allow`. A process name works with or without `.exe`, so `steam` and `steam.exe` are the same rule.
 
-`onl` uses everything you type or does nothing. An option a command doesn't have, one with no value after it, one given twice (only `--network` repeats) or a stray word ends in an error and exit code 1, so a mistyped `--port` can't leave you with a rule on all of an app's traffic. Put quotes around a value with spaces in it.
+`onl` uses everything you type or does nothing. An option a command doesn't have, one with no value after it, one given twice (only `--network`, `--program` and `--hours` repeat) or a stray word ends in an error and exit code 1, so a mistyped `--port` can't leave you with a rule on all of an app's traffic. Put quotes around a value with spaces in it.
 
 A change that's in force but couldn't be saved ends in a warning on stderr that names the file, and exit code 2. A restart loses that change. The app shows the same in place of its usual confirmation, and keeps it above the tabs until a later save works.
 
@@ -71,6 +71,8 @@ A rule covers all of an app's traffic unless you narrow it:
 With `--scope`, a data cap counts only the traffic on that side of the network. The other filters don't narrow what a cap counts: on a rule for one port, protocol, address, domain or country it still counts all of the app's traffic.
 
 `--duration` ends the rule that long from now: `15m`, `2h`, `1d12h`, up to 365 days. The Rules tab lists it as Expired until you turn it back on or delete it. `--profile` keeps the rule to one profile, `--group` files it under a group and `--name` gives it a label. `--note "Until the new router comes"` keeps the reason with the rule, up to 500 characters. In the API that's `note`, and it goes through export and import with the rest.
+
+`--hours 08:00-12:00` keeps the rule to those hours, in the PC's own time. Give `--hours` again for more of them, so `--hours 08:00-12:00 --hours 13:00-17:00` leaves lunch alone. `--days "Mon,Tue,Wed"` keeps it to those days, and every one of its hours goes by the same days. For other hours on the weekend, add a second rule.
 
 Profiles are named sets of rules you switch between. A rule with a profile applies only while that profile is active, and a rule without one always does. `profile list` shows them, `profile add` makes one, `profile use` switches right away and `profile delete` removes one. `Default` can't be deleted.
 
@@ -238,7 +240,7 @@ A cap keeps what it has counted when you change its `resetDay`. If the new day m
 
 `GET /api/v1/quotas` says whether each cap will last at the pace so far. `willLast` is `true`, or `false` with the time it would run out in `runsOutAt`, in UTC. Both are `null` until the cap has counted for a fifth of its period, and again once it's used up. A cap added halfway through a period is judged by its use since then.
 
-`activeFrom` and `activeUntil` are when a rule starts and ends. Send them with an offset (`2026-12-24T20:00:00-05:00`) or in UTC. A time without an offset counts as UTC, and they always come back in UTC. `schedule` is the hours it applies in, in the PC's own time: `{"startTime": "22:00:00", "endTime": "06:00:00", "activeDays": [5]}`, where days are numbers from 0 for Sunday, or names like `"Friday"`. Hours that run past midnight belong to the day they start on, so that one covers Friday night until 6 on Saturday morning.
+`activeFrom` and `activeUntil` are when a rule starts and ends. Send them with an offset (`2026-12-24T20:00:00-05:00`) or in UTC. A time without an offset counts as UTC, and they always come back in UTC. `schedule` is the hours it applies in, in the PC's own time: `{"startTime": "22:00:00", "endTime": "06:00:00", "activeDays": [5]}`, where days are numbers from 0 for Sunday, or names like `"Friday"`. Hours that run past midnight belong to the day they start on, so that one covers Friday night until 6 on Saturday morning. For more hours on the same days, add them beside the first as `"moreHours": [{"startTime": "12:00:00", "endTime": "13:00:00"}]`. Each needs both times, and a rule where one is missing gets `400`.
 
 An alert rule needs a `thresholdBytesPerSecond` above 0. `processName` and `processPath` pick the program, and leaving both out watches every one. `direction` is `Download`, `Upload` or `Both`, and `cooldownSeconds` (300 unless you say) is how long it stays quiet after going off. `PUT` on an alert that isn't there gets `404`.
 
