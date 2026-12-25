@@ -83,6 +83,41 @@ public sealed class RulesViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Filter_KeepsTheRulesThatMatch_ThroughARefresh()
+    {
+        _replies["RULES"] = """
+            [{"id":"00000000-0000-0000-0000-000000000001","processName":"chrome","groupName":"Browsers"},
+             {"id":"00000000-0000-0000-0000-000000000002","processName":"steam","profileName":"Gaming"},
+             {"id":"00000000-0000-0000-0000-000000000003","processName":"backup","enabled":false}]
+            """;
+        WpfApp.RunAndWait(async () =>
+        {
+            var vm = Create();
+            await vm.RefreshAsync();
+            vm.SelectedRule = vm.Rules.Single(r => r.Target == "steam");
+            string[] Shown() => vm.RulesView.Cast<RuleRow>().Select(r => r.Target).ToArray();
+            Assert.Equal(["backup", "chrome", "steam"], Shown());
+            Assert.Null(vm.RuleFilterCount);
+
+            foreach (var (text, target) in new[] { ("CHROME", "chrome"), ("brow", "chrome"), ("gaming", "steam"), (LocalizationManager.Text("Rules_Off"), "backup") })
+            {
+                vm.RuleFilter = text;
+                Assert.Equal([target], Shown());
+            }
+            Assert.Null(vm.SelectedRule);
+
+            await vm.RefreshAsync();
+            Assert.Equal(["backup"], Shown());
+            Assert.Equal(LocalizationManager.Format("Rules_FilterCount", 1, 3), vm.RuleFilterCount);
+            Assert.Null(vm.RulesEmptyText);
+
+            vm.RuleFilter = "nothing like it";
+            Assert.Empty(Shown());
+            Assert.Equal(LocalizationManager.Text("Rules_FilterNone"), vm.RulesEmptyText);
+        });
+    }
+
+    [Fact]
     public async Task UsedUpQuota_SaysSo()
     {
         var id = Guid.NewGuid();

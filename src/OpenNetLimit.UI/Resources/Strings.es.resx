@@ -704,4 +704,8 @@
   <data name="Connections_CloseHint" xml:space="preserve"><value>Cierra esta conexión. La aplicación puede volver a abrirla, así que usa Bloquear para dejarla sin red.</value></data>
   <data name="Connections_CloseAutomation" xml:space="preserve"><value>Cerrar la conexión con {0}</value></data>
   <data name="Connections_Closing" xml:space="preserve"><value>Cerrando la conexión con {0}.</value></data>
+  <data name="Rules_FilterPlaceholder" xml:space="preserve"><value>Filtrar por app, grupo, perfil o estado…</value></data>
+  <data name="Rules_FilterAutomation" xml:space="preserve"><value>Filtrar reglas</value></data>
+  <data name="Rules_FilterCount" xml:space="preserve"><value>{0} de {1}</value></data>
+  <data name="Rules_FilterNone" xml:space="preserve"><value>Ninguna regla coincide. Prueba con otro filtro.</value></data>
 </root>

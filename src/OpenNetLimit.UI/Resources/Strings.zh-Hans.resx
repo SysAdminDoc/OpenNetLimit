@@ -705,4 +705,8 @@
   <data name="Connections_CloseHint" xml:space="preserve"><value>关闭此连接。应用可以重新建立连接，如需断网请使用「封禁」。</value></data>
   <data name="Connections_CloseAutomation" xml:space="preserve"><value>关闭与 {0} 的连接</value></data>
   <data name="Connections_Closing" xml:space="preserve"><value>正在关闭与 {0} 的连接。</value></data>
+  <data name="Rules_FilterPlaceholder" xml:space="preserve"><value>按应用、分组、配置或状态筛选…</value></data>
+  <data name="Rules_FilterAutomation" xml:space="preserve"><value>筛选规则</value></data>
+  <data name="Rules_FilterCount" xml:space="preserve"><value>共 {1} 条，显示 {0} 条</value></data>
+  <data name="Rules_FilterNone" xml:space="preserve"><value>没有匹配的规则。请换个筛选条件。</value></data>
 </root>

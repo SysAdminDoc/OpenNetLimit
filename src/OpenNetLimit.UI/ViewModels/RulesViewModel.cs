@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Windows.Data;
 using OpenNetLimit.Core;
 using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
@@ -84,13 +85,64 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     public bool IsLoadingAlerts => !_alertsLoaded && _alertsFailed is null && Alerts.Count == 0;
 
     /// <summary>What the empty rules list says: nothing yet, or why there's nothing. Null while it has rows or loads.</summary>
-    public string? RulesEmptyText => Rules.Count > 0 ? null
+    public string? RulesEmptyText => Rules.Count > 0 ? (Rules.Any(MatchesFilter) ? null : LocalizationManager.Text("Rules_FilterNone"))
         : _loaded ? ChangesRefused ?? LocalizationManager.Text("Rules_Empty")
         : _rulesFailed?.Text;
 
     public string? AlertsEmptyText => Alerts.Count > 0 ? null
         : _alertsLoaded ? ChangesRefused ?? LocalizationManager.Text("Alerts_Empty")
         : _alertsFailed?.Text;
+
+    private ICollectionView? _rulesView;
+
+    /// <summary>The rules the filter box lets through, for the grid. Once it's there, only the window's thread can change the list.</summary>
+    public ICollectionView RulesView
+    {
+        get
+        {
+            if (_rulesView is null)
+            {
+                _rulesView = CollectionViewSource.GetDefaultView(Rules);
+                _rulesView.Filter = row => MatchesFilter((RuleRow)row);
+            }
+            return _rulesView;
+        }
+    }
+
+    private string _ruleFilter = string.Empty;
+
+    /// <summary>What the filter box holds. It stays through every reload.</summary>
+    public string RuleFilter
+    {
+        get => _ruleFilter;
+        set
+        {
+            if (!SetField(ref _ruleFilter, value ?? string.Empty))
+                return;
+            _rulesView?.Refresh();
+            // Edit and Delete mustn't act on a rule that's out of sight.
+            if (SelectedRule is { } selected && !MatchesFilter(selected))
+                SelectedRule = null;
+            OnPropertyChanged(nameof(RuleFilterCount));
+            OnPropertyChanged(nameof(RulesEmptyText));
+        }
+    }
+
+    /// <summary>"12 of 80" while something is typed in the filter box, null otherwise.</summary>
+    public string? RuleFilterCount => string.IsNullOrWhiteSpace(RuleFilter) || Rules.Count == 0 ? null
+        : LocalizationManager.Format("Rules_FilterCount", Rules.Count(MatchesFilter), Rules.Count);
+
+    /// <summary>
+    /// Matches a row by its program, name, group, profile and state. A rule for all profiles isn't
+    /// matched by those words, since the column that shows them may not be there.
+    /// </summary>
+    private bool MatchesFilter(RuleRow row)
+    {
+        var needle = RuleFilter.Trim();
+        return needle.Length == 0
+            || new[] { row.Target, row.Name, row.GroupDisplay, row.Rule.ProfileName is null ? string.Empty : row.ProfileDisplay, row.StateDisplay }
+                .Any(text => text.Contains(needle, StringComparison.CurrentCultureIgnoreCase));
+    }
 
     private string? _changesRefused;
     /// <summary>Why the service turns changes away, or null when it takes them.</summary>
@@ -676,11 +728,12 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         foreach (var alert in _alerts.OrderBy(AlertRow.NameOf, StringComparer.CurrentCultureIgnoreCase))
             Alerts.Add(new AlertRow(alert));
 
-        SelectedRule = Rules.FirstOrDefault(r => r.Rule.Id == selectedRuleId);
+        SelectedRule = Rules.FirstOrDefault(r => r.Rule.Id == selectedRuleId && MatchesFilter(r));
         SelectedAlert = Alerts.FirstOrDefault(a => a.Alert.Id == selectedAlertId);
         UsedColumns = RuleColumns.In(_rules);
         OnPropertyChanged(nameof(UsedColumns));
         OnPropertyChanged(nameof(CanExport));
+        OnPropertyChanged(nameof(RuleFilterCount));
         OnPropertyChanged(nameof(HasMissingPrograms));
         OnPropertyChanged(nameof(MissingProgramsText));
         OnPropertyChanged(nameof(RemoveMissingHint));

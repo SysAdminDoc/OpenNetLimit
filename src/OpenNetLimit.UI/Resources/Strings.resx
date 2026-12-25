@@ -704,4 +704,8 @@
   <data name="Connections_CloseHint" xml:space="preserve"><value>Close this connection. The app can open it again, so use Block to keep it off the network.</value></data>
   <data name="Connections_CloseAutomation" xml:space="preserve"><value>Close the connection to {0}</value></data>
   <data name="Connections_Closing" xml:space="preserve"><value>Closing the connection to {0}.</value></data>
+  <data name="Rules_FilterPlaceholder" xml:space="preserve"><value>Filter by app, group, profile or state…</value></data>
+  <data name="Rules_FilterAutomation" xml:space="preserve"><value>Filter rules</value></data>
+  <data name="Rules_FilterCount" xml:space="preserve"><value>{0} of {1}</value></data>
+  <data name="Rules_FilterNone" xml:space="preserve"><value>No rules match. Try another filter.</value></data>
 </root>

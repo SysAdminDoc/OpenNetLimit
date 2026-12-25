@@ -898,6 +898,7 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
                             <Grid Grid.Row="0" Margin="16,12,8,10">
@@ -938,7 +939,22 @@
                                            Margin="0,0,12,0" TextTrimming="CharacterEllipsis" loc:TrimmedText.ShowInFullOnHover="True"/>
                             </DockPanel>
 
-                            <DataGrid Grid.Row="2" x:Name="RulesGrid" ItemsSource="{Binding Rules}"
+                            <StackPanel Grid.Row="2" x:Name="RulesFilterRow" Orientation="Horizontal" Margin="16,0,8,10"
+                                        Visibility="{Binding CanExport, Converter={StaticResource BoolToVisibility}}">
+                                <Grid Width="280">
+                                    <TextBox x:Name="RulesFilterBox"
+                                             Text="{Binding RuleFilter, UpdateSourceTrigger=PropertyChanged}"
+                                             MinHeight="28" Height="28" Padding="10,2" FontSize="12"
+                                             KeyDown="OnSearchBoxKeyDown"
+                                             AutomationProperties.Name="{loc:Loc Rules_FilterAutomation}"/>
+                                    <TextBlock Text="{loc:Loc Rules_FilterPlaceholder}" Style="{StaticResource SearchPlaceholder}"
+                                               Tag="{Binding Text, ElementName=RulesFilterBox}"/>
+                                </Grid>
+                                <TextBlock Text="{Binding RuleFilterCount}" Style="{StaticResource SectionSubtitle}"
+                                           VerticalAlignment="Center" Margin="12,0,0,0" loc:Announce.Text="{Binding RuleFilterCount}"/>
+                            </StackPanel>
+
+                            <DataGrid Grid.Row="3" x:Name="RulesGrid" ItemsSource="{Binding RulesView}"
                                       SelectedItem="{Binding SelectedRule, Mode=TwoWay}"
                                       loc:DataGridRightClick.SelectRowOnRightClick="True"
                                       MouseDoubleClick="OnRuleDoubleClick"
@@ -977,9 +993,9 @@
                                     <DataGridTextColumn x:Name="RuleStateColumn" Header="{loc:Loc Column_State}" Binding="{Binding StateDisplay}" Width="Auto" MinWidth="72" MaxWidth="190" ElementStyle="{StaticResource CellText}"/>
                                 </DataGrid.Columns>
                             </DataGrid>
-                            <TextBlock Grid.Row="2" Text="{Binding RulesEmptyText}" Style="{StaticResource EmptyListText}"
+                            <TextBlock Grid.Row="3" Text="{Binding RulesEmptyText}" Style="{StaticResource EmptyListText}"
                                        loc:Announce.Text="{Binding RulesEmptyText}"/>
-                            <Label Grid.Row="2" Style="{StaticResource LoadingRows}" AutomationProperties.Name="{loc:Loc Loading_Automation}"
+                            <Label Grid.Row="3" Style="{StaticResource LoadingRows}" AutomationProperties.Name="{loc:Loc Loading_Automation}"
                                    Visibility="{Binding IsLoadingRules, Converter={StaticResource BoolToVisibility}}"/>
                         </Grid>
                     </Border>
