@@ -1830,8 +1830,6 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public void ToggleTheme() => ThemeManager.ToggleTheme();
 
-    public void ToggleLanguage() => LocalizationManager.ToggleCulture();
-
     public LiveChartsCore.Painting.Paint? ChartTooltipBackgroundPaint => Chart.TooltipBackgroundPaint;
     public LiveChartsCore.Painting.Paint? ChartTooltipTextPaint => Chart.TooltipTextPaint;
 

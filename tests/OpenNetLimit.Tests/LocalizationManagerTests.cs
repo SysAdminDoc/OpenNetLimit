@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Resources;
 using System.Text.RegularExpressions;
 using OpenNetLimit.Core;
+using OpenNetLimit.UI;
 using OpenNetLimit.UI.Services;
 using OpenNetLimit.UI.ViewModels;
 using Xunit;
@@ -108,6 +109,33 @@ public class LocalizationManagerTests
         {
             LocalizationManager.SetCulture(originalCulture, save: false);
         }
+    }
+
+    [Fact]
+    public void TheLanguageMenu_ListsEachLanguageByItsOwnName_AndMarksTheCurrentOne()
+    {
+        WpfApp.Run(() =>
+        {
+            var originalCulture = LocalizationManager.CurrentCultureCode;
+            try
+            {
+                LocalizationManager.SetCulture("es", save: false);
+
+                var items = MainWindow.LanguageMenu().Items.Cast<System.Windows.Controls.MenuItem>().ToList();
+                Assert.Equal(["English", "Español", LocalizationManager.LanguageName("zh-Hans")], items.Select(item => item.Header));
+                Assert.Equal([false, true, false], items.Select(item => item.IsChecked));
+
+                items[2].RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
+
+                Assert.Equal("zh-Hans", LocalizationManager.CurrentCultureCode);
+                Assert.Equal([false, false, true],
+                    MainWindow.LanguageMenu().Items.Cast<System.Windows.Controls.MenuItem>().Select(item => item.IsChecked));
+            }
+            finally
+            {
+                LocalizationManager.SetCulture(originalCulture, save: false);
+            }
+        });
     }
 
     // Every language the app offers, so a new one is checked as soon as it's added to the list.

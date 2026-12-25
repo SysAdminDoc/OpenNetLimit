@@ -1431,7 +1431,7 @@
                             ToolTip="{loc:Loc Updates_Tooltip}"
                             AutomationProperties.Name="{Binding UpdatesDisplay}"/>
                     <Button Content="{Binding ThemeDisplay}" Click="OnToggleTheme" AutomationProperties.Name="{Binding ThemeDisplay}"/>
-                    <Button Content="{Binding LanguageDisplay}" Click="OnToggleLanguage" AutomationProperties.Name="{Binding LanguageDisplay}"/>
+                    <Button x:Name="LanguageButton" Content="{Binding LanguageDisplay}" Click="OnPickLanguage" AutomationProperties.Name="{Binding LanguageDisplay}"/>
                 </WrapPanel>
             </Grid>
         </Border>

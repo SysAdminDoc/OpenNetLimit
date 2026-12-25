@@ -244,7 +244,7 @@ The app ships in English, Spanish and Simplified Chinese. A new language is one 
    dotnet run --project src/OpenNetLimit.UI -c Release
    ```
 
-   The variable counts for that window only and doesn't change the language you use day to day. Without it, press the Language button in the status bar until yours comes up.
+   The variable counts for that window only and doesn't change the language you use day to day. Without it, press the Language button in the status bar and pick yours from the list.
 
 Pick one word for each thing the app does and use it everywhere, in the app and in the setup. Simplified Chinese does it like this, and puts the name of a button or a tab in 「」:
 

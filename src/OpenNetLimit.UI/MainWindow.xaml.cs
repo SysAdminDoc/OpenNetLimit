@@ -703,9 +703,29 @@ public partial class MainWindow : Window
         _viewModel.ToggleTheme();
     }
 
-    private void OnToggleLanguage(object sender, RoutedEventArgs e)
+    private void OnPickLanguage(object sender, RoutedEventArgs e)
     {
-        _viewModel.ToggleLanguage();
+        var menu = LanguageMenu();
+        menu.PlacementTarget = LanguageButton;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
+        menu.IsOpen = true;
+    }
+
+    internal static System.Windows.Controls.ContextMenu LanguageMenu()
+    {
+        var menu = new System.Windows.Controls.ContextMenu();
+        foreach (var code in LocalizationManager.SupportedCultureCodes)
+        {
+            var item = new System.Windows.Controls.MenuItem
+            {
+                Header = LocalizationManager.LanguageName(code),
+                IsCheckable = true,
+                IsChecked = code == LocalizationManager.CurrentCultureCode
+            };
+            item.Click += (_, _) => LocalizationManager.SetCulture(code);
+            menu.Items.Add(item);
+        }
+        return menu;
     }
 
     private void OnToggleUpdates(object sender, RoutedEventArgs e)

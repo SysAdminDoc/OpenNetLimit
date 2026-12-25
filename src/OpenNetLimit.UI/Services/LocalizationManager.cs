@@ -36,15 +36,14 @@ public sealed class LocalizationManager : INotifyPropertyChanged
 
     public static string CurrentCultureCode => Instance._cultureCode;
 
-    /// <summary>The app's language, named in that language: "English", "Español", "中文(简体)".</summary>
-    public static string CurrentLanguageName
+    public static string CurrentLanguageName => LanguageName(Instance._cultureCode);
+
+    /// <summary>A language, named in that language: "English", "Español", "中文(简体)".</summary>
+    public static string LanguageName(string cultureCode)
     {
-        get
-        {
-            var culture = Instance._culture;
-            var name = culture.NativeName;
-            return name[..1].ToUpper(culture) + name[1..];
-        }
+        var culture = CultureInfo.GetCultureInfo(cultureCode);
+        var name = culture.NativeName;
+        return name[..1].ToUpper(culture) + name[1..];
     }
 
     public static IReadOnlyList<string> SupportedCultureCodes => CultureOrder;
@@ -78,13 +77,6 @@ public sealed class LocalizationManager : INotifyPropertyChanged
     public static void SetCulture(string cultureName, bool save = true)
     {
         Instance.ApplyCulture(cultureName, save);
-    }
-
-    public static void ToggleCulture()
-    {
-        var currentIndex = Array.IndexOf(CultureOrder, Instance._cultureCode);
-        var nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % CultureOrder.Length;
-        Instance.ApplyCulture(CultureOrder[nextIndex], save: true);
     }
 
     private void ApplyCulture(string? cultureName, bool save)
