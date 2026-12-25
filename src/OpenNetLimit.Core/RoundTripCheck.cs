@@ -115,12 +115,15 @@ public sealed class RoundTripCheck(
     }
 
     /// <summary>One real ping to <see cref="Server"/>.</summary>
-    public static async Task<long?> PingServerAsync(CancellationToken ct)
+    public static Task<long?> PingServerAsync(CancellationToken ct) => PingServerAsync(TimeSpan.FromSeconds(3), ct);
+
+    /// <summary>The same, giving up after <paramref name="timeout"/>.</summary>
+    public static async Task<long?> PingServerAsync(TimeSpan timeout, CancellationToken ct)
     {
         using var ping = new Ping();
         try
         {
-            var reply = await ping.SendPingAsync(IPAddress.Parse(Server), TimeSpan.FromSeconds(3), cancellationToken: ct);
+            var reply = await ping.SendPingAsync(IPAddress.Parse(Server), timeout, cancellationToken: ct);
             return reply.Status == IPStatus.Success ? reply.RoundtripTime : null;
         }
         catch (PingException)

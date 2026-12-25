@@ -63,6 +63,11 @@
                               Content="{loc:Loc PcLimit_IncludeLan}"/>
                     <CheckBox x:Name="ProfileBox" Margin="142,10,0,0" HorizontalAlignment="Left" Visibility="Collapsed"
                               Checked="OnProfileBoxChanged" Unchecked="OnProfileBoxChanged"/>
+                    <StackPanel x:Name="FollowLinePanel" Margin="142,10,0,0" Visibility="Collapsed">
+                        <CheckBox x:Name="FollowLineBox" HorizontalAlignment="Left" Content="{loc:Loc PcLimit_FollowLine}"
+                                  AutomationProperties.HelpText="{Binding Text, ElementName=FollowLineHint}"/>
+                        <TextBlock x:Name="FollowLineHint" Style="{StaticResource FieldHint}" Margin="0,4,0,0"/>
+                    </StackPanel>
                     <StackPanel x:Name="HelpPanel" Margin="142,14,0,0" Visibility="Collapsed">
                         <WrapPanel>
                             <Button x:Name="SuggestButton" Content="{loc:Loc PcLimit_Suggest}" Style="{StaticResource CompactButton}"

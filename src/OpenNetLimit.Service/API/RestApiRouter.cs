@@ -182,8 +182,8 @@ public sealed class RestApiRouter
                 WholePcLimitChange.Parse(request.Body, out var problem) is { } change
                     ? ChangePcLimit(change)
                     : RestApiResponse.Error(400, problem!, JsonOptions),
-            // Off, keeping whether it counts the local network for the next time it's set. As a
-            // change, so one to includeLan that lands at the same moment isn't undone.
+            // Off, keeping whether it counts the local network and follows the line for the next
+            // time it's set. As a change, so one to those that lands at the same moment isn't undone.
             "/api/v1/pc-limit" when method == "DELETE" =>
                 ChangePcLimit(new WholePcLimitChange { DownloadBytesPerSecond = 0, UploadBytesPerSecond = 0 }),
             "/api/v1/history" when method == "GET" =>

@@ -800,4 +800,7 @@
   <data name="Setup_Restored" xml:space="preserve"><value>Se restauró {0}. Reglas: {1}, antes {2}. Alertas: {3}, antes {4}. Perfiles: {5}, antes {6}.</value></data>
   <data name="Setup_RestoreUndone" xml:space="preserve"><value>Tu configuración vuelve a estar como antes.</value></data>
   <data name="Diagnose_Cautions" xml:space="preserve"><value>Revisa esto en tu PC: {0}</value></data>
+  <data name="PcLimit_FollowLine" xml:space="preserve"><value>Seguir la velocidad de la línea</value></data>
+  <data name="PcLimit_FollowLineHint" xml:space="preserve"><value>Baja el límite mientras tu línea sea más lenta y luego lo vuelve a subir, sin pasar nunca de lo que fijaste. Para eso envía pings pequeños a {0} (Cloudflare) mientras esté activado, dos por segundo cuando algo descarga o sube datos. Si está desactivado, no envía ninguno.</value></data>
+  <data name="PcLimit_Following" xml:space="preserve"><value>{0}. Sigue la velocidad de la línea</value></data>
 </root>

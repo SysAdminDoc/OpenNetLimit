@@ -20,11 +20,16 @@ internal static class PcLimitText
         return string.Join("  ", parts);
     }
 
-    /// <summary>Which traffic it counts, and how many of the apps in the list are left out of it.</summary>
-    public static string Scope(WholePcLimit limit, int leftOut = 0) =>
-        limit.IsOff ? LocalizationManager.Text("PcLimit_OffHint")
-        : leftOut > 0 ? LocalizationManager.Format(limit.IncludeLan ? "PcLimit_WithLanLeftOut" : "PcLimit_InternetOnlyLeftOut", leftOut)
-        : LocalizationManager.Text(limit.IncludeLan ? "PcLimit_WithLan" : "PcLimit_InternetOnly");
+    /// <summary>Which traffic it counts, how many of the apps in the list are left out of it, and whether it follows the line.</summary>
+    public static string Scope(WholePcLimit limit, int leftOut = 0)
+    {
+        if (limit.IsOff)
+            return LocalizationManager.Text("PcLimit_OffHint");
+        var scope = leftOut > 0
+            ? LocalizationManager.Format(limit.IncludeLan ? "PcLimit_WithLanLeftOut" : "PcLimit_InternetOnlyLeftOut", leftOut)
+            : LocalizationManager.Text(limit.IncludeLan ? "PcLimit_WithLan" : "PcLimit_InternetOnly");
+        return limit.FollowLine ? LocalizationManager.Format("PcLimit_Following", scope) : scope;
+    }
 
     /// <summary>A rate in the dialog's KB/s. Anything above 0 shows as at least 1.</summary>
     public static long Kilobytes(long bytesPerSecond) =>
@@ -44,10 +49,12 @@ internal static class PcLimitText
     /// over, and a change made from the CLI while the dialog was open isn't undone, even one the
     /// app hasn't read yet. A box typed in is what it says, even when that's the number it showed.
     /// </summary>
-    public static WholePcLimitChange FromDialog(long? downloadBytes, long? uploadBytes, bool? includeLan) => new()
+    public static WholePcLimitChange FromDialog(long? downloadBytes, long? uploadBytes, bool? includeLan,
+        bool? followLine = null) => new()
     {
         DownloadBytesPerSecond = downloadBytes,
         UploadBytesPerSecond = uploadBytes,
-        IncludeLan = includeLan
+        IncludeLan = includeLan,
+        FollowLine = followLine
     };
 }

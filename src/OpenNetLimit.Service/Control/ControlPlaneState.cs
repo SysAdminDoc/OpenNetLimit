@@ -142,6 +142,9 @@ public sealed class ControlPlaneState
     /// <summary>The times a limit didn't hold, for <see cref="DiagnosticInfo.LimitOverruns"/>.</summary>
     public Func<IReadOnlyList<LimitOverrun>>? LimitOverrunsProvider { get; set; }
 
+    /// <summary>Whether the whole-PC limit follows the line, for <see cref="DiagnosticInfo.FollowingLine"/>.</summary>
+    public Func<LineFollowing?>? FollowingLineProvider { get; set; }
+
     /// <summary>Optional hook that stamps non-secret integration status onto <see cref="DiagnosticInfo"/>.</summary>
     public Action<DiagnosticInfo>? IntegrationStatusStamper { get; set; }
 
@@ -238,6 +241,7 @@ public sealed class ControlPlaneState
         diag.StatsRetentionDays = kept.DailyDays;
         diag.StatsHourlyRetentionDays = kept.HourlyDays;
         diag.LimitOverruns = LimitOverrunsProvider?.Invoke() ?? [];
+        diag.FollowingLine = FollowingLineProvider?.Invoke();
         IntegrationStatusStamper?.Invoke(diag);
         return diag;
     }

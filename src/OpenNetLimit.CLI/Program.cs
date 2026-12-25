@@ -776,7 +776,7 @@ public static class Program
     /// </summary>
     internal static Dictionary<string, object>? PcLimitBody(string[] args, TextWriter error)
     {
-        if (CommandOptions.Parse(args, error, valued: ["--download", "--upload"], switches: ["--include-lan"]) is not { } options
+        if (CommandOptions.Parse(args, error, valued: ["--download", "--upload"], switches: ["--include-lan", "--follow-line"]) is not { } options
             || !TrySpeed(options, "--download", error, out var download)
             || !TrySpeed(options, "--upload", error, out var upload))
             return null;
@@ -789,7 +789,8 @@ public static class Program
         {
             ["downloadBytesPerSecond"] = download ?? 0,
             ["uploadBytesPerSecond"] = upload ?? 0,
-            ["includeLan"] = options.Has("--include-lan")
+            ["includeLan"] = options.Has("--include-lan"),
+            ["followLine"] = options.Has("--follow-line")
         };
     }
 
@@ -1588,7 +1589,9 @@ public static class Program
                 [--download <speed>]            by every app. A direction left out has no
                 [--upload <speed>]              cap. Apps with their own limit stay under it
                 [--include-lan]                 Count the local network too
-              pc-limit off                    Turn the whole-PC limit off
+                [--follow-line]                 Lower the cap while the line is slower than
+                                              it. While it's on, the service pings 1.1.1.1
+              pc-limit off                   Turn the whole-PC limit off
               pc-limit suggest                Show the highest speeds seen and 90% of them, a
                                               good place to start a limit
               pc-limit check                  Measure the round trip to 1.1.1.1 with the line

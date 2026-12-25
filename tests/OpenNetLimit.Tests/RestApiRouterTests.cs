@@ -684,7 +684,7 @@ public class RestApiRouterTests
     }
 
     [Theory]
-    [InlineData("{}", "give downloadBytesPerSecond, uploadBytesPerSecond or includeLan")]
+    [InlineData("{}", "give downloadBytesPerSecond, uploadBytesPerSecond, includeLan or followLine")]
     [InlineData("""{"downloadBytesPerSecond":null}""", "be null. Leave it out")]
     [InlineData("""{"downloadBytesPerSecond":-5}""", "negative")]
     [InlineData("""{"DownloadBytes":1048576}""", "DownloadBytes")]

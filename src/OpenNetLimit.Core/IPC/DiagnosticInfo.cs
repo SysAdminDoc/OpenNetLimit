@@ -92,4 +92,7 @@ public class DiagnosticInfo
 
     /// <summary>The last 20 times a limit didn't hold since the service started, newest first.</summary>
     public IReadOnlyList<LimitOverrun> LimitOverruns { get; set; } = [];
+
+    /// <summary>What the whole-PC limit is at while it follows the line. Null when it doesn't, and nothing is pinged.</summary>
+    public LineFollowing? FollowingLine { get; set; }
 }

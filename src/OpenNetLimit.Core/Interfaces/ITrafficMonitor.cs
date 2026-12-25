@@ -31,6 +31,9 @@ public interface ITrafficMonitor
     /// </summary>
     void RecordInternetBytes(int byteCount, bool isUpload) { }
 
+    /// <summary>All <see cref="RecordInternetBytes"/> counted since the service started.</summary>
+    (long Received, long Sent) InternetBytesMoved => default;
+
     ProcessTrafficInfo? GetProcessInfo(uint processId);
     IReadOnlyList<ProcessTrafficInfo> GetAllProcesses();
 

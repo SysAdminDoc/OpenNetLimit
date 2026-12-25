@@ -16,6 +16,14 @@ public sealed record WholePcLimit
     public long UploadBytesPerSecond { get; init; }
     public bool IncludeLan { get; init; }
 
+    /// <summary>
+    /// Lowers the limit while the line is slower than it, which takes pings to
+    /// <see cref="RoundTripCheck.Server"/>. It's written only while it's on, so a version from
+    /// before it can still read a limit without it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool FollowLine { get; init; }
+
     [JsonIgnore]
     public bool IsOff => DownloadBytesPerSecond <= 0 && UploadBytesPerSecond <= 0;
 
@@ -31,7 +39,7 @@ public sealed record WholePcLimit
         PropertyNameCaseInsensitive = true
     };
 
-    private static readonly string[] Fields = ["downloadBytesPerSecond", "uploadBytesPerSecond", "includeLan"];
+    private static readonly string[] Fields = ["downloadBytesPerSecond", "uploadBytesPerSecond", "includeLan", "followLine"];
 
     /// <summary>
     /// Reads a limit a client sent or a file holds, or gives what's wrong with it in
@@ -80,7 +88,7 @@ public sealed record WholePcLimit
             var known = Array.Find(Fields, f => f.Equals(field.Name, StringComparison.OrdinalIgnoreCase));
             if (known is null)
             {
-                problem = $"invalid whole-PC limit: there's no field \"{field.Name}\". It takes downloadBytesPerSecond, uploadBytesPerSecond and includeLan";
+                problem = $"invalid whole-PC limit: there's no field \"{field.Name}\". It takes downloadBytesPerSecond, uploadBytesPerSecond, includeLan and followLine";
                 return null;
             }
             // The last copy would win, so a second spelling of a rate set to 0 switched the
@@ -94,6 +102,12 @@ public sealed record WholePcLimit
         return seen;
     }
 }
+
+/// <summary>
+/// A whole-PC limit that follows the line: the server it pings, and the limit in force now, which
+/// is under the one that was set while the line is slower. 0 in a direction means no limit that way.
+/// </summary>
+public sealed record LineFollowing(string PingServer, long DownloadBytesPerSecond, long UploadBytesPerSecond);
 
 /// <summary>
 /// A change to part of the whole-PC limit. A field left null keeps what's in effect when the
@@ -110,15 +124,20 @@ public sealed record WholePcLimitChange
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? IncludeLan { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? FollowLine { get; init; }
+
     [JsonIgnore]
-    public bool IsEmpty => DownloadBytesPerSecond is null && UploadBytesPerSecond is null && IncludeLan is null;
+    public bool IsEmpty => DownloadBytesPerSecond is null && UploadBytesPerSecond is null
+        && IncludeLan is null && FollowLine is null;
 
     /// <summary>The limit <paramref name="current"/> becomes with this change.</summary>
     public WholePcLimit ApplyTo(WholePcLimit current) => current with
     {
         DownloadBytesPerSecond = DownloadBytesPerSecond ?? current.DownloadBytesPerSecond,
         UploadBytesPerSecond = UploadBytesPerSecond ?? current.UploadBytesPerSecond,
-        IncludeLan = IncludeLan ?? current.IncludeLan
+        IncludeLan = IncludeLan ?? current.IncludeLan,
+        FollowLine = FollowLine ?? current.FollowLine
     };
 
     /// <summary>
@@ -135,7 +154,7 @@ public sealed record WholePcLimitChange
                 return null;
             if (seen.Count == 0)
             {
-                problem = "invalid whole-PC limit change: give downloadBytesPerSecond, uploadBytesPerSecond or includeLan";
+                problem = "invalid whole-PC limit change: give downloadBytesPerSecond, uploadBytesPerSecond, includeLan or followLine";
                 return null;
             }
             foreach (var field in doc.RootElement.EnumerateObject())

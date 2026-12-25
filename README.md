@@ -44,7 +44,7 @@ Use it when a download is wrecking a call or when a background app is chewing th
 | Usage history | Hourly or daily charts backed by a local database, with quotas and threshold alerts |
 | Repeatable rules | Schedules, app groups, rules that only apply on a metered connection or networks you name, import and export, plus a scriptable command-line client |
 | Local automation | A loopback REST API with keyed mutations and an explicit opt-in for remote access |
-| Private defaults | Rules and history remain on the PC. VirusTotal, GeoIP, webhooks, and remote access stay off until configured. The round trip check pings 1.1.1.1 only when you start it. The once-a-day update check can be switched off |
+| Private defaults | Rules and history remain on the PC. VirusTotal, GeoIP, webhooks, and remote access stay off until configured. The round trip check pings 1.1.1.1 only when you start it, and the whole-PC limit does only if you tell it to follow the line. The once-a-day update check can be switched off |
 
 ## Screenshots
 
@@ -130,6 +130,8 @@ The **Whole-PC limit** card on the **Real-time** tab caps every app's traffic ad
 It only counts internet traffic by default, so copying files to a NAS or another PC at home still runs at full speed, also when it goes over their public IPv6 address on your home network. A VPN's network doesn't count as home. Check **Count local network traffic too** if you want that capped as well. Traffic between programs on the PC itself is never counted, and traffic through a VPN counts once, not again inside the tunnel. Windows Update and other Windows services count toward it too, even the ones that have no limit of their own. Apps and services with their own limit stay under both. Changing it needs the app running as administrator.
 
 Unlike an app's own limit, this one counts what really crosses the line, packet headers and the small replies a download sends back included. Those replies never wait, so capping your upload doesn't slow a download down. The speeds in the app are the data alone, so a line held at 10 MB/s shows about 9.6 MB/s, and less for calls and games, whose packets are small.
+
+On a line whose speed moves around, like LTE or Starlink, check **Follow the line's speed** too. When data starts to pile up in front of a slower line, the limit drops until it doesn't, and it climbs back once the line can take more. It never goes past the speeds you set or under a fifth of them. To notice, the service sends small pings to 1.1.1.1 (Cloudflare), two a second while something downloads or uploads and one every five seconds the rest of the time. It's off until you check it, and nothing is pinged while it's off or the engine is paused.
 
 When several apps want more than the limit allows, they split it by the **Priority** picked in each app's row. High gets four times the share Normal gets, and Normal four times what Low gets. An app using less than its share still gets all it asks for, and the rest goes to the others. Without a whole-PC limit, priority changes nothing.
 

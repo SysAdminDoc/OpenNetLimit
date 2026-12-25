@@ -186,13 +186,16 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     public void RecordInternetBytes(int byteCount, bool isUpload) =>
         Interlocked.Add(ref isUpload ? ref _internetSent : ref _internetReceived, byteCount);
 
+    public (long Received, long Sent) InternetBytesMoved =>
+        (Interlocked.Read(ref _internetReceived), Interlocked.Read(ref _internetSent));
+
     /// <summary>How fast the internet line ran since the last call. A direction the whole-PC limit holds says nothing about the line.</summary>
     private (long Down, long Up) TakeLineSpeed()
     {
         long now = _tickMs();
         long ms = now - _usageTakenTickMs;
         _usageTakenTickMs = now;
-        var total = (Received: Interlocked.Read(ref _internetReceived), Sent: Interlocked.Read(ref _internetSent));
+        var total = InternetBytesMoved;
         long received = total.Received - _internetAtUsage.Received;
         long sent = total.Sent - _internetAtUsage.Sent;
         _internetAtUsage = total;

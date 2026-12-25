@@ -5,6 +5,7 @@ using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.Engine.Interception;
 using OpenNetLimit.Engine.Monitoring;
+using OpenNetLimit.Engine.RateLimiting;
 using OpenNetLimit.Engine.Rules;
 using OpenNetLimit.Service.Control;
 using OpenNetLimit.Service.IPC;
@@ -25,6 +26,7 @@ public class EngineWorker : BackgroundService
     private readonly IPacketInterceptor _interceptor;
     private readonly IRuleEngine _ruleEngine;
     private readonly IRateLimiter _rateLimiter;
+    private readonly LineFollower _lineFollower;
     private readonly IFlowTracker _flowTracker;
     private readonly ITrafficMonitor _trafficMonitor;
     private readonly IServiceHosts? _serviceHosts;
@@ -159,6 +161,7 @@ public class EngineWorker : BackgroundService
         _signerCache = signerCache;
         _ruleEngine = ruleEngine;
         _rateLimiter = rateLimiter;
+        _lineFollower = new LineFollower(rateLimiter, trafficMonitor, () => interceptor.IsRunning);
         _flowTracker = flowTracker;
         _trafficMonitor = trafficMonitor;
         _runControlPipe = runControlPipe;
@@ -213,6 +216,7 @@ public class EngineWorker : BackgroundService
         _controlPlane.HistoryRetentionProvider = () => _maintenance.RetentionStatus;
         _controlPlane.HistoryRetentionHandler = ChangeHistoryRetention;
         _controlPlane.LimitOverrunsProvider = _trafficMonitor.GetLimitOverruns;
+        _controlPlane.FollowingLineProvider = () => _lineFollower.Status;
         _controlPlane.OpenConnectionsProvider = _interceptor.GetOpenConnections;
         _controlPlane.CloseConnectionHandler = _interceptor.CloseConnection;
         _controlPlane.AskStatusProvider = AskStatus;
@@ -238,6 +242,7 @@ public class EngineWorker : BackgroundService
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
+        _lineFollower.Stop();
         await _shutdown.CancelAsync();
         await base.StopAsync(cancellationToken);
     }
@@ -246,6 +251,7 @@ public class EngineWorker : BackgroundService
     {
         if (_signerCache is not null)
             _signerCache.PublisherVerified -= OnPublisherVerified;
+        _lineFollower.Stop();
         if (!_shutdown.IsCancellationRequested)
             _shutdown.Cancel();
         base.Dispose();
@@ -581,8 +587,9 @@ public class EngineWorker : BackgroundService
             ?? new ProfileChoice(_profiles.IsAutomatic ? ProfileChooser.Nothing : ProfileChooser.Hand);
         var profile = triggered?.Profile ?? _profiles.ActiveProfile;
         var pcLimit = _profiles.PcLimitOf(profile) ?? _pcLimit;
-        if (pcLimit != (_rateLimiter.PcLimit ?? WholePcLimit.Off))
-            _rateLimiter.SetPcLimit(pcLimit);
+        // Against the limit as set: while it follows the line, the one in force is lower.
+        if (pcLimit != (_lineFollower.Set ?? WholePcLimit.Off))
+            _lineFollower.Follow(pcLimit);
         if (profile.Equals(_ruleEngine.ActiveProfile, StringComparison.OrdinalIgnoreCase))
             return false;
         _ruleEngine.ActiveProfile = profile;
@@ -792,7 +799,7 @@ public class EngineWorker : BackgroundService
                 {
                     _pcLimit = limit;
                     if (_profiles.PcLimitOf(_ruleEngine.ActiveProfile) is null)
-                        _rateLimiter.SetPcLimit(limit);
+                        _lineFollower.Follow(limit);
                 });
         }
     }

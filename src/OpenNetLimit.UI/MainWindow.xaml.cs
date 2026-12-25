@@ -587,7 +587,8 @@ public partial class MainWindow : Window
         var change = PcLimitText.FromDialog(
             dialog.DownloadEdited ? dialog.DownloadBytesPerSecond : null,
             dialog.UploadEdited ? dialog.UploadBytesPerSecond : null,
-            dialog.IncludeLanChanged ? dialog.IncludeLan : null);
+            dialog.IncludeLanChanged ? dialog.IncludeLan : null,
+            dialog.FollowLineChanged ? dialog.FollowLine : null);
         if (dialog.IsForProfile)
         {
             if (own is null || !change.IsEmpty)

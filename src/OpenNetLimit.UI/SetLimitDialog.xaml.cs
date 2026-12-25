@@ -61,10 +61,14 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
     /// <summary>The whole-PC limit should count the local network too.</summary>
     public bool IncludeLan => IncludeLanBox.IsChecked == true;
 
+    /// <summary>The whole-PC limit should follow the line, which takes pings.</summary>
+    public bool FollowLine => FollowLineBox.IsChecked == true;
+
     // Whether each box was typed in once the dialog showed its values. Retyping the number it
     // showed still counts: 1 over a 500 B/s limit's "1" means 1 KB/s.
     private bool _trackEdits;
     private bool _shownIncludeLan;
+    private bool _shownFollowLine;
 
     /// <summary>The download box was typed in.</summary>
     public bool DownloadEdited { get; private set; }
@@ -74,6 +78,9 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
 
     /// <summary>The local network box ended up different from how it showed.</summary>
     public bool IncludeLanChanged => IncludeLan != _shownIncludeLan;
+
+    /// <summary>The follow box ended up different from how it showed.</summary>
+    public bool FollowLineChanged => FollowLine != _shownFollowLine;
 
     private WholePcLimit _sharedPcLimit = WholePcLimit.Off;
     private WholePcLimit? _profilePcLimit;
@@ -95,6 +102,8 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
         dialog.DurationLabel.Visibility = Visibility.Collapsed;
         dialog.DurationCombo.Visibility = Visibility.Collapsed;
         dialog.DurationRow.Visibility = Visibility.Collapsed;
+        dialog.FollowLineHint.Text = LocalizationManager.Format("PcLimit_FollowLineHint", RoundTripCheck.Server);
+        dialog.FollowLinePanel.Visibility = Visibility.Visible;
         dialog._help = help;
         dialog.HelpPanel.Visibility = help is null ? Visibility.Collapsed : Visibility.Visible;
         dialog.HelpText.Text = LocalizationManager.Format("PcLimit_CheckHint", RoundTripCheck.Server);
@@ -119,6 +128,7 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
     {
         var limit = IsForProfile ? _profilePcLimit ?? _sharedPcLimit : _sharedPcLimit;
         bool lanPicked = _trackEdits && IncludeLanChanged;
+        bool followPicked = _trackEdits && FollowLineChanged;
         _trackEdits = false;
         if (!DownloadEdited)
             DownloadBox.Text = PcLimitText.InputUnits(limit.DownloadBytesPerSecond, _rateUnit).ToString(CultureInfo.InvariantCulture);
@@ -127,6 +137,9 @@ public partial class SetLimitDialog : Window, INotifyPropertyChanged
         if (!lanPicked)
             IncludeLanBox.IsChecked = limit.IncludeLan;
         _shownIncludeLan = limit.IncludeLan;
+        if (!followPicked)
+            FollowLineBox.IsChecked = limit.FollowLine;
+        _shownFollowLine = limit.FollowLine;
         _label = IsForProfile ? LocalizationManager.Format("PcLimit_ProfileSubtitle", _profile!)
             : LocalizationManager.Text(_profile is null ? "PcLimit_Subtitle" : "PcLimit_SharedSubtitle");
         OnPropertyChanged(nameof(ProcessLabel));

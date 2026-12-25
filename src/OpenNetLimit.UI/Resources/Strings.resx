@@ -800,4 +800,7 @@
   <data name="Setup_Restored" xml:space="preserve"><value>Restored {0}. Rules: {1}, before {2}. Alerts: {3}, before {4}. Profiles: {5}, before {6}.</value></data>
   <data name="Setup_RestoreUndone" xml:space="preserve"><value>Your setup is back the way it was.</value></data>
   <data name="Diagnose_Cautions" xml:space="preserve"><value>Check this on your PC: {0}</value></data>
+  <data name="PcLimit_FollowLine" xml:space="preserve"><value>Follow the line's speed</value></data>
+  <data name="PcLimit_FollowLineHint" xml:space="preserve"><value>Lowers the limit while your line is slower than it, then raises it again, never past what you set. That takes small pings to {0} (Cloudflare) for as long as it's on, two a second while something downloads or uploads. None are sent while it's off.</value></data>
+  <data name="PcLimit_Following" xml:space="preserve"><value>{0}. Follows the line's speed</value></data>
 </root>

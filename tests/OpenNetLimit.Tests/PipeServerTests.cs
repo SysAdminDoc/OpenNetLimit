@@ -429,7 +429,7 @@ public class PipeServerTests
     }
 
     [Theory]
-    [InlineData("{}", "give downloadBytesPerSecond, uploadBytesPerSecond or includeLan")]
+    [InlineData("{}", "give downloadBytesPerSecond, uploadBytesPerSecond, includeLan or followLine")]
     [InlineData("""{"includeLan":null}""", "be null. Leave it out")]
     [InlineData("""{"uploadBytesPerSecond":-1}""", "negative")]
     [InlineData("""{"upload":1}""", "upload")]
