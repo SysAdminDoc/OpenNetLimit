@@ -61,7 +61,7 @@ public sealed class InstallerFolderTests(InstallerFolderTests.FolderSetup setup)
     public void ANewFolder_IsLockedBeforeAnythingIsCopied()
     {
         // Like D:\Apps\OpenNetLimit on a data drive, where neither folder is there yet.
-        OpenToEveryone(_root);
+        MakeDataDrive(_root);
         var apps = Path.Combine(_root, "Apps");
         var folder = Path.Combine(apps, "OpenNetLimit");
 
@@ -78,7 +78,7 @@ public sealed class InstallerFolderTests(InstallerFolderTests.FolderSetup setup)
     [Fact]
     public void AnEmptyFolder_IsReplacedByALockedOne()
     {
-        OpenToEveryone(_root);
+        MakeDataDrive(_root);
         var folder = Directory.CreateDirectory(Path.Combine(_root, "OpenNetLimit")).FullName;
         Assert.True(OthersCanWrite(folder));
 
@@ -100,6 +100,37 @@ public sealed class InstallerFolderTests(InstallerFolderTests.FolderSetup setup)
 
         Assert.Equal(["theirs.txt"], Directory.GetFileSystemEntries(folder).Select(Path.GetFileName));
         Assert.True(OthersCanWrite(folder));
+    }
+
+    [Fact]
+    public void AFolderAboveThatOthersCanRename_IsRefusedWithWhoAndWhere()
+    {
+        // Like D:\Apps made by hand, which everyone can change, with a locked folder in it.
+        MakeDataDrive(_root);
+        var apps = Directory.CreateDirectory(Path.Combine(_root, "Apps")).FullName;
+        var folder = LockedFolder(Path.Combine("Apps", "OpenNetLimit"));
+        var above = $"{SignedIn.Translate(typeof(NTAccount)).Value} can replace what's in {apps}";
+
+        Assert.Equal([above, above, ""], setup.Ask([
+            "problem " + folder,
+            "problem " + Path.Combine(apps, "New", "OpenNetLimit"),
+            "problem " + Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Not there", "OpenNetLimit")]));
+        Assert.NotEqual(0, setup.Install(Path.Combine(apps, "New")));
+
+        Assert.Equal([folder], Directory.GetFileSystemEntries(apps));
+    }
+
+    [Fact]
+    public void ADrive_CountsOnlyWhenOthersCanReplaceWhatsInIt()
+    {
+        // C:\ and D:\ as Windows sets them up. A drive's own folder can't be renamed or deleted.
+        Assert.Equal(["", "", "AU", "BU", "WD", "?"], setup.Ask([
+            "drive O:S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464D:PAI(A;;LC;;;AU)(A;OICIIO;SDGXGWGR;;;AU)" + Locked,
+            "drive O:BAD:PAI(A;;0x1301bf;;;AU)(A;OICIIO;SDGXGWGR;;;AU)" + Locked,
+            "drive O:BAD:PAI(A;;DT;;;AU)" + Locked,
+            "drive O:BAD:PAI(A;OICI;FA;;;BU)" + Locked,
+            "drive O:BAD:NO_ACCESS_CONTROL",
+            "drive "]));
     }
 
     [Fact]
@@ -195,6 +226,17 @@ public sealed class InstallerFolderTests(InstallerFolderTests.FolderSetup setup)
 
     private static void OpenToEveryone(string folder) => Allow(folder, SignedIn, FileSystemRights.Modify);
 
+    /// <summary>Gives a folder what a data drive has: everyone can add to it and change what they added.
+    /// A drive can't be renamed, so here that right is left out.</summary>
+    private static void MakeDataDrive(string folder)
+    {
+        var security = new DirectoryInfo(folder).GetAccessControl();
+        security.AddAccessRule(new FileSystemAccessRule(SignedIn, FileSystemRights.Modify & ~FileSystemRights.Delete, AccessControlType.Allow));
+        security.AddAccessRule(new FileSystemAccessRule(SignedIn, FileSystemRights.Modify,
+            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.InheritOnly, AccessControlType.Allow));
+        new DirectoryInfo(folder).SetAccessControl(security);
+    }
+
     private static void Allow(string path, SecurityIdentifier account, FileSystemRights rights)
     {
         if (Directory.Exists(path))
@@ -269,6 +311,7 @@ public sealed class InstallerFolderTests(InstallerFolderTests.FolderSetup setup)
                 OutputBaseFilename=folder-rule-check
                 [CustomMessages]
                 FolderOpenToOthers=Others can change %1
+                FolderAboveOpen=%2 can replace what's in %1
                 FolderNotLocked=Not locked %1
                 [Files]
                 Source: "installed.txt"; DestDir: "{app}"; Flags: ignoreversion
@@ -294,6 +337,8 @@ public sealed class InstallerFolderTests(InstallerFolderTests.FolderSetup setup)
                       else
                         Lines[I] := 'safe';
                     end
+                    else if Pos('drive ', Lines[I]) = 1 then
+                      Lines[I] := OtherWhoCanReplace(Value, True)
                     else
                       Lines[I] := FolderProblem(Value);
                   end;
@@ -314,7 +359,7 @@ public sealed class InstallerFolderTests(InstallerFolderTests.FolderSetup setup)
             return output;
         }
 
-        /// <summary>One answer for each question: "rights (SDDL)" or "problem (folder)".</summary>
+        /// <summary>One answer for each question: "rights (SDDL)", "drive (SDDL)" or "problem (folder)".</summary>
         public string[] Ask(IEnumerable<string> questions)
         {
             Assert.SkipWhen(_setup is null, InnoSetup.Missing);

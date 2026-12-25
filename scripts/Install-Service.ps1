@@ -23,8 +23,9 @@ if (-not (Test-Path -LiteralPath (Join-Path $source 'OpenNetLimit.Service.exe') 
     exit 1
 }
 
-# Who else can change this folder or something in it, besides administrators and SYSTEM. Nothing when
-# nobody can. An owner can always give themselves the rights, so owners count as well.
+# Who else can change this folder or something in it, or swap it from a folder above, besides
+# administrators and SYSTEM. Nothing when nobody can. An owner can always give themselves the rights,
+# so owners count as well.
 # $Administrator is the account running this script, which is one even where a folder names it alone.
 function Get-OtherWriter([string] $Folder, [string] $Administrator) {
     $trusted = @(
@@ -37,19 +38,30 @@ function Get-OtherWriter([string] $Folder, [string] $Administrator) {
     # and the generic rights that include any of those.
     $anyWrite = 0x500D0156
     $sids = [Security.Principal.SecurityIdentifier]
-    $items = @(Get-Item -LiteralPath $Folder -Force) + @(Get-ChildItem -LiteralPath $Folder -Recurse -Force)
-    foreach ($item in $items) {
-        $security = Get-Acl -LiteralPath $item.FullName
+    $rights = [ordered] @{}
+    foreach ($item in @(Get-Item -LiteralPath $Folder -Force) + @(Get-ChildItem -LiteralPath $Folder -Recurse -Force)) {
+        $rights[$item.FullName] = $anyWrite
+    }
+    # In the folders above, deleting what's in them, deleting, changing the rights, taking ownership,
+    # and the generic right with all of those. Everyone can add folders to C:\ and to a data drive,
+    # which replaces nothing, and nobody can delete or rename a drive's own folder.
+    for ($above = [IO.Path]::GetDirectoryName($Folder); $above; $above = [IO.Path]::GetDirectoryName($above)) {
+        $rights[$above] = if ([IO.Path]::GetDirectoryName($above)) { 0x100D0040 } else { 0x100C0040 }
+    }
+    foreach ($path in $rights.Keys) {
+        $security = Get-Acl -LiteralPath $path
         $writers = @($security.GetOwner($sids))
-        # CREATOR OWNER and OWNER RIGHTS (S-1-3-0 and S-1-3-4) stand for an owner.
+        # CREATOR OWNER and OWNER RIGHTS (S-1-3-0 and S-1-3-4) stand for an owner. What a folder above
+        # only hands down is in the rights of the folders it went to.
         $writers += $security.GetAccessRules($true, $true, $sids) |
-            Where-Object { $_.AccessControlType -eq 'Allow' -and ([int] $_.FileSystemRights -band $anyWrite) -and $_.IdentityReference.Value -notin 'S-1-3-0', 'S-1-3-4' } |
+            Where-Object { $_.AccessControlType -eq 'Allow' -and ([int] $_.FileSystemRights -band $rights[$path]) -and $_.IdentityReference.Value -notin 'S-1-3-0', 'S-1-3-4' } |
+            Where-Object { $rights[$path] -eq $anyWrite -or $_.PropagationFlags -notmatch 'InheritOnly' } |
             ForEach-Object { $_.IdentityReference }
         foreach ($sid in $writers) {
             if ($trusted -contains $sid.Value) { continue }
             $name = $sid.Value
             try { $name = $sid.Translate([Security.Principal.NTAccount]).Value } catch { $null = $_ } # An account that's gone has no name.
-            return "$name can change $($item.FullName)"
+            return "$name can change $path"
         }
     }
 }
@@ -103,7 +115,7 @@ $writer = Get-OtherWriter $newFolder $identity.User.Value
 if ($writer) {
     Remove-Item -LiteralPath $newFolder -Recurse -Force
     Write-Error ("Nothing was installed. $writer, and the service would run from there with full control of this PC. " +
-        "Take that right away in the Security tab of the properties of $env:ProgramFiles, then run this script again.")
+        "Take that right away in the Security tab of that folder's properties, then run this script again.")
     exit 1
 }
 

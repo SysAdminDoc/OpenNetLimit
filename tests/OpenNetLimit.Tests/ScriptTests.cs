@@ -57,6 +57,17 @@ public sealed class ScriptTests : IDisposable
         Assert.Equal($"{NameOf(Users)} can change {file}", OtherWriter(shell));
     }
 
+    [Theory]
+    [MemberData(nameof(Shells))]
+    public void AFolderAboveThatOthersCanRename_IsRefusedWithWhoAndWhere(string shell)
+    {
+        // Like C:\Tools, which everyone can change, with a locked folder in it.
+        LockServiceFolder();
+        Allow(_root, SignedIn, FileSystemRights.Modify);
+
+        Assert.Equal($"{NameOf(SignedIn)} can change {_root}", OtherWriter(shell));
+    }
+
     [Fact]
     public void RightsThatOnlyCountForNewFiles_AreFound()
     {
