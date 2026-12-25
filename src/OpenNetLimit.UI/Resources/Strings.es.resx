@@ -527,7 +527,7 @@
   <data name="PowerWatch_MinutesUnit" xml:space="preserve"><value>minutos</value></data>
   <data name="PowerWatch_Hint" xml:space="preserve"><value>Primero espera a que la aplicación supere esa velocidad, y vuelve a empezar si la transferencia se reanuda. En los últimos 60 segundos la ventana reaparece para que puedas cancelar.</value></data>
   <data name="PowerWatch_StartButton" xml:space="preserve"><value>Empezar a esperar</value></data>
-  <data name="PowerWatch_BadThreshold" xml:space="preserve"><value>Escribe una velocidad entre 1 y 1048576 KB/s, como 50 o 2 Mbps.</value></data>
+  <data name="PowerWatch_BadThreshold" xml:space="preserve"><value>Escribe una velocidad entre 1 KB/s y 1 GB/s, como 50 o 2 Mbps.</value></data>
   <data name="PowerWatch_BadMinutes" xml:space="preserve"><value>Escribe un número entero de minutos entre 1 y 240.</value></data>
   <data name="PowerWatch_BannerWaiting" xml:space="preserve"><value>{2} cuando termine {0}. Primero tiene que superar {1}.</value></data>
   <data name="PowerWatch_BannerArmed" xml:space="preserve"><value>{1} cuando termine {0}, tras {2} min por debajo de {3}.</value></data>
@@ -575,7 +575,7 @@
   <data name="SetLimit_UploadAutomationBits" xml:space="preserve"><value>Límite de subida en Kbps</value></data>
   <data name="RuleEditor_NeedThrottleBits" xml:space="preserve"><value>Escribe la velocidad a la que reducirla, mayor que 0: un número entero de Kbps, como 1500, o una velocidad como 2,5 MB/s.</value></data>
   <data name="AlertEditor_NeedThresholdBits" xml:space="preserve"><value>Escribe una velocidad mayor que 0: un número entero de Kbps, como 1500, o una velocidad como 2,5 MB/s.</value></data>
-  <data name="PowerWatch_BadThresholdBits" xml:space="preserve"><value>Escribe una velocidad entre 1 y 8589934 Kbps, como 400 o 1 MB/s.</value></data>
+  <data name="PowerWatch_BadThresholdBits" xml:space="preserve"><value>Escribe una velocidad entre 1 Kbps y 8,5 Gbps, como 400 o 1 MB/s.</value></data>
   <data name="Empty_NotConnected" xml:space="preserve"><value>No hay conexión con el servicio de OpenNetLimit, así que todavía no hay nada que mostrar. Se llenará en cuanto vuelva.</value></data>
   <data name="Edit_NotConnected" xml:space="preserve"><value>No se puede cambiar nada hasta que el servicio de OpenNetLimit esté conectado.</value></data>
   <data name="Metric_Waiting" xml:space="preserve"><value>Esperando al servicio</value></data>

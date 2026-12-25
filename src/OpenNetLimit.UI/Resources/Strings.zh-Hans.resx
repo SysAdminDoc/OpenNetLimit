@@ -528,7 +528,7 @@
   <data name="PowerWatch_MinutesUnit" xml:space="preserve"><value>分钟</value></data>
   <data name="PowerWatch_Hint" xml:space="preserve"><value>先等应用速率超过该值才开始；如果传输恢复，会重新计时。最后 60 秒会重新显示窗口，方便你取消。</value></data>
   <data name="PowerWatch_StartButton" xml:space="preserve"><value>开始等待</value></data>
-  <data name="PowerWatch_BadThreshold" xml:space="preserve"><value>请输入 1 到 1048576 KB/s 之间的速度，如 50 或 2 Mbps。</value></data>
+  <data name="PowerWatch_BadThreshold" xml:space="preserve"><value>请输入 1 KB/s 到 1 GB/s 之间的速度，如 50 或 2 Mbps。</value></data>
   <data name="PowerWatch_BadMinutes" xml:space="preserve"><value>请输入 1 到 240 之间的整数分钟。</value></data>
   <data name="PowerWatch_BannerWaiting" xml:space="preserve"><value>{0} 传输完成后{2}。先等它的速率高于 {1}。</value></data>
   <data name="PowerWatch_BannerArmed" xml:space="preserve"><value>{0} 传输完成后{1}：速率低于 {3} 持续 {2} 分钟即执行。</value></data>
@@ -576,7 +576,7 @@
   <data name="SetLimit_UploadAutomationBits" xml:space="preserve"><value>上传限速（Kbps）</value></data>
   <data name="RuleEditor_NeedThrottleBits" xml:space="preserve"><value>请输入大于 0 的降速目标速度：以 Kbps 为单位的整数，如 1500，或 2.5 MB/s 这样的速度。</value></data>
   <data name="AlertEditor_NeedThresholdBits" xml:space="preserve"><value>请输入大于 0 的速度：以 Kbps 为单位的整数，如 1500，或 2.5 MB/s 这样的速度。</value></data>
-  <data name="PowerWatch_BadThresholdBits" xml:space="preserve"><value>请输入 1 到 8589934 Kbps 之间的速度，如 400 或 1 MB/s。</value></data>
+  <data name="PowerWatch_BadThresholdBits" xml:space="preserve"><value>请输入 1 Kbps 到 8.5 Gbps 之间的速度，如 400 或 1 MB/s。</value></data>
   <data name="Empty_NotConnected" xml:space="preserve"><value>尚未连接到 OpenNetLimit 服务，暂无内容可显示。服务恢复后会自动填充。</value></data>
   <data name="Edit_NotConnected" xml:space="preserve"><value>连接到 OpenNetLimit 服务后才能更改。</value></data>
   <data name="Metric_Waiting" xml:space="preserve"><value>正在等待服务</value></data>

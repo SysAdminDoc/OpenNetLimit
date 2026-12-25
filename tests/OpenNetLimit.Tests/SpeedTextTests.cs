@@ -338,6 +338,25 @@ public sealed partial class SpeedTextTests
         Assert.All(named, s => Assert.True(SpeedText.TryParse(s, unit, out _), $"{language}: {s} in \"{text}\""));
     });
 
+    /// <summary>
+    /// The power watch's upper end is named in a unit that keeps it short, since "1048576" is hard
+    /// to read and "1,048,576" is a number the box refuses. The watch still takes that end.
+    /// </summary>
+    [Theory]
+    [InlineData("PowerWatch_BadThreshold", Bytes)]
+    [InlineData("PowerWatch_BadThresholdBits", Bits)]
+    public void ThePowerWatchRefusal_NamesAShortUpperEndItTakes(string key, RateDisplayUnit unit) => InEveryLanguage(language =>
+    {
+        var text = LocalizationManager.Text(key);
+        var named = SpeedsIn().Matches(text).Select(m => m.Value).ToList();
+        Assert.All(named, s => Assert.True(s.TakeWhile(c => c != ' ').Count(char.IsAsciiDigit) <= 4, $"{language}: {s} in \"{text}\""));
+
+        var largest = named.Select(s => SpeedText.TryParse(s, unit, out var speed) ? speed.BytesPerSecond : 0).Max();
+        long units = largest / (unit == Bits ? DisplayUnits.BytesPerKilobit : DisplayUnits.BytesPerKilobyte);
+        Assert.True(units >= 1_000_000, $"{language}: the top of the range is {units} in \"{text}\"");
+        Assert.True(TransferPowerWatchConfig.TryValidate(units, 3, unit, out _), $"{language}: {units} in \"{text}\"");
+    });
+
     [System.Text.RegularExpressions.GeneratedRegex(@"\d+(?:[.,]\d+)*(?: [KMG](?:B/s|bps))?")]
     private static partial System.Text.RegularExpressions.Regex SpeedsIn();
 
