@@ -398,6 +398,25 @@ public sealed class AutoPauseWatchlistTests
     }
 
     [Fact]
+    public void SettingsDialog_WhenTheWatchlistIsntKnown_DoesntShowItAsOn() => WpfApp.Run(() =>
+    {
+        var unknown = new SettingsDialog(new UiPreferencesData(), false, null);
+        var known = new SettingsDialog(new UiPreferencesData(), false, new DiagnosticInfo { Running = true },
+            new AutoPauseConfig { Enabled = true }, canEditAutoPause: false);
+        try
+        {
+            Assert.False(unknown.AutoPauseEnabledCheck.IsChecked);
+            Assert.False(unknown.AutoPauseEnabledCheck.IsEnabled);
+            Assert.True(known.AutoPauseEnabledCheck.IsChecked);
+        }
+        finally
+        {
+            unknown.Close();
+            known.Close();
+        }
+    });
+
+    [Fact]
     public void SettingsDialog_WithANameThatCantBeAProgram_StaysOpenAndSelectsIt() => WpfApp.Run(() =>
     {
         // The name was dropped without a word, so the game it was meant for never paused anything.

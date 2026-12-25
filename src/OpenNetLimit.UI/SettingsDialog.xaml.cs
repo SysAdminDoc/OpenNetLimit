@@ -63,7 +63,8 @@ public partial class SettingsDialog : Window
         SpeedWindowCheck.IsChecked = preferences.SpeedWindowOpen;
 
         var autoPause = autoPauseConfig ?? new AutoPauseConfig();
-        AutoPauseEnabledCheck.IsChecked = autoPause.Enabled;
+        // Unknown claims nothing, the way the history and metered lists stay empty, so it isn't shown as on.
+        AutoPauseEnabledCheck.IsChecked = autoPauseConfig?.Enabled == true;
         AutoPauseProcessesBox.Text = AutoPauseConfig.FormatProcessList(autoPause.Processes);
         AutoPauseEnabledCheck.IsEnabled = canEditAutoPause;
         AutoPauseProcessesBox.IsEnabled = canEditAutoPause;
