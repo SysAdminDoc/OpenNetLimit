@@ -26,6 +26,7 @@
 - The tray icon's tooltip shows the PC's current download and upload speed beside the count of active limits, in your units and language
 - **Also ask on metered connections** turns Ask mode on by itself when the connection becomes metered, like a phone hotspot, and puts it back the way it was when that ends. Apps you allowed stay allowed, and the status bar says why Ask mode is on. It's off until you turn it on, and `onl ask metered on` does the same
 - Each app in the list shows its own icon, which is quicker to spot than a process name. The idea comes from the [OpenNetLimit-ZH](https://github.com/linbei45545-stack/OpenNetLimit-ZH) fork
+- Settings has a text size: 100%, 115%, 130% or 150%. Until you pick one, the app starts from the text size set in Windows' Accessibility settings. Every window and dialog grows with it (#8)
 
 ### Changed
 - The whole app got a redesign pass, dark and light. Every dialog has the same header, rows and buttons, labels say what they do in fewer words, and speeds and sizes line up so you can compare them
