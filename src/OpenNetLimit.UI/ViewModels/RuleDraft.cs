@@ -100,6 +100,7 @@ public sealed class RuleDraft
     public string ProfileName { get; set; } = string.Empty;
     public bool Enabled { get; set; } = true;
     public RuleDurationPreset Duration { get; set; } = RuleDurationPreset.Forever;
+    public TrafficScope TrafficScope { get; set; } = TrafficScope.All;
     public string RemoteAddressFilter { get; set; } = string.Empty;
     public string RemotePortFilter { get; set; } = string.Empty;
     public string ProtocolFilter { get; set; } = string.Empty;
@@ -146,6 +147,7 @@ public sealed class RuleDraft
             ProfileName = rule.ProfileName ?? string.Empty,
             Enabled = rule.Enabled,
             Duration = rule.ActiveUntil.HasValue ? RuleDurationPreset.KeepExisting : RuleDurationPreset.Forever,
+            TrafficScope = rule.TrafficScope,
             RemoteAddressFilter = rule.RemoteAddressFilter ?? string.Empty,
             RemotePortFilter = rule.RemotePortFilter?.Text ?? string.Empty,
             ProtocolFilter = rule.ProtocolFilter ?? string.Empty,
@@ -205,6 +207,7 @@ public sealed class RuleDraft
         rule.NetworkNames = networks.Length == 0 ? null : networks;
         rule.ActiveUntil = RuleDurationPresets.ResolveActiveUntil(Duration, original?.ActiveUntil, utcNow);
 
+        rule.TrafficScope = TrafficScope;
         var remoteAddress = RemoteAddressFilter.Trim();
         if (remoteAddress.Length > 0 && !BandwidthRule.IsValidRemoteAddressFilter(remoteAddress))
             return Fail("RuleEditor_BadAddress", DraftField.RemoteAddress);

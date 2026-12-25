@@ -957,11 +957,12 @@ public sealed class RuleRow
     /// <summary>
     /// The Limit column: a Limit rule's rates, whether each process has them to itself, then the
     /// priority when it isn't Normal, and whether it's left out of the whole-PC limit. A blocked
-    /// program has nothing to share, so a Block rule shows none of it.
+    /// program has nothing to share, so a Block rule shows none of it. Any rule says when it's only
+    /// for the internet or the local network.
     /// </summary>
     internal static string LimitAndPriorityOf(BandwidthRule rule)
     {
-        var parts = new List<string>(4);
+        var parts = new List<string>(5);
         if (rule.Action == RuleAction.Limit)
             parts.Add(LimitOf(rule));
         // With a connection filter the rule has one limit for all it matches.
@@ -971,8 +972,15 @@ public sealed class RuleRow
             parts.Add(LocalizationManager.Format("Rules_PriorityNote", AppLimitActions.PriorityName(rule.TrafficPriority)));
         if (rule.Action != RuleAction.Block && rule.SkipPcLimit)
             parts.Add(LocalizationManager.Text("Rules_SkipPcLimitNote"));
+        if (ScopeOf(rule.TrafficScope) is { } scope)
+            parts.Add(scope);
         return string.Join(" · ", parts);
     }
+
+    /// <summary>"Internet only" or "Local network only", or null for a rule on all traffic.</summary>
+    internal static string? ScopeOf(TrafficScope scope) =>
+        scope == TrafficScope.All ? null
+        : LocalizationManager.Text(scope == TrafficScope.Internet ? "RuleEditor_ScopeInternet" : "RuleEditor_ScopeLocal");
 
     /// <summary>The rates a Limit rule holds the app to, in the directions it limits.</summary>
     internal static string LimitOf(BandwidthRule rule)

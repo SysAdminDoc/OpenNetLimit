@@ -678,4 +678,9 @@
   <data name="AppLimit_LeftOutSome" xml:space="preserve"><value>Quedó fuera del límite de todo el PC {0}, pero no {1}. {2}</value></data>
   <data name="AppLimit_PutBackMany" xml:space="preserve"><value>De nuevo bajo el límite de todo el PC: {0}.</value></data>
   <data name="AppLimit_PutBackSome" xml:space="preserve"><value>Volvió bajo el límite de todo el PC {0}, pero no {1}. {2}</value></data>
+  <data name="RuleEditor_ScopeLabel" xml:space="preserve"><value>Tráfico</value></data>
+  <data name="RuleEditor_ScopeAll" xml:space="preserve"><value>Todo el tráfico</value></data>
+  <data name="RuleEditor_ScopeInternet" xml:space="preserve"><value>Solo Internet</value></data>
+  <data name="RuleEditor_ScopeLocal" xml:space="preserve"><value>Solo la red local</value></data>
+  <data name="RuleEditor_ScopeHint" xml:space="preserve"><value>La red local es lo que está de tu lado del router, como un NAS, una impresora u otro PC. El tráfico que no sale de este PC no cuenta en ninguno de los dos.</value></data>
 </root>

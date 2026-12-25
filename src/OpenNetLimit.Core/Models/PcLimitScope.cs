@@ -1,9 +1,8 @@
 using System.Net;
-using OpenNetLimit.Core.Models;
 
-namespace OpenNetLimit.Engine.RateLimiting;
+namespace OpenNetLimit.Core.Models;
 
-/// <summary>Which packets the whole-PC limit covers.</summary>
+/// <summary>Which packets the whole-PC limit covers, and a rule for only one side of the network.</summary>
 public static class PcLimitScope
 {
     /// <summary>
@@ -28,11 +27,21 @@ public static class PcLimitScope
         long rate = isUpload ? limit.UploadBytesPerSecond : limit.DownloadBytesPerSecond;
         if (rate <= 0)
             return false;
+        var scope = ScopeOf(remote, loopback, pastALink);
+        return scope == TrafficScope.Internet || (limit.IncludeLan && scope == TrafficScope.Local);
+    }
+
+    /// <summary>
+    /// The side of the network a packet is on: the internet or the local network, or
+    /// <see cref="TrafficScope.All"/> for one that never leaves the PC and is on neither.
+    /// </summary>
+    public static TrafficScope ScopeOf(IPAddress remote, bool loopback, bool pastALink)
+    {
         if (remote.IsIPv4MappedToIPv6)
             remote = remote.MapToIPv4();
-        if (IPAddress.IsLoopback(remote))
-            return false;
-        return limit.IncludeLan || !IsLocalNetwork(remote) || (pastALink && IsPrivate(remote));
+        if (loopback || IPAddress.IsLoopback(remote))
+            return TrafficScope.All;
+        return IsLocalNetwork(remote) && !(pastALink && IsPrivate(remote)) ? TrafficScope.Local : TrafficScope.Internet;
     }
 
     /// <summary>

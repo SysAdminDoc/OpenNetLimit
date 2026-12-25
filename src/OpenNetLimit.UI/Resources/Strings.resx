@@ -678,4 +678,9 @@
   <data name="AppLimit_LeftOutSome" xml:space="preserve"><value>Left {0} out of the whole-PC limit, but not {1}. {2}</value></data>
   <data name="AppLimit_PutBackMany" xml:space="preserve"><value>Back under the whole-PC limit: {0}.</value></data>
   <data name="AppLimit_PutBackSome" xml:space="preserve"><value>Put {0} back under the whole-PC limit, but not {1}. {2}</value></data>
+  <data name="RuleEditor_ScopeLabel" xml:space="preserve"><value>Traffic</value></data>
+  <data name="RuleEditor_ScopeAll" xml:space="preserve"><value>All traffic</value></data>
+  <data name="RuleEditor_ScopeInternet" xml:space="preserve"><value>Internet only</value></data>
+  <data name="RuleEditor_ScopeLocal" xml:space="preserve"><value>Local network only</value></data>
+  <data name="RuleEditor_ScopeHint" xml:space="preserve"><value>The local network is what's on your side of the router, like a NAS, a printer or another PC. Traffic that stays inside this PC is on neither side.</value></data>
 </root>

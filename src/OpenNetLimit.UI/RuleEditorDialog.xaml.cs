@@ -57,6 +57,9 @@ public partial class RuleEditorDialog : Window
             (RuleAction.Limit, "Rules_ActionLimit"), (RuleAction.Block, "Rules_ActionBlock"), (RuleAction.Allow, "Rules_ActionAllow"));
         EditorChoices.Fill(PriorityCombo,
             (TrafficPriority.High, "Priority_High"), (TrafficPriority.Normal, "Priority_Normal"), (TrafficPriority.Low, "Priority_Low"));
+        EditorChoices.Fill(ScopeCombo,
+            (TrafficScope.All, "RuleEditor_ScopeAll"), (TrafficScope.Internet, "RuleEditor_ScopeInternet"),
+            (TrafficScope.Local, "RuleEditor_ScopeLocal"));
         EditorChoices.Fill(PeriodCombo,
             (QuotaPeriod.Daily, "RuleEditor_PeriodDaily"), (QuotaPeriod.Weekly, "RuleEditor_PeriodWeekly"),
             (QuotaPeriod.Monthly, "RuleEditor_PeriodMonthly"));
@@ -230,6 +233,7 @@ public partial class RuleEditorDialog : Window
         GroupBox.Text = draft.GroupName;
         SelectProfile(draft.ProfileName);
         EnabledCheck.IsChecked = draft.Enabled;
+        EditorChoices.Select(ScopeCombo, draft.TrafficScope);
         RemoteAddressBox.Text = draft.RemoteAddressFilter;
         RemotePortBox.Text = draft.RemotePortFilter;
         SelectProtocol(draft.ProtocolFilter);
@@ -288,6 +292,7 @@ public partial class RuleEditorDialog : Window
             GroupName = GroupBox.Text,
             ProfileName = ProfileCombo.SelectedItem is WpfComboBoxItem { Tag: string prof } ? prof : string.Empty,
             Enabled = EnabledCheck.IsChecked == true,
+            TrafficScope = EditorChoices.Selected(ScopeCombo, TrafficScope.All),
             RemoteAddressFilter = RemoteAddressBox.Text,
             RemotePortFilter = RemotePortBox.Text,
             ProtocolFilter = ProtocolCombo.SelectedItem is WpfComboBoxItem { Tag: string p } ? p : string.Empty,

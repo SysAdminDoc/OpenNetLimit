@@ -758,9 +758,10 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         var tokenCheck = ProtectedProcesses.MayBeProtected(processName)
             ? ProcessToken.CheckCached(processId)
             : TokenCheck.NotChecked;
+        var side = _tunnelAdapters.SideOf(addr.Network.IfIdx);
         var (matchingRule, protection) = Attribute(_ruleEngine, _serviceHosts, processId, processName,
             connection.ProcessPath, remoteAddr, remotePort, protocolStr, resolvedDomain, countryCode, tokenCheck,
-            resolvedDomains);
+            resolvedDomains, addr.Loopback, pastALink: side == TunnelAdapters.Side.PastALink);
         bool blockedByRule = matchingRule?.Action == RuleAction.Block;
         if (matchingRule is null && _askGate is { Enabled: true } askGate)
         {
@@ -817,8 +818,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         bool kernel = processId == SocketOwners.SystemProcessId;
         var line = LineOf(_rateLimiter, processId, matchingRule, isOutbound, FlowIdOf(flowKey));
         var fate = Charge(_rateLimiter, _scheduler, processId, protection, flowKey.Protocol, remotePort,
-            payloadLength, closesFlow, isOutbound, remoteAddr, addr.Loopback,
-            _tunnelAdapters.SideOf(addr.Network.IfIdx), out var delay,
+            payloadLength, closesFlow, isOutbound, remoteAddr, addr.Loopback, side, out var delay,
             carriesAWindowsVpn: protection == ProcessProtection.Windows
                 && (CarriesAWindowsVpn(processId, remoteAddr)
                     || CarriesATransitionTunnel(processId, flowKey.Protocol, endpoints.LocalPort, remoteAddr)),
@@ -1110,14 +1110,15 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     internal static (BandwidthRule? Rule, ProcessProtection Protection) Attribute(IRuleEngine ruleEngine,
         IServiceHosts serviceHosts, uint processId, string processName, string? processPath,
         IPAddress remoteAddress, int remotePort, string protocol, string? resolvedDomain, string? countryCode = null,
-        TokenCheck tokenCheck = TokenCheck.NotChecked, IReadOnlyList<string>? resolvedDomains = null)
+        TokenCheck tokenCheck = TokenCheck.NotChecked, IReadOnlyList<string>? resolvedDomains = null,
+        bool loopback = false, bool pastALink = false)
     {
         // From the last read of the service list. Reading it here would stall every packet.
         var services = serviceHosts.ServicesIn(processId);
         var rule = ruleEngine is RuleEngine concrete
             ? concrete.FindMatchingRuleReadOnly(processName, processPath, remoteAddress, remotePort, protocol,
                 countryCode: countryCode, resolvedDomain: resolvedDomain, services: services,
-                resolvedDomains: resolvedDomains)
+                resolvedDomains: resolvedDomains, loopback: loopback, pastALink: pastALink)
             : ruleEngine.FindMatchingRule(processName, processPath, remoteAddress, remotePort, protocol,
                 countryCode: countryCode, resolvedDomain: resolvedDomain, services: services);
         return (rule, ProtectedProcesses.Of(processName, services, processPath, tokenCheck));

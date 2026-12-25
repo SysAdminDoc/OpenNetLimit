@@ -389,7 +389,8 @@ public class RuleEngine : IRuleEngine
     /// </param>
     internal BandwidthRule? FindMatchingRuleReadOnly(string processName, string? processPath,
         IPAddress? remoteAddress, int? remotePort, string? protocol, string? countryCode = null, string? resolvedDomain = null,
-        IReadOnlyList<string>? services = null, IReadOnlyList<string>? resolvedDomains = null)
+        IReadOnlyList<string>? services = null, IReadOnlyList<string>? resolvedDomains = null,
+        bool loopback = false, bool pastALink = false)
     {
         var rules = _snapshot;
         var network = _network;
@@ -399,7 +400,7 @@ public class RuleEngine : IRuleEngine
             var r = rules[i];
             if (r.IsActiveNow(network, activeProfile) &&
                 r.MatchesProcess(processName, processPath, services, PublisherResolver) &&
-                r.MatchesConnection(remoteAddress, remotePort, protocol) &&
+                r.MatchesConnection(remoteAddress, remotePort, protocol, loopback, pastALink) &&
                 r.MatchesCountry(countryCode) &&
                 r.MatchesDomain(resolvedDomain, resolvedDomains))
                 return r;
@@ -684,6 +685,7 @@ public class RuleEngine : IRuleEngine
         Known(rule.Action, existing?.Action, "action");
         Known(rule.Direction, existing?.Direction, "direction");
         Known(rule.TrafficPriority, existing?.TrafficPriority, "trafficPriority");
+        Known(rule.TrafficScope, existing?.TrafficScope, "trafficScope");
         if (rule.Quota is { } quota)
         {
             Known(quota.Period, existing?.Quota?.Period, "quota period");

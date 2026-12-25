@@ -679,4 +679,9 @@
   <data name="AppLimit_LeftOutSome" xml:space="preserve"><value>{0} 不再计入全机限速，但 {1} 没有更改。{2}</value></data>
   <data name="AppLimit_PutBackMany" xml:space="preserve"><value>重新计入全机限速：{0}。</value></data>
   <data name="AppLimit_PutBackSome" xml:space="preserve"><value>{0} 重新计入全机限速，但 {1} 没有更改。{2}</value></data>
+  <data name="RuleEditor_ScopeLabel" xml:space="preserve"><value>流量</value></data>
+  <data name="RuleEditor_ScopeAll" xml:space="preserve"><value>全部流量</value></data>
+  <data name="RuleEditor_ScopeInternet" xml:space="preserve"><value>仅互联网</value></data>
+  <data name="RuleEditor_ScopeLocal" xml:space="preserve"><value>仅局域网</value></data>
+  <data name="RuleEditor_ScopeHint" xml:space="preserve"><value>局域网指路由器内侧的设备，例如 NAS、打印机或另一台电脑。不离开本机的流量两者都不算。</value></data>
 </root>

@@ -444,6 +444,52 @@ public sealed class WholePcLimitTests
         Assert.Equal(WinDivertInterceptor.PacketFate.Delay, ChargeDownload(limiter, AppPid, ProcessProtection.None, "93.184.216.34"));
     }
 
+    [Theory]
+    [InlineData("93.184.216.34", "192.168.1.20")]
+    [InlineData("2606:2800:220:1::1", "fd12:3456::20")]
+    [InlineData("2606:2800:220:1::1", "fe80::20")]
+    [InlineData("93.184.216.34", "::ffff:10.0.0.20")]
+    public void AnInternetOnlyLimit_HoldsADownloadAndLeavesTheNasAlone(string server, string nas)
+    {
+        const long rate = 1_048_576;
+        var limiter = NewLimiter();
+        var rules = new RuleEngine();
+        rules.AddRule(new BandwidthRule { ProcessName = "backup", DownloadBytesPerSecond = rate, TrafficScope = TrafficScope.Internet });
+        rules.AddRule(new BandwidthRule { ProcessName = "player", Action = RuleAction.Block, TrafficScope = TrafficScope.Local });
+        new RuleReconciler(rules, limiter, new FlowTracker()).ReconcileAfterRuleChange();
+        using var scheduler = new PacketScheduler();
+        BandwidthRule? RuleFor(string app, string remote, bool loopback = false, bool pastALink = false) =>
+            rules.FindMatchingRuleReadOnly(app, null, IPAddress.Parse(remote), 443, "Tcp", loopback: loopback, pastALink: pastALink);
+        (long Sent, bool Waited) Copy(string remote)
+        {
+            var rule = RuleFor("backup", remote);
+            long sent = 0;
+            bool waited = false;
+            for (int i = 0; i < 1_000; i++)
+            {
+                var fate = WinDivertInterceptor.Charge(limiter, scheduler, AppPid, ProcessProtection.None, TransportProtocol.Tcp,
+                    443, 1460, closesFlow: false, isOutbound: false, IPAddress.Parse(remote), loopback: false,
+                    TunnelAdapters.Side.Ordinary, out var delay, matchingRule: rule);
+                if (delay <= TimeSpan.FromSeconds(1) && fate != WinDivertInterceptor.PacketFate.Drop)
+                    sent += 1460;
+                waited |= fate != WinDivertInterceptor.PacketFate.Send;
+            }
+            return (sent, waited);
+        }
+
+        var download = Copy(server);
+        Assert.True(download.Waited);
+        // A second of the limit and its 50 ms burst.
+        Assert.InRange(download.Sent, rate, rate * 1.1);
+        Assert.Equal((1_460_000, false), Copy(nas));
+
+        Assert.Null(RuleFor("player", server));
+        Assert.Equal(RuleAction.Block, RuleFor("player", nas)?.Action);
+        // Between two programs on this PC it's neither.
+        Assert.Null(RuleFor("player", nas, loopback: true));
+        Assert.Null(RuleFor("backup", server, loopback: true));
+    }
+
     [Fact]
     public void Charge_AWindowsServiceDownload_WaitsForTheWholePcLimit()
     {

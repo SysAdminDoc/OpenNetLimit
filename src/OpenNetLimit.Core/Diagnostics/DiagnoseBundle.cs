@@ -393,7 +393,8 @@ public static partial class DiagnoseBundle
                         || HasNonEmptyArray(rule, "networkNames"))
                         withNetwork++;
                     // The filters BandwidthRule.HasConnectionFilters counts. The protocol can be a number or a name.
-                    if (HasNonEmptyString(rule, "remoteAddressFilter")
+                    if (rule.TryGetProperty("trafficScope", out var scope) && scope.ToString() is not ("0" or "All")
+                        || HasNonEmptyString(rule, "remoteAddressFilter")
                         || HasNonNullProperty(rule, "protocolFilter")
                         || HasNonEmptyString(rule, "dnsDomainFilter")
                         || HasNonEmptyArray(rule, "countryFilter")

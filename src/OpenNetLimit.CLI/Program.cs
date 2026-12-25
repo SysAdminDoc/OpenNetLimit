@@ -872,7 +872,7 @@ public static class Program
     private static readonly string[] AddRuleOptions =
     [
         "--process", "--service", "--download", "--upload", "--action", "--priority", "--group", "--profile", "--name",
-        "--protocol", "--ip", "--port", "--domain", "--country", "--publisher", "--duration"
+        "--scope", "--protocol", "--ip", "--port", "--domain", "--country", "--publisher", "--duration"
     ];
 
     internal static Dictionary<string, object?>? BuildAddRuleBody(string[] args, TextWriter error, DateTime? utcNow = null)
@@ -927,6 +927,17 @@ public static class Program
 
         var name = options.Value("--name");
         if (name is not null) body["name"] = name;
+
+        if (options.Value("--scope") is { } scope)
+        {
+            var known = Enum.GetNames<TrafficScope>().FirstOrDefault(s => s.Equals(scope, StringComparison.OrdinalIgnoreCase));
+            if (known is null)
+            {
+                error.WriteLine($"Error: --scope value '{scope}' isn't All, Internet or Local");
+                return null;
+            }
+            body["trafficScope"] = known;
+        }
 
         var protocol = options.Value("--protocol");
         if (protocol is not null)
@@ -1265,6 +1276,7 @@ public static class Program
                 [--group <name>]                Assign to a rule group
                 [--profile <name>]              Apply only when this rule profile is active
                 [--name <label>]                Human-readable rule name
+                [--scope All|Internet|Local]    Only internet traffic, or only the local network
                 [--protocol Tcp|Udp]            Protocol filter
                 [--ip <addr or CIDR>]           Remote IP/subnet filter
                 [--port <ports>]                Remote port filter: 443, 27015-27050, or a

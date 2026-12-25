@@ -212,6 +212,13 @@
                             <StackPanel Margin="6,8,6,4">
                                 <TextBlock Text="{loc:Loc RuleEditor_ConnectionFiltersHint}" Style="{StaticResource FieldHint}" Margin="0,0,0,12"/>
                                 <DockPanel Style="{StaticResource FormRow}">
+                                    <TextBlock Text="{loc:Loc RuleEditor_ScopeLabel}" Style="{StaticResource RowLabel}"/>
+                                    <ComboBox x:Name="ScopeCombo" MinWidth="180" HorizontalAlignment="Left"
+                                              AutomationProperties.Name="{loc:Loc RuleEditor_ScopeLabel}"
+                                              AutomationProperties.HelpText="{loc:Loc RuleEditor_ScopeHint}"/>
+                                </DockPanel>
+                                <TextBlock Text="{loc:Loc RuleEditor_ScopeHint}" Style="{StaticResource RowHint}"/>
+                                <DockPanel Style="{StaticResource FormRow}">
                                     <TextBlock Text="{loc:Loc RuleEditor_RemoteAddressLabel}" Style="{StaticResource RowLabel}"/>
                                     <TextBox x:Name="RemoteAddressBox"
                                              AutomationProperties.Name="{loc:Loc RuleEditor_RemoteAddressLabel}"/>

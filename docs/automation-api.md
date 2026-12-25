@@ -57,11 +57,14 @@ A change that's in force but couldn't be saved ends in a warning on stderr that 
 
 A rule covers all of an app's traffic unless you narrow it:
 
+- `--scope Internet` for internet traffic only, or `--scope Local` for the local network only: private, link-local and multicast addresses, IPv4 and IPv6. It's the same split the whole-PC limit makes, so a private address reached through one of Windows' own VPNs counts as internet, and traffic that stays inside the PC is on neither side. In the API that's `trafficScope` (`"All"` or `0`, `"Internet"` or `1`, `"Local"` or `2`), and it's `"All"` when you leave it out
 - `--protocol Tcp` or `--protocol Udp`
 - `--ip` with an address or a range like `10.0.0.0/8`, and `--port` with remote ports: one (`443`), a range (`27015-27050`) or a list of both (`"80,443,8000-8100"`). PowerShell splits a list at its commas unless it's in quotes
 - `--domain` with a name like `example.com`, or `*.example.com` for everything under it. A connection keeps the name it was opened with for as long as it's in use, a pause included
 - `--country` with two-letter codes, like `US,DE`. It needs GeoIP turned on (see [Service settings](#service-settings))
 - `--publisher` with the name on the program's signature. The rule then skips a program with the same file name that somebody else signed, or nobody did
+
+A data cap on a narrowed rule still counts all of the app's traffic.
 
 `--duration` ends the rule that long from now: `15m`, `2h`, `1d12h`, up to 365 days. The Rules tab lists it as Expired until you turn it back on or delete it. `--profile` keeps the rule to one profile, `--group` files it under a group and `--name` gives it a label.
 

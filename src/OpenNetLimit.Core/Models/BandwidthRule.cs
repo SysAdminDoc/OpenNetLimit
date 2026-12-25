@@ -142,6 +142,9 @@ public class BandwidthRule
         }
     }
 
+    /// <summary>The rule covers only internet traffic or only the local network's. All unless set.</summary>
+    public TrafficScope TrafficScope { get; set; } = TrafficScope.All;
+
     /// <summary>The remote ports the rule covers, or null for any. A plain number converts to one port.</summary>
     public PortFilter? RemotePortFilter { get; set; }
     private string? _protocolFilter;
@@ -338,8 +341,15 @@ public class BandwidthRule
         return false;
     }
 
-    public bool MatchesConnection(IPAddress? remoteAddress, int? remotePort, string? protocol)
+    /// <param name="loopback">WinDivert says the packet never leaves the PC.</param>
+    /// <param name="pastALink">It crossed a dial-up link or one of Windows' own VPNs; see <see cref="PcLimitScope"/>.</param>
+    public bool MatchesConnection(IPAddress? remoteAddress, int? remotePort, string? protocol,
+        bool loopback = false, bool pastALink = false)
     {
+        if (TrafficScope != TrafficScope.All && remoteAddress is not null
+            && PcLimitScope.ScopeOf(remoteAddress, loopback, pastALink) != TrafficScope)
+            return false;
+
         if (ProtocolFilter is not null && protocol is not null &&
             !ProtocolFilter.Equals(protocol, StringComparison.OrdinalIgnoreCase))
             return false;
@@ -396,6 +406,7 @@ public class BandwidthRule
     }
 
     public bool HasConnectionFilters =>
+        TrafficScope != TrafficScope.All ||
         RemoteAddressFilter is not null || RemotePortFilter is not null ||
         ProtocolFilter is not null || CountryFilter is { Length: > 0 } ||
         DnsDomainFilter is not null;
@@ -558,6 +569,7 @@ public class BandwidthRule
         LimitEachProcess = LimitEachProcess,
         TrafficPriority = TrafficPriority,
         SkipPcLimit = SkipPcLimit,
+        TrafficScope = TrafficScope,
         RemoteAddressFilter = RemoteAddressFilter,
         RemotePortFilter = RemotePortFilter,
         ProtocolFilter = ProtocolFilter,
@@ -717,7 +729,8 @@ public class BandwidthRule
     /// reach: each filter here is left out, the same as there, or takes in more ports or countries.
     /// </summary>
     internal bool CoversConnectionsOf(BandwidthRule rule) =>
-        Includes(RemoteAddressFilter, rule.RemoteAddressFilter)
+        (TrafficScope == TrafficScope.All || TrafficScope == rule.TrafficScope)
+        && Includes(RemoteAddressFilter, rule.RemoteAddressFilter)
         && (RemotePortFilter is null || rule.RemotePortFilter is { } ports && RemotePortFilter.Covers(ports))
         && Includes(ProtocolFilter, rule.ProtocolFilter)
         && Includes(DnsDomainFilter, rule.DnsDomainFilter)

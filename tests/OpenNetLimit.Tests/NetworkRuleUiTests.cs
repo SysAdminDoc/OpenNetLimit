@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls.Primitives;
+using OpenNetLimit.Core;
 using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
 using OpenNetLimit.UI;
@@ -114,6 +115,33 @@ public sealed class NetworkRuleUiTests
 
         Assert.True(saved!.SkipPcLimit);
         Assert.Equal(LocalizationManager.Text("Rules_SkipPcLimitNote"), RuleRow.LimitAndPriorityOf(saved));
+    });
+
+    [Fact]
+    public void ARuleForInternetTrafficOnly_GoesFromOnlToTheEditorAndBack() => WpfApp.Run(() =>
+    {
+        BandwidthRule? saved = null;
+        var body = OpenNetLimit.CLI.Program.BuildAddRuleBody(["--process", "backup", "--upload", "1024", "--scope", "internet"], TextWriter.Null)!;
+        var options = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)
+        {
+            Converters = { new EnumNameOrNumberConverter() }
+        };
+        var rule = System.Text.Json.JsonSerializer.Deserialize<BandwidthRule>(System.Text.Json.JsonSerializer.Serialize(body), options)!;
+        var editor = new RuleEditorDialog(rule, edited =>
+        {
+            saved = edited;
+            return Task.FromResult<string?>(null);
+        });
+
+        Assert.Equal(TrafficScope.Internet, rule.TrafficScope);
+        Assert.True(editor.ConnectionFiltersExpander.IsExpanded);
+        Assert.Equal(LocalizationManager.Text("RuleEditor_ScopeInternet"), editor.ConnectionFiltersExpander.Tag);
+        editor.SaveButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+        Assert.Equal(TrafficScope.Internet, saved!.TrafficScope);
+        Assert.Equal(1024 * 1024, saved.UploadBytesPerSecond);
+        Assert.EndsWith(" · " + LocalizationManager.Text("RuleEditor_ScopeInternet"), RuleRow.LimitAndPriorityOf(saved));
+        Assert.Null(OpenNetLimit.CLI.Program.BuildAddRuleBody(["--process", "backup", "--upload", "1024", "--scope", "cloud"], TextWriter.Null));
     });
 
     [Fact]
