@@ -22,12 +22,14 @@ The files come from the `Native.WinDivert` NuGet package.
 | `WinDivert.dll` | `C1E060EE19444A259B2162F8AF0F3FE8C4428A1C6F694DCE20DE194AC8D7D9A2` |
 | `WinDivert64.sys` | `8DA085332782708D8767BCACE5327A6EC7283C17CFB85E40B03CD2323A90DDC2` |
 
-Verify a local copy with Windows PowerShell:
+Verify a local copy with Windows PowerShell, from the folder where you installed OpenNetLimit or unpacked the ZIP:
 
 ```powershell
-Get-FileHash ./service/WinDivert.dll -Algorithm SHA256
-Get-FileHash ./service/WinDivert64.sys -Algorithm SHA256
+Get-FileHash ./WinDivert.dll -Algorithm SHA256
+Get-FileHash ./WinDivert64.sys -Algorithm SHA256
 ```
+
+Up to version 1.3.0 both files sat one level down, in `service`.
 
 If the release contains different hashes, stop and compare the package version and release notes before creating an allow rule.
 
@@ -66,7 +68,7 @@ Use the organization's normal policy tooling to merge a supplemental rule. Do no
 These aren't the SHA-256 values from the table above. App Control matches the Authenticode image hash, which leaves the signature out of the calculation. To check them yourself:
 
 ```powershell
-(Get-AppLockerFileInformation ./service/WinDivert64.sys).Hash
+(Get-AppLockerFileInformation ./WinDivert64.sys).Hash
 ```
 
 Hash rules are intentionally narrow. Recheck them whenever OpenNetLimit updates its WinDivert dependency.

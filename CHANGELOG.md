@@ -51,6 +51,7 @@
 - Blocking an app closes the connections it already has open, so it notices right away. It used to sit on dead connections until its own timeout and could look frozen. A data cap that runs out and blocks does the same. **Close** on a connection row ends just that one, and so do `onl connections close` and the API. Pausing the engine or removing a rule closes nothing
 - A limited download runs smoother. A limit used to let a connection line up a second or two of packets before dropping any, so the sender noticed late, backed off hard, and the speed went up and down. Now a packet that has waited too long is dropped from the front of its connection's line, and nothing waits more than 400 ms
 - For Java, Python, .NET and the other programs that only run other apps, **Give each process the whole limit** shows ticked and can't be changed, with a line that says why. Each of their processes always got the whole limit, and the box could still be unticked. The Rules tab shows the same note it shows for other rules like that
+- The download is a little over half the size it was, and OpenNetLimit takes 185 MB on disk where 1.3.0 took 341 MB. The app, `onl` and the service now share one copy of .NET in the install folder. If you made an antivirus exclusion by path for `WinDivert64.sys` in the `service` folder, it needs the new path
 
 ### Security
 - Only administrators can change the files in `%ProgramData%\OpenNetLimit`. Any user of the PC could leave rules or an API key there before the service made its own, and the service trusted them. It now renames what another account left there to end in `.untrusted`, and never uses a file it can't rename. Webhook manifests in `plugins` and country databases (`.mmdb`) stay, since those are yours to add
@@ -116,6 +117,7 @@
 - Address renewals (DHCP and DHCPv6) no longer pass through the service's packet handling, where a lost one could leave a PC unable to renew its address while limits were on
 - A blocked app's new connections are refused at once. They used to hang for about 20 seconds before the app gave up
 - Traffic between two programs on the same PC no longer adds to an app's totals, the history or a data cap. The live speed still shows it
+- A data cap on a rule with hours stands still outside those hours, and a cap on an **Internet only** or **Local only** rule counts just that side of the network. A cap on a rule for a port, protocol, address, domain or country still counts all of the app's traffic
 
 ## 1.2.0 (2026-12-21)
 
