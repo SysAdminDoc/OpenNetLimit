@@ -8,6 +8,7 @@ using Xunit;
 
 namespace OpenNetLimit.Tests;
 
+[Collection(CultureSwitchingCollection.Name)]
 public sealed class ConnectionLogViewModelTests
 {
     private static string SampleLogJson(DateTime baseUtc) => JsonSerializer.Serialize(new object[]
