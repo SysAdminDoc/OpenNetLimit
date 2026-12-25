@@ -33,6 +33,7 @@
 - The Rules tab shows how many connections each rule has decided and when the last one was, so a rule that never matches stands out. `GET /api/v1/rules` has the same
 - A profile can switch on by itself. Give it programs and network names, such as a game or the office Wi-Fi, and it's active while one of them is running or connected. The earlier profile comes back afterwards. A profile you pick by hand stays until you choose **Automatic**, and the status bar says what chose the current one. From the command line it's `onl profile when` and `onl profile automatic`
 - A rule can cover the programs its program starts, so a limit on a game launcher also holds the helpers it downloads with, even after the launcher closes. Turn on **Include programs it starts** in the rule form, or use `onl rules add --include-children`. The app list and `onl rules explain` say when an app follows the rule of the program that started it
+- A domain rule that has matched nothing says so in the Rules tab when its app opens connections without a name, and explains that a browser with secure DNS on looks names up privately. The rule form and the README say the same, and listed rules carry the count as `unnamedConnections`
 
 ### Changed
 - The whole app got a redesign pass, dark and light. Every dialog has the same header, rows and buttons, labels say what they do in fewer words, and speeds and sizes line up so you can compare them
