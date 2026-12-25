@@ -35,6 +35,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     private readonly EtwDnsWatcher _etwDns;
     private readonly TunnelAdapters _tunnelAdapters;
     private readonly LookupPortTunnels _lookupPortTunnels = new();
+    private readonly UdpFragments _udpFragments = new();
     private readonly SocketOwners _socketOwners;
     private readonly IServiceHosts _serviceHosts;
     private readonly IProcessFamilies? _families;
@@ -874,6 +875,10 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     internal bool ProcessNetworkPacket(Memory<byte> packet, WinDivertAddress addr)
     {
         var parsed = ParsePacket(packet);
+        if (parsed is { } readable)
+            _udpFragments.Saw(packet.Span, readable.flowKey);
+        else if (_udpFragments.TryFind(packet.Span, out var datagram, out int partLength))
+            parsed = (datagram, partLength, Memory<byte>.Empty, false);
         if (parsed is null)
         {
             // ESP, GRE or IP in IP sent on a real adapter is a VPN's encrypted side, which
@@ -1200,8 +1205,8 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     private const int IcmpV6 = 58;
 
     /// <summary>
-    /// Charges a packet the parser can't read (a fragment past the first, or a protocol other
-    /// than TCP and UDP) by its size, as one no process owns. ICMP never waits: it carries the
+    /// Charges a packet the parser can't read (a fragment whose first one wasn't seen, or a
+    /// protocol other than TCP and UDP) by its size, as one no process owns. ICMP never waits: it carries the
     /// path MTU and unreachable messages connections depend on. On the network layer a VPN's
     /// encrypted side doesn't count either, since what crosses its tunnel counts there. Routed,
     /// it's all there is of a VPN inside a VM.
