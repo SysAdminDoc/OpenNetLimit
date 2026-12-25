@@ -107,11 +107,11 @@ public sealed class RestApiRouter
             "/api/v1/rules/import" when method == "POST" =>
                 ImportRules(request.Body, GetBool(query, "replace")),
             "/api/v1/stats/hourly" when method == "GET" =>
-                GetHourlyStats(query),
+                HistoryRead(() => GetHourlyStats(query)),
             "/api/v1/stats/daily" when method == "GET" =>
-                GetDailyStats(query),
+                HistoryRead(() => GetDailyStats(query)),
             "/api/v1/stats/top" when method == "GET" =>
-                GetTopProcesses(query),
+                HistoryRead(() => GetTopProcesses(query)),
             "/api/v1/quotas" when method == "GET" =>
                 RestApiResponse.Json(200, _controlPlane.GetQuotaStates(), JsonOptions),
             "/api/v1/connections" when method == "GET" =>
@@ -174,7 +174,7 @@ public sealed class RestApiRouter
                 RestApiResponse.Json(200, _controlPlane.GetPcLimit(), JsonOptions),
             "/api/v1/pc-limit/suggestion" when method == "GET" =>
                 _controlPlane.StatsProvider is { } speeds
-                    ? RestApiResponse.Json(200, speeds.SuggestPcLimit(), JsonOptions)
+                    ? HistoryRead(() => RestApiResponse.Json(200, speeds.SuggestPcLimit(), JsonOptions))
                     : RestApiResponse.Error(503, "stats unavailable", JsonOptions),
             "/api/v1/pc-limit" when method == "PUT" =>
                 SetPcLimit(request.Body),
@@ -745,6 +745,19 @@ public sealed class RestApiRouter
         if (value.IndexOfAny([',', '"', '\r', '\n']) < 0)
             return value;
         return "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+    }
+
+    /// <summary>A history read, or 503 with why: another program has the file locked.</summary>
+    private static RestApiResponse HistoryRead(Func<RestApiResponse> read)
+    {
+        try
+        {
+            return read();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return RestApiResponse.Error(503, ex.Message, JsonOptions);
+        }
     }
 
     private RestApiResponse GetTopProcesses(IReadOnlyDictionary<string, string> query)

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using OpenNetLimit.Core.Models;
@@ -469,6 +470,50 @@ public class TrafficStatsDbTests : IDisposable
 
         _db.Dispose();
         Assert.Null(_db.GetUsageSince(since, _ => true));
+    }
+
+    [Fact]
+    public void AHistoryRead_DoesntWaitForAWriteThatWaitsOnAnotherProgram_AndTheWriteStillLands()
+    {
+        _db.RecordUsage(Usage(("chrome", 1000, 500)));
+        using var other = new SqliteConnection($"Data Source={_dbPath};Pooling=False");
+        other.Open();
+        using (var hold = other.CreateCommand())
+        {
+            hold.CommandText = "BEGIN IMMEDIATE;";
+            hold.ExecuteNonQuery();
+        }
+        Exception? failed = null;
+        using var writing = new ManualResetEventSlim();
+        var writer = new Thread(() =>
+        {
+            writing.Set();
+            try
+            {
+                _db.RecordUsage(Usage(("chrome", 100, 100)));
+            }
+            catch (Exception ex)
+            {
+                failed = ex;
+            }
+        });
+        writer.Start();
+        writing.Wait();
+        // Into its wait for the other program, with the history's write lock held.
+        Thread.Sleep(300);
+
+        var watch = Stopwatch.StartNew();
+        Assert.Equal(1000, Assert.Single(_db.GetHourlyStats("chrome", 1)).BytesReceived);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"The read took {watch.Elapsed}.");
+
+        using (var release = other.CreateCommand())
+        {
+            release.CommandText = "ROLLBACK;";
+            release.ExecuteNonQuery();
+        }
+        writer.Join();
+        Assert.Null(failed);
+        Assert.Equal(1100, Assert.Single(_db.GetHourlyStats("chrome", 1)).BytesReceived);
     }
 
     private void WriteHours(params (string Name, string Hour, long Received, long Sent)[] rows)

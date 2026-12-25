@@ -8,6 +8,19 @@ public sealed class TrafficStatsDb : IDisposable
 {
     private readonly SqliteConnection _connection;
     private readonly object _dbLock = new();
+
+    /// <summary>
+    /// History reads have a connection and a lock of their own. A write can wait 5 seconds for
+    /// another program that holds the file, and a read waiting behind it hung the History tab and
+    /// <c>onl history</c>. In WAL mode a read doesn't wait for a write.
+    /// </summary>
+    private readonly SqliteConnection _reader;
+    private readonly object _readLock = new();
+
+    /// <summary>What a history read says when another program has the file locked even for reading.</summary>
+    internal const string LockedMessage =
+        "Another program has the traffic history locked, so it can't be read right now. Try again in a moment.";
+
     private readonly Func<DateTime> _utcNow;
     private bool _disposed;
     private const string NameCollation = "APP_NAME";
@@ -31,6 +44,13 @@ public sealed class TrafficStatsDb : IDisposable
             _connection.CreateCollation(NameCollation, (a, b) => string.Compare(a, b, StringComparison.OrdinalIgnoreCase));
             InitializeSchema();
             RewriteLocalCalendarDates();
+            _reader = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = dbPath, Pooling = false }.ToString());
+            _reader.Open();
+            _reader.CreateCollation(NameCollation, (a, b) => string.Compare(a, b, StringComparison.OrdinalIgnoreCase));
+            using var wait = _reader.CreateCommand();
+            // Short, so a read answers within a second either way.
+            wait.CommandText = "PRAGMA busy_timeout=750;";
+            wait.ExecuteNonQuery();
         }
         catch
         {
@@ -321,32 +341,47 @@ public sealed class TrafficStatsDb : IDisposable
     }
 
     /// <summary>A whole-PC limit from the highest speeds in the history.</summary>
-    public PcLimitSuggestion SuggestPcLimit()
+    public PcLimitSuggestion SuggestPcLimit() => Read(new PcLimitSuggestion(), cmd =>
     {
-        lock (_dbLock)
+        cmd.CommandText = "SELECT COALESCE(MAX(highest_received), 0), COALESCE(MAX(highest_sent), 0) FROM line_speed_daily";
+        using var reader = cmd.ExecuteReader();
+        reader.Read();
+        return new PcLimitSuggestion
+        {
+            HighestDownloadBytesPerSecond = reader.GetInt64(0),
+            HighestUploadBytesPerSecond = reader.GetInt64(1)
+        };
+    });
+
+    /// <summary>
+    /// Runs a history read on the read connection. <paramref name="closed"/> is the answer once
+    /// the history is closed. A file another program has locked even for reading throws
+    /// <see cref="InvalidOperationException"/> with <see cref="LockedMessage"/> within a second.
+    /// </summary>
+    private T Read<T>(T closed, Func<SqliteCommand, T> read)
+    {
+        lock (_readLock)
         {
             if (_disposed)
-                return new PcLimitSuggestion();
-            using var cmd = _connection.CreateCommand();
-            cmd.CommandText = "SELECT COALESCE(MAX(highest_received), 0), COALESCE(MAX(highest_sent), 0) FROM line_speed_daily";
-            using var reader = cmd.ExecuteReader();
-            reader.Read();
-            return new PcLimitSuggestion
+                return closed;
+            using var cmd = _reader.CreateCommand();
+            try
             {
-                HighestDownloadBytesPerSecond = reader.GetInt64(0),
-                HighestUploadBytesPerSecond = reader.GetInt64(1)
-            };
+                return read(cmd);
+            }
+            // SQLITE_BUSY and SQLITE_LOCKED.
+            catch (SqliteException ex) when (ex.SqliteErrorCode is 5 or 6)
+            {
+                throw new InvalidOperationException(LockedMessage, ex);
+            }
         }
     }
 
     public List<TrafficStatEntry> GetHourlyStats(string? processName, int hours = 24)
     {
-        lock (_dbLock)
+        return Read<List<TrafficStatEntry>>([], cmd =>
         {
-            if (_disposed)
-                return [];
             var since = HourKey(_utcNow().AddHours(-hours));
-            using var cmd = _connection.CreateCommand();
 
             if (processName is not null)
             {
@@ -372,7 +407,7 @@ public sealed class TrafficStatsDb : IDisposable
             cmd.Parameters.AddWithValue("@since", since);
 
             return ExecuteStatQuery(cmd);
-        }
+        });
     }
 
     /// <summary>
@@ -382,12 +417,9 @@ public sealed class TrafficStatsDb : IDisposable
     /// </summary>
     public long? GetUsageSince(DateTime sinceUtc, Func<string, bool> counts, TrafficScope scope = TrafficScope.All)
     {
-        lock (_dbLock)
+        return Read<long?>(null, cmd =>
         {
-            if (_disposed)
-                return null;
             var since = HourKey(sinceUtc);
-            using var cmd = _connection.CreateCommand();
             cmd.CommandText = "SELECT EXISTS(SELECT 1 FROM traffic_hourly WHERE hour_utc <= @since);";
             cmd.Parameters.AddWithValue("@since", since);
             if (cmd.ExecuteScalar() is not 1L)
@@ -416,17 +448,14 @@ public sealed class TrafficStatsDb : IDisposable
                 total += reader.GetInt64(1);
             }
             return total;
-        }
+        });
     }
 
     public List<TrafficStatEntry> GetDailyStats(string? processName, int days = 30)
     {
-        lock (_dbLock)
+        return Read<List<TrafficStatEntry>>([], cmd =>
         {
-            if (_disposed)
-                return [];
             var since = DayKey(_utcNow().AddDays(-days));
-            using var cmd = _connection.CreateCommand();
 
             if (processName is not null)
             {
@@ -452,16 +481,13 @@ public sealed class TrafficStatsDb : IDisposable
             cmd.Parameters.AddWithValue("@since", since);
 
             return ExecuteStatQuery(cmd);
-        }
+        });
     }
 
     public List<ProcessTotalEntry> GetTopProcesses(int days = 7, int limit = 20)
     {
-        lock (_dbLock)
+        return Read<List<ProcessTotalEntry>>([], cmd =>
         {
-            if (_disposed)
-                return [];
-            using var cmd = _connection.CreateCommand();
             if (days == 1)
             {
                 // Keep 24h top-apps aligned with GetHourlyStats (last 24 UTC hours, not 2 calendar days).
@@ -507,7 +533,7 @@ public sealed class TrafficStatsDb : IDisposable
                 });
             }
             return results;
-        }
+        });
     }
 
     /// <summary>
@@ -581,12 +607,14 @@ public sealed class TrafficStatsDb : IDisposable
 
     public void Dispose()
     {
-        // Under the lock, so a history read still running finishes before the connection goes.
+        // Under both locks, so a write or a history read still running finishes before the connections go.
         lock (_dbLock)
+        lock (_readLock)
         {
             if (_disposed)
                 return;
             _disposed = true;
+            _reader?.Dispose();
             // Out of the pool, so closing it closes traffic.db for real, which checkpoints the WAL.
             SqliteConnection.ClearPool(_connection);
             _connection.Dispose();

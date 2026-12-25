@@ -702,9 +702,9 @@ public class PipeServer
             "STATUS" => Task.FromResult(GetStatusResponse()),
             "CONNECTION_LOG" => Task.FromResult(GetConnectionLog()),
             "EXPORT_RULES" => Task.FromResult(ExportRules()),
-            "STATS_HOURLY" => Task.FromResult(GetStatsHourly(payload)),
-            "STATS_DAILY" => Task.FromResult(GetStatsDaily(payload)),
-            "STATS_TOP" => Task.FromResult(GetStatsTop(payload)),
+            "STATS_HOURLY" => Task.FromResult(HistoryRead(() => GetStatsHourly(payload))),
+            "STATS_DAILY" => Task.FromResult(HistoryRead(() => GetStatsDaily(payload))),
+            "STATS_TOP" => Task.FromResult(HistoryRead(() => GetStatsTop(payload))),
             "QUOTAS" => Task.FromResult(GetQuotas()),
             "ALERT_RULES" => Task.FromResult(JsonSerializer.Serialize(_alertTracker.GetRules(), JsonOptions)),
             "ALERT_EVENTS" => Task.FromResult(JsonSerializer.Serialize(_alertTracker.GetRecentEvents(), JsonOptions)),
@@ -728,7 +728,7 @@ public class PipeServer
             "SET_VIRUSTOTAL_KEY" => Task.FromResult(SetKey(payload, "VirusTotal key", _controlPlane.VirusTotalKeys is { } keys ? keys.Set : null)),
             "CLEAR_VIRUSTOTAL_KEY" => Task.FromResult(ClearKey("VirusTotal key", _controlPlane.VirusTotalKeys is { } keys ? keys.Clear : null)),
             "PC_LIMIT" => Task.FromResult(JsonSerializer.Serialize(_controlPlane.GetPcLimit(), JsonOptions)),
-            "PC_LIMIT_SUGGESTION" => Task.FromResult(SuggestPcLimit()),
+            "PC_LIMIT_SUGGESTION" => Task.FromResult(HistoryRead(SuggestPcLimit)),
             "SET_PC_LIMIT" => Task.FromResult(SetPcLimit(payload)),
             "CHANGE_PC_LIMIT" => Task.FromResult(ChangePcLimit(payload)),
             "HISTORY" => Task.FromResult(JsonSerializer.Serialize(_controlPlane.GetHistoryRetention(), JsonOptions)),
@@ -1252,6 +1252,22 @@ public class PipeServer
         }
         var entries = stats.GetTopProcesses(days);
         return JsonSerializer.Serialize(entries, JsonOptions);
+    }
+
+    /// <summary>
+    /// A history read, or why it couldn't be read: another program has the file locked. That
+    /// ended the connection with no answer, so the History tab waited for one.
+    /// </summary>
+    private static string HistoryRead(Func<string> read)
+    {
+        try
+        {
+            return read();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return ErrorResponse(ex.Message);
+        }
     }
 
     private string SuggestPcLimit() =>
