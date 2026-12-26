@@ -100,6 +100,7 @@
 - `onl diagnose` takes a work or school account's ID out of the bundle too, and the warning about a rules file it couldn't read no longer carries the raw error text
 
 ### Fixed
+- A silent update no longer stops halfway when the app is open in another Windows session, which is what happens when a deployment tool installs as SYSTEM while someone's signed in. Setup left the service missing. It now closes the app wherever it's open before replacing files, and uninstalling does the same
 - The Rules tab's Name column is wide enough for the name a timed rule gets, like "steam (1 hour)", which used to end in "..."
 - **Set limit** opens with the limit the app has, a rule on its folder included. It opened at 0 and 0, so changing the download took the upload limit off
 - Typing in one limit box in the app list leaves the other one alone. The other box can show a speed from a used-up data cap, and that speed got saved as the app's limit

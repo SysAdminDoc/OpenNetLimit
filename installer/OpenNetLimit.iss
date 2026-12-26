@@ -347,9 +347,20 @@ begin
     Log('The service did not start. The app shows the reason once it connects.');
 end;
 
+{ Restart Manager closes the app before setup replaces its files, and opens it again after, but only
+  a copy in setup's own Windows session. A copy in another session stays open, like the one a user
+  has open while a deployment tool runs setup as SYSTEM, and its files can't be replaced. A silent
+  setup then stops halfway, with the service gone. So anything still open is ended here. }
+procedure CloseAppEverywhere;
+begin
+  RunHidden('taskkill.exe', '/F /IM OpenNetLimit.UI.exe');
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if CurStep = ssPostInstall then
+  if CurStep = ssInstall then
+    CloseAppEverywhere
+  else if CurStep = ssPostInstall then
   begin
     InstallService;
     if WizardIsTaskSelected('addtopath') then
@@ -363,6 +374,7 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then
   begin
+    CloseAppEverywhere;
     StopEngine;
     if ServiceExists then
       RunHidden('sc.exe', 'delete ' + ServiceName);
