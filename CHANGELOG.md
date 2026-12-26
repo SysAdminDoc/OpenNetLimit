@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.1 (unreleased)
+## 1.3.1 (2026-12-25)
 
 ### Added
 - Messages like "limit set" or "deleted the rule" come up beside the tabs, with an **Undo** button when there's something to undo. They leave by themselves unless it's an error or there's still an undo to use, and the page never moves under your pointer
