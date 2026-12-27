@@ -1,3 +1,4 @@
+using OpenNetLimit.Core;
 using OpenNetLimit.Core.Diagnostics;
 using OpenNetLimit.Engine.Interception;
 
@@ -29,7 +30,7 @@ internal sealed class DriverBlockWatch
     {
         _logger = logger;
         _readEvents = readEvents ?? (ct => DriverBlockEvents.ReadAsync(DriverBlockEvents.PlannedBlockWindow, ReadLimit, ct));
-        _driverFile = driverFile ?? (() => Path.Combine(WinDivertInterceptor.DriverFolder(), "WinDivert64.sys"));
+        _driverFile = driverFile ?? (() => Path.Combine(WinDivertInterceptor.DriverFolder(), WinDivertDriverFile.Name));
     }
 
     /// <summary>

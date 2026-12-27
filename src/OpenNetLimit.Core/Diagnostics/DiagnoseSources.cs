@@ -34,7 +34,7 @@ public sealed record DiagnoseSources
     /// <summary>The service's latest entries in the Application event log, newest first.</summary>
     public Func<CancellationToken, Task<string>> ServiceEvents { get; init; } = ReadServiceEventsAsync;
 
-    /// <summary>What Windows' Code Integrity log says about any WinDivert64.sys, newest first.</summary>
+    /// <summary>What Windows' Code Integrity log says about any WinDivert driver file, newest first.</summary>
     public Func<CancellationToken, Task<IReadOnlyList<DriverBlockEvent>>> DriverBlocks { get; init; } =
         ct => DriverBlockEvents.ReadAsync(within: null, SlowProgram, ct);
 

@@ -2,7 +2,7 @@
 param(
     [ValidateSet('win-x64', 'win-arm64')]
     [string]$Runtime = 'win-x64',
-    # Optional folder holding signed ARM64 WinDivert.dll and WinDivert64.sys when packaging win-arm64.
+    # Optional folder holding signed ARM64 WinDivert.dll and WinDivertARM64.sys when packaging win-arm64.
     [string]$WinDivertArm64Dir = '',
     # Leaves out the installer, for a PC without Inno Setup. Releases include it.
     [switch]$SkipSetup,
@@ -121,7 +121,7 @@ if ($LASTEXITCODE -ne 0) { throw 'The service publish failed.' }
 
 if ($Runtime -eq 'win-arm64') {
     if (-not [string]::IsNullOrWhiteSpace($WinDivertArm64Dir)) {
-        foreach ($driverFile in @('WinDivert.dll', 'WinDivert64.sys')) {
+        foreach ($driverFile in @('WinDivert.dll', 'WinDivertARM64.sys')) {
             $srcFile = Join-Path $WinDivertArm64Dir $driverFile
             if (-not (Test-Path -LiteralPath $srcFile -PathType Leaf)) {
                 throw "Missing ARM64 WinDivert binary: $srcFile"
@@ -129,7 +129,7 @@ if ($Runtime -eq 'win-arm64') {
             Copy-Item -LiteralPath $srcFile -Destination $serviceRoot -Force
         }
     } elseif (-not (Test-Path -LiteralPath (Join-Path $serviceRoot 'WinDivert.dll') -PathType Leaf)) {
-        Write-Warning 'Packaging win-arm64 without ARM64 WinDivert binaries. Pass -WinDivertArm64Dir once a signed ARM64 WinDivert.sys/WinDivert.dll release is available.'
+        Write-Warning 'Packaging win-arm64 without ARM64 WinDivert binaries. Pass -WinDivertArm64Dir once a signed ARM64 WinDivertARM64.sys/WinDivert.dll release is available.'
     }
 }
 

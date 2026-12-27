@@ -4,7 +4,7 @@ using System.Xml.Linq;
 
 namespace OpenNetLimit.Core.Diagnostics;
 
-/// <summary>Which WinDivert64.sys an event is about. Other programs ship one too.</summary>
+/// <summary>Which driver file an event is about. Other programs ship one too.</summary>
 public enum DriverCopy
 {
     /// <summary>The event has no usable path, or Windows couldn't tell where the file it's compared with is.</summary>
@@ -25,7 +25,7 @@ public sealed record DriverBlockEvent(DateTime TimeUtc, int EventId, string? Pol
     string? FilePath = null, DriverCopy Copy = DriverCopy.Unknown);
 
 /// <summary>
-/// What Windows wrote down when it refused to load WinDivert64.sys. Errors 577 and 1275 only say
+/// What Windows wrote down when it refused to load the WinDivert driver. Errors 577 and 1275 only say
 /// that it did. The Code Integrity log says which policy it was.
 /// </summary>
 public static class DriverBlockEvents
@@ -63,7 +63,7 @@ public static class DriverBlockEvents
         "https://github.com/SysAdminDoc/OpenNetLimit/blob/main/docs/enterprise-driver-deployment.md#windows-plans-to-block-the-driver";
 
     private const string Log = "Microsoft-Windows-CodeIntegrity/Operational";
-    private const string DriverFile = "WinDivert64.sys";
+    private static string DriverFile => WinDivertDriverFile.Name;
 
     /// <summary>What the driver's own version information calls it, on x64 too.</summary>
     private const string DriverOriginalName = "WinDivert.sys";

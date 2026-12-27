@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using OpenNetLimit.Core;
 using OpenNetLimit.Core.Diagnostics;
 
 namespace OpenNetLimit.Engine.Interception;
@@ -166,7 +167,7 @@ public sealed class DriverPreflight
     private string LookUpRefusal(Func<string> driverFolder, Action<string> foundEarly, CancellationToken limit)
     {
         var elapsed = Stopwatch.StartNew();
-        var ours = Path.Combine(driverFolder(), "WinDivert64.sys");
+        var ours = Path.Combine(driverFolder(), WinDivertDriverFile.Name);
         // WinDivert.dll starts the driver that's already registered, and registers its own only
         // when there's none. So the file Windows refused can be another program's.
         var loading = ImagePathToFile(TryRegisteredImagePath()) ?? ours;
@@ -196,15 +197,15 @@ public sealed class DriverPreflight
     /// <summary>
     /// Explains an open that failed with error 2 or 3, and removes a registration whose driver
     /// file is gone when that's safe. <paramref name="driverFolder"/> holds the WinDivert.dll
-    /// that was loaded, which looks for WinDivert64.sys next to itself.
+    /// that was loaded, which looks for the driver file next to itself.
     /// </summary>
     public MissingFileDiagnosis DiagnoseMissingFile(string driverFolder)
     {
-        string ourDriver = Path.Combine(driverFolder, "WinDivert64.sys");
+        string ourDriver = Path.Combine(driverFolder, WinDivertDriverFile.Name);
         if (!_fileExists(ourDriver))
         {
             return new MissingFileDiagnosis(false,
-                $"WinDivert64.sys is missing from {driverFolder}. Antivirus software often quarantines it. " +
+                $"{WinDivertDriverFile.Name} is missing from {driverFolder}. Antivirus software often quarantines it. " +
                 "Restore it from quarantine and allow it, or reinstall OpenNetLimit.");
         }
 
@@ -212,7 +213,7 @@ public sealed class DriverPreflight
         if (imagePath is null)
         {
             return new MissingFileDiagnosis(false,
-                $"WinDivert64.sys is in {driverFolder} and no other program's WinDivert driver registration was found, " +
+                $"{WinDivertDriverFile.Name} is in {driverFolder} and no other program's WinDivert driver registration was found, " +
                 "so Windows is missing another file the driver needs. Reinstall OpenNetLimit, and check whether antivirus blocked part of it.");
         }
 

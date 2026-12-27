@@ -1,4 +1,5 @@
 using System.Security.Cryptography.X509Certificates;
+using OpenNetLimit.Core;
 using OpenNetLimit.Core.Interfaces;
 using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Engine.Interception;
@@ -548,7 +549,7 @@ internal sealed class EngineLifecycleController
                        "Other things to check:\n" +
                        "  - WinDivert driver not found or inaccessible\n" +
                        "  - HVCI (Memory Integrity) is enabled and blocking the driver\n" +
-                       "  - Antivirus/EDR is blocking WinDivert64.sys\n" +
+                       $"  - Antivirus/EDR is blocking {WinDivertDriverFile.Name}\n" +
                        "  - The Windows Driver Policy is blocking the driver (Windows 11 24H2+)\n" +
                        "  - Service is not running with administrator privileges\n" +
                        "See: https://github.com/SysAdminDoc/OpenNetLimit/blob/main/docs/enterprise-driver-deployment.md\n" +
@@ -672,7 +673,7 @@ internal sealed class EngineLifecycleController
         try
         {
             var driverDir = WinDivertInterceptor.DriverFolder();
-            var driverPath = Path.Combine(driverDir, "WinDivert64.sys");
+            var driverPath = Path.Combine(driverDir, WinDivertDriverFile.Name);
             if (!File.Exists(driverPath))
                 driverPath = Path.Combine(driverDir, "WinDivert.sys");
             if (!File.Exists(driverPath))
@@ -680,7 +681,7 @@ internal sealed class EngineLifecycleController
                 var assemblyDir = Path.GetDirectoryName(typeof(WinDivert).Assembly.Location);
                 if (assemblyDir is not null)
                 {
-                    driverPath = Path.Combine(assemblyDir, "WinDivert64.sys");
+                    driverPath = Path.Combine(assemblyDir, WinDivertDriverFile.Name);
                     if (!File.Exists(driverPath))
                         driverPath = Path.Combine(assemblyDir, "WinDivert.sys");
                 }

@@ -747,13 +747,15 @@ public static partial class DiagnoseBundle
     }
 
     /// <summary>
-    /// Where the service's own WinDivert64.sys can be: beside it, or under runtimes\ in a
+    /// Where the service's own driver file can be: beside it, or under runtimes\ in a
     /// framework-dependent build. None when its folder isn't known.
     /// </summary>
     private static List<string> ServiceDriverPaths(string? serviceConfig) =>
         serviceConfig is not null && BinaryPath(serviceConfig) is { } service
         && Path.GetDirectoryName(service) is { Length: > 0 } folder
-            ? [Path.Combine(folder, "WinDivert64.sys"), Path.Combine(folder, "runtimes", "win-x64", "native", "WinDivert64.sys")]
+            ? [Path.Combine(folder, WinDivertDriverFile.Name),
+               Path.Combine(folder, "runtimes", RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "win-arm64" : "win-x64", "native",
+                   WinDivertDriverFile.Name)]
             : [];
 
     /// <summary>Each driver file's size, SHA-256, and Authenticode signer/expiry status, without echoing install paths.</summary>
@@ -763,8 +765,8 @@ public static partial class DiagnoseBundle
         if (files.Count == 0)
         {
             envBuilder.AppendLine(anyCandidateChecked
-                ? "WinDivert64.sys status: missing (may have been quarantined by antivirus)"
-                : "WinDivert64.sys status: unknown (no driver or service path configured)");
+                ? $"{WinDivertDriverFile.Name} status: missing (may have been quarantined by antivirus)"
+                : $"{WinDivertDriverFile.Name} status: unknown (no driver or service path configured)");
             envBuilder.AppendLine(Unreadable);
             warnings.Add(new DiagnoseWarning(DiagnoseWarningKind.DriverFilesNotFound,
                 "Could not find the WinDivert driver files. Neither sc qc WinDivert nor sc qc OpenNetLimit led to them."));
@@ -815,7 +817,7 @@ public static partial class DiagnoseBundle
             }
         }
         if (!hasSys)
-            envBuilder.AppendLine("WinDivert64.sys status: missing (may have been quarantined by antivirus)");
+            envBuilder.AppendLine($"{WinDivertDriverFile.Name} status: missing (may have been quarantined by antivirus)");
     }
 
     /// <summary>The last self test's result, or null when there's none or it couldn't be read.</summary>

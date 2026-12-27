@@ -497,7 +497,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
 
     /// <summary>
     /// The folder of the WinDivert.dll this process loaded. The DLL installs the driver from the
-    /// WinDivert64.sys next to it, which in a framework-dependent build is under runtimes\.
+    /// driver file next to it, which in a framework-dependent build is under runtimes\.
     /// </summary>
     internal static string DriverFolder(IEnumerable<string> modulePaths) =>
         modulePaths

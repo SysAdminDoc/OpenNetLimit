@@ -1,3 +1,5 @@
+using OpenNetLimit.Core;
+
 namespace OpenNetLimit.Engine.Interception;
 
 /// <summary>
@@ -46,7 +48,7 @@ public sealed class WinDivertOpenException : Exception
     /// </summary>
     public static string DescribeError(int nativeErrorCode) => nativeErrorCode switch
     {
-        2 or 3 => "Windows couldn't find a WinDivert driver file. Antivirus may have quarantined WinDivert64.sys, or another program's WinDivert driver registration points at a folder that no longer exists.",
+        2 or 3 => $"Windows couldn't find a WinDivert driver file. Antivirus may have quarantined {WinDivertDriverFile.Name}, or another program's WinDivert driver registration points at a folder that no longer exists.",
         5 => "The service isn't running with administrator rights.",
         87 => "WinDivert rejected the layer and flag combination.",
         // Measured: a driver asked to stop while another program has it open stays loaded in
