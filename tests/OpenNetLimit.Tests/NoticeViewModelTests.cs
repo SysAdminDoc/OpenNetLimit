@@ -94,7 +94,7 @@ public sealed class NoticeViewModelTests
         var before = LocalizationManager.CurrentCultureCode;
         try
         {
-            foreach (var language in new[] { "en", "es", "zh-Hans" })
+            foreach (var language in new[] { "en", "es", "zh-Hans", "ko" })
             {
                 LocalizationManager.SetCulture(language, save: false);
                 var texts = kinds.Select(kind => ServiceProblemText.Of(ServiceProblem.Of(kind, "the-file", "the reason"))).ToList();

@@ -66,6 +66,7 @@ VersionInfoProductVersion={#AppVersion}
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
 #if FileExists(AddBackslash(CompilerPath) + "Languages\ChineseSimplified.isl")
 Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 #else
@@ -112,6 +113,19 @@ chinesesimplified.DataRemove=同时删除我的规则、历史和已保存的密
 chinesesimplified.DataUninstall=卸载
 chinesesimplified.DataLeft=你的规则和历史未能删除，或未能全部删除。剩余内容在 %1，你可以自行删除这个文件夹。
 chinesesimplified.DataKeyLeft=你的规则和历史已删除。如果你用 onl api-key set 保存过 API 密钥，或用 onl virustotal-key set 保存过 VirusTotal 密钥，它可能仍在本机上。只有服务能删除它，而且要在服务运行时。其他账户都无法读取它。
+korean.TaskGroupAdditional=추가 옵션:
+korean.TaskAddToPath=onl 명령줄 도구를 시스템 PATH에 추가
+korean.TaskStartMinimized=로그인할 때 OpenNetLimit을 최소화하여 시작
+korean.FolderOpenToOthers=관리자가 아닌 사용자가 %1의 파일을 변경할 수 있습니다.%n%n서비스는 이 폴더에서 PC를 완전히 제어할 수 있는 권한으로 실행되므로, 파일을 바꿔치기한 사람이 PC를 장악할 수 있습니다. 새 폴더나 빈 폴더를 선택하면 설치 프로그램이 보호합니다. 또는 관리자만 변경할 수 있는 폴더를 선택하세요.
+korean.FolderAboveOpen=%2 계정이 선택한 폴더의 상위 폴더인 %1에서 폴더 이름을 바꾸거나 폴더를 교체할 수 있습니다.%n%n서비스는 이 위치에서 PC를 완전히 제어할 수 있는 권한으로 실행되므로, 서비스 폴더를 바꿔치기한 사람이 PC를 장악할 수 있습니다. Program Files 아래의 폴더나 모든 상위 폴더를 관리자만 변경할 수 있는 폴더를 선택하세요. 드라이브 바로 아래에 만든 새 폴더도 괜찮습니다.
+korean.FolderNotLocked=관리자가 아닌 사용자가 %1의 파일을 변경하지 못하게 막을 수 없었습니다. 서비스는 이 폴더에서 PC를 완전히 제어할 수 있는 권한으로 실행됩니다.%n%nNTFS로 포맷된 드라이브의 다른 폴더를 선택하세요.
+korean.DataTitle=규칙 및 기록
+korean.DataDescription=함께 제거하지 않으면 이 PC에 남습니다.
+korean.DataWhere=규칙, 트래픽 기록, 설정은 %1에 있습니다. OpenNetLimit을 다시 설치하면 이어서 사용합니다.
+korean.DataRemove=규칙, 기록, 저장된 키도 제거
+korean.DataUninstall=제거
+korean.DataLeft=규칙과 기록을 전부 또는 일부 제거하지 못했습니다. 남은 항목은 %1에 있으며, 이 폴더는 직접 삭제할 수 있습니다.
+korean.DataKeyLeft=규칙과 기록이 제거되었습니다. onl api-key set으로 API 키를, 또는 onl virustotal-key set으로 VirusTotal 키를 저장했다면 이 PC에 아직 남아 있을 수 있습니다. 이 키는 서비스만, 그것도 실행 중일 때만 제거할 수 있습니다. 다른 계정은 읽을 수 없습니다.
 
 ; The last thing the uninstaller says, with where to find what it kept.
 [Messages]
@@ -121,6 +135,8 @@ spanish.UninstalledAll=%1 se desinstaló de este PC.%n%nLas reglas y el historia
 spanish.UninstalledMost=%1 se desinstaló de este PC, salvo algunos archivos que no se pudieron eliminar. Puedes eliminarlos tú mismo.%n%nLas reglas y el historial que no hayas eliminado siguen en %%ProgramData%%\OpenNetLimit.
 chinesesimplified.UninstalledAll=已从本机移除 %1。%n%n你没有删除的规则和历史仍在 %%ProgramData%%\OpenNetLimit 中。
 chinesesimplified.UninstalledMost=已从本机移除 %1，但有些文件未能删除，你可以自行删除它们。%n%n你没有删除的规则和历史仍在 %%ProgramData%%\OpenNetLimit 中。
+korean.UninstalledAll=이 PC에서 %1 제거를 마쳤습니다.%n%n제거하지 않은 규칙과 기록은 %%ProgramData%%\OpenNetLimit에 남아 있습니다.
+korean.UninstalledMost=이 PC에서 %1 제거를 마쳤지만 일부 파일을 삭제하지 못했습니다. 해당 파일은 직접 삭제할 수 있습니다.%n%n제거하지 않은 규칙과 기록은 %%ProgramData%%\OpenNetLimit에 남아 있습니다.
 
 [Tasks]
 Name: "addtopath"; Description: "{cm:TaskAddToPath}"; GroupDescription: "{cm:TaskGroupAdditional}"; Flags: unchecked

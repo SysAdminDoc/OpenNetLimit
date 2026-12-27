@@ -131,7 +131,7 @@ public class LocalizationManagerTests
                 var dialog = new SettingsDialog(new UiPreferencesData(), startMinimized: false, diagnostics: null,
                     updatesEnabled: true, canChangeUpdates: true);
 
-                Assert.Equal(["English", "Español", LocalizationManager.LanguageName("zh-Hans")],
+                Assert.Equal(["English", "Español", LocalizationManager.LanguageName("zh-Hans"), "한국어"],
                     dialog.LanguageCombo.Items.Cast<object>().Select(item => item.ToString()));
                 Assert.Equal("Español", dialog.LanguageCombo.SelectedItem?.ToString());
                 Assert.Equal(ThemeManager.CurrentTheme, Assert.IsType<SettingsDialog.ThemeChoice>(dialog.ThemeCombo.SelectedItem).Theme);

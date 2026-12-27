@@ -495,7 +495,7 @@ public sealed partial class SpeedTextTests
         var numbers = ByteFormatting.Numbers;
         try
         {
-            foreach (var code in new[] { "en", "es", "zh-Hans" })
+            foreach (var code in new[] { "en", "es", "zh-Hans", "ko" })
             {
                 LocalizationManager.SetCulture(code, save: false);
                 ByteFormatting.Numbers = CultureInfo.GetCultureInfo(code);
