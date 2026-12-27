@@ -10,7 +10,10 @@ namespace OpenNetLimit.Engine.Rules;
 /// <summary>
 /// Ask mode: a program no rule names is held off the network until someone says what to do
 /// about it. Its packets are dropped meanwhile, so a connection it opens retries (TCP tries again
-/// for about 20 seconds) and goes through once it's allowed.
+/// for about 20 seconds) and goes through once it's allowed. Connections already open when Ask
+/// mode comes on, by hand or for a metered network, keep going until they close: cutting them
+/// would end a remote desktop session, and the prompt that could bring it back would be on the
+/// screen nobody can reach any more. A program's next connection waits as any other does.
 /// </summary>
 public sealed class AskGate
 {
@@ -26,7 +29,15 @@ public sealed class AskGate
     private readonly Func<DateTime> _utcNow;
     private readonly string? _ownFolder;
     private readonly Func<string, string?>? _publisherResolver;
+    private readonly FlowTracker? _flows;
     private volatile bool _enabled;
+
+    /// <summary>
+    /// <see cref="FlowTracker.OpenedSoFar"/> when Ask mode last came on: the connections open then
+    /// pass until they close. Taken only as it comes on, never while it stays on, or a program that
+    /// is waiting would get its connections through.
+    /// </summary>
+    private long _openWhenOn;
 
     /// <summary>
     /// What the user set. <see cref="_enabled"/> is also true while a metered connection turns Ask
@@ -51,6 +62,7 @@ public sealed class AskGate
         _utcNow = utcNow ?? (() => DateTime.UtcNow);
         _ownFolder = ownFolder is null ? null : Path.TrimEndingDirectorySeparator(Path.GetFullPath(ownFolder));
         _publisherResolver = publisherResolver;
+        _flows = flows as FlowTracker;
         if (flows is not null)
             flows.ForgettingProcess += (processId, _, _) => ForgetProcess(processId);
     }
@@ -106,7 +118,11 @@ public sealed class AskGate
 
     private void Apply()
     {
-        _enabled = _setOn || (_askWhenMetered && _metered && !_setWhileMetered);
+        bool on = _setOn || (_askWhenMetered && _metered && !_setWhileMetered);
+        // Before it's on, so a packet that finds it on finds the mark too.
+        if (on && !_enabled)
+            Interlocked.Exchange(ref _openWhenOn, _flows?.OpenedSoFar ?? 0);
+        _enabled = on;
         if (!_enabled)
             _pending.Clear();
     }
@@ -130,13 +146,16 @@ public sealed class AskGate
     /// only some of its connections still means someone decided about it). It's only called when
     /// everything else would hold the packet. <paramref name="awaitsPublisher"/> says whether one
     /// may name it once its signature is checked. Asking before then would put up a prompt for an
-    /// app that has its rule, so its packets wait without one.
+    /// app that has its rule, so its packets wait without one. <paramref name="connection"/> is the
+    /// packet's flow, which passes if it was open when Ask mode came on.
     /// </summary>
     public Verdict Check(uint processId, string processName, string? processPath, ProcessProtection protection,
         bool loopback, IPAddress remoteAddress, int remotePort, string protocol, string? remoteHost, Func<bool> hasRule,
-        Func<bool>? awaitsPublisher = null)
+        Func<bool>? awaitsPublisher = null, ConnectionInfo? connection = null)
     {
         if (!_enabled || !Askable(processId, processName, processPath, protection, loopback, remoteAddress))
+            return Verdict.Pass;
+        if (connection is not null && FlowTracker.OpenSince(connection, Interlocked.Read(ref _openWhenOn)))
             return Verdict.Pass;
         int answered;
         lock (_lock)

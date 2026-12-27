@@ -48,11 +48,14 @@ public class FlowTracker : IFlowTracker
 
         /// <summary>The rule the connection was last counted for; see <see cref="IsFirstUnder"/>.</summary>
         public BandwidthRule? CountedFor { get; set; }
+
+        /// <summary>Which connection this is in the order they opened; see <see cref="OpenedSoFar"/>.</summary>
+        public long Opened { get; init; }
     }
 
     /// <summary>Whose flow it was and what was known of its names, for the flows open when the engine stopped.</summary>
     private readonly record struct KeptFlow(uint ProcessId, IReadOnlyList<string>? RemoteNames, long NamesSettleAtMs,
-        BandwidthRule? CountedFor);
+        BandwidthRule? CountedFor, long Opened);
 
     /// <summary>
     /// A pause drops every flow, and one that's still open afterwards comes back looking new. A rule
@@ -110,6 +113,19 @@ public class FlowTracker : IFlowTracker
 
     /// <summary>Whether the flow is past <see cref="NamesSettleAfter"/>, so one without a name had no lookup anyone saw.</summary>
     internal bool NamesSettled(ConnectionInfo connection) => connection is Tracked flow && _tickMs() >= flow.NamesSettleAtMs;
+
+    /// <summary>Counts connections as they open. A flow named again, or back after a pause, is the connection it was.</summary>
+    private long _opened;
+
+    /// <summary>
+    /// A mark that tells the connections opened so far from any opened after, for
+    /// <see cref="OpenSince"/>. Ask mode takes one when it comes on.
+    /// </summary>
+    internal long OpenedSoFar => Interlocked.Read(ref _opened);
+
+    /// <summary>Whether the flow is still open and was opened by the time <paramref name="mark"/> was taken.</summary>
+    internal static bool OpenSince(ConnectionInfo connection, long mark) =>
+        connection is Tracked { IsActive: true } flow && flow.Opened <= mark;
 
     /// <summary>Whether the flow was closed by <see cref="EndQuietFlow"/>, so a packet on it means it's open after all.</summary>
     internal static bool EndedQuiet(ConnectionInfo connection) => connection is Tracked { EndedQuiet: true };
@@ -198,7 +214,8 @@ public class FlowTracker : IFlowTracker
             RemoteNames = kept?.RemoteNames,
             NamesSettleAtMs = settleAtMs,
             Tcp = flowKey.Protocol == TransportProtocol.Tcp ? new TcpState() : null,
-            CountedFor = kept?.CountedFor
+            CountedFor = kept?.CountedFor,
+            Opened = kept?.Opened ?? Interlocked.Increment(ref _opened)
         };
         var stored = _flows.AddOrUpdate(flowKey, connection, (_, existing) =>
         {
@@ -229,7 +246,8 @@ public class FlowTracker : IFlowTracker
                 RemoteNames = sameConnection ? earlier.RemoteNames : kept?.RemoteNames,
                 NamesSettleAtMs = sameConnection ? earlier.NamesSettleAtMs : settleAtMs,
                 Tcp = sameConnection ? earlier.Tcp : connection.Tcp,
-                CountedFor = sameConnection ? earlier.CountedFor : kept?.CountedFor
+                CountedFor = sameConnection ? earlier.CountedFor : kept?.CountedFor,
+                Opened = sameConnection ? earlier.Opened : connection.Opened
             };
             updated.CarryOnFrom(existing);
             return updated;
@@ -339,6 +357,7 @@ public class FlowTracker : IFlowTracker
                 NamesSettleAtMs = (existing as Tracked)?.NamesSettleAtMs ?? 0,
                 Tcp = TcpOf(existing),
                 CountedFor = (existing as Tracked)?.CountedFor,
+                Opened = (existing as Tracked)?.Opened ?? 0,
                 EndedQuiet = quiet,
                 ClosedAt = _utcNow()
             };
@@ -490,7 +509,7 @@ public class FlowTracker : IFlowTracker
         foreach (var (flowKey, connection) in _flows)
             if (connection is Tracked flow && (flow.IsActive || flow.EndedQuiet))
                 _kept[flowKey] = new KeptFlow(flow.ProcessId, flow.RemoteNames ?? flow.Tcp?.HelloNames, flow.NamesSettleAtMs,
-                    flow.CountedFor);
+                    flow.CountedFor, flow.Opened);
         Volatile.Write(ref _keptUntilMs, _kept.IsEmpty ? 0 : long.MaxValue);
         _flows.Clear();
     }

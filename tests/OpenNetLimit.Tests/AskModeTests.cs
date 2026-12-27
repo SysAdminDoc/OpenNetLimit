@@ -165,6 +165,45 @@ public sealed class AskModeTests
         Assert.Empty(gate.Pending());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ConnectionsOpenWhenAskModeComesOn_KeepGoingUntilTheyClose(bool forAMeteredNetwork)
+    {
+        var flows = new FlowTracker();
+        var gate = new AskGate(flows, () => _now);
+        var open = new FlowKey(TransportProtocol.Tcp, IPAddress.Parse("192.168.1.10"), 50_000, Remote, 443);
+        var next = open with { LocalPort = 50_001 };
+        flows.RegisterFlow(open, 100, "tool", AppPath);
+        AskGate.Verdict Packet(FlowKey flow) => gate.Check(100, "tool", AppPath, ProcessProtection.None, loopback: false,
+            Remote, 443, "Tcp", "example.com", () => false, connection: flows.LookupConnection(flow));
+
+        if (forAMeteredNetwork)
+        {
+            gate.SetAskWhenMetered(true);
+            gate.SetMetered(true);
+        }
+        else
+        {
+            gate.SetEnabled(true);
+        }
+        flows.RegisterFlow(next, 100, "tool", AppPath);
+
+        Assert.Equal(AskGate.Verdict.Pass, Packet(open));
+        Assert.Equal(AskGate.Verdict.HoldAndAsk, Packet(next));
+        // Saying it's on again while it's on lets nothing more through.
+        gate.SetEnabled(true);
+        gate.SetMetered(true);
+        Assert.Equal(AskGate.Verdict.Hold, Packet(next));
+        // A pause doesn't make it a new connection.
+        flows.Clear();
+        flows.RegisterFlow(open, 100, "tool", AppPath);
+        Assert.Equal(AskGate.Verdict.Pass, Packet(open));
+
+        flows.UnregisterFlow(open);
+        Assert.Equal(AskGate.Verdict.Hold, Packet(open));
+    }
+
     [Fact]
     public void APromptCopy_DoesntChangeWithTheOneKept()
     {

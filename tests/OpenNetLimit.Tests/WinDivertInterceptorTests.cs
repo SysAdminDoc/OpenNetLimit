@@ -242,6 +242,26 @@ public class WinDivertInterceptorTests
     }
 
     [Fact]
+    public void WhenAskModeComesOn_AnAppKeepsTheConnectionItHad_AndItsNextOneWaits()
+    {
+        var flows = new FlowTracker();
+        var gate = new AskGate(flows);
+        using var monitor = NewMonitor();
+        using var interceptor = new WinDivertInterceptor(flows, new ProcessRateLimiter(), new RuleEngine(), monitor,
+            new DriverPreflightTests.FakeDriverService(), new FakeServiceHosts(), gate);
+        var session = new FlowKey(TransportProtocol.Tcp, Pc, 50123, Server, 443);
+        var next = session with { LocalPort = 50124 };
+        flows.RegisterFlow(session, 4242, "remote", @"C:\Tools\remote.exe");
+
+        gate.SetEnabled(true);
+        flows.RegisterFlow(next, 4242, "remote", @"C:\Tools\remote.exe");
+
+        Assert.True(interceptor.ProcessNetworkPacket(Segment(session, outbound: false, 5000, 1100, 200), Network(outbound: false)));
+        Assert.False(interceptor.ProcessNetworkPacket(Segment(next, outbound: true, 1000, 0, 100), Network(outbound: true)));
+        Assert.Equal("remote", Assert.Single(gate.Pending()).ProcessName);
+    }
+
+    [Fact]
     public void ClosingOneConnection_LeavesTheAppsOthersOpen()
     {
         var flows = new FlowTracker();

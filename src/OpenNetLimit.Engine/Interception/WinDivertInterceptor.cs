@@ -971,7 +971,8 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
                 () => _families?.HeadOf(processId) is not null || _ruleEngine.HasRuleFor(processName, connection.ProcessPath,
                     _serviceHosts.ServicesIn(processId)),
                 () => (_ruleEngine as RuleEngine)?.AwaitsPublisherOf(processName, connection.ProcessPath,
-                    _serviceHosts.ServicesIn(processId)) == true);
+                    _serviceHosts.ServicesIn(processId)) == true,
+                connection);
             if (verdict != AskGate.Verdict.Pass)
             {
                 // Held, not blocked: nothing counts, and the app still shows in the list.
