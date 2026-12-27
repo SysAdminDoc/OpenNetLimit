@@ -205,6 +205,22 @@
             </DockPanel>
         </Border>
 
+        <!-- The running service won't start with Windows. The same row again: it gives way to both of the above. -->
+        <Border Grid.Row="1" x:Name="StartTypeWarningBanner" Style="{StaticResource Banner}" Padding="14,6"
+                BorderBrush="{DynamicResource WarningBrush}"
+                Visibility="{Binding HasStartTypeWarning, Converter={StaticResource BoolToVisibility}}">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Left" Text="&#xE7BA;" Style="{StaticResource Glyph}"
+                           Foreground="{DynamicResource WarningBrush}" Margin="0,0,12,0"/>
+                <Button DockPanel.Dock="Right" x:Name="StartWithWindowsButton" Content="{loc:Loc StartType_Fix}"
+                        ToolTip="{loc:Loc StartType_FixHint}"
+                        Style="{StaticResource CompactButton}" Margin="12,0,0,0" Height="26" MinHeight="26" Padding="10,2"
+                        VerticalAlignment="Center" IsEnabled="{Binding CanSetStartWithWindows}" Click="OnSetStartWithWindows"/>
+                <TextBlock Text="{Binding StartTypeWarning}" TextWrapping="Wrap" VerticalAlignment="Center"
+                           loc:Announce.Text="{Binding StartTypeWarning}"/>
+            </DockPanel>
+        </Border>
+
         <Border Grid.Row="2"
                 x:Name="PowerWatchBanner"
                 Visibility="{Binding HasPowerWatch, Converter={StaticResource BoolToVisibility}}">

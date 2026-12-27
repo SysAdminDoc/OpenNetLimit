@@ -44,6 +44,28 @@ internal static class ServiceStart
         return both;
     }
 
+    /// <summary>Sets the running service to start with Windows, as administrator, and leaves it running.</summary>
+    internal static ProcessStartInfo BuildStartWithWindowsInfo()
+    {
+        var startInfo = UiPreferences.BuildElevationStartInfo(Path.Combine(Environment.SystemDirectory, "sc.exe"),
+            ["config", ServiceStatusTracker.ServiceName, "start=", "auto"])!;
+        startInfo.WindowStyle = ProcessWindowStyle.Hidden;
+        return startInfo;
+    }
+
+    /// <summary>How Windows starts the service, from the registry rather than sc, so it can be checked while the service runs.</summary>
+    internal static ServiceStartType? ReadRegisteredStartType() =>
+        StartTypeFor(ServiceStartValue.Read(ServiceStatusTracker.ServiceName));
+
+    /// <summary>The start type a registry Start value stands for, or null for any other value or none.</summary>
+    internal static ServiceStartType? StartTypeFor(int? startValue) => startValue switch
+    {
+        ServiceStartValue.Automatic => ServiceStartType.Automatic,
+        ServiceStartValue.Manual => ServiceStartType.Manual,
+        ServiceStartValue.Disabled => ServiceStartType.Disabled,
+        _ => null
+    };
+
     /// <summary>Runs it to the end and returns its exit code, or null when the administrator prompt was declined.</summary>
     internal static async Task<int?> RunAsync(ProcessStartInfo startInfo)
     {

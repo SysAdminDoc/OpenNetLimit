@@ -863,4 +863,10 @@
   <data name="Setup_RestoreTooBig" xml:space="preserve"><value>{0} 超过了服务可恢复的 {1} 上限，因此没有做任何更改。</value></data>
   <data name="Status_ServiceNotRunning_Manual" xml:space="preserve"><value>服务已停止，且被设为仅手动启动，因此也不会随 Windows 启动。请选择「启动服务」，将其恢复为随 Windows 启动并立即启动。</value></data>
   <data name="Status_ServiceNotRunning_Disabled" xml:space="preserve"><value>服务已停止，且已在 Windows 中被禁用，因此也不会随 Windows 启动。请选择「启动服务」，将其恢复为随 Windows 启动并立即启动。</value></data>
+  <data name="StartType_Warning_Manual" xml:space="preserve"><value>服务正在运行，但被设为仅手动启动，因此不会随 Windows 启动，重启后限制将失效。</value></data>
+  <data name="StartType_Warning_Disabled" xml:space="preserve"><value>服务正在运行，但已在 Windows 中被禁用，因此不会随 Windows 启动，重启后限制将失效。</value></data>
+  <data name="StartType_Fix" xml:space="preserve"><value>随 Windows 启动</value></data>
+  <data name="StartType_FixHint" xml:space="preserve"><value>将 OpenNetLimit 服务恢复为随 Windows 启动。Windows 会先请求管理员权限。</value></data>
+  <data name="StartType_Fixed" xml:space="preserve"><value>服务将再次随 Windows 启动。</value></data>
+  <data name="StartType_FixFailed" xml:space="preserve"><value>服务的启动方式没有改变。Windows 提示：{0}</value></data>
 </root>

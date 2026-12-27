@@ -142,6 +142,22 @@ public sealed class CliEngineControlTests
         Assert.StartsWith("Note: 'Home WiFi' counts as metered because you set it.", _error.ToString());
     }
 
+    [Theory]
+    [InlineData(OpenNetLimit.Core.Diagnostics.ServiceStartValue.Automatic, null)]
+    [InlineData(null, null)]
+    [InlineData(OpenNetLimit.Core.Diagnostics.ServiceStartValue.Manual, "set to start only by hand")]
+    [InlineData(OpenNetLimit.Core.Diagnostics.ServiceStartValue.Disabled, "turned off in Windows")]
+    public void Status_WhenTheServiceWontStartWithWindows_SaysSo_AndHowToSetItBack(int? startValue, string? how)
+    {
+        Cli.NoteStartType(startValue, _error);
+
+        if (how is null)
+            Assert.Empty(_error.ToString());
+        else
+            Assert.Equal($"Note: the service is {how}, so it won't start with Windows and limits stop after a restart. "
+                + "`sc.exe config OpenNetLimit start= auto` in an administrator prompt sets it back." + Environment.NewLine, _error.ToString());
+    }
+
     [Fact]
     public void MeteredAdd_WithoutAName_TakesTheNetworkInUse_AndAsksWhichWhenThereAreSeveral()
     {

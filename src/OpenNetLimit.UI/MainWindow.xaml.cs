@@ -409,6 +409,7 @@ public partial class MainWindow : Window
     }
 
     private async void OnStartService(object sender, RoutedEventArgs e) => await _viewModel.StartServiceAsync();
+    private async void OnSetStartWithWindows(object sender, RoutedEventArgs e) => await _viewModel.SetStartWithWindowsAsync();
 
     private void RestoreFromTray()
     {

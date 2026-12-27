@@ -862,4 +862,10 @@
   <data name="Setup_RestoreTooBig" xml:space="preserve"><value>{0} ocupa más de los {1} que el servicio puede restaurar, así que no se cambió nada.</value></data>
   <data name="Status_ServiceNotRunning_Manual" xml:space="preserve"><value>El servicio está detenido y configurado para iniciarse solo a mano, así que tampoco se iniciará con Windows. Selecciona Iniciar servicio para que vuelva a iniciarse con Windows y arranque ahora.</value></data>
   <data name="Status_ServiceNotRunning_Disabled" xml:space="preserve"><value>El servicio está detenido y desactivado en Windows, así que tampoco se iniciará con Windows. Selecciona Iniciar servicio para que vuelva a iniciarse con Windows y arranque ahora.</value></data>
+  <data name="StartType_Warning_Manual" xml:space="preserve"><value>El servicio está en ejecución, pero configurado para iniciarse solo a mano, así que no se iniciará con Windows y los límites dejarán de aplicarse tras un reinicio.</value></data>
+  <data name="StartType_Warning_Disabled" xml:space="preserve"><value>El servicio está en ejecución, pero desactivado en Windows, así que no se iniciará con Windows y los límites dejarán de aplicarse tras un reinicio.</value></data>
+  <data name="StartType_Fix" xml:space="preserve"><value>Iniciar con Windows</value></data>
+  <data name="StartType_FixHint" xml:space="preserve"><value>Configura el servicio de OpenNetLimit para que vuelva a iniciarse con Windows. Antes, Windows pide permisos de administrador.</value></data>
+  <data name="StartType_Fixed" xml:space="preserve"><value>El servicio volverá a iniciarse con Windows.</value></data>
+  <data name="StartType_FixFailed" xml:space="preserve"><value>No cambió cómo se inicia el servicio. Windows dice: {0}</value></data>
 </root>

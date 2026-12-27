@@ -161,6 +161,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPcLimitChanged();
         OnEditAccessChanged();
         NotifyProcessEmptyState();
+        OnStartTypeWarningChanged();
     }
 
     public string SpeedHint => MetricHint("Metric_LiveTotal");
@@ -246,6 +247,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             {
                 OnPropertyChanged(nameof(HasStatusDetail));
                 OnDriverWarningChanged();
+                OnStartTypeWarningChanged();
             }
         }
     }
@@ -334,6 +336,78 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         OnPropertyChanged(nameof(DriverWarning));
         OnPropertyChanged(nameof(HasDriverWarning));
+        OnStartTypeWarningChanged();
+    }
+
+    internal Func<ServiceStartType?> ReadRunningStartType { get; set; } = ServiceStart.ReadRegisteredStartType;
+
+    /// <summary>How Windows starts the service while it runs, read on connecting and once a minute after.</summary>
+    private ServiceStartType? _runningStartType;
+    private bool _settingStartWithWindows;
+
+    /// <summary>Polls come every second, and a cleanup tool changes the start type rarely.</summary>
+    private const int StartTypePollEvery = 60;
+
+    /// <summary>
+    /// That the running service won't start with Windows, so limits stop after a restart. It shares the
+    /// row with the strip and the driver warning and gives way to both. Null when it will start with
+    /// Windows or Windows doesn't say.
+    /// </summary>
+    public string? StartTypeWarning => !IsServiceConnected || HasStatusDetail || HasDriverWarning ? null : _runningStartType switch
+    {
+        ServiceStartType.Manual => LocalizationManager.Text("StartType_Warning_Manual"),
+        ServiceStartType.Disabled => LocalizationManager.Text("StartType_Warning_Disabled"),
+        _ => null
+    };
+
+    public bool HasStartTypeWarning => StartTypeWarning is not null;
+    public bool CanSetStartWithWindows => HasStartTypeWarning && !_settingStartWithWindows;
+
+    private void OnStartTypeWarningChanged()
+    {
+        OnPropertyChanged(nameof(StartTypeWarning));
+        OnPropertyChanged(nameof(HasStartTypeWarning));
+        OnPropertyChanged(nameof(CanSetStartWithWindows));
+    }
+
+    internal void ReadStartTypeWhileConnected()
+    {
+        var startType = ReadRunningStartType();
+        if (startType == _runningStartType)
+            return;
+        _runningStartType = startType;
+        OnStartTypeWarningChanged();
+    }
+
+    /// <summary>Sets the running service to start with Windows in one administrator step, and says how it went.</summary>
+    public async Task SetStartWithWindowsAsync()
+    {
+        if (!CanSetStartWithWindows)
+            return;
+        _settingStartWithWindows = true;
+        OnPropertyChanged(nameof(CanSetStartWithWindows));
+        try
+        {
+            if (await RunElevated(ServiceStart.BuildStartWithWindowsInfo()) is not { } exitCode)
+                return;
+            if (exitCode != 0)
+            {
+                ShowError(LocalizationManager.Format("StartType_FixFailed", new Win32Exception(exitCode).Message));
+                return;
+            }
+            ReadStartTypeWhileConnected();
+            if (!HasStartTypeWarning)
+                Notice.Show(new Notice(LocalizationManager.Text("StartType_Fixed")));
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            ShowError(LocalizationManager.Format("StartType_FixFailed", ex.Message));
+        }
+        finally
+        {
+            _settingStartWithWindows = false;
+            OnPropertyChanged(nameof(CanSetStartWithWindows));
+        }
     }
 
     /// <summary>The icon beside it: two bars for a pause, a warning sign for anything that's wrong.</summary>
@@ -1549,6 +1623,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             _reconnectTimer.Stop();
             _pollTimer.Start();
             await PollServiceAsync();
+            ReadStartTypeWhileConnected();
             if (IsServiceConnected)
                 ServiceConnected?.Invoke();
         }
@@ -1597,6 +1672,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
                 HistorySettings.WithdrawUndoIfLate(DateTime.UtcNow);
                 ActiveRuleCount = diagnostics.ActiveRules;
             }
+            if (poll % StartTypePollEvery == 0)
+                ReadStartTypeWhileConnected();
 
             var snapshotJson = await _client.SendCommandAsync("SNAPSHOT");
             if (snapshotJson is null)

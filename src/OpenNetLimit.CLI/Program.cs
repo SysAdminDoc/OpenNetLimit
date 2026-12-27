@@ -143,6 +143,7 @@ public static class Program
         // The services looked through are this PC's, so a status read from another PC gets no such note.
         if (!LocalPipeTransport.IsThisPc(BaseUrl))
             return 0;
+        NoteStartType(ServiceStartValue.Read("OpenNetLimit"), Console.Error);
         try
         {
             NoteTrafficShapers(await new DiagnoseSources().RunningServices(CancellationToken.None), Console.Error);
@@ -159,6 +160,23 @@ public static class Program
     {
         if (NetworkIn(statusJson)?.MeteredByUser is { } name)
             error.WriteLine($"Note: '{name}' counts as metered because you set it. `onl metered remove` goes back to what Windows says.");
+    }
+
+    /// <summary>
+    /// Says when the service won't start with Windows, from its registry Start value, so limits would
+    /// stop after a restart. Nothing when it will start with Windows or Windows doesn't say.
+    /// </summary>
+    internal static void NoteStartType(int? startValue, TextWriter error)
+    {
+        var how = startValue switch
+        {
+            ServiceStartValue.Manual => "set to start only by hand",
+            ServiceStartValue.Disabled => "turned off in Windows",
+            _ => null
+        };
+        if (how is not null)
+            error.WriteLine($"Note: the service is {how}, so it won't start with Windows and limits stop after a restart. "
+                + "`sc.exe config OpenNetLimit start= auto` in an administrator prompt sets it back.");
     }
 
     /// <summary>The network in the status, or null when the service couldn't read one.</summary>
