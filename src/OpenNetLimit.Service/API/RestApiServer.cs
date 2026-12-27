@@ -162,21 +162,29 @@ public sealed class RestApiServer : BackgroundService
         }
     }
 
-    private async Task HandleContextAsync(HttpListenerContext context, CancellationToken ct)
+    internal async Task HandleContextAsync(HttpListenerContext context, CancellationToken ct)
     {
         RestApiResponse result;
         try
         {
             var request = context.Request;
-            var head = new RestApiRequest(
-                request.HttpMethod,
-                request.Url?.AbsolutePath ?? "/",
-                request.Url?.Query ?? string.Empty,
-                string.Empty,
-                IsLoopback(context),
-                GetApiKey(request));
-            result = await HandleAsync(ClientKey(request.RemoteEndPoint?.Address), head,
-                () => ReadBodyAsync(request, ct), ct);
+            // The raw header: request.Url and UserHostName fill a missing Host in with the address.
+            if (!NamesThisApi(_options.Urls, request.Headers["Host"], request.Headers["Origin"], IsLoopback(context)))
+            {
+                result = Misdirected;
+            }
+            else
+            {
+                var head = new RestApiRequest(
+                    request.HttpMethod,
+                    request.Url?.AbsolutePath ?? "/",
+                    request.Url?.Query ?? string.Empty,
+                    string.Empty,
+                    IsLoopback(context),
+                    GetApiKey(request));
+                result = await HandleAsync(ClientKey(request.RemoteEndPoint?.Address), head,
+                    () => ReadBodyAsync(request, ct), ct);
+            }
         }
         catch (BodyTooLargeException)
         {
@@ -270,6 +278,51 @@ public sealed class RestApiServer : BackgroundService
 
         var body = RestApiRouter.CarriesBody(head.Method) ? await readBody() : string.Empty;
         return await _router.HandleAsync(head with { Body = body }, ct);
+    }
+
+    /// <summary>The answer to a request for another host: 421 Misdirected Request, with no body.</summary>
+    private static readonly RestApiResponse Misdirected = new(421, string.Empty, string.Empty);
+
+    private static readonly string[] LoopbackNames = ["127.0.0.1", "localhost", "[::1]"];
+
+    /// <summary>
+    /// Whether a request names this API in its Host, and in its Origin when it sends one. Windows
+    /// hands the API every request that reaches its address whatever the Host says, and loopback
+    /// reads need no key, so a web page whose name was pointed at 127.0.0.1 could read them all.
+    /// The names are the loopback ones and the host of each prefix, with that prefix's port.
+    /// Through a wildcard prefix (<c>+</c> or <c>*</c>) a request from another PC may name the PC
+    /// any way, since every such request needs the key.
+    /// </summary>
+    internal static bool NamesThisApi(IReadOnlyList<string> urls, string? host, string? origin, bool isLoopback)
+    {
+        if (string.IsNullOrWhiteSpace(host))
+            return false;
+        var hosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var origins = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var url in urls)
+        {
+            var named = url.Replace("://+:", "://localhost:", StringComparison.Ordinal)
+                .Replace("://*:", "://localhost:", StringComparison.Ordinal);
+            if (!Uri.TryCreate(named, UriKind.Absolute, out var uri))
+                continue;
+            bool wildcard = !named.Equals(url, StringComparison.Ordinal);
+            var authorities = new List<string>();
+            foreach (var name in wildcard ? LoopbackNames : [.. LoopbackNames, uri.Host])
+            {
+                authorities.Add($"{name}:{uri.Port}");
+                // Browsers and HttpClient leave the scheme's own port out.
+                if (uri.IsDefaultPort)
+                    authorities.Add(name);
+            }
+            if (wildcard && !isLoopback)
+                authorities.Add(host);
+            foreach (var authority in authorities)
+            {
+                hosts.Add(authority);
+                origins.Add($"{uri.Scheme}://{authority}");
+            }
+        }
+        return hosts.Contains(host) && (origin is null || origins.Contains(origin));
     }
 
     /// <summary>

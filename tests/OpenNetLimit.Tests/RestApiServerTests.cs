@@ -465,6 +465,85 @@ public class RestApiServerTests
         Assert.Equal(["http://[::1]:47719/"], options.Urls);
     }
 
+    [Theory]
+    // Each loopback name, with the port the API listens on.
+    [InlineData("http://127.0.0.1:47719/", "127.0.0.1:47719", null, true, true)]
+    [InlineData("http://127.0.0.1:47719/", "localhost:47719", null, true, true)]
+    [InlineData("http://127.0.0.1:47719/", "LocalHost:47719", null, true, true)]
+    [InlineData("http://127.0.0.1:47719/", "[::1]:47719", null, true, true)]
+    [InlineData("http://127.0.0.1:47719/", "127.0.0.1:47719", "http://127.0.0.1:47719", true, true)]
+    [InlineData("http://127.0.0.1:47719/", "127.0.0.1:47719", "http://localhost:47719", true, true)]
+    // A name pointed at 127.0.0.1, a missing Host, another port, a page on another site.
+    [InlineData("http://127.0.0.1:47719/", "rebound.example:47719", null, true, false)]
+    [InlineData("http://127.0.0.1:47719/", "rebound.example:47719", "http://rebound.example:47719", true, false)]
+    [InlineData("http://127.0.0.1:47719/", null, null, true, false)]
+    [InlineData("http://127.0.0.1:47719/", "", null, true, false)]
+    [InlineData("http://127.0.0.1:47719/", "127.0.0.1:8080", null, true, false)]
+    [InlineData("http://127.0.0.1:47719/", "127.0.0.1", null, true, false)]
+    [InlineData("http://127.0.0.1:47719/", "127.0.0.1:47719", "https://site.example", true, false)]
+    [InlineData("http://127.0.0.1:47719/", "127.0.0.1:47719", "null", true, false)]
+    // A configured prefix's own host, with a port the scheme leaves out.
+    [InlineData("http://127.0.0.1:47719/;https://my-pc:47720/", "my-pc:47720", null, false, true)]
+    [InlineData("http://127.0.0.1:47719/;https://my-pc:47720/", "my-pc:47720", "https://my-pc:47720", false, true)]
+    [InlineData("http://127.0.0.1:47719/;https://my-pc:47720/", "my-pc:47719", null, false, false)]
+    [InlineData("https://my-pc/", "my-pc", null, false, true)]
+    // Through a wildcard, another PC may name this one any way (it needs the key), this PC may not.
+    [InlineData("https://+:47720/", "my-pc:47720", null, false, true)]
+    [InlineData("https://+:47720/", "my-pc:47720", "https://my-pc:47720", false, true)]
+    [InlineData("https://+:47720/", "my-pc:47720", "https://site.example", false, false)]
+    [InlineData("https://+:47720/", "my-pc:47720", null, true, false)]
+    [InlineData("https://+:47720/", "127.0.0.1:47720", null, true, true)]
+    public void NamesThisApi_TakesOnlyItsOwnHostsAndOrigins(string urls, string? host, string? origin, bool loopback, bool named)
+    {
+        Assert.Equal(named, RestApiServer.NamesThisApi(urls.Split(';'), host, origin, loopback));
+    }
+
+    [Fact]
+    public async Task ARequestForAnotherHost_Gets421WithNoBody_BeforeTheKeyOrTheRoute()
+    {
+        int port;
+        using (var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0))
+        {
+            probe.Start();
+            port = ((IPEndPoint)probe.LocalEndpoint).Port;
+        }
+        var prefix = $"http://127.0.0.1:{port}/";
+        var (rules, router, _) = CreateRouter();
+        var options = RestApiOptions.Create(prefix, apiKey: "secret", remoteRequested: false, disabled: false);
+        using var server = new RestApiServer(router, options, NullLogger<RestApiServer>.Instance);
+        using var listener = new HttpListener();
+        listener.Prefixes.Add(prefix);
+        listener.Start();
+
+        async Task<string> SendRaw(string head, string body = "")
+        {
+            var serving = Task.Run(async () => await server.HandleContextAsync(await listener.GetContextAsync(), CancellationToken.None));
+            using var tcp = new System.Net.Sockets.TcpClient();
+            await tcp.ConnectAsync(IPAddress.Loopback, port);
+            using var stream = tcp.GetStream();
+            await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes(head + "\r\n\r\n" + body));
+            using var reader = new StreamReader(stream);
+            var reply = await reader.ReadToEndAsync().WaitAsync(Timeout);
+            await serving.WaitAsync(Timeout);
+            return reply;
+        }
+
+        const string Rule = """{"processName":"app"}""";
+        var rebound = await SendRaw($"POST /api/v1/rules HTTP/1.1\r\nHost: rebound.example:{port}\r\nX-OpenNetLimit-Key: secret\r\n"
+            + $"Content-Type: application/json\r\nContent-Length: {Rule.Length}\r\nConnection: close", Rule);
+        var noHost = await SendRaw("GET /api/v1/status HTTP/1.0");
+        var fromAPage = await SendRaw($"GET /api/v1/status HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: https://site.example\r\nConnection: close");
+        var own = await SendRaw($"GET /api/v1/status HTTP/1.1\r\nHost: localhost:{port}\r\nConnection: close");
+
+        foreach (var refused in new[] { rebound, noHost, fromAPage })
+        {
+            Assert.Matches(@"^HTTP/1\.[01] 421 ", refused);
+            Assert.EndsWith("\r\n\r\n", refused);
+        }
+        Assert.Empty(rules.GetAllRules());
+        Assert.Matches(@"^HTTP/1\.[01] 200 ", own);
+    }
+
     [Fact]
     public void IsLoopback_FailsClosedWhenRemoteAddressIsNull()
     {
