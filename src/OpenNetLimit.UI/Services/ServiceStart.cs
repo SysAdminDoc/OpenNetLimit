@@ -53,7 +53,10 @@ internal static class ServiceStart
         return startInfo;
     }
 
-    /// <summary>How Windows starts the service, from the registry rather than sc, so it can be checked while the service runs.</summary>
+    /// <summary>
+    /// How Windows starts the service, read from the registry instead of running <c>sc qc</c>, so the
+    /// once-a-minute check while connected starts no process.
+    /// </summary>
     internal static ServiceStartType? ReadRegisteredStartType() =>
         StartTypeFor(ServiceStartValue.Read(ServiceStatusTracker.ServiceName));
 
