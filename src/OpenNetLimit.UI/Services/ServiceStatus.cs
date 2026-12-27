@@ -72,7 +72,9 @@ public sealed class ServiceStatusTracker
 
     /// <param name="impostor">The program that holds the service's pipe name, when that's why. It shows
     /// whether or not the service is installed, since closing that program comes first either way.</param>
-    public void ConnectFailed(ServiceInstallState install, string? clientError, NotTheServiceException? impostor = null)
+    /// <param name="startType">How Windows starts the service, when it's known. Started by hand or not at all, the strip says so.</param>
+    public void ConnectFailed(ServiceInstallState install, string? clientError, NotTheServiceException? impostor = null,
+        ServiceStartType? startType = null)
     {
         if (impostor is not null)
         {
@@ -96,7 +98,12 @@ public sealed class ServiceStatusTracker
                          !string.Equals(clientError, PipeClientNotRunning, StringComparison.OrdinalIgnoreCase);
         Set(new ServiceStatusView(ConnectionState.Error, "Status_ServiceNotRunning",
             Text: ownWording ? clientError : null,
-            DetailKey: "Status_ServiceNotRunning_Detail",
+            DetailKey: startType switch
+            {
+                ServiceStartType.Manual => "Status_ServiceNotRunning_Manual",
+                ServiceStartType.Disabled => "Status_ServiceNotRunning_Disabled",
+                _ => "Status_ServiceNotRunning_Detail"
+            },
             CanStart: true));
     }
 

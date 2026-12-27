@@ -90,7 +90,7 @@ Changing limits and rules takes administrator rights. If the status bar says Rea
 
 The service runs with full control of the PC, so only administrators may change its files. Setup sees to that: a new or empty folder you pick, like `D:\Apps\OpenNetLimit`, is locked before anything is copied into it. If the folder already has files in it that other accounts can change, setup says so and you pick another one. The same goes when another account can rename or replace a folder above it, since that's enough to swap the whole install, and setup names the folder and the account.
 
-If the app says the service isn't running, select **Start service** next to that message and accept the administrator prompt. When Windows can't start it, the app shows the reason Windows gives.
+If the app says the service isn't running, select **Start service** next to that message and accept the administrator prompt. When Windows can't start it, the app shows the reason Windows gives. If the service was set to start only by hand or turned off, which some cleanup tools do, the message says so, and **Start service** sets it back to start with Windows in the same step.
 
 The service starts with Windows. Uninstall it from Settings > Apps like any other program. Once you confirm, the uninstaller shows a box, **Also remove my rules, history and saved keys**. Leave that unchecked and your rules and traffic history stay in `%ProgramData%\OpenNetLimit`, ready for the next time you install.
 

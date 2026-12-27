@@ -861,4 +861,6 @@
   <data name="RuleEditor_QuotaUnitAutomation" xml:space="preserve"><value>流量上限单位</value></data>
   <data name="RuleEditor_QuotaUnitHint" xml:space="preserve"><value>MB 和 GB 按 1000 进位，与运营商计费方式相同：10 GB 即 10,000,000,000 字节。MiB 和 GiB 按 1024 进位，与 Windows 显示文件大小的方式相同。</value></data>
   <data name="Setup_RestoreTooBig" xml:space="preserve"><value>{0} 超过了服务可恢复的 {1} 上限，因此没有做任何更改。</value></data>
+  <data name="Status_ServiceNotRunning_Manual" xml:space="preserve"><value>服务已停止，且被设为仅手动启动，因此也不会随 Windows 启动。请选择「启动服务」，将其恢复为随 Windows 启动并立即启动。</value></data>
+  <data name="Status_ServiceNotRunning_Disabled" xml:space="preserve"><value>服务已停止，且已在 Windows 中被禁用，因此也不会随 Windows 启动。请选择「启动服务」，将其恢复为随 Windows 启动并立即启动。</value></data>
 </root>

@@ -860,4 +860,6 @@
   <data name="RuleEditor_QuotaUnitAutomation" xml:space="preserve"><value>Unidad del límite de datos</value></data>
   <data name="RuleEditor_QuotaUnitHint" xml:space="preserve"><value>MB y GB cuentan de mil en mil, como facturan las operadoras: 10 GB son 10.000.000.000 bytes. MiB y GiB cuentan de 1024 en 1024, como Windows muestra el tamaño de los archivos.</value></data>
   <data name="Setup_RestoreTooBig" xml:space="preserve"><value>{0} ocupa más de los {1} que el servicio puede restaurar, así que no se cambió nada.</value></data>
+  <data name="Status_ServiceNotRunning_Manual" xml:space="preserve"><value>El servicio está detenido y configurado para iniciarse solo a mano, así que tampoco se iniciará con Windows. Selecciona Iniciar servicio para que vuelva a iniciarse con Windows y arranque ahora.</value></data>
+  <data name="Status_ServiceNotRunning_Disabled" xml:space="preserve"><value>El servicio está detenido y desactivado en Windows, así que tampoco se iniciará con Windows. Selecciona Iniciar servicio para que vuelva a iniciarse con Windows y arranque ahora.</value></data>
 </root>

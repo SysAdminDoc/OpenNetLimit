@@ -259,6 +259,11 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     internal Func<ProcessStartInfo, Task<int?>> RunElevated { get; set; } = ServiceStart.RunAsync;
     internal Func<Task<int?>> ReadServiceStopCode { get; set; } = ServiceStart.ReadStopCodeAsync;
+    internal Func<Task<ServiceStartType?>> ReadServiceStartType { get; set; } = ServiceStart.ReadStartTypeAsync;
+
+    /// <summary>How Windows starts the stopped service, read once each time it's found stopped: reading takes running sc.</summary>
+    private ServiceStartType? _stoppedStartType;
+    private bool _stoppedStartTypeRead;
 
     /// <summary>
     /// Starts the service as administrator and says how it went: that it answers, or why Windows
@@ -274,7 +279,11 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         Notice.Show(starting);
         try
         {
-            if (await RunElevated(ServiceStart.BuildStartInfo()) is not { } exitCode)
+            // A cleanup tool may have set it to start by hand or not at all, and then it wouldn't
+            // start, or not with Windows: set it back in the same administrator step.
+            var startType = await ReadServiceStartType();
+            if (await RunElevated(ServiceStart.BuildStartInfo(
+                    setAutomatic: startType is ServiceStartType.Manual or ServiceStartType.Disabled)) is not { } exitCode)
                 Notice.Withdraw(starting);
             else if (exitCode is not (0 or ServiceStart.AlreadyRunning))
                 ShowError(LocalizationManager.Format("ServiceStart_Failed", new Win32Exception(exitCode).Message));
@@ -287,6 +296,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         }
         finally
         {
+            // Whatever happened, the strip reads the start type again next time it finds it stopped.
+            _stoppedStartTypeRead = false;
             _startingService = false;
             OnPropertyChanged(nameof(CanStartService));
         }
@@ -1534,6 +1545,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             OnPcLimitChanged(_pcLimitCard.Reconnected());
             Notice.DismissError();
+            _stoppedStartTypeRead = false;
             _reconnectTimer.Stop();
             _pollTimer.Start();
             await PollServiceAsync();
@@ -1546,7 +1558,13 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             if (!_reconnectTimer.IsEnabled)
                 _reconnectTimer.Start();
 
-            _statusTracker.ConnectFailed(ServiceStatusTracker.DetectInstallState(), _client.LastError, _client.Impostor);
+            var install = ServiceStatusTracker.DetectInstallState();
+            if (install == ServiceInstallState.Installed && _client.Impostor is null && !_stoppedStartTypeRead)
+            {
+                _stoppedStartTypeRead = true;
+                _stoppedStartType = await ReadServiceStartType();
+            }
+            _statusTracker.ConnectFailed(install, _client.LastError, _client.Impostor, _stoppedStartType);
         }
     }
 

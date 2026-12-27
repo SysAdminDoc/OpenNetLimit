@@ -28,6 +28,7 @@ public sealed class ServiceStartTests
         ProcessStartInfo? ran = null;
         int? exitCode = 1058;
         viewModel.ReadServiceStopCode = () => Task.FromResult<int?>(null);
+        viewModel.ReadServiceStartType = () => Task.FromResult<ServiceStartType?>(ServiceStartType.Automatic);
         viewModel.RunElevated = startInfo =>
         {
             ran = startInfo;
@@ -68,6 +69,62 @@ public sealed class ServiceStartTests
         viewModel.ApplyEngineStatus(new DiagnosticInfo { Running = true }, announceUnload: false);
         Assert.Equal(LocalizationManager.Text("ServiceStart_Done"), Start());
         Assert.False(viewModel.Notice.IsError);
+        viewModel.Notice.Clear();
+    });
+
+    private static string Config(string startType) => $"""
+        [SC] QueryServiceConfig SUCCESS
+
+        SERVICE_NAME: OpenNetLimit
+                TYPE               : 10  WIN32_OWN_PROCESS
+                START_TYPE         : {startType}
+                ERROR_CONTROL      : 1   NORMAL
+                BINARY_PATH_NAME   : "C:\Program Files\OpenNetLimit\OpenNetLimit.Service.exe"
+                LOAD_ORDER_GROUP   :
+                TAG                : 0
+                DISPLAY_NAME       : OpenNetLimit
+                DEPENDENCIES       :
+                SERVICE_START_NAME : LocalSystem
+        """;
+
+    [Theory]
+    [InlineData("2   AUTO_START", ServiceStartType.Automatic)]
+    [InlineData("2   AUTO_START  (DELAYED)", ServiceStartType.Automatic)]
+    [InlineData("3   DEMAND_START", ServiceStartType.Manual)]
+    [InlineData("4   DISABLED", ServiceStartType.Disabled)]
+    [InlineData(null, null)]
+    public void TheStartType_IsReadFromScQc(string? startType, ServiceStartType? expected) =>
+        Assert.Equal(expected, ServiceStart.StartTypeIn(startType is null
+            ? "[SC] OpenService FAILED 1060:\r\n\r\nThe specified service does not exist as an installed service.\r\n"
+            : Config(startType)));
+
+    [Fact]
+    public void AServiceSetToStartByHand_IsSetBackToAutomatic_InTheSameAdministratorStep() => WpfApp.Run(() =>
+    {
+        using var viewModel = new MainViewModel();
+        ProcessStartInfo? ran = null;
+        viewModel.ReadServiceStopCode = () => Task.FromResult<int?>(null);
+        viewModel.ReadServiceStartType = () => Task.FromResult<ServiceStartType?>(ServiceStartType.Manual);
+        viewModel.RunElevated = startInfo =>
+        {
+            ran = startInfo;
+            return Task.FromResult<int?>(1058);
+        };
+
+        viewModel.StatusTracker.ConnectFailed(ServiceInstallState.Installed, null, startType: ServiceStartType.Manual);
+        Assert.Equal(LocalizationManager.Text("Status_ServiceNotRunning_Manual"), viewModel.StatusDetail);
+        viewModel.StatusTracker.ConnectFailed(ServiceInstallState.Installed, null, startType: ServiceStartType.Disabled);
+        Assert.Equal(LocalizationManager.Text("Status_ServiceNotRunning_Disabled"), viewModel.StatusDetail);
+        Assert.True(viewModel.OffersServiceStart);
+
+        Assert.True(viewModel.StartServiceAsync().IsCompletedSuccessfully);
+        Assert.Equal(("runas", ProcessWindowStyle.Hidden), (ran!.Verb, ran.WindowStyle));
+        Assert.EndsWith("cmd.exe", ran.FileName);
+        Assert.Empty(ran.ArgumentList);
+        var sc = Path.Combine(Environment.SystemDirectory, "sc.exe");
+        // The start runs only when the change worked; cmd drops the outer quotes.
+        Assert.Equal($"/c \"\"{sc}\" config OpenNetLimit start= auto && \"{sc}\" start OpenNetLimit\"", ran.Arguments);
+        Assert.EndsWith(new Win32Exception(1058).Message, viewModel.Notice.Text);
         viewModel.Notice.Clear();
     });
 }

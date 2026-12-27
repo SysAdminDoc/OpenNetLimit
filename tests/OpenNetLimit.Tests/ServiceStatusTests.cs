@@ -270,6 +270,8 @@ public class ServiceStatusTests
     [InlineData("Status_ServiceNotInstalled")]
     [InlineData("Status_ServiceNotInstalled_Detail")]
     [InlineData("Status_ServiceNotRunning_Detail")]
+    [InlineData("Status_ServiceNotRunning_Manual")]
+    [InlineData("Status_ServiceNotRunning_Disabled")]
     [InlineData("Menu_SelectAppFirst")]
     [InlineData("Status_Paused")]
     [InlineData("Status_Paused_Detail")]
