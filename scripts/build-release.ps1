@@ -7,7 +7,12 @@ param(
     # Leaves out the installer, for a PC without Inno Setup. Releases include it.
     [switch]$SkipSetup,
     # A new or empty folder to build in, in place of the repository's artifacts folder.
-    [string]$OutputDir = ''
+    [string]$OutputDir = '',
+    # Publishes the build as GitHub release v<version>: a draft with the setup, the ZIP and their
+    # .sha256 files, published once they're all on it. The tag must be on origin and point at HEAD.
+    [switch]$Publish,
+    # The release notes for -Publish.
+    [string]$NotesFile = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -28,6 +33,14 @@ elseif (-not $artifactRoot.StartsWith($expectedPrefix, [StringComparison]::Ordin
 $version = [string]$buildProperties.Project.PropertyGroup.Version
 if ([string]::IsNullOrWhiteSpace($version)) {
     throw 'Directory.Build.props does not contain a project version.'
+}
+
+# Checked before anything is built, so a release that can't go out fails in seconds.
+$publishScript = Join-Path $PSScriptRoot 'publish-release.ps1'
+if ($Publish) {
+    if ($SkipSetup) { throw 'A release includes the installer, so -Publish and -SkipSetup go apart.' }
+    if (-not $NotesFile) { throw '-Publish needs -NotesFile with the release notes.' }
+    & $publishScript -Version $version -NotesFile $NotesFile -CheckOnly
 }
 
 # The first compiler in the list that's new enough. Inno Setup 7.1.1 fixed two flaws in the setups
@@ -188,3 +201,8 @@ Remove-Item -LiteralPath $stagingRoot -Recurse -Force
 
 Write-Checksum $zipPath
 if ($isccPath) { Write-Checksum (Join-Path $artifactRoot "OpenNetLimit-v$version-setup-$Runtime.exe") }
+
+if ($Publish) {
+    $setupPath = Join-Path $artifactRoot "OpenNetLimit-v$version-setup-$Runtime.exe"
+    & $publishScript -Version $version -NotesFile $NotesFile -Assets @($setupPath, "$setupPath.sha256", $zipPath, "$zipPath.sha256")
+}
