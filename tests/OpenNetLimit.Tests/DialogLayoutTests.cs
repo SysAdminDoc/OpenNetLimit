@@ -132,6 +132,7 @@ public sealed class DialogLayoutTests
     [InlineData("en")]
     [InlineData("es")]
     [InlineData("zh-Hans")]
+    [InlineData("ko")]
     public void TheResetDayRow_FitsTheForm(string language) => InLanguage(language, () =>
     {
         var dialog = Editor(new BandwidthRule
@@ -150,6 +151,7 @@ public sealed class DialogLayoutTests
     [InlineData("en")]
     [InlineData("es")]
     [InlineData("zh-Hans")]
+    [InlineData("ko")]
     public void TheLineAboutMissingPrograms_ShowsOnlyWhenThereAreSome_AndFitsTheNarrowestWindow(string language) => InLanguage(language, () =>
     {
         var gone = true;
@@ -243,6 +245,7 @@ public sealed class DialogLayoutTests
     [InlineData("en")]
     [InlineData("es")]
     [InlineData("zh-Hans")]
+    [InlineData("ko")]
     public void SetLimit_ShowsTheWholeDateALimitEnds(string language) => InLanguage(language, () =>
     {
         var format = CultureInfo.CurrentCulture;
@@ -489,6 +492,7 @@ public sealed class DialogLayoutTests
     [InlineData("en")]
     [InlineData("es")]
     [InlineData("zh-Hans")]
+    [InlineData("ko")]
     public void TheExitQuestion_HasRoomForAllItsButtons(string language) => InLanguage(language, () =>
     {
         foreach (var dialog in new[] { ChoiceDialog.ForAskMode(), ChoiceDialog.ForPowerWatch() })
@@ -527,6 +531,7 @@ public sealed class DialogLayoutTests
     [InlineData("en")]
     [InlineData("es")]
     [InlineData("zh-Hans")]
+    [InlineData("ko")]
     public void AtEveryTextSize_NoWindowCutsItsTextOff(string language) => InLanguage(language, () =>
     {
         var cut = new List<string>();

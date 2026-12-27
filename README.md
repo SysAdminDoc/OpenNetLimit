@@ -82,7 +82,7 @@ To turn the daily check off, clear **Check for new versions** in **Settings**. S
 
 ## Quick start
 
-1. Run the setup exe and accept the administrator prompt (English, Spanish, and Simplified Chinese are supported, with optional tasks to add `onl` to `PATH` and start the UI minimized at sign-in).
+1. Run the setup exe and accept the administrator prompt (English, Spanish, Simplified Chinese, and Korean are supported, with optional tasks to add `onl` to `PATH` and start the UI minimized at sign-in).
 2. Open OpenNetLimit from the Start menu, or leave the box at the end of setup ticked.
 3. Right-click an application in the traffic list to set or remove its limit.
 
@@ -239,7 +239,7 @@ The screenshot script works on separate Windows desktops and never switches away
 
 ## Translating
 
-The app ships in English, Spanish and Simplified Chinese. A new language is one file with the app's text, one line of code, and the setup's own few sentences. French (`fr`) stands in for yours here.
+The app ships in English, Spanish, Simplified Chinese and Korean. A new language is one file with the app's text, one line of code, and the setup's own few sentences. French (`fr`) stands in for yours here.
 
 1. Copy `src/OpenNetLimit.UI/Resources/Strings.resx` to `Strings.fr.resx` in the same folder. The middle part is the language's culture name, like `fr`, `pt-BR` or `zh-Hant`.
 2. Translate every `<value>`. Keep placeholders like `{0}` and `{1:N0}` exactly as they are, and leave the `name` attributes alone.

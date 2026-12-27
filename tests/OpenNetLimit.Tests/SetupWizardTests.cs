@@ -23,6 +23,7 @@ public sealed class SetupWizardTests
     [InlineData("en")]
     [InlineData("es")]
     [InlineData("zh-Hans")]
+    [InlineData("ko")]
     public void EveryControlInTheWizard_HasANameInTheLanguageShown(string culture)
     {
         var original = LocalizationManager.CurrentCultureCode;

@@ -12,7 +12,7 @@ namespace OpenNetLimit.UI.Services;
 public sealed class LocalizationManager : INotifyPropertyChanged
 {
     private const string DefaultCultureCode = "en";
-    private static readonly string[] CultureOrder = ["en", "es", "zh-Hans"];
+    private static readonly string[] CultureOrder = ["en", "es", "zh-Hans", "ko"];
 
     private static readonly string CulturePath = UiPaths.SettingsFile("culture.txt");
 

@@ -185,6 +185,7 @@ public sealed class HistoryAndEmptyStateTests
     [InlineData("en")]
     [InlineData("es")]
     [InlineData("zh-Hans")]
+    [InlineData("ko")]
     public void TheHistoryHeader_FitsTheSmallestWindow(string language)
     {
         var original = LocalizationManager.CurrentCultureCode;

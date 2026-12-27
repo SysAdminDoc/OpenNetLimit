@@ -11,7 +11,7 @@
     <Platforms>x64;ARM64</Platforms>
     <ApplicationIcon>Assets\OpenNetLimit.ico</ApplicationIcon>
     <!-- .NET's own texts in the languages the app has, not in all 13. -->
-    <SatelliteResourceLanguages>en;es;zh-Hans</SatelliteResourceLanguages>
+    <SatelliteResourceLanguages>en;es;zh-Hans;ko</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>
