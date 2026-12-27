@@ -86,7 +86,9 @@ public class FlowTracker : IFlowTracker
     /// <see cref="NamesSettleAfter"/>, it keeps them. One still without a name by then goes by
     /// what the address is known as now and keeps none of it, since that lookup wasn't its own.
     /// A connection that said the name itself (<see cref="TcpState.HelloNames"/>) goes by that, and
-    /// by a lookup only when it was for the same name: many sites can share an address.
+    /// by a lookup only when it was for the same name: many sites can share an address. The hello is
+    /// read when no lookup named the address, or lookups gave it more than one name
+    /// (<see cref="DnsDomainCache.IsShared"/>); one lookup alone decides.
     /// </summary>
     internal IReadOnlyList<string>? NamesOf(ConnectionInfo connection, DnsDomainCache cache, System.Net.IPAddress remote)
     {

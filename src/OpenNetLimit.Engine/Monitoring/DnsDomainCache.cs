@@ -109,8 +109,8 @@ public class DnsDomainCache
 
     public void RecordMapping(IPAddress ip, string domain, TimeSpan? ttl = null)
     {
-        var expiry = DateTime.UtcNow + (ttl ?? DefaultTtl);
-        _ipToDomain[ip] = new DomainEntry(domain, [domain], expiry);
+        var now = DateTime.UtcNow;
+        Store(ip, domain, [domain], now + (ttl ?? DefaultTtl), now);
 
         if (_ipToDomain.Count > MaxEntries)
             TrimToCapacity();
@@ -158,12 +158,33 @@ public class DnsDomainCache
                 if (!alias.Equals(domain, StringComparison.OrdinalIgnoreCase))
                     names.Add(alias);
             }
-            _ipToDomain[ip] = new DomainEntry(domain, [.. names], now + ttl);
+            Store(ip, domain, [.. names], now + ttl, now);
         }
 
         if (_ipToDomain.Count > MaxEntries)
             TrimToCapacity();
     }
+
+    /// <summary>
+    /// Puts in what a lookup named an address. Many sites behind a CDN share one address, and the
+    /// last lookup needn't be the one a connection was opened for, so the address counts as shared
+    /// once a lookup leaves out a name the one before gave it while that was still good.
+    /// </summary>
+    private void Store(IPAddress ip, string domain, string[] names, DateTime expiresAt, DateTime now)
+    {
+        bool shared = false;
+        if (_ipToDomain.TryGetValue(ip, out var earlier) && now < earlier.ExpiresAt)
+        {
+            shared = earlier.Shared;
+            foreach (var name in earlier.Names)
+                shared |= !names.Contains(name, StringComparer.OrdinalIgnoreCase);
+        }
+        _ipToDomain[ip] = new DomainEntry(domain, names, expiresAt, shared);
+    }
+
+    /// <summary>Whether lookups gave <paramref name="ip"/> more than one name while each was good; see <see cref="Store"/>.</summary>
+    public bool IsShared(IPAddress ip) =>
+        _ipToDomain.TryGetValue(ip, out var entry) && entry.Shared && DateTime.UtcNow < entry.ExpiresAt;
 
     /// <summary>The name the address record for <paramref name="ip"/> has, or null when none is known.</summary>
     public string? LookupDomain(IPAddress ip)
@@ -222,7 +243,7 @@ public class DnsDomainCache
 
     public int Count => _ipToDomain.Count;
 
-    private readonly record struct DomainEntry(string Domain, string[] Names, DateTime ExpiresAt);
+    private readonly record struct DomainEntry(string Domain, string[] Names, DateTime ExpiresAt, bool Shared);
 
     private readonly record struct QueryKey(IPAddress Local, int LocalPort, IPAddress Server, ushort Id);
 

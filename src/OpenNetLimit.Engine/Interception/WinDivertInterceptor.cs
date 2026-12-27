@@ -937,11 +937,14 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         var remotePort = endpoints.RemotePort;
         var protocolStr = ProtocolName(flowKey.Protocol);
         var side = _tunnelAdapters.SideOf(addr.Network.IfIdx);
-        // Before the rule's looked up, so one on a domain covers the packet that says the name.
+        // Before the rule's looked up, so one on a domain covers the packet that says the name. A
+        // lookup that named the address settles it, unless lookups gave it more than one name: many
+        // sites can share an address, and the hello says which one the connection is for.
         if (tcp?.Hello is { } hello && payloadLength > 0 && connection.FlowKey == flowKey)
         {
             string? asked = null;
-            if ((_flowTracker as FlowTracker)?.NamesOf(connection, _dnsCache, remoteAddr) is not null
+            if (((_flowTracker as FlowTracker)?.NamesOf(connection, _dnsCache, remoteAddr) is not null
+                    && !_dnsCache.IsShared(remoteAddr))
                 || hello.Read(segment, payloadData.Span, out asked))
                 tcp.Hello = null;
             if (asked is not null)

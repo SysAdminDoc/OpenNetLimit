@@ -32,7 +32,8 @@ public sealed class TlsHelloTests
     }
 
     /// <summary>What a rule on <c>*.example.com</c> lets through of the app's data, sent in these pieces.</summary>
-    private static List<bool> Sent(byte[] data, int[] cuts, string? lookedUp, out IReadOnlyList<OpenConnection> open)
+    private static List<bool> Sent(byte[] data, int[] cuts, string? lookedUp, out IReadOnlyList<OpenConnection> open,
+        string? thenLookedUp = null)
     {
         var flow = new FlowKey(TransportProtocol.Tcp, Pc, 50123, Server, 443);
         var flows = new FlowTracker();
@@ -45,6 +46,8 @@ public sealed class TlsHelloTests
         interceptor.SendReset = (_, _) => { };
         if (lookedUp is not null)
             interceptor.DnsCache.RecordMapping(Server, lookedUp, TimeSpan.FromMinutes(1));
+        if (thenLookedUp is not null)
+            interceptor.DnsCache.RecordMapping(Server, thenLookedUp, TimeSpan.FromMinutes(1));
 
         var passed = new List<bool>();
         for (int i = 0; i + 1 < cuts.Length; i++)
@@ -76,6 +79,19 @@ public sealed class TlsHelloTests
         Assert.Equal([true, true], Sent(Hello("www.example.org"), [0, end], lookedUp: null, out _));
         // A lookup that was seen has the say, as before.
         Assert.Equal([true, true], Sent(hello, [0, end], lookedUp: "cdn.example.net", out _));
+    }
+
+    [Fact]
+    public void TwoNamesOnOneAddress_TheHelloSaysWhichSiteTheConnectionIsFor()
+    {
+        int end = Hello("www.example.com").Length;
+
+        // The last lookup was for another site on the same address.
+        Assert.Equal([false, false], Sent(Hello("www.example.com"), [0, end], lookedUp: "www.example.com", out var open,
+            thenLookedUp: "shop.example.org"));
+        Assert.Equal("www.example.com", Assert.Single(open).RemoteHost);
+        Assert.Equal([true, true], Sent(Hello("shop.example.org"), [0, Hello("shop.example.org").Length],
+            lookedUp: "shop.example.org", out _, thenLookedUp: "www.example.com"));
     }
 
     [Fact]
