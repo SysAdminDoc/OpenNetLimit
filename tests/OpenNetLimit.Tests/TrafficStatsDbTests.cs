@@ -103,6 +103,35 @@ public class TrafficStatsDbTests : IDisposable
         });
     }
 
+    /// <summary>
+    /// Nettle 1.2.0 (December 2026) fixed totals that shrank once the rows behind them were pruned.
+    /// Here what the monitor writes about once a minute goes into the hour and the day as it's
+    /// written, so taking old hours away leaves every day's total and the kept hours as they were.
+    /// </summary>
+    [Fact]
+    public void HourAndDayTotals_StayTheSame_WhenOlderRowsArePruned()
+    {
+        WithDbAt(new DateTime(2026, 12, 24, 10, 30, 0, DateTimeKind.Utc), (db, _) =>
+        {
+            db.RecordUsage([
+                .. Enumerable.Range(0, 180).Select(m => At($"2026-10-01T{8 + m / 60:00}:{m % 60:00}", "steam")),
+                .. Enumerable.Range(0, 30).Select(m => At($"2026-12-24T10:{m:00}", "steam"))]);
+            List<(string, long, long)> Days() =>
+                [.. db.GetDailyStats("steam", 90).Select(day => (day.Period, day.BytesReceived, day.BytesSent))];
+            List<(string, long, long)> Hours() =>
+                [.. db.GetHourlyStats("steam", 24).Select(hour => (hour.Period, hour.BytesReceived, hour.BytesSent))];
+            var days = Days();
+            var hours = Hours();
+
+            db.PurgeOlderThan(new HistoryRetention { HourlyDays = 30, DailyDays = 90 });
+
+            Assert.Equal(new[] { ("2026-10-01", 180_000L, 18_000L), ("2026-12-24", 30_000L, 3_000L) }, days);
+            Assert.Equal(new[] { ("2026-12-24T10", 30_000L, 3_000L) }, hours);
+            Assert.Equal(days, Days());
+            Assert.Equal(hours, Hours());
+        });
+    }
+
     [Fact]
     public void AYearOfDailyTotals_For200Apps_StaysUnder50MB()
     {

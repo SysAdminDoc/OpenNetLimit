@@ -224,6 +224,28 @@ public sealed class WholePcLimitTests
         Assert.Equal(counts, PcLimitScope.Applies(Down(1000), isUpload: false, IPAddress.Parse(remote), loopback: false));
     }
 
+    /// <summary>
+    /// NetBalancer fixed local IPv6 escaping its limits in December 2026. Here link-local and
+    /// unique local addresses are the local network for rules and the history as well. Past a VPN a
+    /// unique local address is the company's network, but a link-local one never leaves the link.
+    /// </summary>
+    [Theory]
+    [InlineData("fe80::1", TrafficScope.Local)]
+    [InlineData("fe80::1c2d:3e4f:5a6b:7c8d", TrafficScope.Local)]
+    [InlineData("fd12:3456:789a::20", TrafficScope.Internet)]
+    [InlineData("fc00::1", TrafficScope.Internet)]
+    public void LinkLocalAndUniqueLocalIpv6_AreTheLocalNetwork(string remote, TrafficScope pastAVpn)
+    {
+        var address = IPAddress.Parse(remote);
+        var localOnly = new BandwidthRule { ProcessName = "nas", TrafficScope = TrafficScope.Local };
+        var internetOnly = new BandwidthRule { ProcessName = "nas", TrafficScope = TrafficScope.Internet };
+
+        Assert.Equal(TrafficScope.Local, PcLimitScope.ScopeOf(address, loopback: false, pastALink: false));
+        Assert.True(localOnly.MatchesConnection(address, 445, "Tcp"));
+        Assert.False(internetOnly.MatchesConnection(address, 445, "Tcp"));
+        Assert.Equal(pastAVpn, PcLimitScope.ScopeOf(address, loopback: false, pastALink: true));
+    }
+
     [Theory]
     [InlineData("192.168.1.1", true)]
     [InlineData("fe80::1", true)]

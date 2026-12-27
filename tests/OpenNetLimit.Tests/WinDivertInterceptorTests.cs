@@ -1198,6 +1198,38 @@ public class WinDivertInterceptorTests
         return datagram;
     }
 
+    /// <summary>
+    /// NetBalancer fixed a new UDP flow's first packet going past its limits in December 2026.
+    /// Here the first datagram takes what the app's limit lets through at once, so the next waits.
+    /// </summary>
+    [Fact]
+    public void TheFirstDatagramOfANewUdpFlow_IsChargedToTheAppsLimit()
+    {
+        long now = 1_000;
+        var flows = new FlowTracker();
+        var rules = new RuleEngine();
+        var limiter = new ProcessRateLimiter(() => now);
+        var reconciler = new RuleReconciler(rules, limiter, flows);
+        rules.AddRule(new BandwidthRule
+        {
+            ProcessName = "game",
+            Action = RuleAction.Limit,
+            Direction = RuleDirection.Upload,
+            UploadBytesPerSecond = 100_000
+        });
+        using var monitor = NewMonitor();
+        using var interceptor = new WinDivertInterceptor(flows, limiter, rules, monitor,
+            new DriverPreflightTests.FakeDriverService(), new FakeServiceHosts());
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Udp, Pc, 50123, Server, 27015), 4242, "game", null);
+        reconciler.Reconcile();
+
+        // 50 ms of the limit goes at once.
+        Assert.True(interceptor.ProcessNetworkPacket(Ipv4Udp(Pc, 50123, Server, 27015, new byte[5_000]), Network(outbound: true)));
+        Assert.False(interceptor.ProcessNetworkPacket(Ipv4Udp(Pc, 50123, Server, 27015, new byte[1_000]), Network(outbound: true)));
+
+        Assert.Equal(1, interceptor.TotalDelayed);
+    }
+
     [Fact]
     public void BatchConstants_AreWithinWinDivertBatchMax()
     {

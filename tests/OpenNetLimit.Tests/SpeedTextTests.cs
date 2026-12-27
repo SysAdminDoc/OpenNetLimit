@@ -231,6 +231,33 @@ public sealed partial class SpeedTextTests
         finally { ByteFormatting.Numbers = before; }
     }
 
+    /// <summary>
+    /// FluxLimiter 1.4.0 (December 2026) read "1,5 MB" as no limit at all. Here it's one and a
+    /// half, in a speed box, on the command line and as a data cap, or refused, never 0.
+    /// </summary>
+    [Fact]
+    public void OneComma5MB_InSpanish_IsOneAndAHalf_OrRefused()
+    {
+        var before = (ByteFormatting.Numbers, CultureInfo.CurrentCulture);
+        try
+        {
+            ByteFormatting.Numbers = CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("es-ES");
+
+            Assert.True(SpeedText.TryParse("1,5 MB", Bytes, out var speed));
+            Assert.Equal(1_572_864, speed.BytesPerSecond);
+            Assert.Equal(1_572_864L, Cli.BuildAddRuleBody(["--process", "steam", "--download", "1,5 MB"], new StringWriter())!
+                ["downloadBytesPerSecond"]);
+            // The cap's unit list says MB, in thousands as plans bill. A unit typed in the amount is refused.
+            Assert.True(RuleDraft.TryCap("1,5", CapUnit.Megabytes, 0, out var cap));
+            Assert.Equal(1_500_000, cap);
+            Assert.False(RuleDraft.TryCap("1,5 MB", CapUnit.Megabytes, 0, out _));
+        }
+        finally
+        {
+            (ByteFormatting.Numbers, CultureInfo.CurrentCulture) = before;
+        }
+    }
+
     [Fact]
     public void ABox_KeepsTheExactSpeedItShowed()
     {
