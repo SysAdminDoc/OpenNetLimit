@@ -127,15 +127,19 @@ public sealed class LineFollower(
         long pinged = _tickMs() - BetweenQuietPingsMs;
         long looked = _tickMs();
         var moved = monitor.InternetBytesMoved;
+        var data = monitor.InternetDataMoved;
         while (true)
         {
             await _delay(BetweenLooks, ct);
             long now = _tickMs();
             var total = monitor.InternetBytesMoved;
+            var totalData = monitor.InternetDataMoved;
             double seconds = Math.Max(1, now - looked) / 1000.0;
             down.Speed = (total.Received - moved.Received) / seconds;
             up.Speed = (total.Sent - moved.Sent) / seconds;
-            (looked, moved) = (now, total);
+            down.Data = (totalData.Received - data.Received) / seconds;
+            up.Data = (totalData.Sent - data.Sent) / seconds;
+            (looked, moved, data) = (now, total, totalData);
 
             bool busy = down.IsBusy || up.IsBusy;
             if (!holding() || (!busy && now - pinged < BetweenQuietPingsMs))
@@ -196,7 +200,11 @@ public sealed class LineFollower(
         private double _tooFast;
         private long _tooFastAt;
 
+        /// <summary>Bytes on the wire, headers and acknowledgements included, which is what the limit counts.</summary>
         public double Speed { get; set; }
+
+        /// <summary>The data alone. A download's acknowledgements go the other way and carry none.</summary>
+        public double Data { get; set; }
 
         public long Limit => (long)Math.Ceiling(_limit);
 
@@ -205,8 +213,16 @@ public sealed class LineFollower(
         /// <summary>Whether it was lowered as far as it goes, a fifth of what the user set.</summary>
         public bool IsLowest => set > 0 && _limit <= _lowest;
 
-        /// <summary>Whether it's busy with more than the replies to what <paramref name="other"/> moves.</summary>
-        public bool Fills(Direction other) => IsBusy && (Speed >= other.Speed / 10 || Speed >= _limit / 2);
+        /// <summary>
+        /// Whether it's busy with more than the replies to what <paramref name="other"/> moves. The
+        /// data decides, since a fast download's acknowledgements alone can take half an upload
+        /// limit. While the other way has no limit and carries most of the data, that's what fills
+        /// the line, and lowering this one would only starve what it carries.
+        /// </summary>
+        public bool Fills(Direction other) => IsBusy && !(other.IsUnlimited && other.Data > Data)
+            && (Data >= other.Data / 10 || Data >= _limit / 2);
+
+        private bool IsUnlimited => set <= 0;
 
         /// <summary>
         /// Lowers it from the speed it really ran at, which on a download is what the line could

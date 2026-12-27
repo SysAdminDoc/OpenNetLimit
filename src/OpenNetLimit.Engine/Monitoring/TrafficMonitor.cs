@@ -46,6 +46,8 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
     // What the internet line moved since the start.
     private long _internetReceived;
     private long _internetSent;
+    private long _internetDataReceived;
+    private long _internetDataSent;
     // When TakeUsage last ran, and what the line had moved by then. Only used under _usageLock.
     private long _usageTakenTickMs;
     private (long Received, long Sent) _internetAtUsage;
@@ -183,11 +185,18 @@ public class TrafficMonitor : ITrafficMonitor, IDisposable
         info.LastActivityAt = DateTime.UtcNow;
     }
 
-    public void RecordInternetBytes(int byteCount, bool isUpload) =>
+    public void RecordInternetBytes(int byteCount, int dataBytes, bool isUpload)
+    {
         Interlocked.Add(ref isUpload ? ref _internetSent : ref _internetReceived, byteCount);
+        if (dataBytes > 0)
+            Interlocked.Add(ref isUpload ? ref _internetDataSent : ref _internetDataReceived, dataBytes);
+    }
 
     public (long Received, long Sent) InternetBytesMoved =>
         (Interlocked.Read(ref _internetReceived), Interlocked.Read(ref _internetSent));
+
+    public (long Received, long Sent) InternetDataMoved =>
+        (Interlocked.Read(ref _internetDataReceived), Interlocked.Read(ref _internetDataSent));
 
     /// <summary>How fast the internet line ran since the last call. A direction the whole-PC limit holds says nothing about the line.</summary>
     private (long Down, long Up) TakeLineSpeed()

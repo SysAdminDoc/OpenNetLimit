@@ -1081,7 +1081,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             connection.ProcessPath, connection.IdentifiedAt, FlowTracker.IdentifiedAtTickMs(connection), traffic.Scope,
             traffic.Repeated);
         if (traffic.IsInternet)
-            _trafficMonitor.RecordInternetBytes(traffic.WireBytes, isOutbound);
+            _trafficMonitor.RecordInternetBytes(traffic.WireBytes, traffic.Bytes, isOutbound);
     }
 
     /// <summary>An Ethernet frame's header, and the most TCP data one frame carries.</summary>

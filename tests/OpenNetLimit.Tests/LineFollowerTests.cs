@@ -48,7 +48,8 @@ public sealed class LineFollowerTests : IDisposable
             // No more than a second's worth fits in the queue.
             _queued = Math.Min(_queued + sent - arrived, _lineSpeed);
             // An upload counts as it leaves for the queue, and a download once it's through.
-            _monitor.RecordInternetBytes((int)(_upload ? sent : arrived), _upload);
+            int moved = (int)(_upload ? sent : arrived);
+            _monitor.RecordInternetBytes(moved, moved, _upload);
             _nowMs += step;
         }
     }
@@ -119,6 +120,49 @@ public sealed class LineFollowerTests : IDisposable
         // It has to go a little over now and then to find out, but not for long.
         Assert.InRange(late, 0, looks / 10);
         Assert.Equal(Set, InForce);
+    }
+
+    /// <summary>
+    /// A 6 MB/s download on a line it fills, so round trips run late, with a 256 KB/s upload limit.
+    /// The download's acknowledgements go up as 66-byte packets with no data, one for every
+    /// <paramref name="packetsPerAck"/> full packets (1460 bytes of data, 1514 on the wire).
+    /// </summary>
+    [Theory]
+    [InlineData(0, 2, 0)]
+    [InlineData(0, 4, 160_000)]
+    [InlineData(10_000_000, 2, 0)]
+    public async Task ADownloadsAcknowledgements_DontLowerAnUploadLimit(long downloadLimit, int packetsPerAck, int uploadData)
+    {
+        const long upload = 262_144;
+        var set = new WholePcLimit { DownloadBytesPerSecond = downloadLimit, UploadBytesPerSecond = upload, FollowLine = true };
+        _limiter.SetPcLimit(set);
+        long lowestUpload = upload;
+        var follower = new LineFollower(_limiter, _monitor, () => true,
+            _ => Task.FromResult<long?>((long)(_nowMs < 10_000 ? QuietMs : QuietMs + 300)),
+            (wait, ct) =>
+            {
+                double seconds = wait.TotalMilliseconds / 1000;
+                _nowMs += wait.TotalMilliseconds;
+                if (_nowMs > 10_000)
+                {
+                    double packets = 6 * 1024 * 1024 / 1460.0 * seconds;
+                    _monitor.RecordInternetBytes((int)(packets * 1514), (int)(packets * 1460), isUpload: false);
+                    _monitor.RecordInternetBytes((int)(packets / packetsPerAck * 66 + uploadData * seconds * 1514 / 1460),
+                        (int)(uploadData * seconds), isUpload: true);
+                }
+                lowestUpload = Math.Min(lowestUpload, _limiter.PcLimit!.UploadBytesPerSecond);
+                if (_nowMs >= 40_000)
+                    _end.Cancel();
+                return ct.IsCancellationRequested ? Task.FromCanceled(ct) : Task.CompletedTask;
+            },
+            () => (long)_nowMs);
+
+        await follower.RunAsync(set, _end.Token);
+
+        Assert.Equal(upload, lowestUpload);
+        // A download that has its own limit is the one lowered.
+        if (downloadLimit > 0)
+            Assert.True(_limiter.PcLimit!.DownloadBytesPerSecond < downloadLimit);
     }
 
     [Fact]

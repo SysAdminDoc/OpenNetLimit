@@ -1128,7 +1128,7 @@ public sealed class PcLimitTextTests
         using var monitor = new TrafficMonitor(TimeSpan.FromSeconds(1), limiter, sampleOnTimer: false, tickMs: () => tick);
         TrafficUsageDelta Interval(int megabytes, long ms = 10_000)
         {
-            monitor.RecordInternetBytes(megabytes * 1024 * 1024, isUpload: false);
+            monitor.RecordInternetBytes(megabytes * 1024 * 1024, megabytes * 1024 * 1024, isUpload: false);
             tick += ms;
             return monitor.TakeUsage();
         }

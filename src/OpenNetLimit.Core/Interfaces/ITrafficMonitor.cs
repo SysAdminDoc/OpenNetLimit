@@ -27,12 +27,16 @@ public interface ITrafficMonitor
 
     /// <summary>
     /// Counts bytes that crossed the internet line, headers and all, whichever program they belong
-    /// to, for the highest speed seen.
+    /// to, for the highest speed seen. <paramref name="dataBytes"/> is the data among them, none
+    /// for a bare acknowledgement.
     /// </summary>
-    void RecordInternetBytes(int byteCount, bool isUpload) { }
+    void RecordInternetBytes(int byteCount, int dataBytes, bool isUpload) { }
 
     /// <summary>All <see cref="RecordInternetBytes"/> counted since the service started.</summary>
     (long Received, long Sent) InternetBytesMoved => default;
+
+    /// <summary>The data among <see cref="InternetBytesMoved"/>, without headers or bare acknowledgements.</summary>
+    (long Received, long Sent) InternetDataMoved => default;
 
     ProcessTrafficInfo? GetProcessInfo(uint processId);
     IReadOnlyList<ProcessTrafficInfo> GetAllProcesses();
