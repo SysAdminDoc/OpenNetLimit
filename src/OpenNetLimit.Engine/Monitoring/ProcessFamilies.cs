@@ -214,6 +214,10 @@ public sealed class ProcessFamilies : IProcessFamilies, IDisposable
     /// Links each process to the one that had its parent's ID when it started, running or not. That
     /// one stays unknown when it exited before it was seen and no event told of it. The event can
     /// come after a look has found what it started, so one still on its own is tried at every look.
+    /// One known only from its event was never held, so nothing marked when it ended. Once a look
+    /// finds its ID with another process, it ended before that one started: whatever starts later
+    /// with the ID as its parent's was started by the other, even when that one is gone by then and
+    /// its own event is late or lost.
     /// </summary>
     private void FindStarters(Dictionary<uint, Member> running)
     {
@@ -230,6 +234,8 @@ public sealed class ProcessFamilies : IProcessFamilies, IDisposable
         foreach (var member in gone.Concat(running.Values).OrderBy(member => member.Process.StartedAt))
         {
             var process = member.Process;
+            if (member.LastStarted == long.MaxValue && running.TryGetValue(process.ProcessId, out var next) && !next.IsAt(process))
+                member.LastStarted = next.Process.StartedAt - 1;
             if (member.StartedBy is null && process.ParentId != process.ProcessId
                 && latest.TryGetValue(process.ParentId, out var starter) && process.StartedAt <= starter.LastStarted)
                 member.StartedBy = starter;

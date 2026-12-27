@@ -224,6 +224,27 @@ public sealed class ProcessFamiliesTests : IDisposable
     }
 
     [Fact]
+    public void AStarterKnownOnlyFromItsEvent_PassesNothingOnThroughItsIdOnceAnotherProgramHasIt()
+    {
+        _session = new(EtwSessionStartResult.Ok());
+        Start(10, "launcher", by: 1);
+        _rules.AddRule(new BandwidthRule { ProcessName = "launcher", DownloadBytesPerSecond = Limit, IncludeChildren = true });
+
+        // A stub the launcher starts is gone before any look, and its ID goes to a program that has
+        // nothing to do with it, which a look sees.
+        _session.Emit(EtwProcessWatcher.EventIdProcessStart, StartEvent(new RunningProcess(11, 10, _started += 10_000, "stub"), 4), 4);
+        Start(11, "chat", by: 1);
+        _families.Refresh();
+        // That program starts another and exits before the next look, and its own event never comes.
+        Start(12, "tool", by: 11);
+        Exit(11);
+        _families.Refresh();
+
+        Assert.Null(HeadOf(12));
+        Assert.False(_limiter.HasLimit(12));
+    }
+
+    [Fact]
     public void ARuleOfItsOwn_AndWindowsDesktop_EndTheFamily()
     {
         Start(10, "launcher", by: 1);
