@@ -142,6 +142,27 @@ public sealed class CliEngineControlTests
         Assert.StartsWith("Note: 'Home WiFi' counts as metered because you set it.", _error.ToString());
     }
 
+    [Fact]
+    public void MeteredAdd_WithoutAName_TakesTheNetworkInUse_AndAsksWhichWhenThereAreSeveral()
+    {
+        const string withVpn = """{"network":{"metered":false,"networkNames":["Home WiFi","Work VPN"],"inUseNames":["Home WiFi"]}}""";
+        const string twoInUse = """{"network":{"metered":false,"networkNames":["Home WiFi","Work VPN"],"inUseNames":["Home WiFi","Work VPN"]}}""";
+
+        var added = Cli.MeteredNamesFromStatus(withVpn, add: true, _error);
+        var removed = Cli.MeteredNamesFromStatus(withVpn, add: false, _error);
+        // An older service names no network in use: the connected one, as before.
+        var fromOlder = Cli.MeteredNamesFromStatus("""{"network":{"metered":false,"networkNames":["Home WiFi"]}}""", add: true, _error);
+        Assert.Empty(_error.ToString());
+        var ambiguous = Cli.MeteredNamesFromStatus(twoInUse, add: true, _error);
+
+        Assert.Equal(new[] { "Home WiFi" }, added);
+        Assert.Equal(new[] { "Home WiFi", "Work VPN" }, removed);
+        Assert.Equal(new[] { "Home WiFi" }, fromOlder);
+        Assert.Null(ambiguous);
+        Assert.Contains("'Home WiFi', 'Work VPN'", _error.ToString());
+        Assert.Contains("onl metered add \"Home WiFi\"", _error.ToString());
+    }
+
     [Theory]
     [InlineData("""{"running":true,"driverBlockWarnedAt":null}""")]
     [InlineData("""{"running":false,"driverBlockWarnedAt":"2026-12-20T08:00:00Z"}""")]

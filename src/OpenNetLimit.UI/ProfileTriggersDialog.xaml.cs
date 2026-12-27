@@ -24,9 +24,9 @@ public partial class ProfileTriggersDialog : Window
         _profiles = profiles;
         _network = network;
         AutomaticCheck.IsChecked = automatic;
-        AddNetworkButton.IsEnabled = network is { NetworkNames.Length: > 0 };
-        AddNetworkButton.ToolTip = network is { NetworkNames.Length: > 0 }
-            ? LocalizationManager.JoinList(network.NetworkNames)
+        AddNetworkButton.IsEnabled = NetworkPicker.Choices(network).Length > 0;
+        AddNetworkButton.ToolTip = AddNetworkButton.IsEnabled
+            ? LocalizationManager.JoinList(NetworkPicker.Choices(network))
             : LocalizationManager.Text("RuleEditor_AddNetworkDisabledHint");
         foreach (var profile in profiles)
         {
@@ -70,12 +70,8 @@ public partial class ProfileTriggersDialog : Window
         ProgramsBox.ClearValue(BorderBrushProperty);
     }
 
-    /// <summary>Adds the networks the PC is on, as the service last read them, to the list.</summary>
-    private void OnAddNetwork(object sender, RoutedEventArgs e)
-    {
-        if (_network is not null)
-            NetworksBox.Text = RuleDraft.AddNetworks(NetworksBox.Text, _network.NetworkNames);
-    }
+    /// <summary>Adds the network the PC's traffic goes out on, as the service last read it, to the list.</summary>
+    private void OnAddNetwork(object sender, RoutedEventArgs e) => NetworkPicker.Add(AddNetworkButton, _network, NetworksBox);
 
     private void OnSave(object sender, RoutedEventArgs e)
     {

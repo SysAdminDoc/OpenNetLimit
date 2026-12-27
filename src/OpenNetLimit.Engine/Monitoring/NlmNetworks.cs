@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Net;
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using OpenNetLimit.Core.Models;
@@ -26,10 +28,12 @@ internal static class NlmNetworks
         var manager = (INetworkListManager)new NetworkListManagerClass();
         try
         {
+            var connected = Connected(manager, AdaptersWithADefaultRoute());
             return new NetworkState
             {
                 Metered = CostOrNone(manager) is { } cost && IsMetered(cost),
-                NetworkNames = ConnectedNames(manager)
+                NetworkNames = [.. connected.Select(network => network.Name).Distinct(StringComparer.Ordinal)],
+                InUseNames = InUse(connected)
             };
         }
         finally
@@ -58,9 +62,54 @@ internal static class NlmNetworks
         return cost;
     }
 
-    private static string[] ConnectedNames(INetworkListManager manager)
+    /// <summary>A connected network: its name, whether Windows found the internet on it, and whether one of its adapters has the default route.</summary>
+    internal readonly record struct ConnectedNetwork(string Name, bool Internet, bool DefaultRoute);
+
+    /// <summary>
+    /// The networks traffic goes out on: the ones with the default route, and only the
+    /// internet-connected ones of those when several have it. With no default route anywhere, the
+    /// same from every connected network, so there's still one to add on a network with no way out.
+    /// A VPN that routes only its own addresses, a Hyper-V switch and a second adapter without a
+    /// gateway are left out.
+    /// </summary>
+    internal static string[] InUse(IReadOnlyList<ConnectedNetwork> networks)
     {
-        var names = new List<string>();
+        var chosen = networks.Where(network => network.DefaultRoute).ToList();
+        if (chosen.Count == 0)
+            chosen = [.. networks];
+        if (chosen.Count > 1 && chosen.Any(network => network.Internet))
+            chosen = [.. chosen.Where(network => network.Internet)];
+        return [.. chosen.Select(network => network.Name).Distinct(StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    /// The adapters with a gateway, which is what a default route gives them. A gateway of
+    /// 0.0.0.0 or :: is none.
+    /// </summary>
+    private static HashSet<Guid> AdaptersWithADefaultRoute()
+    {
+        var routed = new HashSet<Guid>();
+        try
+        {
+            foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (adapter.OperationalStatus == OperationalStatus.Up && Guid.TryParse(adapter.Id, out var id)
+                    && adapter.GetIPProperties().GatewayAddresses.Any(gateway =>
+                        !gateway.Address.Equals(IPAddress.Any) && !gateway.Address.Equals(IPAddress.IPv6Any)))
+                    routed.Add(id);
+            }
+        }
+        catch (NetworkInformationException ex)
+        {
+            // Then the internet-connected networks are the ones in use.
+            Trace.TraceWarning($"The PC's routes couldn't be read, so the network in use is the one with the internet: {ex.Message}");
+        }
+        return routed;
+    }
+
+    private static List<ConnectedNetwork> Connected(INetworkListManager manager, HashSet<Guid> routed)
+    {
+        var connected = new List<ConnectedNetwork>();
         var networks = manager.GetNetworks(EnumConnected);
         try
         {
@@ -74,7 +123,7 @@ internal static class NlmNetworks
                 {
                     var name = network.GetName();
                     if (!string.IsNullOrWhiteSpace(name))
-                        names.Add(name.Trim());
+                        connected.Add(new ConnectedNetwork(name.Trim(), network.GetIsConnectedToInternet(), IsOnAny(network, routed)));
                 }
                 finally
                 {
@@ -86,7 +135,38 @@ internal static class NlmNetworks
         {
             Marshal.ReleaseComObject(networks);
         }
-        return [.. names.Distinct(StringComparer.Ordinal)];
+        return connected;
+    }
+
+    /// <summary>Whether one of the network's connections goes through one of <paramref name="adapters"/>.</summary>
+    private static bool IsOnAny(INetwork network, HashSet<Guid> adapters)
+    {
+        if (adapters.Count == 0)
+            return false;
+        var connections = network.GetNetworkConnections();
+        try
+        {
+            while (true)
+            {
+                uint fetched = 0;
+                Marshal.ThrowExceptionForHR(connections.Next(1, out var connection, ref fetched));
+                if (fetched == 0 || connection is null)
+                    return false;
+                try
+                {
+                    if (adapters.Contains(connection.GetAdapterId()))
+                        return true;
+                }
+                finally
+                {
+                    Marshal.ReleaseComObject(connection);
+                }
+            }
+        }
+        finally
+        {
+            Marshal.ReleaseComObject(connections);
+        }
     }
 
     /// <summary>
@@ -238,6 +318,57 @@ internal static class NlmNetworks
     {
         [return: MarshalAs(UnmanagedType.BStr)]
         string GetName();
+
+        void SetName([MarshalAs(UnmanagedType.BStr)] string name);
+
+        [return: MarshalAs(UnmanagedType.BStr)]
+        string GetDescription();
+
+        void SetDescription([MarshalAs(UnmanagedType.BStr)] string description);
+
+        Guid GetNetworkId();
+
+        int GetDomainType();
+
+        IEnumNetworkConnections GetNetworkConnections();
+
+        void GetTimeCreatedAndConnected(out uint createdLow, out uint createdHigh, out uint connectedLow, out uint connectedHigh);
+
+        /// <summary>The <c>IsConnectedToInternet</c> property.</summary>
+        [return: MarshalAs(UnmanagedType.VariantBool)]
+        bool GetIsConnectedToInternet();
+    }
+
+    [ComImport]
+    [Guid("DCB00006-570F-4A9B-8D69-199FDBA5723B")]
+    [InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    private interface IEnumNetworkConnections
+    {
+        [PreserveSig]
+        int GetNewEnum(out IntPtr enumVariant);
+
+        [PreserveSig]
+        int Next(uint count, [MarshalAs(UnmanagedType.Interface)] out INetworkConnection? connection, ref uint fetched);
+    }
+
+    [ComImport]
+    [Guid("DCB00005-570F-4A9B-8D69-199FDBA5723B")]
+    [InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    private interface INetworkConnection
+    {
+        INetwork GetNetwork();
+
+        [return: MarshalAs(UnmanagedType.VariantBool)]
+        bool GetIsConnectedToInternet();
+
+        [return: MarshalAs(UnmanagedType.VariantBool)]
+        bool GetIsConnected();
+
+        int GetConnectivity();
+
+        Guid GetConnectionId();
+
+        Guid GetAdapterId();
     }
 
     [ComImport]

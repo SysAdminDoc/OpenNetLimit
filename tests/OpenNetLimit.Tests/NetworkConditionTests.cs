@@ -341,5 +341,26 @@ public sealed class NetworkConditionTests
 
         Assert.NotNull(network);
         Assert.All(network.NetworkNames, name => Assert.False(string.IsNullOrWhiteSpace(name)));
+        Assert.All(network.InUseNames ?? [], name => Assert.Contains(name, network.NetworkNames));
+        Assert.Equal(network.NetworkNames.Length > 0, network.InUse().Length > 0);
+    }
+
+    [Fact]
+    public void TheNetworkInUse_IsTheOneWithTheDefaultRoute_NotAVpnOrASwitchBesideIt()
+    {
+        var wifi = new NlmNetworks.ConnectedNetwork("Home WiFi", Internet: true, DefaultRoute: true);
+        var vpn = new NlmNetworks.ConnectedNetwork("Work VPN", Internet: false, DefaultRoute: false);
+        var hyperV = new NlmNetworks.ConnectedNetwork("Unidentified network", Internet: false, DefaultRoute: false);
+        var fullTunnel = new NlmNetworks.ConnectedNetwork("Work VPN", Internet: true, DefaultRoute: true);
+        var lanNoInternet = new NlmNetworks.ConnectedNetwork("Lab", Internet: false, DefaultRoute: true);
+
+        Assert.Equal(["Home WiFi"], NlmNetworks.InUse([vpn, wifi, hyperV]));
+        // Two with the default route: the one with the internet.
+        Assert.Equal(["Home WiFi"], NlmNetworks.InUse([lanNoInternet, wifi]));
+        // A VPN that takes all traffic has both, so the user picks.
+        Assert.Equal(["Work VPN", "Home WiFi"], NlmNetworks.InUse([fullTunnel, wifi, hyperV]));
+        // No default route anywhere: still something to add.
+        Assert.Equal(["Work VPN"], NlmNetworks.InUse([vpn]));
+        Assert.Empty(NlmNetworks.InUse([]));
     }
 }

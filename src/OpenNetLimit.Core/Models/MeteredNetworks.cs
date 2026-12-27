@@ -23,7 +23,7 @@ public sealed class MeteredNetworks
     /// </summary>
     public NetworkState? ApplyTo(NetworkState? network) =>
         network is not null && Names.Find(network.IsOn) is { } name
-            ? new NetworkState { Metered = true, MeteredByUser = name, NetworkNames = network.NetworkNames }
+            ? new NetworkState { Metered = true, MeteredByUser = name, NetworkNames = network.NetworkNames, InUseNames = network.InUseNames }
             : network;
 
     /// <summary>Reads the whole list, which takes the place of the one before.</summary>

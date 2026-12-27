@@ -119,9 +119,9 @@ public partial class SettingsDialog : Window
             _editedMetered = meteredNetworks;
         _network = diagnostics?.Network;
         MeteredNetworksBox.IsEnabled = _editedMetered is not null;
-        AddMeteredButton.IsEnabled = _editedMetered is not null && _network is { NetworkNames.Length: > 0 };
+        AddMeteredButton.IsEnabled = _editedMetered is not null && NetworkPicker.Choices(_network).Length > 0;
         AddMeteredButton.ToolTip = AddMeteredButton.IsEnabled
-            ? LocalizationManager.JoinList(_network!.NetworkNames)
+            ? LocalizationManager.JoinList(NetworkPicker.Choices(_network))
             : LocalizationManager.Text(_editedMetered is null ? "Settings_AutoPauseReadOnly" : "RuleEditor_AddNetworkDisabledHint");
         if (_editedMetered is null)
             MeteredHintText.Text = LocalizationManager.Text("Settings_AutoPauseReadOnly");
@@ -165,12 +165,8 @@ public partial class SettingsDialog : Window
         Close();
     }
 
-    /// <summary>Adds the networks the PC is on, as the service last read them, to the list.</summary>
-    private void OnAddMetered(object sender, RoutedEventArgs e)
-    {
-        if (_network is not null)
-            MeteredNetworksBox.Text = RuleDraft.AddNetworks(MeteredNetworksBox.Text, _network.NetworkNames);
-    }
+    /// <summary>Adds the network the PC's traffic goes out on, as the service last read it, to the list.</summary>
+    private void OnAddMetered(object sender, RoutedEventArgs e) => NetworkPicker.Add(AddMeteredButton, _network, MeteredNetworksBox);
 
     internal MeteredNetworks? PickedMeteredNetworks()
     {

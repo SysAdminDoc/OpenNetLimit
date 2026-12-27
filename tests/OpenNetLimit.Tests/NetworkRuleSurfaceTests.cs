@@ -158,7 +158,7 @@ public sealed class NetworkRuleSurfaceTests
     [Fact]
     public void TheDiagnosticsBundle_LeavesOutNetworkNamesButKeepsWhetherItsMetered()
     {
-        var status = """{"running":true,"network":{"metered":true,"networkNames":["Smith Family WiFi","Network 2"]}}""";
+        var status = """{"running":true,"network":{"metered":true,"networkNames":["Smith Family WiFi","Network 2"],"inUseNames":["Smith Family WiFi"]}}""";
         var rules = """[{"processName":"steam","meteredOnly":true,"networkNames":["Smith Family WiFi"]}]""";
 
         var redactedStatus = DiagnoseBundle.RedactJson(status, includeApps: false);

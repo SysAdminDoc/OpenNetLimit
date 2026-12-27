@@ -49,9 +49,9 @@ public partial class RuleEditorDialog : Window
         UploadUnitText.Text = unitLabel;
         ThrottleUnitText.Text = unitLabel;
         // Nothing to add until the service has said which networks the PC is on.
-        AddNetworkButton.IsEnabled = currentNetwork is { NetworkNames.Length: > 0 };
-        AddNetworkButton.ToolTip = currentNetwork is { NetworkNames.Length: > 0 }
-            ? LocalizationManager.JoinList(currentNetwork.NetworkNames)
+        AddNetworkButton.IsEnabled = NetworkPicker.Choices(currentNetwork).Length > 0;
+        AddNetworkButton.ToolTip = AddNetworkButton.IsEnabled
+            ? LocalizationManager.JoinList(NetworkPicker.Choices(currentNetwork))
             : LocalizationManager.Text("RuleEditor_AddNetworkDisabledHint");
         if (!countriesWork)
             CountryHintText.Text = LocalizationManager.JoinSentences([LocalizationManager.Text("RuleEditor_CountryHint"), LocalizationManager.Text("RuleEditor_CountryOff")]);
@@ -475,12 +475,8 @@ public partial class RuleEditorDialog : Window
         ShowSpeedsInOtherUnit();
     }
 
-    /// <summary>Adds the networks the PC is on, as the service last read them, to the list.</summary>
-    private void OnAddNetwork(object sender, RoutedEventArgs e)
-    {
-        if (_currentNetwork is not null)
-            NetworksBox.Text = RuleDraft.AddNetworks(NetworksBox.Text, _currentNetwork.NetworkNames);
-    }
+    /// <summary>Adds the network the PC's traffic goes out on, as the service last read it, to the list.</summary>
+    private void OnAddNetwork(object sender, RoutedEventArgs e) => NetworkPicker.Add(AddNetworkButton, _currentNetwork, NetworksBox);
 
     private void OnBrowse(object sender, RoutedEventArgs e)
     {

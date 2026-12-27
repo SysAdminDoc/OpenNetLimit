@@ -31,6 +31,21 @@ public sealed class NetworkState : IEquatable<NetworkState>
 
     private readonly string[] _networkNames = [];
 
+    /// <summary>
+    /// The connected networks the PC's traffic goes out on: those whose adapter has the default
+    /// route, and only the internet-connected ones of those when several have it. A VPN, a Hyper-V
+    /// switch or a second adapter is on <see cref="NetworkNames"/> but not here. Null from a service
+    /// that doesn't say (1.3.1 and older).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? InUseNames { get; init; }
+
+    /// <summary>
+    /// What "add the network I'm on" takes: <see cref="InUseNames"/>, or every connected network
+    /// from a service that doesn't say which one is in use.
+    /// </summary>
+    public string[] InUse() => InUseNames is { Length: > 0 } inUse ? inUse : NetworkNames;
+
     /// <summary>Whether one of the connected networks has the name, whatever its case and outer spaces.</summary>
     public bool IsOn(string? name)
     {
@@ -47,8 +62,11 @@ public sealed class NetworkState : IEquatable<NetworkState>
 
     public bool Equals(NetworkState? other) =>
         other is not null && Metered == other.Metered && MeteredByUser == other.MeteredByUser
-        && NetworkNames.Length == other.NetworkNames.Length
-        && NetworkNames.Order(StringComparer.Ordinal).SequenceEqual(other.NetworkNames.Order(StringComparer.Ordinal), StringComparer.Ordinal);
+        && SameNames(NetworkNames, other.NetworkNames) && SameNames(InUseNames ?? [], other.InUseNames ?? []);
+
+    private static bool SameNames(string[] one, string[] other) =>
+        one.Length == other.Length
+        && one.Order(StringComparer.Ordinal).SequenceEqual(other.Order(StringComparer.Ordinal), StringComparer.Ordinal);
 
     public override bool Equals(object? obj) => Equals(obj as NetworkState);
 
@@ -58,6 +76,8 @@ public sealed class NetworkState : IEquatable<NetworkState>
         hash.Add(Metered);
         hash.Add(MeteredByUser);
         foreach (var name in NetworkNames.Order(StringComparer.Ordinal))
+            hash.Add(name);
+        foreach (var name in (InUseNames ?? []).Order(StringComparer.Ordinal))
             hash.Add(name);
         return hash.ToHashCode();
     }

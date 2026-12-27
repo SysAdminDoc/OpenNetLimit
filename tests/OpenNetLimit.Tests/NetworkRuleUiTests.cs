@@ -305,6 +305,28 @@ public sealed class NetworkRuleUiTests
     });
 
     [Fact]
+    public void TheEditorWindow_AddsTheNetworkInUse_AndListsThemWhenThereAreSeveral() => WpfApp.Run(() =>
+    {
+        var withVpn = new NetworkState { NetworkNames = ["Home WiFi", "Work VPN"], InUseNames = ["Home WiFi"] };
+        var editor = new RuleEditorDialog(null, _ => Task.FromResult<string?>(null), withVpn);
+        Click(editor.AddNetworkButton);
+        var addedOne = editor.NetworksBox.Text;
+
+        var twoInUse = new NetworkState { NetworkNames = ["Home WiFi", "Work VPN"], InUseNames = ["Home WiFi", "Work_VPN"] };
+        var other = new RuleEditorDialog(null, _ => Task.FromResult<string?>(null), twoInUse);
+        var menu = NetworkPicker.Add(other.AddNetworkButton, twoInUse, other.NetworksBox);
+        var addedBeforePicking = other.NetworksBox.Text;
+        var items = menu!.Items.OfType<System.Windows.Controls.MenuItem>().ToList();
+        items[1].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent, items[1]));
+        menu.IsOpen = false;
+
+        Assert.Equal("Home WiFi", addedOne);
+        Assert.Equal(string.Empty, addedBeforePicking);
+        Assert.Equal(new[] { "Home WiFi", "Work_VPN" }, items.Select(item => ((System.Windows.Controls.TextBlock)item.Header).Text));
+        Assert.Equal("Work_VPN", other.NetworksBox.Text);
+    });
+
+    [Fact]
     public void TheEditorWindow_BeforeTheNetworkIsKnown_HasNoNetworkToAdd() => WpfApp.Run(() =>
     {
         var editor = new RuleEditorDialog(null, _ => Task.FromResult<string?>(null), currentNetwork: null);

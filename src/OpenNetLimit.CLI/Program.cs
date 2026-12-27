@@ -577,12 +577,9 @@ public static class Program
                 PrintFormatted(status);
                 return 1;
             }
-            names = NetworkIn(status)?.NetworkNames ?? [];
-            if (names.Count == 0)
-            {
-                Console.Error.WriteLine("Error: the PC isn't on a network the service can name. Give the name Windows shows, like `onl metered add \"My phone\"`.");
+            if (MeteredNamesFromStatus(status, add: verb == "add", Console.Error) is not { } fromStatus)
                 return 1;
-            }
+            names = fromStatus;
         }
 
         var (ok, body) = await SendWithPipeFallbackAsync(HttpMethod.Get, path, null);
@@ -592,6 +589,29 @@ public static class Program
             return 1;
         }
         return await PutJson(path, new { names = ChangeMeteredNames(MeteredNetworks.Parse(body), names, add: verb == "add").Names });
+    }
+
+    /// <summary>
+    /// What <c>metered add</c> or <c>remove</c> without a name takes. Add takes the network the PC's
+    /// traffic goes out on, not a VPN or a virtual switch beside it, and lists them when several
+    /// are, since only the user knows which one costs money. Remove takes every connected network,
+    /// so it undoes any of them. Null, with why on <paramref name="error"/>, when there's none to take.
+    /// </summary>
+    internal static IReadOnlyList<string>? MeteredNamesFromStatus(string statusJson, bool add, TextWriter error)
+    {
+        var network = NetworkIn(statusJson);
+        string[] names = (add ? network?.InUse() : network?.NetworkNames) ?? [];
+        if (names.Length == 0)
+        {
+            error.WriteLine("Error: the PC isn't on a network the service can name. Give the name Windows shows, like `onl metered add \"My phone\"`.");
+            return null;
+        }
+        if (add && names.Length > 1)
+        {
+            error.WriteLine($"Error: the PC's traffic goes out on more than one network: {string.Join(", ", names.Select(name => $"'{name}'"))}. Say which one, like `onl metered add \"{names[0]}\"`.");
+            return null;
+        }
+        return names;
     }
 
     /// <summary>The list with <paramref name="names"/> on it, or off it.</summary>
@@ -1619,8 +1639,9 @@ public static class Program
               auto-pause [on|off|add|remove|set|clear]
                                               Manage the anti-cheat auto-pause process watchlist
               metered                         List the networks you set as metered
-              metered add [<name>]            Treat a network as metered whatever Windows says,
-              metered remove [<name>]         or stop. Without a name it's the connected one
+              metered add [<name>]            Treat a network as metered whatever Windows says.
+                                              Without a name it's the one the traffic goes out on
+              metered remove [<name>]         Stop. Without a name it's every connected one
 
               profile list                    List rule profiles and the active profile
               profile add <name>              Create a named rule profile
