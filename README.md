@@ -221,7 +221,7 @@ dotnet test OpenNetLimit.sln -c Release
 ./scripts/build-release.ps1
 ```
 
-`build-release.ps1` also builds the installer, which needs [Inno Setup](https://jrsoftware.org/isinfo.php) 7.1.1 or newer. Pass `-SkipSetup` to build only the ZIP. Everything lands in `artifacts`, which is emptied first. To build somewhere else, pass a new folder with `-OutputDir`. For a release, `-Publish -NotesFile <notes.md>` puts the build on GitHub as `v<version>`: it refuses unless that tag is on origin and points at HEAD, attaches the setup, the ZIP and both `.sha256` files to a draft, checks them there, and only then publishes it. It needs `gh`, signed in.
+`build-release.ps1` also builds the installer, which needs [Inno Setup](https://jrsoftware.org/isinfo.php) 7.1.1 or newer. Pass `-SkipSetup` to build only the ZIP. Everything lands in `artifacts`, which is emptied first. To build somewhere else, pass a new folder with `-OutputDir`. For a release, `-Publish -NotesFile <notes.md>` puts the build on GitHub as `v<version>`: it refuses unless that tag is on origin and points at HEAD, attaches the setup, the ZIP and both `.sha256` files to a draft, checks them there, and only then publishes it. It needs `gh`, signed in. After that, `./scripts/winget-manifest.ps1` writes the release's winget manifests to `artifacts\winget`, with the setup's address and SHA-256 read from GitHub, ready for `winget validate --manifest <folder>`.
 
 The `packages.lock.json` files hold the version and hash of every package. After you change a package version, run `dotnet restore` and commit the lock files it updated.
 
