@@ -18,6 +18,9 @@ public enum DiagnoseWarningKind
     ServiceEvents,
     DriverBlockEvents,
 
+    /// <summary><c>CiTool.exe -lp -json</c> couldn't say which mode the Windows Driver Policy is in.</summary>
+    DriverPolicy,
+
     /// <summary>The service didn't answer the pipe command in <see cref="DiagnoseWarning.Subject"/>.</summary>
     NoAnswer,
 

@@ -383,6 +383,7 @@ public sealed class DiagnoseBundleTests : IDisposable
                 DriverBlockEventsTests.SignatureEvent())),
             WindowsBuild = _ => Task.FromResult("26100.2605 (24H2, Professional)"),
             MemoryIntegrity = _ => Task.FromResult("on"),
+            DriverPolicy = _ => Task.FromResult("evaluation mode"),
             Antivirus = _ => Task.FromResult("Windows Defender, Contoso Antivirus"),
             LastSelfTestFile = selfTest
         };
@@ -395,6 +396,8 @@ public sealed class DiagnoseBundleTests : IDisposable
         var environment = Read(zip, "environment.txt");
         Assert.Contains("Windows build: 26100.2605 (24H2, Professional)", environment);
         Assert.Contains("Memory Integrity: on", environment);
+        Assert.Contains("Windows Driver Policy: evaluation mode", environment);
+        Assert.Equal("evaluation mode", result.DriverPolicy);
         Assert.Contains("Antivirus: Windows Defender, Contoso Antivirus", environment);
         Assert.Contains("KERNEL_DRIVER", environment);
         Assert.Contains("SERVICE_START_NAME : LocalSystem", environment);
@@ -503,6 +506,7 @@ public sealed class DiagnoseBundleTests : IDisposable
             DriverBlocks = _ => throw new InvalidOperationException("Access is denied"),
             WindowsBuild = Fails,
             MemoryIntegrity = Fails,
+            DriverPolicy = Fails,
             Antivirus = Fails,
             LastSelfTestFile = selfTest
         };
@@ -519,7 +523,7 @@ public sealed class DiagnoseBundleTests : IDisposable
         using var zip = ZipFile.OpenRead(zipPath);
         Assert.NotNull(zip.GetEntry("environment.txt"));
         Assert.NotNull(zip.GetEntry("manifest.json"));
-        foreach (var part in new[] { "service's entries in the event log", "Code Integrity event log", "sc qc WinDivert", "sc qc OpenNetLimit", "driver files", "Windows build", "Memory Integrity", "antivirus", "last self test" })
+        foreach (var part in new[] { "service's entries in the event log", "Code Integrity event log", "sc qc WinDivert", "sc qc OpenNetLimit", "driver files", "Windows build", "Memory Integrity", "Windows Driver Policy", "antivirus", "last self test" })
             Assert.Contains(result.Warnings, w => w.Text.Contains(part, StringComparison.OrdinalIgnoreCase));
         using var manifest = JsonDocument.Parse(Read(zip, "manifest.json"));
         Assert.Equal(result.Warnings.Count, manifest.RootElement.GetProperty("warnings").GetArrayLength());
@@ -704,6 +708,7 @@ public sealed class DiagnoseBundleTests : IDisposable
         DriverBlocks = _ => Task.FromResult<IReadOnlyList<DriverBlockEvent>>([]),
         WindowsBuild = _ => Task.FromResult("26100.1"),
         MemoryIntegrity = _ => Task.FromResult("off"),
+        DriverPolicy = _ => Task.FromResult("not active on this PC"),
         Antivirus = _ => Task.FromResult("Windows Defender"),
         Accounts = _ => Task.FromResult<IReadOnlyList<LocalAccount>>([]),
         LastSelfTestFile = Path.Combine(Path.GetTempPath(), $"onl-no-selftest-{Guid.NewGuid():N}.txt")

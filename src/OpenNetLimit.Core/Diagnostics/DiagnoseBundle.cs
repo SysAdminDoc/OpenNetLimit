@@ -124,6 +124,7 @@ public static partial class DiagnoseBundle
         // Read side by side, since most of these wait on a program of Windows' own.
         var build = ReadPartAsync(() => sources.WindowsBuild(ct), ct);
         var memoryIntegrity = ReadPartAsync(() => sources.MemoryIntegrity(ct), ct);
+        var driverPolicy = ReadPartAsync(() => sources.DriverPolicy(ct), ct);
         var antivirus = ReadPartAsync(() => sources.Antivirus(ct), ct);
         var shapers = ReadPartAsync(async () => TrafficShapers.In(await sources.RunningServices(ct)), ct);
         var events = ReadPartAsync(() => sources.ServiceEvents(ct), ct);
@@ -141,6 +142,8 @@ public static partial class DiagnoseBundle
         envBuilder.AppendLine($"OS: {RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})");
         envBuilder.AppendLine($"Windows build: {Show(await build, DiagnoseWarningKind.WindowsBuild, "Could not read the Windows build", warnings)}");
         envBuilder.AppendLine($"Memory Integrity: {Show(await memoryIntegrity, DiagnoseWarningKind.MemoryIntegrity, "Could not read the Memory Integrity setting", warnings)}");
+        var driverPolicyPart = await driverPolicy;
+        envBuilder.AppendLine($"Windows Driver Policy: {Show(driverPolicyPart, DiagnoseWarningKind.DriverPolicy, "Could not read the Windows Driver Policy's mode", warnings)}");
         envBuilder.AppendLine($"Antivirus: {Show(await antivirus, DiagnoseWarningKind.Antivirus, "Could not read the antivirus products", warnings)}");
         var (running, shapersError) = await shapers;
         var shaperNames = running is { Count: > 0 } ? string.Join(", ", running.Select(shaper => shaper.Shaper)) : "none running";
@@ -256,7 +259,7 @@ public static partial class DiagnoseBundle
         };
         zip.Write("manifest.json", JsonSerializer.Serialize(manifest, IndentedJson));
 
-        return new DiagnoseResult(fullOutput, zip.Entries, warnings) { Cautions = cautions };
+        return new DiagnoseResult(fullOutput, zip.Entries, warnings) { Cautions = cautions, DriverPolicy = driverPolicyPart.Value };
     }
 
     /// <summary>What to say when the service's status says its environment holds a VirusTotal key, or null.</summary>
@@ -1016,6 +1019,9 @@ public sealed record DiagnoseResult(
 {
     /// <summary>What the bundle's maker should fix or check on this PC, unlike <see cref="Warnings"/>, which name the parts left out.</summary>
     public IReadOnlyList<DiagnoseCaution> Cautions { get; init; } = [];
+
+    /// <summary>Which mode the Windows Driver Policy is in, in words, or null when it couldn't be read. A warning says why.</summary>
+    public string? DriverPolicy { get; init; }
 
     /// <summary>The folder the bundle is in, for the app to open.</summary>
     public string Folder => Path.GetDirectoryName(OutputPath)!;

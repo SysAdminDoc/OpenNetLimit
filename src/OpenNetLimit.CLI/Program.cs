@@ -214,6 +214,8 @@ public static class Program
         Console.WriteLine(includeApps
             ? "App names/rules were included (--include-apps)."
             : "App names/paths and rules were omitted (pass --include-apps to include them).");
+        if (result.DriverPolicy is { } driverPolicy)
+            Console.WriteLine($"Windows Driver Policy: {driverPolicy}");
         foreach (var warning in result.Warnings)
             Console.Error.WriteLine($"Note: {warning.Text}");
         foreach (var caution in result.Cautions)

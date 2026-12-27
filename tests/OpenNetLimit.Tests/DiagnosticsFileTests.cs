@@ -57,6 +57,7 @@ public sealed class DiagnosticsFileTests : IDisposable
             DriverBlocks = _ => Task.FromResult<IReadOnlyList<DriverBlockEvent>>([]),
             WindowsBuild = _ => Task.FromResult("26100.1"),
             MemoryIntegrity = _ => Task.FromResult("off"),
+            DriverPolicy = _ => Task.FromResult("not active on this PC"),
             Antivirus = _ => Task.FromResult("Windows Defender"),
             Accounts = _ => Task.FromResult<IReadOnlyList<LocalAccount>>([]),
             LastSelfTestFile = Path.Combine(_tempDir, "no-selftest.txt")

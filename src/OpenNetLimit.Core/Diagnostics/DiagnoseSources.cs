@@ -44,6 +44,9 @@ public sealed record DiagnoseSources
     /// <summary>Whether Memory Integrity (core isolation) is on. It can keep a driver from loading.</summary>
     public Func<CancellationToken, Task<string>> MemoryIntegrity { get; init; } = ReadMemoryIntegrityAsync;
 
+    /// <summary>Which mode the Windows Driver Policy is in, from <c>CiTool.exe -lp -json</c>. It can keep the driver from loading.</summary>
+    public Func<CancellationToken, Task<string>> DriverPolicy { get; init; } = ct => DriverPolicyMode.ReadAsync(QuickProgram, ct);
+
     /// <summary>The antivirus products Windows Security Center knows about.</summary>
     public Func<CancellationToken, Task<string>> Antivirus { get; init; } = ReadAntivirusAsync;
 

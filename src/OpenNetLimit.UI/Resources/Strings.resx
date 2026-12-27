@@ -813,6 +813,7 @@
   <data name="DiagnoseWarning_ServiceConfig" xml:space="preserve"><value>Could not run sc qc {0}: {1}</value></data>
   <data name="DiagnoseWarning_ServiceEvents" xml:space="preserve"><value>Could not read the service's entries in the event log: {0}</value></data>
   <data name="DiagnoseWarning_DriverBlockEvents" xml:space="preserve"><value>Could not read the Code Integrity event log: {0}</value></data>
+  <data name="DiagnoseWarning_DriverPolicy" xml:space="preserve"><value>Could not read the Windows Driver Policy's mode: {0}</value></data>
   <data name="DiagnoseWarning_NoAnswer" xml:space="preserve"><value>The service didn't answer {0}.</value></data>
   <data name="DiagnoseWarning_ErrorAnswer" xml:space="preserve"><value>The service answered {0} with an error: {1}</value></data>
   <data name="DiagnoseWarning_Fetch" xml:space="preserve"><value>Could not fetch {0}: {1}</value></data>
