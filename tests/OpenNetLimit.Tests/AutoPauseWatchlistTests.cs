@@ -125,6 +125,7 @@ public sealed class AutoPauseWatchlistTests
     {
         var dir = Path.Combine(Path.GetTempPath(), $"onl-ap-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
+        var boot = new BootSignal();
         try
         {
             var running = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -141,7 +142,7 @@ public sealed class AutoPauseWatchlistTests
                 new ProcessRateLimiter(),
                 new FlowTracker(),
                 monitor,
-                _ => Task.CompletedTask,
+                boot.RunPipe,
                 new BandwidthAlertTracker(monitor),
                 new PluginManager(new PluginOptions(), NullLogger<PluginManager>.Instance),
                 controlPlane,
@@ -152,6 +153,7 @@ public sealed class AutoPauseWatchlistTests
                 autoPauseWatcher: watcher);
 
             await worker.StartAsync(CancellationToken.None);
+            await boot.WaitAsync();
             await interceptor.StartAsync(CancellationToken.None);
 
             // Configure watchlist and save to auto-pause.json.
@@ -206,6 +208,7 @@ public sealed class AutoPauseWatchlistTests
     {
         var dir = Path.Combine(Path.GetTempPath(), $"onl-tp-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
+        var boot = new BootSignal();
         try
         {
             var running = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -219,7 +222,7 @@ public sealed class AutoPauseWatchlistTests
                 new ProcessRateLimiter(),
                 new FlowTracker(),
                 monitor,
-                _ => Task.CompletedTask,
+                boot.RunPipe,
                 new BandwidthAlertTracker(monitor),
                 new PluginManager(new PluginOptions(), NullLogger<PluginManager>.Instance),
                 controlPlane,
@@ -229,6 +232,7 @@ public sealed class AutoPauseWatchlistTests
                 new DriverUnloader(new FakeDriverService { State = DriverServiceState.Running }),
                 autoPauseWatcher: new AutoPauseWatcher(() => running)) { UtcNow = () => now };
             await worker.StartAsync(CancellationToken.None);
+            await boot.WaitAsync();
             await interceptor.StartAsync(CancellationToken.None);
             await worker.UpdateAutoPauseConfigAsync(new AutoPauseConfig { Enabled = true, Processes = ["cod"] });
 
@@ -381,6 +385,7 @@ public sealed class AutoPauseWatchlistTests
     {
         var dir = Path.Combine(Path.GetTempPath(), $"onl-ap-boot-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
+        var boot = new BootSignal();
         try
         {
             // Seed auto-pause.json before worker boot so it loads during StartAsync.
@@ -400,7 +405,7 @@ public sealed class AutoPauseWatchlistTests
                 new ProcessRateLimiter(),
                 new FlowTracker(),
                 monitor,
-                _ => Task.CompletedTask,
+                boot.RunPipe,
                 new BandwidthAlertTracker(monitor),
                 new PluginManager(new PluginOptions(), NullLogger<PluginManager>.Instance),
                 controlPlane,
@@ -411,8 +416,7 @@ public sealed class AutoPauseWatchlistTests
                 autoPauseWatcher: watcher);
 
             await worker.StartAsync(CancellationToken.None);
-            // ExecuteAsync calls StartAtBootAsync; wait briefly for boot check to settle.
-            await Task.Delay(50);
+            await boot.WaitAsync();
 
             var bootDiag = worker.GetDiagnosticInfo();
             Assert.True(bootDiag.Paused);
@@ -520,6 +524,23 @@ public sealed class AutoPauseWatchlistTests
             dialog.Close();
         }
     });
+
+    /// <summary>
+    /// A control pipe that says when it starts. EngineWorker starts it only once the boot start is over,
+    /// and the boot start runs on its own after StartAsync returns.
+    /// </summary>
+    private sealed class BootSignal
+    {
+        private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task RunPipe(CancellationToken _)
+        {
+            _started.TrySetResult();
+            return Task.CompletedTask;
+        }
+
+        public Task WaitAsync() => _started.Task.WaitAsync(TimeSpan.FromSeconds(30));
+    }
 
     private sealed class FakeInterceptor : IPacketInterceptor
     {
