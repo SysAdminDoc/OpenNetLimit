@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `onl diagnose` says which mode the Windows Driver Policy is in, as Windows itself reports it: blocking drivers that don't meet its signing rules, only recording them, or not active. Windows tells only an administrator, so from a terminal that isn't elevated it prints a note instead
+
+### Changed
+- OpenNetLimit looks for the driver file WinDivert names for the processor, `WinDivertARM64.sys` on ARM64 PCs, ready for WinDivert's first ARM64 release
+
 ## 1.3.1 (2026-12-25)
 
 ### Added
