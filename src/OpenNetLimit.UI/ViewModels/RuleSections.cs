@@ -29,7 +29,7 @@ public static class RuleSections
 
     /// <param name="period">The chosen period's label, such as "per day".</param>
     public static string DataCap(RuleDraft draft, string period) => draft.HasQuota
-        ? Join(string.Empty, $"{draft.QuotaMegabytes.Trim()} {LocalizationManager.Text("RateUnit_MB")} {period}",
+        ? Join(string.Empty, $"{draft.QuotaAmount.Trim()} {CapUnits.Label(draft.QuotaUnit)} {period}",
             draft is { QuotaPeriod: QuotaPeriod.Monthly, QuotaResetDay: not 1 }
                 ? LocalizationManager.Format("RuleEditor_ResetDaySummary", draft.QuotaResetDay) : null)
         : LocalizationManager.Text("RuleEditor_NoCap");

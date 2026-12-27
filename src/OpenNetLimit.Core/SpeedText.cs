@@ -48,7 +48,7 @@ public static partial class SpeedText
         }
         else
         {
-            if (!TryUnit(suffix, ref unit, out unitBytes, out either) || !TryNumber(number, out value))
+            if (!TryUnit(suffix, ref unit, out unitBytes, out either) || !TryDecimal(number, out value))
                 return false;
         }
 
@@ -121,7 +121,11 @@ public static partial class SpeedText
         return true;
     }
 
-    private static bool TryNumber(string number, out decimal value)
+    /// <summary>
+    /// Reads a number of 0 or more with a point or a comma for decimals, whatever the app's
+    /// language, and refuses one where that could be thousands ("1.500").
+    /// </summary>
+    public static bool TryDecimal(string number, out decimal value)
     {
         value = 0;
         var at = number.IndexOfAny(['.', ',']);

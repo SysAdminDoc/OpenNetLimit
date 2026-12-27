@@ -579,7 +579,7 @@ public sealed class SettingsAndUnitsTests
         var fromNoQuota = RuleDraft.From(noQuotaRule, RateDisplayUnit.BitsPerSecond);
         Assert.Equal("80", fromNoQuota.ThrottleKbps);
         fromNoQuota.HasQuota = true;
-        fromNoQuota.QuotaMegabytes = "100";
+        fromNoQuota.QuotaAmount = "100";
         fromNoQuota.QuotaAction = QuotaAction.Throttle;
         fromNoQuota.ThrottleKbps = "82";
         Assert.Equal(82 * 125L, fromNoQuota.Build(noQuotaRule).Rule!.Quota!.ThrottleBytesPerSecond);

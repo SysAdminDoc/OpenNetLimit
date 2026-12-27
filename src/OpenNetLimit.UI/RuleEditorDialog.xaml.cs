@@ -69,6 +69,8 @@ public partial class RuleEditorDialog : Window
         EditorChoices.Fill(PeriodCombo,
             (QuotaPeriod.Daily, "RuleEditor_PeriodDaily"), (QuotaPeriod.Weekly, "RuleEditor_PeriodWeekly"),
             (QuotaPeriod.Monthly, "RuleEditor_PeriodMonthly"));
+        foreach (var unit in CapUnits.All)
+            QuotaUnitCombo.Items.Add(new WpfComboBoxItem { Content = CapUnits.Label(unit), Tag = unit });
         for (var day = 1; day <= 31; day++)
             ResetDayCombo.Items.Add(new WpfComboBoxItem { Content = day.ToString(CultureInfo.CurrentCulture), Tag = day });
         EditorChoices.Fill(QuotaActionCombo,
@@ -306,7 +308,8 @@ public partial class RuleEditorDialog : Window
         CountryBox.Text = draft.CountryFilter;
         PublisherBox.Text = draft.PublisherFilter;
         QuotaCheck.IsChecked = draft.HasQuota;
-        QuotaBox.Text = draft.QuotaMegabytes;
+        QuotaBox.Text = draft.QuotaAmount;
+        EditorChoices.Select(QuotaUnitCombo, draft.QuotaUnit);
         EditorChoices.Select(PeriodCombo, draft.QuotaPeriod);
         ResetDayCombo.SelectedIndex = Math.Clamp(draft.QuotaResetDay, 1, 31) - 1;
         EditorChoices.Select(QuotaActionCombo, draft.QuotaAction);
@@ -368,7 +371,8 @@ public partial class RuleEditorDialog : Window
             CountryFilter = CountryBox.Text,
             PublisherFilter = PublisherBox.Text,
             HasQuota = QuotaCheck.IsChecked == true,
-            QuotaMegabytes = QuotaBox.Text,
+            QuotaAmount = QuotaBox.Text,
+            QuotaUnit = EditorChoices.Selected(QuotaUnitCombo, CapUnit.Gigabytes),
             QuotaPeriod = EditorChoices.Selected(PeriodCombo, QuotaPeriod.Daily),
             QuotaResetDay = ResetDayCombo.SelectedIndex + 1,
             QuotaAction = EditorChoices.Selected(QuotaActionCombo, QuotaAction.Throttle),
@@ -463,7 +467,8 @@ public partial class RuleEditorDialog : Window
         PriorityCombo.IsEnabled = action != RuleAction.Block;
         PriorityPanel.Visibility = SkipPcLimitCheck.Visibility = action != RuleAction.Block ? Visibility.Visible : Visibility.Collapsed;
         var quota = QuotaCheck.IsChecked == true;
-        QuotaBox.IsEnabled = PeriodCombo.IsEnabled = ResetDayCombo.IsEnabled = QuotaActionCombo.IsEnabled = ThrottleBox.IsEnabled = quota;
+        QuotaBox.IsEnabled = QuotaUnitCombo.IsEnabled = PeriodCombo.IsEnabled = ResetDayCombo.IsEnabled
+            = QuotaActionCombo.IsEnabled = ThrottleBox.IsEnabled = quota;
         ResetDayRow.Visibility = EditorChoices.Selected(PeriodCombo, QuotaPeriod.Daily) == QuotaPeriod.Monthly
             ? Visibility.Visible
             : Visibility.Collapsed;

@@ -50,7 +50,7 @@ public sealed class DialogLayoutTests
         Assert.True(dialog.ConnectionFiltersExpander.IsExpanded);
         Assert.False(dialog.WhenExpander.IsExpanded);
         Assert.False(dialog.NetworksExpander.IsExpanded);
-        Assert.Equal("5120 MB per day", dialog.QuotaExpander.Tag);
+        Assert.Equal("5 GiB per day", dialog.QuotaExpander.Tag);
         Assert.Equal("*.example.com", dialog.ConnectionFiltersExpander.Tag);
     });
 
@@ -112,20 +112,20 @@ public sealed class DialogLayoutTests
         Assert.Equal(Visibility.Visible, dialog.ResetDayRow.Visibility);
         Assert.Equal("28", ((ComboBoxItem)dialog.ResetDayCombo.SelectedItem).Content);
         Assert.Equal(Visibility.Collapsed, dialog.ShortMonthText.Visibility);
-        Assert.Equal("5120 MB per month, resets on day 28", dialog.QuotaExpander.Tag);
+        Assert.Equal("5 GiB per month, resets on day 28", dialog.QuotaExpander.Tag);
 
         dialog.ResetDayCombo.SelectedIndex = 28;
         Assert.Equal(Visibility.Visible, dialog.ShortMonthText.Visibility);
-        Assert.Equal("5120 MB per month, resets on day 29", dialog.QuotaExpander.Tag);
+        Assert.Equal("5 GiB per month, resets on day 29", dialog.QuotaExpander.Tag);
 
         EditorChoices.Select(dialog.PeriodCombo, QuotaPeriod.Weekly);
         Assert.Equal(Visibility.Collapsed, dialog.ResetDayRow.Visibility);
-        Assert.Equal("5120 MB per week", dialog.QuotaExpander.Tag);
+        Assert.Equal("5 GiB per week", dialog.QuotaExpander.Tag);
 
         // The 1st is what everyone expects, so the heading doesn't mention it.
         EditorChoices.Select(dialog.PeriodCombo, QuotaPeriod.Monthly);
         dialog.ResetDayCombo.SelectedIndex = 0;
-        Assert.Equal("5120 MB per month", dialog.QuotaExpander.Tag);
+        Assert.Equal("5 GiB per month", dialog.QuotaExpander.Tag);
     });
 
     [Theory]

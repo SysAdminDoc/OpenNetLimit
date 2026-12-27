@@ -36,6 +36,23 @@ public sealed class RulesViewModelTests : IDisposable
 
     private IEnumerable<string> SentVerbs => _sent.Select(c => c.Split(' ', 2)[0]);
 
+    [Fact]
+    public void CapUse_ShowsInTheCapsUnit_WithTheLanguagesDecimals()
+    {
+        var before = OpenNetLimit.Core.ByteFormatting.Numbers;
+        try
+        {
+            OpenNetLimit.Core.ByteFormatting.Numbers = CultureInfo.GetCultureInfo("es-ES");
+
+            Assert.Equal("4,21 GB", CapUnits.Format(4_210_000_000, CapUnits.Of(10_000_000_000)));
+            Assert.Equal("1,5 GiB", CapUnits.Format(3L * 512 * 1024 * 1024, CapUnits.Of(2L * 1024 * 1024 * 1024)));
+        }
+        finally
+        {
+            OpenNetLimit.Core.ByteFormatting.Numbers = before;
+        }
+    }
+
     [Theory]
     [InlineData("""{"error":5}""", "5")]
     [InlineData("""{"error":{"message":"x"}}""", """{"message":"x"}""")]
@@ -66,8 +83,8 @@ public sealed class RulesViewModelTests : IDisposable
         Assert.Equal("↓ " + ProcessViewModel.FormatBytes(1048576), chrome.LimitDisplay);
         Assert.Equal("↓ " + ProcessViewModel.FormatBytes(1048576) + "  ↑ " + ProcessViewModel.FormatBytes(4096),
             RuleRow.LimitOf(new BandwidthRule { DownloadBytesPerSecond = 1048576, UploadBytesPerSecond = 4096 }));
-        Assert.Equal(LocalizationManager.Format("Rules_QuotaDaily",
-            ProcessViewModel.FormatTotalBytes(1073741824), ProcessViewModel.FormatTotalBytes(2147483648)), chrome.QuotaDisplay);
+        // A 2 GiB cap (2,147,483,648 bytes) shows its use in GiB, the unit it was set in.
+        Assert.Equal(LocalizationManager.Format("Rules_QuotaDaily", "1 GiB", "2 GiB"), chrome.QuotaDisplay);
         var steam = vm.Rules[1];
         Assert.Equal(LocalizationManager.Text("Rules_ActionBlock"), steam.ActionDisplay);
         Assert.Equal(string.Empty, steam.LimitDisplay);

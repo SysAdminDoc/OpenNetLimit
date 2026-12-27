@@ -133,7 +133,7 @@ public sealed class RuleDraftTests
         var result = new RuleDraft
         {
             ProcessName = "onedrive", DownloadKbps = "0", UploadKbps = "",
-            HasQuota = true, QuotaMegabytes = "500", QuotaAction = QuotaAction.Block
+            HasQuota = true, QuotaAmount = "500", QuotaUnit = CapUnit.Mebibytes, QuotaAction = QuotaAction.Block
         }.Build(null);
 
         var rule = Assert.IsType<BandwidthRule>(result.Rule);
@@ -292,7 +292,7 @@ public sealed class RuleDraftTests
 
         Assert.Equal("09:00", draft.ScheduleStart);
         Assert.True(draft.Days[(int)DayOfWeek.Monday]);
-        Assert.Equal("2048", draft.QuotaMegabytes);
+        Assert.Equal(("2", CapUnit.Gibibytes), (draft.QuotaAmount, draft.QuotaUnit));
         Assert.Equal(new TimeOnly(9, 0), rule.Schedule!.StartTime);
         Assert.Equal(new[] { DayOfWeek.Monday }, rule.Schedule.ActiveDays);
         Assert.Equal(2 * 1024 * MB, rule.Quota!.LimitBytes);
@@ -354,7 +354,7 @@ public sealed class RuleDraftTests
         var result = new RuleDraft
         {
             ProcessName = "steam", DownloadKbps = "100", HasQuota = true,
-            QuotaMegabytes = megabytes, QuotaAction = action, ThrottleKbps = throttle
+            QuotaAmount = megabytes, QuotaAction = action, ThrottleKbps = throttle
         }.Build(null);
 
         Assert.Equal(errorKey, result.ErrorKey);
@@ -366,12 +366,46 @@ public sealed class RuleDraftTests
         var quota = new RuleDraft
         {
             ProcessName = "steam", DownloadKbps = "100", HasQuota = true,
-            QuotaMegabytes = "500", QuotaAction = QuotaAction.WarnOnly, ThrottleKbps = "nope"
+            QuotaAmount = "500", QuotaUnit = CapUnit.Mebibytes, QuotaAction = QuotaAction.WarnOnly, ThrottleKbps = "nope"
         }.Build(null).Rule!.Quota!;
 
         Assert.Equal(500 * MB, quota.LimitBytes);
         Assert.Equal(QuotaAction.WarnOnly, quota.OnExceeded);
         Assert.Equal(80, quota.WarningPercent);
+    }
+
+    [Fact]
+    public void ACapInGigabytes_IsWhatThePlanSays_AndEveryCapReopensToTheByte()
+    {
+        BandwidthRule Capped(string amount, CapUnit unit) => new RuleDraft
+        {
+            ProcessName = "steam", HasQuota = true, QuotaAmount = amount, QuotaUnit = unit, QuotaAction = QuotaAction.Block
+        }.Build(null).Rule!;
+
+        var plan = Capped("10", CapUnit.Gigabytes);
+        // Decimals take a comma as well, as in Spanish.
+        var comma = Capped("1,5", CapUnit.Gigabytes);
+        var point = Capped("1.5", CapUnit.Gigabytes);
+        var binary = Capped("10", CapUnit.Gibibytes);
+        var reopened = RuleDraft.From(plan);
+        // Saved before units, or set in bytes through the API.
+        var old = new BandwidthRule { ProcessName = "steam", Quota = new QuotaConfig { LimitBytes = 10240 * MB } };
+        var odd = new BandwidthRule { ProcessName = "steam", Quota = new QuotaConfig { LimitBytes = 123_456_789 } };
+
+        Assert.Equal(10_000_000_000, plan.Quota!.LimitBytes);
+        Assert.Equal(1_500_000_000, comma.Quota!.LimitBytes);
+        Assert.Equal(1_500_000_000, point.Quota!.LimitBytes);
+        Assert.Equal(10L * 1024 * MB, binary.Quota!.LimitBytes);
+        Assert.Equal(("10", CapUnit.Gigabytes), (reopened.QuotaAmount, reopened.QuotaUnit));
+        Assert.Equal(("10", CapUnit.Gibibytes), (RuleDraft.From(old).QuotaAmount, RuleDraft.From(old).QuotaUnit));
+        Assert.Equal(("118", CapUnit.Mebibytes), (RuleDraft.From(odd).QuotaAmount, RuleDraft.From(odd).QuotaUnit));
+        foreach (var rule in new[] { plan, comma, old, odd })
+            Assert.Equal(rule.Quota!.LimitBytes, RuleDraft.From(rule).Build(rule).Rule!.Quota!.LimitBytes);
+        // "1.500" is one and a half, or fifteen hundred.
+        Assert.Equal("RuleEditor_NeedQuota", new RuleDraft
+        {
+            ProcessName = "steam", HasQuota = true, QuotaAmount = "1.500", QuotaAction = QuotaAction.Block
+        }.Build(null).ErrorKey);
     }
 }
 

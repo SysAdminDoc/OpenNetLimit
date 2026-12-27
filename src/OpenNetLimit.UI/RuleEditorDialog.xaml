@@ -187,11 +187,15 @@
                                     <StackPanel Orientation="Horizontal">
                                         <TextBox x:Name="QuotaBox" Width="110"
                                                  AutomationProperties.Name="{loc:Loc RuleEditor_QuotaLabel}"/>
-                                        <TextBlock Text="{loc:Loc RateUnit_MB}" Style="{StaticResource InlineText}"/>
+                                        <!-- A 10 GB plan is 10,000,000,000 bytes, not 10,240 of Windows' megabytes. -->
+                                        <ComboBox x:Name="QuotaUnitCombo" MinWidth="70" Margin="8,0"
+                                                  AutomationProperties.Name="{loc:Loc RuleEditor_QuotaUnitAutomation}"
+                                                  AutomationProperties.HelpText="{loc:Loc RuleEditor_QuotaUnitHint}"/>
                                         <ComboBox x:Name="PeriodCombo" MinWidth="140" SelectionChanged="OnChoiceChanged"
                                                   AutomationProperties.Name="{loc:Loc RuleEditor_QuotaPeriodAutomation}"/>
                                     </StackPanel>
                                 </DockPanel>
+                                <TextBlock Text="{loc:Loc RuleEditor_QuotaUnitHint}" Style="{StaticResource RowHint}"/>
                                 <!-- Only a month starts on a day people choose, like a phone plan's billing day. -->
                                 <DockPanel x:Name="ResetDayRow" Style="{StaticResource FormRow}">
                                     <TextBlock Text="{loc:Loc RuleEditor_ResetDayLabel}" Style="{StaticResource RowLabel}"/>

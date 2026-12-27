@@ -450,7 +450,7 @@ public sealed partial class SpeedTextTests
         var rule = new RuleDraft
         {
             ProcessName = "steam", DownloadKbps = "20 Mbps", UploadKbps = "",
-            HasQuota = true, QuotaMegabytes = "100", QuotaAction = QuotaAction.Throttle, ThrottleKbps = "1 Mbps"
+            HasQuota = true, QuotaAmount = "100", QuotaAction = QuotaAction.Throttle, ThrottleKbps = "1 Mbps"
         }.Build(null).Rule!;
         Assert.Equal((2_500_000, 0, 125_000), (rule.DownloadBytesPerSecond, rule.UploadBytesPerSecond, rule.Quota!.ThrottleBytesPerSecond));
 

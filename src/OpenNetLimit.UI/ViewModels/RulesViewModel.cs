@@ -1275,8 +1275,11 @@ public sealed class RuleRow
     {
         if (quota is null)
             return string.Empty;
-        var used = ProcessViewModel.FormatTotalBytes(usage?.UsedBytes ?? 0);
-        var limit = ProcessViewModel.FormatTotalBytes(quota.LimitBytes);
+        // In the unit the cap was typed in, so a 10 GB plan reads "4.21 GB of 10 GB". One set in
+        // bytes through the API shows as before.
+        var unit = CapUnits.Exact(quota.LimitBytes);
+        var used = unit is { } typed ? CapUnits.Format(usage?.UsedBytes ?? 0, typed) : ProcessViewModel.FormatTotalBytes(usage?.UsedBytes ?? 0);
+        var limit = unit is { } same ? CapUnits.Format(quota.LimitBytes, same) : ProcessViewModel.FormatTotalBytes(quota.LimitBytes);
         var text = quota switch
         {
             // "This month" would be wrong for one that began on the 15th.

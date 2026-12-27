@@ -252,7 +252,6 @@
   <data name="Alerts_Restored" xml:space="preserve"><value>Restored the alert {0}.</value></data>
   <data name="Alerts_Gone" xml:space="preserve"><value>The alert {0} was deleted somewhere else, so nothing was changed.</value></data>
   <data name="Action_Save" xml:space="preserve"><value>Save</value></data>
-  <data name="RateUnit_MB" xml:space="preserve"><value>MB</value></data>
   <data name="RuleEditor_AddTitle" xml:space="preserve"><value>Add a rule</value></data>
   <data name="RuleEditor_EditTitle" xml:space="preserve"><value>Edit rule</value></data>
   <data name="RuleEditor_Subtitle" xml:space="preserve"><value>Pick the app, then what the rule does and when.</value></data>
@@ -304,7 +303,7 @@
   <data name="RuleEditor_BadSpeed" xml:space="preserve"><value>Enter a speed: a whole number, like 1500, or one with its unit, like 20 Mbps or 2.5 MB/s.</value></data>
   <data name="RuleEditor_NeedLimit" xml:space="preserve"><value>Set a download or upload limit above 0, add a data cap, or pick another action.</value></data>
   <data name="RuleEditor_BadTime" xml:space="preserve"><value>Enter both times as hours and minutes, like 09:00 and 17:30.</value></data>
-  <data name="RuleEditor_NeedQuota" xml:space="preserve"><value>Enter a data cap above 0 MB.</value></data>
+  <data name="RuleEditor_NeedQuota" xml:space="preserve"><value>Enter a data cap above 0.</value></data>
   <data name="RuleEditor_NeedThrottle" xml:space="preserve"><value>Enter the speed to slow it to, above 0: a whole number of KB/s, like 1500, or a speed like 20 Mbps.</value></data>
   <data name="AlertEditor_AddTitle" xml:space="preserve"><value>Add an alert</value></data>
   <data name="AlertEditor_EditTitle" xml:space="preserve"><value>Edit alert</value></data>
@@ -858,4 +857,6 @@
   <data name="Pause_ForOneHour" xml:space="preserve"><value>For 1 hour</value></data>
   <data name="Pause_UntilResumed" xml:space="preserve"><value>Until I resume</value></data>
   <data name="Status_PausedUntil" xml:space="preserve"><value>Paused until {0}</value></data>
+  <data name="RuleEditor_QuotaUnitAutomation" xml:space="preserve"><value>Data cap unit</value></data>
+  <data name="RuleEditor_QuotaUnitHint" xml:space="preserve"><value>MB and GB count in thousands, as phone plans bill: 10 GB is 10,000,000,000 bytes. MiB and GiB count in 1,024s, as Windows shows file sizes.</value></data>
 </root>

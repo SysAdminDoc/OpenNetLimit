@@ -40,6 +40,55 @@ public static class RuleDurationPresets
 }
 
 /// <summary>
+/// The unit a data cap is typed and shown in. MB and GB count in thousands, as phone plans bill:
+/// 10 GB is 10,000,000,000 bytes. MiB and GiB count in 1,024s, as Windows shows file sizes.
+/// </summary>
+public enum CapUnit { Megabytes, Gigabytes, Mebibytes, Gibibytes }
+
+public static class CapUnits
+{
+    /// <summary>In the order the editor offers them.</summary>
+    public static IReadOnlyList<CapUnit> All { get; } = [CapUnit.Megabytes, CapUnit.Gigabytes, CapUnit.Mebibytes, CapUnit.Gibibytes];
+
+    public static long Bytes(CapUnit unit) => unit switch
+    {
+        CapUnit.Megabytes => 1_000_000,
+        CapUnit.Gigabytes => 1_000_000_000,
+        CapUnit.Mebibytes => 1L << 20,
+        _ => 1L << 30
+    };
+
+    public static string Label(CapUnit unit) => unit switch
+    {
+        CapUnit.Megabytes => "MB",
+        CapUnit.Gigabytes => "GB",
+        CapUnit.Mebibytes => "MiB",
+        _ => "GiB"
+    };
+
+    /// <summary>
+    /// The largest unit that holds a cap in whole numbers, so it reopens as it was typed, or null
+    /// for one set in bytes through the API that none holds.
+    /// </summary>
+    public static CapUnit? Exact(long bytes)
+    {
+        foreach (var unit in (CapUnit[])[CapUnit.Gigabytes, CapUnit.Gibibytes, CapUnit.Megabytes, CapUnit.Mebibytes])
+        {
+            if (bytes > 0 && bytes % Bytes(unit) == 0)
+                return unit;
+        }
+        return null;
+    }
+
+    /// <summary>The unit the editor shows a cap in: <see cref="Exact"/>, else MiB, the megabytes it took before.</summary>
+    public static CapUnit Of(long bytes) => Exact(bytes) ?? CapUnit.Mebibytes;
+
+    /// <summary>An amount in <paramref name="unit"/>, decimals as the app's language writes them: "4,21 GB".</summary>
+    public static string Format(long bytes, CapUnit unit) =>
+        string.Create(ByteFormatting.Numbers, $"{(decimal)bytes / Bytes(unit):0.##} {Label(unit)}");
+}
+
+/// <summary>
 /// A rule built from the editor, or the resource key that says what to fix and where. A key whose
 /// text has a {0} in it gets <paramref name="ErrorDetail"/> there: the part of the field that's wrong.
 /// </summary>
@@ -135,7 +184,9 @@ public sealed class RuleDraft
     public string CountryFilter { get; set; } = string.Empty;
     public string PublisherFilter { get; set; } = string.Empty;
     public bool HasQuota { get; set; }
-    public string QuotaMegabytes { get; set; } = "1024";
+    /// <summary>How much the data cap allows, in <see cref="QuotaUnit"/>.</summary>
+    public string QuotaAmount { get; set; } = "1";
+    public CapUnit QuotaUnit { get; set; } = CapUnit.Gigabytes;
     public QuotaPeriod QuotaPeriod { get; set; } = QuotaPeriod.Daily;
 
     /// <summary>The day of the month a monthly cap starts over on. The other periods keep it unused.</summary>
@@ -193,7 +244,8 @@ public sealed class RuleDraft
             draft.Days[(int)day] = true;
         if (rule.Quota is { } quota)
         {
-            draft.QuotaMegabytes = Units(quota.LimitBytes, BytesPerMegabyte);
+            draft.QuotaUnit = CapUnits.Of(quota.LimitBytes);
+            draft.QuotaAmount = Units(quota.LimitBytes, CapUnits.Bytes(draft.QuotaUnit));
             draft.QuotaPeriod = quota.Period;
             draft.QuotaResetDay = quota.ResetDay;
             draft.QuotaAction = quota.OnExceeded;
@@ -336,7 +388,7 @@ public sealed class RuleDraft
         }
 
         var oldQuota = original?.Quota;
-        if (!TryBytes(QuotaMegabytes, BytesPerMegabyte, oldQuota?.LimitBytes ?? 0, out var quotaBytes) || quotaBytes == 0)
+        if (!TryCap(QuotaAmount, QuotaUnit, oldQuota?.LimitBytes ?? 0, out var quotaBytes) || quotaBytes == 0)
             return Fail("RuleEditor_NeedQuota", DraftField.Quota);
         var originalThrottle = oldQuota?.ThrottleBytesPerSecond ?? 0;
         var throttle = oldQuota?.ThrottleBytesPerSecond ?? DefaultThrottleBytesPerSecond;
@@ -406,6 +458,28 @@ public sealed class RuleDraft
         if (value > long.MaxValue / unit)
             return false;
         bytes = value * unit;
+        return true;
+    }
+
+    /// <summary>
+    /// Reads a data cap in <paramref name="unit"/>, with a point or a comma for decimals ("1,5" GB).
+    /// Text that still reads as <paramref name="originalBytes"/> in that unit keeps that exact value.
+    /// </summary>
+    internal static bool TryCap(string text, CapUnit unit, long originalBytes, out long bytes)
+    {
+        bytes = 0;
+        var trimmed = text.Trim();
+        if (trimmed.Length == 0)
+            return true;
+        var unitBytes = CapUnits.Bytes(unit);
+        if (originalBytes > 0 && trimmed == Units(originalBytes, unitBytes))
+        {
+            bytes = originalBytes;
+            return true;
+        }
+        if (!SpeedText.TryDecimal(trimmed, out var value) || value > long.MaxValue / unitBytes)
+            return false;
+        bytes = (long)decimal.Floor(value * unitBytes);
         return true;
     }
 

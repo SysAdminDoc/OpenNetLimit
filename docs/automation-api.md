@@ -243,7 +243,7 @@ A data cap is the rule's `quota` object:
 
 | Field | Meaning |
 |---|---|
-| `limitBytes` | How much the rule's traffic may use in one period, in bytes, both directions together. What one program on the PC sends to another isn't counted |
+| `limitBytes` | How much the rule's traffic may use in one period, in bytes, both directions together. What one program on the PC sends to another isn't counted. The app's GB is 1,000,000,000 bytes, as phone plans bill, and its GiB 1,073,741,824. The command line has no option for a cap: send this object |
 | `period` | `Daily`, `Weekly` (from Monday) or `Monthly` |
 | `resetDay` | The day of the month a `Monthly` cap starts over on, from 1 to 31. In a shorter month, 29 to 31 mean its last day. It's 1 when you leave it out, and other periods ignore it. Anything outside 1 to 31 gets `400`. |
 | `onExceeded` | `Block`, `WarnOnly`, or `Throttle` with a `throttleBytesPerSecond` above 0 |
