@@ -859,4 +859,5 @@
   <data name="Status_PausedUntil" xml:space="preserve"><value>Paused until {0}</value></data>
   <data name="RuleEditor_QuotaUnitAutomation" xml:space="preserve"><value>Data cap unit</value></data>
   <data name="RuleEditor_QuotaUnitHint" xml:space="preserve"><value>MB and GB count in thousands, as phone plans bill: 10 GB is 10,000,000,000 bytes. MiB and GiB count in 1,024s, as Windows shows file sizes.</value></data>
+  <data name="Setup_RestoreTooBig" xml:space="preserve"><value>{0} is larger than the {1} the service can restore, so nothing was changed.</value></data>
 </root>

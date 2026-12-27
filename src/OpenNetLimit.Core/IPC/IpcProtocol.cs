@@ -5,6 +5,12 @@ public static class IpcProtocol
     public const string PipeName = "OpenNetLimit";
     public const int ProtocolVersion = 1;
 
+    /// <summary>
+    /// The longest request the service takes over the pipe from an elevated client, as much as the
+    /// REST API takes: a backup being restored holds every rule in one line.
+    /// </summary>
+    public const int MaxElevatedRequestLength = 1024 * 1024;
+
     public const string RuleNotFound = "rule not found";
     public const string AlertRuleNotFound = "alert rule not found";
     public const string ConnectionNotOpen = "that connection isn't open any more";

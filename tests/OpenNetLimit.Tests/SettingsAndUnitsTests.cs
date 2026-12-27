@@ -771,4 +771,36 @@ public sealed class SettingsAndUnitsTests
             }
         });
     }
+
+    [Fact]
+    public void Restore_RefusesAFileOverTheServicesLimit_BeforeReadingIt() => WpfApp.RunAndWait(async () =>
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "onl-restore-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            // Zeros: read, it would fail as JSON and say so instead.
+            var big = Path.Combine(folder, "big.json");
+            using (var stream = File.Create(big))
+                stream.SetLength(IpcProtocol.MaxElevatedRequestLength + 1);
+            var small = Path.Combine(folder, "small.json");
+            File.WriteAllText(small, """{"version":1}""");
+            using var viewModel = new MainViewModel();
+
+            await viewModel.RestoreSetupAsync(big);
+            var refused = viewModel.Notice.Text;
+            await viewModel.RestoreSetupAsync(small);
+            var sent = viewModel.Notice.Text;
+            viewModel.Notice.Clear();
+
+            Assert.Equal(LocalizationManager.Format("Setup_RestoreTooBig", "big.json",
+                ByteFormatting.FormatBytes(IpcProtocol.MaxElevatedRequestLength)), refused);
+            // No service in a test, so the one under the limit gets as far as sending it.
+            Assert.Equal(LocalizationManager.Text("Engine_ConnectionLost"), sent);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    });
 }

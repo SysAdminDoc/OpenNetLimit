@@ -681,9 +681,18 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     /// </summary>
     public async Task RestoreSetupAsync(string path)
     {
+        // The service hangs up on a longer request, which read as a lost connection, and a huge
+        // file would have been read whole first.
+        var tooBig = LocalizationManager.Format("Setup_RestoreTooBig", Path.GetFileName(path),
+            ByteFormatting.FormatBytes(IpcProtocol.MaxElevatedRequestLength));
         string backup;
         try
         {
+            if (new FileInfo(path).Length > IpcProtocol.MaxElevatedRequestLength)
+            {
+                ShowError(tooBig);
+                return;
+            }
             using var file = JsonDocument.Parse(await File.ReadAllTextAsync(path));
             // Over the pipe it goes on one line.
             backup = JsonSerializer.Serialize(file);
@@ -691,6 +700,12 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             ShowError(LocalizationManager.Format("Rules_FileError", ex.Message));
+            return;
+        }
+        // Escaped names can make the line longer than the file.
+        if ("RESTORE ".Length + backup.Length > IpcProtocol.MaxElevatedRequestLength)
+        {
+            ShowError(tooBig);
             return;
         }
         var before = await _client.SendCommandAsync("BACKUP");

@@ -26,11 +26,8 @@ public class PipeServer
 {
     internal const int MaxRequestLineLength = 65536;
 
-    /// <summary>
-    /// The longest request from a client whose process is elevated, as much as the REST API takes:
-    /// a backup being restored holds every rule in one line.
-    /// </summary>
-    internal const int MaxElevatedRequestLineLength = 1024 * 1024;
+    /// <summary>The longest request from a client whose process is elevated. The app checks a backup against it before restoring.</summary>
+    internal const int MaxElevatedRequestLineLength = IpcProtocol.MaxElevatedRequestLength;
 
     /// <summary>The most clients turned away at once. Past it a connection is just closed.</summary>
     private const int MaxRefusing = 16;
