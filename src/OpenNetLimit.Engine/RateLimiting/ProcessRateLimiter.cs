@@ -11,6 +11,16 @@ public class ProcessRateLimiter : IRateLimiter
     private readonly Func<long> _clockMs;
     private volatile MachineBuckets? _machine;
 
+    /// <summary>
+    /// The buckets of limits that were switched off, while they may still owe time. Switched on
+    /// again, a limit carries on from its own bucket: a full new one let a burst out ahead of the
+    /// packets still queued behind the old one. One that has filled up again is no different from
+    /// a new one, so it goes.
+    /// </summary>
+    private volatile MachineBuckets? _offMachine;
+    private readonly ConcurrentDictionary<Guid, RuleBuckets> _offRules = new();
+    private readonly ConcurrentDictionary<uint, Budget> _offLimits = new();
+
     /// <summary>Limits change one at a time, so two processes of an app can't each make its budget. Packets don't wait for it.</summary>
     private readonly object _changeLock = new();
 
@@ -36,12 +46,14 @@ public class ProcessRateLimiter : IRateLimiter
     {
         if (limit is null || limit.IsOff)
         {
+            _offMachine = _machine ?? _offMachine;
             _machine = null;
             return;
         }
         // A direction whose rate didn't change keeps its bucket, and with it the debt that
         // queued packets wait behind, so changing the other direction lets no burst out.
-        var current = _machine;
+        var current = _machine ?? _offMachine;
+        _offMachine = null;
         _machine = new MachineBuckets(limit,
             Keep(current?.Download, limit.DownloadBytesPerSecond),
             Keep(current?.Upload, limit.UploadBytesPerSecond),
@@ -69,6 +81,10 @@ public class ProcessRateLimiter : IRateLimiter
         : bucket is null ? new TokenBucket(bytesPerSecond, _clockMs)
         : bucket.RefillBytesPerSecond == bytesPerSecond ? bucket
         : bucket.WithRate(bytesPerSecond);
+
+    private static bool IsFull(RuleBuckets rates) => IsFull(rates.Download) && IsFull(rates.Upload);
+
+    private static bool IsFull(TokenBucket? bucket) => bucket is null || bucket.AvailableTokens >= bucket.CapacityBytes;
 
     /// <summary>
     /// The budget a process gets: the one it has when that's under the same key, else the one
@@ -289,9 +305,10 @@ public class ProcessRateLimiter : IRateLimiter
         lock (_changeLock)
         {
             var current = Current(processId);
+            _offLimits.TryRemove(processId, out var off);
             _buckets[processId] = current with
             {
-                Limit = BudgetFor(current.Limit, sharedBy, download, upload, static b => b.Limit),
+                Limit = BudgetFor(current.Limit ?? off, sharedBy, download, upload, static b => b.Limit),
                 Blocked = false
             };
         }
@@ -314,7 +331,15 @@ public class ProcessRateLimiter : IRateLimiter
     public void RemoveLimit(uint processId)
     {
         lock (_changeLock)
-            _buckets.TryRemove(processId, out _);
+        {
+            foreach (var (id, off) in _offLimits)
+            {
+                if (IsFull(off.Rates))
+                    _offLimits.TryRemove(KeyValuePair.Create(id, off));
+            }
+            if (_buckets.TryRemove(processId, out var removed) && removed.Limit is { } limit)
+                _offLimits[processId] = limit;
+        }
         // An app's share stays: its other processes may be using it, and it goes once it's idle.
         var machine = _machine;
         machine?.DownloadShares?.Remove(processId);
@@ -330,7 +355,14 @@ public class ProcessRateLimiter : IRateLimiter
     {
         foreach (var processId in _buckets.Keys)
             RemoveLimit(processId);
-        _ruleBuckets.Clear();
+        foreach (var ruleId in _ruleBuckets.Keys)
+            SwitchOff(ruleId);
+    }
+
+    private void SwitchOff(Guid ruleId)
+    {
+        if (_ruleBuckets.TryRemove(ruleId, out var off))
+            _offRules[ruleId] = off;
     }
 
     public void SetRuleLimit(Guid ruleId, long downloadBytesPerSecond, long uploadBytesPerSecond)
@@ -339,13 +371,12 @@ public class ProcessRateLimiter : IRateLimiter
         long upload = Math.Max(uploadBytesPerSecond, 0);
         if (download == 0 && upload == 0)
         {
-            _ruleBuckets.TryRemove(ruleId, out _);
+            SwitchOff(ruleId);
             return;
         }
+        _offRules.TryRemove(ruleId, out var off);
         _ruleBuckets.AddOrUpdate(ruleId,
-            _ => new RuleBuckets(
-                download > 0 ? new TokenBucket(download, _clockMs) : null,
-                upload > 0 ? new TokenBucket(upload, _clockMs) : null),
+            _ => new RuleBuckets(Keep(off?.Download, download), Keep(off?.Upload, upload)),
             (_, current) => current.Has(download, upload) ? current
                 : new RuleBuckets(
                     Keep(current.Download, download),
@@ -360,7 +391,12 @@ public class ProcessRateLimiter : IRateLimiter
         foreach (var existingId in _ruleBuckets.Keys)
         {
             if (!activeLimits.ContainsKey(existingId))
-                _ruleBuckets.TryRemove(existingId, out _);
+                SwitchOff(existingId);
+        }
+        foreach (var (id, off) in _offRules)
+        {
+            if (IsFull(off))
+                _offRules.TryRemove(KeyValuePair.Create(id, off));
         }
     }
 

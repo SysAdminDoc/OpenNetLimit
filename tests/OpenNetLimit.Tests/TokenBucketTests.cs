@@ -1,3 +1,4 @@
+using OpenNetLimit.Core.Models;
 using OpenNetLimit.Engine.RateLimiting;
 using Xunit;
 
@@ -329,6 +330,46 @@ public class ProcessRateLimiterTests
         limiter.Block(1);
         limiter.SetLimit(1, 0, 0);
         Assert.False(limiter.IsBlocked(1));
+    }
+
+    /// <summary>
+    /// Airo 0.5.0 (December 2026) fixed a limit that let a burst out each time it was switched off
+    /// and on. Here an app's limit, a rule's and the whole-PC limit carry on from what they still
+    /// owed, so the next packet waits behind the one already queued.
+    /// </summary>
+    [Fact]
+    public void ALimitSwitchedOffAndOnAgain_GrantsNoFreshBurst()
+    {
+        long now = 0;
+        var limiter = new ProcessRateLimiter(() => now);
+        var rule = Guid.NewGuid();
+        var pcLimit = new WholePcLimit { DownloadBytesPerSecond = 1000 };
+        void SwitchOn()
+        {
+            limiter.SetLimit(1, 1000, 0);
+            limiter.SetRuleLimit(rule, 1000, 0);
+            limiter.SetPcLimit(pcLimit);
+        }
+        SwitchOn();
+        // Each lets one piece out at once, 300 bytes over what it holds.
+        int piece = TokenBucket.MinBurstBytes + 300;
+        Assert.True(limiter.TryReserve(1, piece, isUpload: false, Plenty, out _));
+        Assert.True(limiter.TryReserveRule(rule, 2, piece, isUpload: false, wholePc: false, Plenty, out _));
+        Assert.True(limiter.TryReserveWholePc(piece, isUpload: false, Plenty, out _));
+
+        limiter.RemoveLimit(1);
+        limiter.SyncRuleLimits(new Dictionary<Guid, (long Download, long Upload)>());
+        limiter.SetPcLimit(null);
+        now += 100;
+        SwitchOn();
+
+        var wait = TimeSpan.FromMilliseconds(300);
+        Assert.True(limiter.TryReserve(1, 100, isUpload: false, Plenty, out var app));
+        Assert.True(limiter.TryReserveRule(rule, 2, 100, isUpload: false, wholePc: false, Plenty, out var ruled));
+        Assert.True(limiter.TryReserveWholePc(100, isUpload: false, Plenty, out var wholePc));
+        Assert.Equal((wait, wait), (app, ruled));
+        // The whole-PC limit keeps each app's share of it too, which can only add to that.
+        Assert.True(wholePc >= wait, $"whole PC {wholePc}");
     }
 
     [Fact]
