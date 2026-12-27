@@ -139,6 +139,7 @@ public static class Program
             return 1;
         NotePlannedDriverBlock(body, Console.Error);
         NoteMeteredByUser(body, Console.Error);
+        NotePausedUntil(body, Console.Error);
         // The services looked through are this PC's, so a status read from another PC gets no such note.
         if (!LocalPipeTransport.IsThisPc(BaseUrl))
             return 0;
@@ -266,12 +267,61 @@ public static class Program
 
     private static async Task<int> PauseEngine(string[] args)
     {
-        if (CommandOptions.Parse(args, Console.Error, switches: ["--stay-paused"]) is not { } options)
+        if (CommandOptions.Parse(args, Console.Error, valued: ["--for"], switches: ["--stay-paused"]) is not { } options)
             return 1;
         bool stay = options.Has("--stay-paused");
-        var (succeeded, body) = await PostEmpty($"/api/v1/engine/pause?stay={stay}");
+        int? minutes = null;
+        if (options.Value("--for") is { } span)
+        {
+            if (PauseMinutes(span) is not { } parsed)
+            {
+                Console.Error.WriteLine($"Error: --for takes 15m, 1h or a number of minutes from 1 to {MaxPauseMinutes}, not '{span}'.");
+                return 1;
+            }
+            if (stay)
+            {
+                Console.Error.WriteLine("Error: a pause --for a while ends by itself, so it can't also --stay-paused.");
+                return 1;
+            }
+            minutes = parsed;
+        }
+        var (succeeded, body) = await PostEmpty($"/api/v1/engine/pause?stay={stay}"
+            + (minutes is { } m ? $"&forMinutes={m.ToString(CultureInfo.InvariantCulture)}" : ""));
         PrintFormatted(body);
-        return succeeded ? PauseOutcome(body, Console.Error, stay) : 1;
+        if (!succeeded)
+            return 1;
+        NotePausedUntil(body, Console.Error);
+        return PauseOutcome(body, Console.Error, stay);
+    }
+
+    /// <summary>The longest pause --for takes, a day, as the service does.</summary>
+    private const int MaxPauseMinutes = 24 * 60;
+
+    /// <summary>
+    /// Minutes from what <c>pause --for</c> was given: <c>15m</c>, <c>1h</c> or a number of minutes.
+    /// Null when it isn't one of those, or not from 1 minute to a day.
+    /// </summary>
+    internal static int? PauseMinutes(string span)
+    {
+        span = span.Trim();
+        int unit = 1;
+        if (span.EndsWith('h') || span.EndsWith('H'))
+            unit = 60;
+        if (unit == 60 || span.EndsWith('m') || span.EndsWith('M'))
+            span = span[..^1];
+        return int.TryParse(span, NumberStyles.None, CultureInfo.InvariantCulture, out var count)
+            && count is >= 1 and <= MaxPauseMinutes && count * unit <= MaxPauseMinutes
+            ? count * unit
+            : null;
+    }
+
+    /// <summary>Says in this PC's time when a timed pause ends, on stderr like the other notes.</summary>
+    internal static void NotePausedUntil(string statusJson, TextWriter error)
+    {
+        if (TryParseStatus(statusJson, TextWriter.Null, out var status) && IsTrue(status, "paused")
+            && status.TryGetProperty("pausedUntil", out var until) && until.ValueKind == JsonValueKind.String
+            && until.TryGetDateTime(out var at))
+            error.WriteLine($"Note: paused until {at.ToLocalTime().ToString("t", CultureInfo.CurrentCulture)}, then it resumes by itself.");
     }
 
     private static async Task<int> ResumeEngine()
@@ -1559,9 +1609,11 @@ public static class Program
               diagnose [--output <file.zip>]  Create a redacted diagnostics zip for bug reports
                 [--include-apps]              (API keys and remote IPs are redacted; pass
                                               --include-apps to include app names and rules)
-              pause [--stay-paused]           Stop limiting and unload the driver, for games
+              pause [--for 15m|1h|<minutes>] [--stay-paused]
+                                              Stop limiting and unload the driver, for games
                                               whose anti-cheat won't start beside it. Exits 2
                                               if the driver is still loaded, and says why.
+                                              --for resumes by itself after that long.
                                               --stay-paused keeps it paused after a restart
               resume                          Start limiting again
               auto-pause [on|off|add|remove|set|clear]

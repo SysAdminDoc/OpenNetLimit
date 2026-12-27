@@ -47,6 +47,9 @@ public sealed class ControlPlaneState
     /// <summary>Pauses the engine (the flag keeps it paused across restarts) and returns the new status.</summary>
     public Func<bool, CancellationToken, Task<DiagnosticInfo>>? PauseHandler { get; set; }
 
+    /// <summary>Pauses the engine until it resumes by itself after the given time, and returns the new status.</summary>
+    public Func<TimeSpan, CancellationToken, Task<DiagnosticInfo>>? TimedPauseHandler { get; set; }
+
     /// <summary>Starts the engine again and returns the new status.</summary>
     public Func<CancellationToken, Task<DiagnosticInfo>>? ResumeHandler { get; set; }
 

@@ -7,6 +7,24 @@ public sealed class CliEngineControlTests
 {
     private readonly StringWriter _error = new();
 
+    [Theory]
+    [InlineData("15m", 15)]
+    [InlineData("1h", 60)]
+    [InlineData("45", 45)]
+    [InlineData("24h", 1440)]
+    [InlineData("0", null)]
+    [InlineData("25h", null)]
+    [InlineData("1441", null)]
+    [InlineData("-5", null)]
+    [InlineData("soon", null)]
+    public void PauseFor_TakesMinutesOrHoursUpToADay(string span, int? minutes)
+    {
+        Assert.Equal(minutes, Cli.PauseMinutes(span));
+        if (minutes is { } m)
+            Assert.Equal($$"""PAUSE {"stayPaused":false,"forMinutes":{{m}}}""",
+                OpenNetLimit.CLI.LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Post, $"/api/v1/engine/pause?stay=False&forMinutes={m}"));
+    }
+
     [Fact]
     public void Paused_DriverUnloaded_ExitsZeroQuietly()
     {

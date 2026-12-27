@@ -855,4 +855,8 @@
   <data name="Setup_NeedAdmin" xml:space="preserve"><value>管理员权限</value></data>
   <data name="Setup_NeedService" xml:space="preserve"><value>OpenNetLimit 服务</value></data>
   <data name="Setup_CheckServiceMissingSetup" xml:space="preserve"><value>未安装。重新运行 OpenNetLimit 安装程序即可恢复。</value></data>
+  <data name="Pause_For15Minutes" xml:space="preserve"><value>暂停 15 分钟</value></data>
+  <data name="Pause_ForOneHour" xml:space="preserve"><value>暂停 1 小时</value></data>
+  <data name="Pause_UntilResumed" xml:space="preserve"><value>暂停直到我恢复</value></data>
+  <data name="Status_PausedUntil" xml:space="preserve"><value>暂停至 {0}</value></data>
 </root>

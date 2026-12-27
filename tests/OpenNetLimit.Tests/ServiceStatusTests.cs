@@ -186,6 +186,20 @@ public class ServiceStatusTests
     }
 
     [Fact]
+    public void ATimedPause_IsAskedFor_AndTheStatusLineSaysWhenItEnds()
+    {
+        Assert.Equal("""PAUSE {"stayPaused":false,"forMinutes":15}""", EnginePause.PauseCommand(stayPaused: false, 15));
+        var (tracker, _) = NewTracker();
+        var until = new DateTime(2026, 12, 27, 12, 15, 0, DateTimeKind.Utc);
+
+        tracker.StatusReceived(new DiagnosticInfo { Paused = true, PausedUntil = until });
+
+        Assert.Contains(until.ToLocalTime().ToString("t", CultureInfo.CurrentCulture), tracker.Current.ResolveText());
+        tracker.StatusReceived(new DiagnosticInfo { Paused = true });
+        Assert.Equal(LocalizationManager.Text("Status_Paused"), tracker.Current.ResolveText());
+    }
+
+    [Fact]
     public void PipeErrorWording_IsKept()
     {
         var (tracker, _) = NewTracker();

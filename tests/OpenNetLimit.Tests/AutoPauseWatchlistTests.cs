@@ -202,6 +202,85 @@ public sealed class AutoPauseWatchlistTests
     }
 
     [Fact]
+    public async Task ATimedPause_ResumesByItself_UnlessResumedFirst_AndHandsAGameOverToAutoPause()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"onl-tp-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var running = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var interceptor = new FakeInterceptor();
+            var controlPlane = new ControlPlaneState();
+            var monitor = new TrafficMonitor();
+            var now = new DateTime(2026, 12, 27, 12, 0, 0, DateTimeKind.Utc);
+            using var worker = new EngineWorker(
+                interceptor,
+                new RuleEngine(),
+                new ProcessRateLimiter(),
+                new FlowTracker(),
+                monitor,
+                _ => Task.CompletedTask,
+                new BandwidthAlertTracker(monitor),
+                new PluginManager(new PluginOptions(), NullLogger<PluginManager>.Instance),
+                controlPlane,
+                NullLogger<EngineWorker>.Instance,
+                dir,
+                () => true,
+                new DriverUnloader(new FakeDriverService { State = DriverServiceState.Running }),
+                autoPauseWatcher: new AutoPauseWatcher(() => running)) { UtcNow = () => now };
+            await worker.StartAsync(CancellationToken.None);
+            await interceptor.StartAsync(CancellationToken.None);
+            await worker.UpdateAutoPauseConfigAsync(new AutoPauseConfig { Enabled = true, Processes = ["cod"] });
+
+            // The handler the app, onl and the API all reach.
+            var paused = await controlPlane.TimedPauseHandler!(TimeSpan.FromMinutes(15), CancellationToken.None);
+            Assert.True(paused.Paused);
+            Assert.False(paused.StayPaused);
+            Assert.Equal(now.AddMinutes(15), paused.PausedUntil);
+            now = now.AddMinutes(14);
+            await worker.EvaluateAutoPauseAsync(CancellationToken.None);
+            Assert.True(worker.GetDiagnosticInfo().Paused);
+            now = now.AddMinutes(1);
+            await worker.EvaluateAutoPauseAsync(CancellationToken.None);
+            var resumed = worker.GetDiagnosticInfo();
+            Assert.True(resumed.Running);
+            Assert.False(resumed.Paused);
+            Assert.Null(resumed.PausedUntil);
+
+            // Resume ends it early, so the pause after that lasts until resumed.
+            await controlPlane.TimedPauseHandler!(TimeSpan.FromHours(1), CancellationToken.None);
+            await worker.ResumeAsync(CancellationToken.None);
+            await worker.PauseAsync(stayPaused: false, CancellationToken.None);
+            now = now.AddHours(2);
+            await worker.EvaluateAutoPauseAsync(CancellationToken.None);
+            Assert.True(worker.GetDiagnosticInfo().Paused);
+            Assert.Null(worker.GetDiagnosticInfo().PausedUntil);
+            await worker.ResumeAsync(CancellationToken.None);
+
+            // Running out while a game on the list is open goes over to auto-pause, so the driver
+            // doesn't load under the game; it resumes once the game closes.
+            await controlPlane.TimedPauseHandler!(TimeSpan.FromMinutes(15), CancellationToken.None);
+            running.Add("cod");
+            now = now.AddMinutes(15);
+            await worker.EvaluateAutoPauseAsync(CancellationToken.None);
+            var handedOver = worker.GetDiagnosticInfo();
+            Assert.True(handedOver.Paused);
+            Assert.Equal("cod", handedOver.AutoPausedByProcess);
+            Assert.Null(handedOver.PausedUntil);
+            Assert.False(interceptor.IsRunning);
+            running.Clear();
+            await worker.EvaluateAutoPauseAsync(CancellationToken.None);
+            Assert.True(worker.GetDiagnosticInfo().Running);
+
+            await worker.StopAsync(CancellationToken.None);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
     public void EnginePause_NoticesAndDetail_NameTriggerProcessOnAutoPauseAndResume()
     {
         var running = new DiagnosticInfo { Running = true, Paused = false };

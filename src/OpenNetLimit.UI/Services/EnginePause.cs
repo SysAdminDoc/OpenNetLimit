@@ -82,8 +82,11 @@ public sealed record TrayNotice(string TitleKey, string? Body = null, string? Bo
 /// <summary>Builds the pause and resume requests and decides what the tray says about their answers.</summary>
 public static class EnginePause
 {
-    public static string PauseCommand(bool stayPaused) =>
-        "PAUSE " + JsonSerializer.Serialize(new { stayPaused });
+    /// <param name="forMinutes">How long until it resumes by itself, or null for until resumed.</param>
+    public static string PauseCommand(bool stayPaused, int? forMinutes = null) =>
+        "PAUSE " + (forMinutes is { } minutes
+            ? JsonSerializer.Serialize(new { stayPaused, forMinutes = minutes })
+            : JsonSerializer.Serialize(new { stayPaused }));
 
     public const string ResumeCommand = "RESUME";
 

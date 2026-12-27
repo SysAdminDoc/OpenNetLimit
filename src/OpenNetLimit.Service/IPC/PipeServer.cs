@@ -763,19 +763,26 @@ public class PipeServer
     {
         if (_controlPlane.PauseHandler is not { } pause)
             return ErrorResponse("engine control unavailable");
-        bool stayPaused = false;
+        PauseRequest? request = null;
         if (!string.IsNullOrWhiteSpace(payload))
         {
             try
             {
-                stayPaused = JsonSerializer.Deserialize<PauseRequest>(payload, JsonOptions)?.StayPaused ?? false;
+                request = JsonSerializer.Deserialize<PauseRequest>(payload, JsonOptions);
             }
             catch (JsonException ex)
             {
                 return ErrorResponse($"invalid JSON: {ex.Message}");
             }
         }
-        return JsonSerializer.Serialize(await pause(stayPaused, ct), JsonOptions);
+        bool stayPaused = request?.StayPaused ?? false;
+        if (request?.ForMinutes is not { } minutes)
+            return JsonSerializer.Serialize(await pause(stayPaused, ct), JsonOptions);
+        if (EngineLifecycleController.TimedPauseProblem(minutes, stayPaused) is { } problem)
+            return ErrorResponse(problem);
+        if (_controlPlane.TimedPauseHandler is not { } timed)
+            return ErrorResponse("engine control unavailable");
+        return JsonSerializer.Serialize(await timed(TimeSpan.FromMinutes(minutes), ct), JsonOptions);
     }
 
     private async Task<string> Resume(CancellationToken ct)
@@ -785,7 +792,7 @@ public class PipeServer
         return JsonSerializer.Serialize(await resume(ct), JsonOptions);
     }
 
-    private sealed record PauseRequest(bool StayPaused);
+    private sealed record PauseRequest(bool StayPaused, int? ForMinutes = null);
 
     /// <summary>
     /// Saves a key the service keeps, <c>{"key": "..."}</c>, and uses it from now on. The key itself

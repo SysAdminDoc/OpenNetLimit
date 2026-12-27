@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Security;
 using System.Text.Json;
@@ -18,9 +19,14 @@ public sealed record ServiceStatusView(
     string? Detail = null,
     bool Paused = false,
     ServiceProblem? Problem = null,
-    bool CanStart = false)
+    bool CanStart = false,
+    DateTime? PausedUntil = null)
 {
-    public string ResolveText() => Text ?? LocalizationManager.Text(TextKey);
+    /// <summary>The text, with when a timed pause ends in this PC's time.</summary>
+    public string ResolveText() =>
+        Text ?? (PausedUntil is { } until
+            ? LocalizationManager.Format("Status_PausedUntil", until.ToLocalTime().ToString("t", CultureInfo.CurrentCulture))
+            : LocalizationManager.Text(TextKey));
 
     /// <summary>What's wrong with the engine, then what else the service ran into.</summary>
     public string? ResolveDetail()
@@ -102,7 +108,7 @@ public sealed class ServiceStatusTracker
             // Why a resume failed or was refused, and whatever still holds the driver.
             Set(new ServiceStatusView(ConnectionState.Connected, "Status_Paused",
                 DetailKey: "Status_Paused_Detail", Detail: EnginePause.PausedDetail(diagnostics), Paused: true,
-                Problem: diagnostics.Problem));
+                Problem: diagnostics.Problem, PausedUntil: diagnostics.PausedUntil));
             return;
         }
 

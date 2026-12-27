@@ -167,9 +167,7 @@ public sealed class RestApiRouter
             "/api/v1/plugins/reload" when method == "POST" =>
                 RestApiResponse.Json(200, _pluginManager.Reload(), JsonOptions),
             "/api/v1/engine/pause" when method == "POST" =>
-                _controlPlane.PauseHandler is { } pause
-                    ? RestApiResponse.Json(200, await pause(GetBool(query, "stay"), ct), JsonOptions)
-                    : RestApiResponse.Error(503, "engine control unavailable", JsonOptions),
+                await PauseAsync(query, ct),
             "/api/v1/pc-limit" when method == "GET" =>
                 RestApiResponse.Json(200, _controlPlane.GetPcLimit(), JsonOptions),
             "/api/v1/pc-limit/suggestion" when method == "GET" =>
@@ -279,6 +277,23 @@ public sealed class RestApiRouter
             // A rule with no program is the caller's mistake, not a server error.
             return RestApiResponse.Error(400, ex.Message, JsonOptions);
         }
+    }
+
+    /// <summary>A pause until resumed, or with <c>forMinutes</c> one that resumes by itself.</summary>
+    private async Task<RestApiResponse> PauseAsync(IReadOnlyDictionary<string, string> query, CancellationToken ct)
+    {
+        bool stay = GetBool(query, "stay");
+        if (!query.TryGetValue("forMinutes", out var raw))
+        {
+            return _controlPlane.PauseHandler is { } pause
+                ? RestApiResponse.Json(200, await pause(stay, ct), JsonOptions)
+                : RestApiResponse.Error(503, "engine control unavailable", JsonOptions);
+        }
+        if (EngineLifecycleController.TimedPauseProblem(int.TryParse(raw, out var minutes) ? minutes : 0, stay) is { } problem)
+            return RestApiResponse.Error(400, problem, JsonOptions);
+        return _controlPlane.TimedPauseHandler is { } timed
+            ? RestApiResponse.Json(200, await timed(TimeSpan.FromMinutes(minutes), ct), JsonOptions)
+            : RestApiResponse.Error(503, "engine control unavailable", JsonOptions);
     }
 
     private async Task<RestApiResponse> SetAutoPauseAsync(string body)

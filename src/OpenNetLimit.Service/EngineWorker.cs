@@ -85,6 +85,13 @@ public class EngineWorker : BackgroundService
         set => _lifecycle.StayPausedRetryEvery = value;
     }
 
+    /// <summary>The clock a timed pause runs on. Tests set their own.</summary>
+    internal Func<DateTime> UtcNow
+    {
+        get => _lifecycle.UtcNow;
+        set => _lifecycle.UtcNow = value;
+    }
+
     /// <summary>Copies a file. Tests make it fail.</summary>
     internal Action<string, string> CopyFile
     {
@@ -208,6 +215,7 @@ public class EngineWorker : BackgroundService
         _controlPlane.QuotaTracker = _quotaTracker;
         _controlPlane.ConnectionLogProvider = () => _interceptor.GetRecentConnectionLog(200);
         _controlPlane.PauseHandler = PauseAsync;
+        _controlPlane.TimedPauseHandler = PauseForAsync;
         _controlPlane.ResumeHandler = ResumeAsync;
         _controlPlane.PcLimitProvider = () => _pcLimit;
         _controlPlane.PcLimitInForceProvider = () => _rateLimiter.PcLimit;
@@ -287,6 +295,10 @@ public class EngineWorker : BackgroundService
     internal async Task<DiagnosticInfo> PauseAsync(bool stayPaused, CancellationToken cancellationToken) =>
         _controlPlane.Stamp(await _lifecycle.PauseAsync(_prerequisitesMet, stayPaused, cancellationToken, _shutdown.Token));
 
+    /// <summary>Pauses until the engine resumes by itself after <paramref name="duration"/>.</summary>
+    internal async Task<DiagnosticInfo> PauseForAsync(TimeSpan duration, CancellationToken cancellationToken) =>
+        _controlPlane.Stamp(await _lifecycle.PauseAsync(_prerequisitesMet, stayPaused: false, cancellationToken, _shutdown.Token, duration));
+
     internal async Task<DiagnosticInfo> ResumeAsync(CancellationToken cancellationToken) =>
         _controlPlane.Stamp(await _lifecycle.ResumeAsync(_prerequisitesMet, cancellationToken, _shutdown.Token));
 
@@ -311,6 +323,10 @@ public class EngineWorker : BackgroundService
     {
         if (!_prerequisitesMet || ct.IsCancellationRequested)
             return;
+
+        // A timed pause that ran out ends here, every 2 seconds like the rest, so it can't fight auto-pause.
+        if (_lifecycle.TimedPauseEnded)
+            await _lifecycle.EndTimedPauseAsync(_prerequisitesMet, _autoPauseWatcher.FindActiveTrigger(), ct, _shutdown.Token);
 
         var eval = _autoPauseWatcher.Evaluate(
             isPaused: _lifecycle.IsPaused,

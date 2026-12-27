@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Pipes;
 using System.Net;
 using System.Security.Principal;
@@ -258,6 +259,12 @@ internal static class LocalPipeTransport
             {
                 bool stay = query.TryGetValue("stay", out var stayVal)
                     && stayVal.Equals("true", StringComparison.OrdinalIgnoreCase);
+                if (query.TryGetValue("forMinutes", out var forMinutes))
+                {
+                    return int.TryParse(forMinutes, NumberStyles.None, CultureInfo.InvariantCulture, out var minutes)
+                        ? $"PAUSE {{\"stayPaused\":{(stay ? "true" : "false")},\"forMinutes\":{minutes}}}"
+                        : null;
+                }
                 return $"PAUSE {{\"stayPaused\":{(stay ? "true" : "false")}}}";
             }
             if (path.Equals("/api/v1/engine/resume", StringComparison.OrdinalIgnoreCase))

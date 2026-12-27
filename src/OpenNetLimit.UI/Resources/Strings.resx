@@ -854,4 +854,8 @@
   <data name="Setup_NeedAdmin" xml:space="preserve"><value>Administrator rights</value></data>
   <data name="Setup_NeedService" xml:space="preserve"><value>The OpenNetLimit service</value></data>
   <data name="Setup_CheckServiceMissingSetup" xml:space="preserve"><value>Not installed. Running the OpenNetLimit setup again puts it back.</value></data>
+  <data name="Pause_For15Minutes" xml:space="preserve"><value>For 15 minutes</value></data>
+  <data name="Pause_ForOneHour" xml:space="preserve"><value>For 1 hour</value></data>
+  <data name="Pause_UntilResumed" xml:space="preserve"><value>Until I resume</value></data>
+  <data name="Status_PausedUntil" xml:space="preserve"><value>Paused until {0}</value></data>
 </root>

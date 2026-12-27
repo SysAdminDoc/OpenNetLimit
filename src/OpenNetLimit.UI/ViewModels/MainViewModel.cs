@@ -1094,6 +1094,11 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         RunEngineCommandAsync(EnginePause.PauseCommand(stayPaused),
             (reply, status) => EnginePause.AfterPause(reply, status, stayPaused));
 
+    /// <summary>Pauses until the engine resumes by itself after <paramref name="minutes"/>.</summary>
+    public Task PauseForAsync(int minutes) =>
+        RunEngineCommandAsync(EnginePause.PauseCommand(stayPaused: false, minutes),
+            (reply, status) => EnginePause.AfterPause(reply, status));
+
     public Task ResumeAsync() => RunEngineCommandAsync(EnginePause.ResumeCommand, EnginePause.AfterResume);
 
     private async Task RunEngineCommandAsync(string command, Func<string?, DiagnosticInfo?, TrayNotice> describe)

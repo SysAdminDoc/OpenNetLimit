@@ -60,6 +60,31 @@ public class RestApiRouterTests
         Assert.Contains("\"driverLoadedReason\":\"held\"", response.Body);
     }
 
+    [Theory]
+    [InlineData("forMinutes=15", 15)]
+    [InlineData("forMinutes=1440", 1440)]
+    [InlineData("forMinutes=0", null)]
+    [InlineData("forMinutes=1441", null)]
+    [InlineData("forMinutes=soon", null)]
+    [InlineData("forMinutes=15&stay=true", null)]
+    public async Task ATimedPause_TakesOneMinuteToADay_AndNeverStaysAfterARestart(string query, int? minutes)
+    {
+        TimeSpan? asked = null;
+        var (_, _, router) = CreateRouter("secret", configure: control => control.TimedPauseHandler = (wait, _) =>
+        {
+            asked = wait;
+            return Task.FromResult(new DiagnosticInfo { Paused = true, PausedUntil = new DateTime(2026, 12, 27, 12, 15, 0, DateTimeKind.Utc) });
+        });
+
+        var response = await router.HandleAsync(new RestApiRequest(
+            "POST", "/api/v1/engine/pause", query, string.Empty, IsLoopback: true, ApiKey: "secret"));
+
+        Assert.Equal(minutes is null ? 400 : 200, response.StatusCode);
+        Assert.Equal(minutes is { } m ? TimeSpan.FromMinutes(m) : (TimeSpan?)null, asked);
+        if (minutes is not null)
+            Assert.Contains("\"pausedUntil\":\"2026-12-27T12:15:00Z\"", response.Body);
+    }
+
     [Fact]
     public async Task Resume_ReturnsTheStatus()
     {

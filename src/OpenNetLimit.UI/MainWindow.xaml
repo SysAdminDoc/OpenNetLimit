@@ -144,7 +144,16 @@
                             IsEnabled="{Binding CanControlEngine}"
                             ToolTip="{Binding PauseResumeTooltip}"
                             ToolTipService.ShowOnDisabled="True"
-                            AutomationProperties.Name="{Binding PauseResumeDisplay}"/>
+                            AutomationProperties.Name="{Binding PauseResumeDisplay}">
+                        <!-- Pause asks how long; Resume needs no choice and acts at once. -->
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="{loc:Loc Pause_For15Minutes}" Click="OnPauseFor15Minutes"/>
+                                <MenuItem Header="{loc:Loc Pause_ForOneHour}" Click="OnPauseForOneHour"/>
+                                <MenuItem Header="{loc:Loc Pause_UntilResumed}" Click="OnPauseUntilResumed"/>
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
                     <Border Style="{StaticResource CardBorder}"
                             CornerRadius="8" Padding="13,7" MaxWidth="260"
                             AutomationProperties.Name="{loc:Loc ServiceStatus_Automation}">

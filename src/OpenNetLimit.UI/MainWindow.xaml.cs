@@ -379,8 +379,14 @@ public partial class MainWindow : Window
         if (_viewModel.IsPaused)
             await _viewModel.ResumeAsync();
         else
-            await _viewModel.PauseAsync(stayPaused: false);
+            OpenMenuUnder(PauseResumeButton);
     }
+
+    private async void OnPauseFor15Minutes(object sender, RoutedEventArgs e) => await _viewModel.PauseForAsync(15);
+
+    private async void OnPauseForOneHour(object sender, RoutedEventArgs e) => await _viewModel.PauseForAsync(60);
+
+    private async void OnPauseUntilResumed(object sender, RoutedEventArgs e) => await _viewModel.PauseAsync(stayPaused: false);
 
     private void OnRestartAsAdmin(object sender, RoutedEventArgs e)
     {

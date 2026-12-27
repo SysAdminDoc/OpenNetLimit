@@ -50,6 +50,15 @@ internal sealed class EngineLifecycleController
     /// <summary>When a status read last tried to remove the stay-paused marker, by the tick count; -1 before the first try.</summary>
     private long _lastStayPausedRetryMs = -1;
 
+    /// <summary>When a timed pause ends, in UTC ticks; 0 for none. Never saved, so a restart ends it like any pause.</summary>
+    private long _pausedUntilTicks;
+
+    /// <summary>The longest timed pause, a day. Longer than that is what a pause until resumed is for.</summary>
+    public const int MaxPauseMinutes = 24 * 60;
+
+    /// <summary>The clock a timed pause runs on. Tests set their own.</summary>
+    public Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
+
     /// <summary>Shared lock instance exposed for concurrency tests that probe status reads mid-retry.</summary>
     internal object DriverReasonLock => _driverReasonLock;
 
@@ -84,6 +93,21 @@ internal sealed class EngineLifecycleController
     public bool IsPaused => _paused;
     public bool IsStayPaused => _stayPaused;
     public string? AutoPausedByProcess => _autoPausedByProcess;
+
+    /// <summary>When the timed pause in force ends, or null for none.</summary>
+    public DateTime? PausedUntil =>
+        Volatile.Read(ref _pausedUntilTicks) is var ticks and > 0 ? new DateTime(ticks, DateTimeKind.Utc) : null;
+
+    /// <summary>Whether a timed pause has run out and the engine is still paused.</summary>
+    public bool TimedPauseEnded => _paused && PausedUntil is { } until && UtcNow() >= until;
+
+    private void SetPausedUntil(DateTime? until) => Volatile.Write(ref _pausedUntilTicks, until?.Ticks ?? 0);
+
+    /// <summary>Why a pause of <paramref name="minutes"/> can't be had, or null when it can.</summary>
+    internal static string? TimedPauseProblem(int minutes, bool stayPaused) =>
+        minutes is < 1 or > MaxPauseMinutes ? $"forMinutes must be a whole number from 1 to {MaxPauseMinutes}"
+        : stayPaused ? "a timed pause ends by itself, so it can't also stay paused after a restart"
+        : null;
 
     public void SetPrerequisiteFailure(string error) => _engineError = error;
 
@@ -120,8 +144,10 @@ internal sealed class EngineLifecycleController
         }
     }
 
+    /// <param name="duration">How long until it resumes by itself, or null for until resumed. Never with
+    /// <paramref name="stayPaused"/>, which the callers refuse (<see cref="TimedPauseProblem"/>).</param>
     public async Task<DiagnosticInfo> PauseAsync(bool prerequisitesMet, bool stayPaused,
-        CancellationToken cancellationToken, CancellationToken shutdownToken)
+        CancellationToken cancellationToken, CancellationToken shutdownToken, TimeSpan? duration = null)
     {
         if (!prerequisitesMet)
             return GetDiagnosticInfo();
@@ -137,6 +163,8 @@ internal sealed class EngineLifecycleController
             {
                 _paused = true;
                 _autoPausedByProcess = null;
+                // A pause asked for replaces the one in force, timed or not.
+                SetPausedUntil(duration is { } wait ? UtcNow() + wait : null);
                 _engineError = null;
                 try
                 {
@@ -147,7 +175,10 @@ internal sealed class EngineLifecycleController
                     _logger.LogError(ex, "Error stopping the packet interceptor for a pause");
                 }
                 _stayPaused = _stateStore.SetStayPausedMarker(stayPaused);
-                _logger.LogInformation("Packet engine paused");
+                if (PausedUntil is { } until)
+                    _logger.LogInformation("Packet engine paused until {Until:u}", until);
+                else
+                    _logger.LogInformation("Packet engine paused");
                 UnloadDriver(shutdownToken);
             }
             finally
@@ -163,7 +194,45 @@ internal sealed class EngineLifecycleController
         return GetDiagnosticInfo();
     }
 
-    public async Task<DiagnosticInfo> ResumeAsync(bool prerequisitesMet,
+    public Task<DiagnosticInfo> ResumeAsync(bool prerequisitesMet,
+        CancellationToken cancellationToken, CancellationToken shutdownToken) =>
+        ResumeAsync(prerequisitesMet, onlyAnEndedPause: false, cancellationToken, shutdownToken);
+
+    /// <summary>
+    /// Ends a timed pause whose time is up. While a program on the auto-pause list runs, the pause
+    /// goes over to auto-pause, which resumes once the program closes: resuming here would load the
+    /// driver under it for the two seconds before auto-pause paused again. Nothing happens when no
+    /// timed pause has run out.
+    /// </summary>
+    /// <param name="watchedProgram">The auto-pause program running now, or null for none.</param>
+    public async Task EndTimedPauseAsync(bool prerequisitesMet, string? watchedProgram,
+        CancellationToken cancellationToken, CancellationToken shutdownToken)
+    {
+        if (!prerequisitesMet || !TimedPauseEnded)
+            return;
+        if (watchedProgram is null)
+        {
+            await ResumeAsync(prerequisitesMet, onlyAnEndedPause: true, cancellationToken, shutdownToken);
+            return;
+        }
+        await _engineGate.WaitAsync(cancellationToken);
+        try
+        {
+            if (_stopping || !TimedPauseEnded)
+                return;
+            SetPausedUntil(null);
+            _autoPausedByProcess = watchedProgram;
+            _logger.LogInformation("The timed pause ended while {Process} runs, so the engine stays paused until it closes", watchedProgram);
+        }
+        finally
+        {
+            _engineGate.Release();
+        }
+    }
+
+    /// <param name="onlyAnEndedPause">Resume only a timed pause that has run out, checked under the
+    /// gate so a pause asked for since isn't ended with it.</param>
+    private async Task<DiagnosticInfo> ResumeAsync(bool prerequisitesMet, bool onlyAnEndedPause,
         CancellationToken cancellationToken, CancellationToken shutdownToken)
     {
         if (!prerequisitesMet)
@@ -171,13 +240,16 @@ internal sealed class EngineLifecycleController
         await _engineGate.WaitAsync(cancellationToken);
         try
         {
-            if (_stopping || (!_paused && _interceptor.IsRunning))
+            if (_stopping || (!_paused && _interceptor.IsRunning) || (onlyAnEndedPause && !TimedPauseEnded))
                 return GetDiagnosticInfo();
 
             bool wasPaused = _paused;
             if (wasPaused && _driverUnloader.IsStopPending() &&
                 _driverUnloader.WhyLoaded(out bool stopPending, out var holders) is { } held && stopPending)
             {
+                // A pause that ran out tries again on the next look, as auto-pause does.
+                if (onlyAnEndedPause)
+                    return GetDiagnosticInfo();
                 var refusal = $"It can't resume until the driver finishes unloading. {held}";
                 lock (_driverReasonLock)
                 {
@@ -192,6 +264,8 @@ internal sealed class EngineLifecycleController
             }
 
             bool driverWasUnloaded = wasPaused && _driverUnloader.IsUnloaded();
+            // Tried once, the timer is done: a resume that fails leaves a pause until resumed, with why.
+            SetPausedUntil(null);
             lock (_driverReasonLock)
             {
                 if (wasPaused)
@@ -225,7 +299,10 @@ internal sealed class EngineLifecycleController
                         _logger.LogError("The engine resumed, but {Path} couldn't be removed, so it comes up paused after a restart", _stateStore.StayPausedPath);
                     _stateStore.ClearLastError("engine");
                     EnsureBackgroundStarted();
-                    _logger.LogInformation("Packet engine resumed");
+                    if (onlyAnEndedPause)
+                        _logger.LogInformation("Packet engine resumed: the timed pause ended");
+                    else
+                        _logger.LogInformation("Packet engine resumed");
                 }
                 else
                 {
@@ -450,6 +527,7 @@ internal sealed class EngineLifecycleController
             EngineError = engineError,
             Paused = paused,
             StayPaused = _stayPaused,
+            PausedUntil = paused ? PausedUntil : null,
             AutoPausedByProcess = paused ? _autoPausedByProcess : null,
             DriverLoadedReason = paused ? driverLoadedReason : null,
             ChangesRefused = _controlPlane.ChangesRefused,
