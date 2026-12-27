@@ -851,6 +851,25 @@ public class RestApiRouterTests
             OpenNetLimit.CLI.LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Delete, "/api/v1/profiles/pc-limit/pc-limit"));
     }
 
+    [Fact]
+    public async Task TriggersWithoutAProfileName_AreNotFound_AndAProfilesTriggersStillSet()
+    {
+        var calls = new List<string>();
+        var (_, _, router) = CreateRouter("secret", configure: control =>
+            control.ProfileTriggersHandler = (name, _) => { calls.Add(name); return new ProfilesSnapshot(); });
+        Task<RestApiResponse> Put(string path) =>
+            router.HandleAsync(new RestApiRequest("PUT", path, string.Empty, "{}", IsLoopback: true, ApiKey: "secret"));
+
+        // It answered 500 here: the name between /profiles/ and /triggers was a reversed range.
+        Assert.Equal(404, (await Put("/api/v1/profiles/triggers")).StatusCode);
+        Assert.Equal(200, (await Put("/api/v1/profiles/x/triggers")).StatusCode);
+        Assert.Equal(["x"], calls);
+        // The pipe mapping threw on the same path; now it has no command for it.
+        Assert.Null(OpenNetLimit.CLI.LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Put, "/api/v1/profiles/triggers", "{}"));
+        Assert.Equal("""SET_PROFILE_TRIGGERS {"name":"x"}""",
+            OpenNetLimit.CLI.LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Put, "/api/v1/profiles/x/triggers", "{}"));
+    }
+
     internal static (ITrafficMonitor Monitor, RuleEngine Rules, RestApiRouter Router) CreateRouter(
         string? apiKey = null,
         IProcessVerifier? verifier = null,

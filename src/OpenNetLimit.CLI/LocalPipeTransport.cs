@@ -284,6 +284,7 @@ internal static class LocalPipeTransport
                 return $"USE_PROFILE {CompactJson(jsonBody)}";
             if (path.StartsWith("/api/v1/profiles/", StringComparison.OrdinalIgnoreCase)
                 && path.EndsWith("/triggers", StringComparison.OrdinalIgnoreCase)
+                && path.Length >= "/api/v1/profiles/".Length + "/triggers".Length
                 && JsonNode.Parse(jsonBody ?? "{}") is JsonObject triggers)
             {
                 triggers["name"] = Uri.UnescapeDataString(path["/api/v1/profiles/".Length..^"/triggers".Length]);

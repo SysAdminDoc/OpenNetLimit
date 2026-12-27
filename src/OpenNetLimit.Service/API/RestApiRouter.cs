@@ -201,8 +201,10 @@ public sealed class RestApiRouter
                     ? SetProfilePcLimit(path, method == "PUT" ? request.Body : null)
                 : path.StartsWith("/api/v1/profiles/", StringComparison.OrdinalIgnoreCase) && method == "DELETE"
                     ? DeleteProfile(path)
+                // /api/v1/profiles/triggers has no profile name before "/triggers", so it's no route.
                 : path.StartsWith("/api/v1/profiles/", StringComparison.OrdinalIgnoreCase)
-                    && path.EndsWith("/triggers", StringComparison.OrdinalIgnoreCase) && method == "PUT"
+                    && path.EndsWith("/triggers", StringComparison.OrdinalIgnoreCase)
+                    && path.Length >= "/api/v1/profiles/".Length + "/triggers".Length && method == "PUT"
                     ? SetProfileTriggers(path, request.Body)
                     : path.StartsWith("/api/v1/alerts/rules/", StringComparison.OrdinalIgnoreCase)
                         ? HandleAlertRuleById(method, path, request.Body)
