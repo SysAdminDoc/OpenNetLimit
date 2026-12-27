@@ -7,6 +7,7 @@
 - Pause can last 15 minutes or an hour and then resume by itself. Pick it from the menu on **Pause**, or use `onl pause --for 15m` or `forMinutes` in the API. The status line says when it ends, and a restart before then resumes as any pause does
 - Data caps can be typed in MB or GB, which count in thousands as phone plans bill, or in MiB or GiB, with a decimal point or comma. The Rules list shows use in the cap's own unit, and a cap you leave alone keeps its exact value
 - While the service runs, the app warns when it won't start with Windows, so limits would stop after a restart, and **Start with Windows** sets it back in one administrator prompt. `onl status` prints the same note
+- The app and setup come in Korean, translated by [zent1216](https://github.com/zent1216). A Korean Windows starts in it, and **Language** in **Settings** switches to it anywhere else
 
 ### Changed
 - OpenNetLimit looks for the driver file WinDivert names for the processor, `WinDivertARM64.sys` on ARM64 PCs, ready for WinDivert's first ARM64 release
