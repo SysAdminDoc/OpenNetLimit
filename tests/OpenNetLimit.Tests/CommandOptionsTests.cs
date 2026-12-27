@@ -173,6 +173,30 @@ public sealed class CommandOptionsTests
     }
 
     [Theory]
+    [InlineData(false, false, "Error: import file exceeds 1024KB limit")]
+    [InlineData(false, true, "Error: stdin input exceeds 1024KB limit")]
+    [InlineData(true, false, "Error: the setup file is too big for a restore, which takes up to 1024KB")]
+    [InlineData(true, true, "Error: the setup file is too big for a restore, which takes up to 1024KB")]
+    public async Task AFileOverTheLimit_IsRefused_InTheWordsOfTheCommand(bool restore, bool piped, string expected)
+    {
+        var tooBig = new string(' ', 1024 * 1024 + 1);
+        var file = Path.Combine(Path.GetTempPath(), $"onl-too-big-{Guid.NewGuid():N}.json");
+        if (!piped)
+            await File.WriteAllTextAsync(file, tooBig);
+        var error = new StringWriter();
+        try
+        {
+            Assert.Null(await Cli.ReadImportAsync(piped ? null : file, new StringReader(tooBig), inputRedirected: true, error, restore));
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+
+        Assert.Equal(expected + Environment.NewLine, error.ToString());
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("-")]
     public async Task Import_ReadsWhatsPipedIn(string? file)

@@ -1448,7 +1448,8 @@ public static class Program
     {
         if (CommandOptions.Parse(args, Console.Error, switches: ["--preview"], maxArguments: 1) is not { } options)
             return 1;
-        var json = await ReadImportAsync(options.Arguments.FirstOrDefault(), Console.In, Console.IsInputRedirected, Console.Error);
+        var json = await ReadImportAsync(options.Arguments.FirstOrDefault(), Console.In, Console.IsInputRedirected, Console.Error,
+            restore: true);
         return json is null
             ? 1
             : await PostJson($"/api/v1/restore?preview={options.Has("--preview")}", json);
@@ -1458,7 +1459,9 @@ public static class Program
     /// The JSON to import or restore, from <paramref name="file"/>, or from what's piped in when
     /// there's no file or it's "-". Null, with why on <paramref name="error"/>, when there is none.
     /// </summary>
-    internal static async Task<string?> ReadImportAsync(string? file, TextReader input, bool inputRedirected, TextWriter error)
+    /// <param name="restore">It's a setup file for <c>onl restore</c>, so a refusal says so rather than "import".</param>
+    internal static async Task<string?> ReadImportAsync(string? file, TextReader input, bool inputRedirected, TextWriter error,
+        bool restore = false)
     {
         const int MaxImportBytes = 1024 * 1024; // 1 MB limit matching REST API
         if (file is not null and not "-")
@@ -1472,7 +1475,7 @@ public static class Program
             }
             if (new FileInfo(file).Length > MaxImportBytes)
             {
-                error.WriteLine($"Error: import file exceeds {MaxImportBytes / 1024}KB limit");
+                error.WriteLine(TooBig("import file"));
                 return null;
             }
             return await File.ReadAllTextAsync(file);
@@ -1487,10 +1490,14 @@ public static class Program
         int totalRead = await input.ReadBlockAsync(buffer, 0, buffer.Length);
         if (totalRead > MaxImportBytes)
         {
-            error.WriteLine($"Error: stdin input exceeds {MaxImportBytes / 1024}KB limit");
+            error.WriteLine(TooBig("stdin input"));
             return null;
         }
         return new string(buffer, 0, totalRead);
+
+        string TooBig(string what) => restore
+            ? $"Error: the setup file is too big for a restore, which takes up to {MaxImportBytes / 1024}KB"
+            : $"Error: {what} exceeds {MaxImportBytes / 1024}KB limit";
     }
 
     private static async Task<int> GetJson(string path)

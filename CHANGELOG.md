@@ -27,6 +27,7 @@
 - **Restore** in Settings says when a file is larger than the 1 MB the service can restore, before reading it, instead of reporting a lost connection
 - Switching a limit off and on again no longer lets a burst out ahead of the packets still waiting behind it
 - `PUT /api/v1/profiles/triggers` without a profile name answers 404 instead of failing, and `onl` no longer stops on it
+- `onl restore` says a setup file is too big for a restore, and gives the limit, instead of calling it an import file
 
 ## 1.3.1 (2026-12-25)
 
