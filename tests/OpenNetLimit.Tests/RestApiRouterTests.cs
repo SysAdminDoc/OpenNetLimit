@@ -799,6 +799,33 @@ public class RestApiRouterTests
         Assert.Equal(RestApiOptions.DefaultUrl, Assert.Single(options.Urls));
     }
 
+    [Fact]
+    public async Task AProfileNamedPcLimit_CanBeDeleted_AndItsOwnLimitAndAnothersCleared()
+    {
+        var calls = new List<string>();
+        var (_, _, router) = CreateRouter("secret", configure: control =>
+        {
+            control.ProfileDeleteHandler = name => { calls.Add($"delete {name}"); return new ProfilesSnapshot(); };
+            control.ProfilePcLimitHandler = (name, limit) => { calls.Add($"limit {name} {limit is null}"); return new ProfilesSnapshot(); };
+        });
+        Task<RestApiResponse> Delete(string path) =>
+            router.HandleAsync(new RestApiRequest("DELETE", path, string.Empty, string.Empty, IsLoopback: true, ApiKey: "secret"));
+
+        // It answered 500 here: the name between /profiles/ and /pc-limit was a reversed range.
+        Assert.Equal(200, (await Delete("/api/v1/profiles/pc-limit")).StatusCode);
+        Assert.Equal(200, (await Delete("/api/v1/profiles/x/pc-limit")).StatusCode);
+        Assert.Equal(200, (await Delete("/api/v1/profiles/pc-limit/pc-limit")).StatusCode);
+
+        Assert.Equal(["delete pc-limit", "limit x True", "limit pc-limit True"], calls);
+        // onl's way when the API turns it down, over the pipe.
+        Assert.Equal("""DELETE_PROFILE {"name":"pc-limit"}""",
+            OpenNetLimit.CLI.LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Delete, "/api/v1/profiles/pc-limit"));
+        Assert.Equal("""SET_PROFILE_PC_LIMIT {"name":"x","limit":null}""",
+            OpenNetLimit.CLI.LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Delete, "/api/v1/profiles/x/pc-limit"));
+        Assert.Equal("""SET_PROFILE_PC_LIMIT {"name":"pc-limit","limit":null}""",
+            OpenNetLimit.CLI.LocalPipeTransport.TryMapToPipeCommand(HttpMethod.Delete, "/api/v1/profiles/pc-limit/pc-limit"));
+    }
+
     internal static (ITrafficMonitor Monitor, RuleEngine Rules, RestApiRouter Router) CreateRouter(
         string? apiKey = null,
         IProcessVerifier? verifier = null,

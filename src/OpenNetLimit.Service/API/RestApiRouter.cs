@@ -196,8 +196,10 @@ public sealed class RestApiRouter
                     : RestApiResponse.Error(503, "engine control unavailable", JsonOptions),
             _ => path.StartsWith("/api/v1/groups/", StringComparison.OrdinalIgnoreCase) && method == "GET"
                 ? HandleGroupByName(path)
+                // /api/v1/profiles/pc-limit is the profile named pc-limit, not a limit without a profile.
                 : path.StartsWith("/api/v1/profiles/", StringComparison.OrdinalIgnoreCase)
-                    && path.EndsWith("/pc-limit", StringComparison.OrdinalIgnoreCase) && method is "PUT" or "DELETE"
+                    && path.EndsWith("/pc-limit", StringComparison.OrdinalIgnoreCase)
+                    && path.Length >= "/api/v1/profiles/".Length + "/pc-limit".Length && method is "PUT" or "DELETE"
                     ? SetProfilePcLimit(path, method == "PUT" ? request.Body : null)
                 : path.StartsWith("/api/v1/profiles/", StringComparison.OrdinalIgnoreCase) && method == "DELETE"
                     ? DeleteProfile(path)

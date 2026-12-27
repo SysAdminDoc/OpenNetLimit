@@ -313,10 +313,14 @@ internal static class LocalPipeTransport
         return null;
     }
 
-    /// <summary>The profile whose own whole-PC limit the path is, or null for any other path.</summary>
+    /// <summary>
+    /// The profile whose own whole-PC limit the path is, or null for any other path, such as
+    /// /api/v1/profiles/pc-limit, which is the profile named pc-limit.
+    /// </summary>
     private static string? ProfileOfPcLimitPath(string path) =>
         path.StartsWith("/api/v1/profiles/", StringComparison.OrdinalIgnoreCase)
             && path.EndsWith("/pc-limit", StringComparison.OrdinalIgnoreCase)
+            && path.Length >= "/api/v1/profiles/".Length + "/pc-limit".Length
             ? Uri.UnescapeDataString(path["/api/v1/profiles/".Length..^"/pc-limit".Length])
             : null;
 
