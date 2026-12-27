@@ -595,6 +595,13 @@ public sealed class RuleProfilesTests
     [InlineData("""{"version":1,"rules":[],"alerts":[{"name":"Never","thresholdBytesPerSecond":0}]}""", "alerts")]
     [InlineData("""{"version":1,"rules":[],"profiles":{"activeProfile":"Work","profiles":["Default"]}}""", "Work")]
     [InlineData("""{"version":1,"meteredNetworks":{"names":["My phone"]},"rules":[{"processName":"steam","action":"Allow"},{"name":"Bad","processName":"zoom","networkNames":[" "]}]}""", "Bad")]
+    // Read leniently, these turned Ask mode off or auto-pause on without a word.
+    [InlineData("""{"version":1,"rules":[],"askMode":{}}""", "askMode in the backup can't be used: it doesn't say whether it's on")]
+    [InlineData("""{"version":1,"rules":[],"askMode":{"enabeld":true}}""", "askMode in the backup can't be used: it has no \"enabeld\"")]
+    [InlineData("""{"version":1,"rules":[],"askMode":{"enabled":true,"askWhenMetered":false,"pending":[]}}""", "askMode in the backup can't be used: it has no \"pending\"")]
+    [InlineData("""{"version":1,"rules":[],"autoPause":{"processes":["VALORANT-Win64-Shipping"]}}""", "autoPause in the backup can't be used: it doesn't say whether it's on")]
+    [InlineData("""{"version":1,"rules":[],"autoPause":{"enabled":"yes","processes":[]}}""", "autoPause in the backup can't be used: it doesn't say whether it's on")]
+    [InlineData("""{"version":1,"rules":[],"autoPause":{"enabled":false,"proceses":[]}}""", "autoPause in the backup can't be used: it has no \"proceses\"")]
     public async Task ABackupThatCantBeUsed_ChangesNothing(string backup, string why)
     {
         await OnAPcAsync(async (send, rules) =>
@@ -605,7 +612,8 @@ public sealed class RuleProfilesTests
             var refused = await send("POST", "/api/v1/restore", backup);
 
             Assert.Equal(400, refused.StatusCode);
-            Assert.Contains(why, refused.Body);
+            // The error as sent, quotes and apostrophes decoded.
+            Assert.Contains(why, JsonDocument.Parse(refused.Body).RootElement.GetProperty("error").GetString());
             Assert.Equal(before, (await send("GET", "/api/v1/backup", "")).Body);
             if (backup.StartsWith('['))
             {

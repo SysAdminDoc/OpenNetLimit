@@ -83,10 +83,12 @@ internal sealed class SetupBackup
             Profiles = Section(file, "profiles", ReadProfiles),
             PcLimit = Section(file, "pcLimit", section => ReadPcLimit(section)),
             AutoPause = Section(file, "autoPause", section =>
-                AutoPauseConfig.TryApplyJson(section, new AutoPauseConfig(), out var config, out var error) && config is not null
+                AutoPauseConfig.TryApplyJson(OnOrOff(section, "enabled", "processes"), new AutoPauseConfig(), out var config, out var error)
+                    && config is not null
                     ? config
                     : throw new ArgumentException(error)),
-            AskMode = Section(file, "askMode", section => JsonSerializer.Deserialize<StateFileStore.AskModeFile>(section, JsonOptions)!),
+            AskMode = Section(file, "askMode", section =>
+                JsonSerializer.Deserialize<StateFileStore.AskModeFile>(OnOrOff(section, "enabled", "askWhenMetered"), JsonOptions)!),
             MeteredNetworks = Section(file, "meteredNetworks", Core.Models.MeteredNetworks.Parse)
         };
     }
@@ -103,6 +105,23 @@ internal sealed class SetupBackup
         {
             throw new ArgumentException($"Nothing was restored, because {name} in the backup can't be used: {ex.Message}", ex);
         }
+    }
+
+    /// <summary>
+    /// Checks that a section says whether it's on and holds no key but <paramref name="keys"/>.
+    /// Read without this, Ask mode went off for an <c>{}</c> or a misspelled key, and auto-pause,
+    /// which is on by default, came on for one that left <c>enabled</c> out.
+    /// </summary>
+    private static string OnOrOff(string json, params string[] keys)
+    {
+        if (JsonNode.Parse(json) is not JsonObject section)
+            throw new ArgumentException("it isn't an object");
+        if (section.Select(field => field.Key).FirstOrDefault(key => !keys.Contains(key, StringComparer.OrdinalIgnoreCase)) is { } unknown)
+            throw new ArgumentException($"it has no \"{unknown}\". It can have {string.Join(", ", keys)}.");
+        if (section.FirstOrDefault(field => field.Key.Equals("enabled", StringComparison.OrdinalIgnoreCase)).Value is not JsonValue enabled
+            || enabled.GetValueKind() is not (JsonValueKind.True or JsonValueKind.False))
+            throw new ArgumentException("it doesn't say whether it's on. Add \"enabled\": true or false.");
+        return json;
     }
 
     private static List<BandwidthAlertRule> ReadAlerts(string json)
