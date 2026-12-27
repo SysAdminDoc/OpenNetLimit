@@ -4,9 +4,17 @@
 
 ### Added
 - `onl diagnose` says which mode the Windows Driver Policy is in, as Windows itself reports it: blocking drivers that don't meet its signing rules, only recording them, or not active. Windows tells only an administrator, so from a terminal that isn't elevated it prints a note instead
+- Pause can last 15 minutes or an hour and then resume by itself. Pick it from the menu on **Pause**, or use `onl pause --for 15m` or `forMinutes` in the API. The status line says when it ends, and a restart before then resumes as any pause does
 
 ### Changed
 - OpenNetLimit looks for the driver file WinDivert names for the processor, `WinDivertARM64.sys` on ARM64 PCs, ready for WinDivert's first ARM64 release
+
+### Security
+- The local API answers only requests addressed to it by its own name (127.0.0.1, localhost, [::1] or the address it was set up on), so a web page can't reach it by pointing its own name at this PC. Anything else gets 421 with nothing in it
+
+### Fixed
+- A setup backup whose Ask mode or auto-pause section doesn't say whether it's on, or has a field the app doesn't know, is refused instead of quietly changing your protection
+- A rule profile named `pc-limit` can be deleted. The API answered with an error, and `onl` stopped
 
 ## 1.3.1 (2026-12-25)
 
