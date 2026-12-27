@@ -5,10 +5,12 @@
 ### Added
 - `onl diagnose` says which mode the Windows Driver Policy is in, as Windows itself reports it: blocking drivers that don't meet its signing rules, only recording them, or not active. Windows tells only an administrator, so from a terminal that isn't elevated it prints a note instead
 - Pause can last 15 minutes or an hour and then resume by itself. Pick it from the menu on **Pause**, or use `onl pause --for 15m` or `forMinutes` in the API. The status line says when it ends, and a restart before then resumes as any pause does
+- Data caps can be typed in MB or GB, which count in thousands as phone plans bill, or in MiB or GiB, with a decimal point or comma. The Rules list shows use in the cap's own unit, and a cap you leave alone keeps its exact value
 
 ### Changed
 - OpenNetLimit looks for the driver file WinDivert names for the processor, `WinDivertARM64.sys` on ARM64 PCs, ready for WinDivert's first ARM64 release
 - Ask's offer for an updater that runs from a temp folder covers only that program, by its file name, instead of everything its publisher runs there
+- **Add current network**, **Treat this network as metered** and `onl metered add` take only the network your traffic goes out on, not a VPN or a Hyper-V switch beside it, and ask which one when several carry it. The status has them as `inUseNames`
 
 ### Security
 - The local API answers only requests addressed to it by its own name (127.0.0.1, localhost, [::1] or the address it was set up on), so a web page can't reach it by pointing its own name at this PC. Anything else gets 421 with nothing in it
@@ -20,6 +22,10 @@
 - With **Follow the line's speed** on and only uploads limited, a big download no longer drags the upload limit down to its floor
 - A domain rule goes by the name a connection gives when several sites share one address, as many do behind a CDN
 - A program that gets the process ID of a launcher's short-lived helper no longer picks up the launcher's rule
+- When the service is set to start by hand or turned off, the status strip says so, and **Start service** sets it back to start with Windows in the same administrator prompt
+- **Restore** in Settings says when a file is larger than the 1 MB the service can restore, before reading it, instead of reporting a lost connection
+- Switching a limit off and on again no longer lets a burst out ahead of the packets still waiting behind it
+- `PUT /api/v1/profiles/triggers` without a profile name answers 404 instead of failing, and `onl` no longer stops on it
 
 ## 1.3.1 (2026-12-25)
 
