@@ -8,6 +8,7 @@
 
 ### Changed
 - OpenNetLimit looks for the driver file WinDivert names for the processor, `WinDivertARM64.sys` on ARM64 PCs, ready for WinDivert's first ARM64 release
+- Ask's offer for an updater that runs from a temp folder covers only that program, by its file name, instead of everything its publisher runs there
 
 ### Security
 - The local API answers only requests addressed to it by its own name (127.0.0.1, localhost, [::1] or the address it was set up on), so a web page can't reach it by pointing its own name at this PC. Anything else gets 421 with nothing in it
@@ -15,6 +16,10 @@
 ### Fixed
 - A setup backup whose Ask mode or auto-pause section doesn't say whether it's on, or has a field the app doesn't know, is refused instead of quietly changing your protection
 - A rule profile named `pc-limit` can be deleted. The API answered with an error, and `onl` stopped
+- Turning Ask mode on, by hand or for a metered connection, no longer cuts connections that are already open, so a remote desktop session keeps going. An app's next new connection still asks
+- With **Follow the line's speed** on and only uploads limited, a big download no longer drags the upload limit down to its floor
+- A domain rule goes by the name a connection gives when several sites share one address, as many do behind a CDN
+- A program that gets the process ID of a launcher's short-lived helper no longer picks up the launcher's rule
 
 ## 1.3.1 (2026-12-25)
 
