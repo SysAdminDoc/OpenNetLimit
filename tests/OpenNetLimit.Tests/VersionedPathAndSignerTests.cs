@@ -323,10 +323,11 @@ public sealed class VersionedPathAndSignerTests
     [InlineData(@"C:\Windows\SystemTemp")]
     public void ASignedUpdaterInATempFolder_IsAskedAboutOnce_AndAnyoneElseThereStillAsks(string temp)
     {
-        string first = temp + @"\is-A1B2C.tmp\1.2.3\updater.exe", next = temp + @"\{9F3E}\updater-x64.exe";
-        string other = temp + @"\is-D4E5F.tmp\updater.exe", unsigned = temp + @"\is-G6H7I.tmp\1.2.3\updater.exe";
+        string first = temp + @"\is-A1B2C.tmp\1.2.3\updater.exe", next = temp + @"\{9F3E}\1.2.4\updater.exe";
+        string helper = temp + @"\is-J8K9L.tmp\1.2.3\helper.exe";
+        string other = temp + @"\is-D4E5F.tmp\2.0\updater.exe", unsigned = temp + @"\is-G6H7I.tmp\1.2.3\updater.exe";
         string? Signer(string path) =>
-            path == first || path == next ? "Contoso VPN" : path == other ? "Shady Corp" : null;
+            path == first || path == next || path == helper ? "Contoso VPN" : path == other ? "Shady Corp" : null;
         var engine = new RuleEngine { PublisherResolver = Signer };
         var gate = new AskGate(publisherResolver: Signer);
         gate.SetEnabled(true);
@@ -335,13 +336,15 @@ public sealed class VersionedPathAndSignerTests
 
         Assert.Equal(AskGate.Verdict.HoldAndAsk, Run(101, first));
         var prompt = Assert.Single(gate.Pending());
-        Assert.Equal(temp + @"\*", prompt.SuggestedWildcardPath);
+        Assert.Equal(temp + @"\*\*\updater.exe", prompt.SuggestedWildcardPath);
         var rule = AskRules.RuleFor(prompt, new AskAnswer { Id = prompt.Id, Choice = AskChoice.Allow, UseWildcardPath = true });
-        Assert.Equal((temp + @"\*", "Contoso VPN"), (rule.ProcessPath, rule.PublisherFilter));
+        Assert.Equal((temp + @"\*\*\updater.exe", "Contoso VPN"), (rule.ProcessPath, rule.PublisherFilter));
         engine.AddRule(rule);
         gate.Resolve(prompt.Id, allowOnce: false);
 
         Assert.Equal(AskGate.Verdict.Pass, Run(102, next));
+        // Another program from the same publisher there isn't covered.
+        Assert.Equal(AskGate.Verdict.HoldAndAsk, Run(105, helper));
         Assert.Equal(AskGate.Verdict.HoldAndAsk, Run(103, other));
         Assert.Equal(AskGate.Verdict.HoldAndAsk, Run(104, unsigned));
 
@@ -356,7 +359,7 @@ public sealed class VersionedPathAndSignerTests
     public void AnAnswer_TakesTheOtherProgramsItsRuleCoversOffTheList()
     {
         const string temp = @"C:\Windows\Temp";
-        string first = temp + @"\is-A1B2C.tmp\setup.exe", second = temp + @"\is-D4E5F.tmp\helper.exe";
+        string first = temp + @"\is-A1B2C.tmp\setup.exe", second = temp + @"\is-D4E5F.tmp\setup.exe";
         string other = @"C:\Tools\chat.exe";
         string? Signer(string path) => path.StartsWith(temp, StringComparison.Ordinal) ? "Contoso VPN" : null;
         var engine = new RuleEngine { PublisherResolver = Signer };

@@ -395,12 +395,13 @@ public sealed class DialogLayoutTests
         using var vm = new MainViewModel { IsAdmin = true };
         var prompt = Prompt("updater");
         prompt.VerifiedPublisher = "Contoso VPN";
-        prompt.SuggestedWildcardPath = @"C:\Windows\Temp\*";
+        prompt.SuggestedWildcardPath = @"C:\Windows\Temp\*\updater.exe";
         ShowPrompts(vm, prompt);
         var window = new AskPromptWindow(vm);
 
         Assert.Equal(Visibility.Visible, window.WildcardPanel.Visibility);
-        Assert.Equal(@"Do this for anything signed by Contoso VPN in this temp folder (C:\Windows\Temp\*)", window.WildcardPathText.Text);
+        Assert.Equal(@"Do this for this program signed by Contoso VPN from any folder in this temp folder (C:\Windows\Temp\*\updater.exe)",
+            window.WildcardPathText.Text);
         Assert.False(window.WildcardPathCheck.IsChecked);
 
         // It stays that way when the same prompt comes in again.

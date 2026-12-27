@@ -145,9 +145,9 @@ public partial class AskPromptWindow : Window
         var desiredId = targetId ?? _shownId;
         var index = Math.Max(0, pending.ToList().FindIndex(p => p.Id == desiredId));
         var prompt = pending[index];
-        // A temp folder's suggestion covers every program the publisher runs there, not only the
-        // next version of this one, so the box for it starts unchecked.
-        bool tempFolder = prompt.SuggestedWildcardPath?.EndsWith(@"\*", StringComparison.Ordinal) == true;
+        // A temp folder's suggestion covers whatever the publisher runs there under this file name,
+        // not only the next version of this one, so the box for it starts unchecked.
+        bool tempFolder = VersionedPathWildcards.InTempFolder(prompt.SuggestedWildcardPath);
         if (prompt.Id != _shownId)
         {
             DownloadBox.Text = UploadBox.Text = string.Empty;

@@ -32,15 +32,24 @@ public static partial class VersionedPathWildcards
     /// <summary>
     /// The path Ask mode offers for a program whose own path won't be the same next time. An
     /// installer or updater in a temp folder runs from a new one each time, so what's offered is
-    /// the whole temp folder, and only with a verified <paramref name="publisher"/> for the rule to
-    /// go by, since any program can put a file there. Elsewhere it's <see cref="SuggestWildcardPath"/>.
+    /// the same file in any folder there (<c>...\Temp\*\setup.exe</c>), and only with a verified
+    /// <paramref name="publisher"/> for the rule to go by, since any program can put a file there.
+    /// Each folder below the temp folder becomes a <c>*</c>, which stays within one folder, so
+    /// another program of the same publisher's still asks. One right in the temp folder has the
+    /// same path next time and gets nothing. Elsewhere it's <see cref="SuggestWildcardPath"/>.
     /// </summary>
     public static string? SuggestForAsk(string? processPath, string? publisher)
     {
         if (TempFolderRegex().Match(processPath ?? string.Empty) is not { Success: true } temp)
             return SuggestWildcardPath(processPath);
-        return string.IsNullOrWhiteSpace(publisher) ? null : temp.Value + @"\*";
+        var below = processPath![(temp.Length + 1)..].Split('\\');
+        if (string.IsNullOrWhiteSpace(publisher) || below.Length < 2)
+            return null;
+        return temp.Value + string.Concat(Enumerable.Repeat(@"\*", below.Length - 1)) + @"\" + below[^1];
     }
+
+    /// <summary>Whether <paramref name="path"/> is in a temp folder, as a suggestion from <see cref="SuggestForAsk"/> for one is.</summary>
+    public static bool InTempFolder(string? path) => TempFolderRegex().IsMatch(path ?? string.Empty);
 
     /// <summary>
     /// Returns a segment-wildcarded path if <paramref name="processPath"/> contains at least one

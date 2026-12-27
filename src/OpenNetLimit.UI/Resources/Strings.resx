@@ -778,7 +778,7 @@
   <data name="PcLimit_OfProfile" xml:space="preserve"><value>Limit of the profile {0}. {1}</value></data>
   <data name="RuleEditor_AddHours" xml:space="preserve"><value>Add hours</value></data>
   <data name="RuleEditor_RemoveHours" xml:space="preserve"><value>Take these hours out</value></data>
-  <data name="Ask_TempFolder" xml:space="preserve"><value>Do this for anything signed by {0} in this temp folder ({1})</value></data>
+  <data name="Ask_TempFolder" xml:space="preserve"><value>Do this for this program signed by {0} from any folder in this temp folder ({1})</value></data>
   <data name="Ask_TempFolderHint" xml:space="preserve"><value>Updaters often run from a new folder each time. Check this so the next one doesn't ask again.</value></data>
   <data name="Settings_SectionBackup" xml:space="preserve"><value>Back up and restore</value></data>
   <data name="Settings_BackUp" xml:space="preserve"><value>Back up</value></data>
