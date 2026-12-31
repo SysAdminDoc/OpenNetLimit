@@ -46,6 +46,12 @@ public class FlowTracker : IFlowTracker
         /// <summary>Where a TCP connection has got to, null for UDP. The same one for as long as it's the same connection.</summary>
         public TcpState? Tcp { get; init; }
 
+        /// <summary>The name a UDP flow to port 443 gave in its QUIC hello, null for any other flow. Kept as <see cref="Tcp"/> is.</summary>
+        public QuicState? Quic { get; init; }
+
+        /// <summary>The name the connection said itself, over TCP or QUIC.</summary>
+        public IReadOnlyList<string>? HelloNames => Tcp?.HelloNames ?? Quic?.HelloNames;
+
         /// <summary>The rule the connection was last counted for; see <see cref="IsFirstUnder"/>.</summary>
         public BandwidthRule? CountedFor { get; set; }
 
@@ -85,32 +91,21 @@ public class FlowTracker : IFlowTracker
     /// can have been looked up again under another name. So once the flow has names and is past
     /// <see cref="NamesSettleAfter"/>, it keeps them. One still without a name by then goes by
     /// what the address is known as now and keeps none of it, since that lookup wasn't its own.
-    /// A connection that said the name itself (<see cref="TcpState.HelloNames"/>) goes by that, and
-    /// by a lookup only when it was for the same name: many sites can share an address. The hello is
-    /// read when no lookup named the address, or lookups gave it more than one name
-    /// (<see cref="DnsDomainCache.IsShared"/>); one lookup alone decides.
+    /// A connection that said the name itself, in a TLS or QUIC hello (<see cref="TcpState.HelloNames"/>,
+    /// <see cref="QuicState.HelloNames"/>), goes by that alone,
+    /// even when a lookup gave the address that name among others: many sites can share an address,
+    /// and an alias that led to it is one of them. The hello is read when no lookup named the address,
+    /// or lookups gave it more than one name (<see cref="DnsDomainCache.IsShared"/>); one lookup of one
+    /// name alone decides.
     /// </summary>
     internal IReadOnlyList<string>? NamesOf(ConnectionInfo connection, DnsDomainCache cache, System.Net.IPAddress remote)
     {
         if (connection is not Tracked flow)
             return cache.LookupDomains(remote);
-        var said = flow.Tcp?.HelloNames;
+        var said = flow.HelloNames;
         if (_tickMs() >= flow.NamesSettleAtMs)
-            return flow.RemoteNames ?? said ?? cache.LookupDomains(remote);
-        var looked = cache.LookupDomains(remote);
-        if (said is not null && !Has(looked, said[0]))
-            looked = said;
-        return flow.RemoteNames = looked ?? flow.RemoteNames;
-    }
-
-    private static bool Has(IReadOnlyList<string>? names, string name)
-    {
-        for (int i = 0; i < names?.Count; i++)
-        {
-            if (names[i].Equals(name, StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-        return false;
+            return said ?? flow.RemoteNames ?? cache.LookupDomains(remote);
+        return flow.RemoteNames = said ?? cache.LookupDomains(remote) ?? flow.RemoteNames;
     }
 
     /// <summary>Whether the flow is past <see cref="NamesSettleAfter"/>, so one without a name had no lookup anyone saw.</summary>
@@ -134,6 +129,11 @@ public class FlowTracker : IFlowTracker
 
     /// <summary>Where the flow's TCP connection has got to, null for UDP.</summary>
     internal static TcpState? TcpOf(ConnectionInfo connection) => (connection as Tracked)?.Tcp;
+
+    internal static QuicState? QuicOf(ConnectionInfo connection) => (connection as Tracked)?.Quic;
+
+    /// <summary>The name a connection gave in its own hello, over TCP or QUIC, or null.</summary>
+    internal static IReadOnlyList<string>? HelloNamesOf(ConnectionInfo connection) => (connection as Tracked)?.HelloNames;
 
     /// <summary>
     /// Whether this is the first packet of the connection that falls under the rule, so a rule
@@ -216,6 +216,7 @@ public class FlowTracker : IFlowTracker
             RemoteNames = kept?.RemoteNames,
             NamesSettleAtMs = settleAtMs,
             Tcp = flowKey.Protocol == TransportProtocol.Tcp ? new TcpState() : null,
+            Quic = flowKey is { Protocol: TransportProtocol.Udp, RemotePort: QuicInitial.Port } ? new QuicState() : null,
             CountedFor = kept?.CountedFor,
             Opened = kept?.Opened ?? Interlocked.Increment(ref _opened)
         };
@@ -248,6 +249,7 @@ public class FlowTracker : IFlowTracker
                 RemoteNames = sameConnection ? earlier.RemoteNames : kept?.RemoteNames,
                 NamesSettleAtMs = sameConnection ? earlier.NamesSettleAtMs : settleAtMs,
                 Tcp = sameConnection ? earlier.Tcp : connection.Tcp,
+                Quic = sameConnection ? earlier.Quic : connection.Quic,
                 CountedFor = sameConnection ? earlier.CountedFor : kept?.CountedFor,
                 Opened = sameConnection ? earlier.Opened : connection.Opened
             };
@@ -358,6 +360,7 @@ public class FlowTracker : IFlowTracker
                 RemoteNames = (existing as Tracked)?.RemoteNames,
                 NamesSettleAtMs = (existing as Tracked)?.NamesSettleAtMs ?? 0,
                 Tcp = TcpOf(existing),
+                Quic = QuicOf(existing),
                 CountedFor = (existing as Tracked)?.CountedFor,
                 Opened = (existing as Tracked)?.Opened ?? 0,
                 EndedQuiet = quiet,
@@ -510,7 +513,7 @@ public class FlowTracker : IFlowTracker
         _kept.Clear();
         foreach (var (flowKey, connection) in _flows)
             if (connection is Tracked flow && (flow.IsActive || flow.EndedQuiet))
-                _kept[flowKey] = new KeptFlow(flow.ProcessId, flow.RemoteNames ?? flow.Tcp?.HelloNames, flow.NamesSettleAtMs,
+                _kept[flowKey] = new KeptFlow(flow.ProcessId, flow.HelloNames ?? flow.RemoteNames, flow.NamesSettleAtMs,
                     flow.CountedFor, flow.Opened);
         Volatile.Write(ref _keptUntilMs, _kept.IsEmpty ? 0 : long.MaxValue);
         _flows.Clear();

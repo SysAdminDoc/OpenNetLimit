@@ -22,13 +22,22 @@ internal sealed class TlsHello
     private const byte HandshakeRecord = 0x16;
     private const byte ClientHello = 1;
     private const int LargestRecord = 16 * 1024;
+    private const int ServerName = 0;
+    private const int EncryptedClientHello = 0xfe0d;
 
     private byte[]? _start;
     private int _length;
     private int _packets;
     private uint _next;
 
-    private enum Outcome { NeedsMore, NoName, Name }
+    internal enum Outcome { NeedsMore, NoName, Name }
+
+    /// <summary>
+    /// The hello carried an Encrypted Client Hello extension, so its name may be only the provider's
+    /// (Cloudflare's is cloudflare-ech.com). A client with nothing to encrypt sends a dummy one too
+    /// (GREASE, RFC 9849), so it says the name might be a cover, not that it is.
+    /// </summary>
+    public bool Encrypted { get; private set; }
 
     /// <summary>
     /// Takes the next packet with data the app sends. True when there's nothing more to look for,
@@ -55,8 +64,12 @@ internal sealed class TlsHello
             _length += data.Length;
             data = _start.AsSpan(0, _length);
         }
-        if (Find(data, out name) != Outcome.NeedsMore || data.Length == MaxBytes)
+        if (Find(data, out name, out bool encrypted) != Outcome.NeedsMore || data.Length == MaxBytes)
+        {
+            Encrypted = encrypted;
             return true;
+        }
+        name = null;
         if (_start is null)
         {
             _start = new byte[MaxBytes];
@@ -66,10 +79,14 @@ internal sealed class TlsHello
         return false;
     }
 
-    /// <summary>Everything in here comes from the network, so every length is checked against what's there.</summary>
-    private static Outcome Find(ReadOnlySpan<byte> sent, out string? name)
+    /// <summary>
+    /// Everything in here comes from the network, so every length is checked against what's there.
+    /// The name counts once every extension has come by, since an ECH one can follow it.
+    /// </summary>
+    private static Outcome Find(ReadOnlySpan<byte> sent, out string? name, out bool encrypted)
     {
         name = null;
+        encrypted = false;
         if (sent[0] != HandshakeRecord)
             return Outcome.NoName;
         if (sent.Length < 9)
@@ -79,8 +96,34 @@ internal sealed class TlsHello
         // One spread over several records would be bigger than this looks at.
         if (sent[1] != 3 || recordLength > LargestRecord || sent[5] != ClientHello || helloLength + 4 > recordLength)
             return Outcome.NoName;
+        return FindInHello(sent[9..], helloLength, out name, out encrypted);
+    }
 
-        var hello = sent[9..];
+    /// <summary>
+    /// The same for a handshake message with no TLS record around it, as QUIC carries the hello in
+    /// its CRYPTO frames (RFC 9001): its type, its length in three bytes, then the hello.
+    /// </summary>
+    internal static Outcome FindInHandshake(ReadOnlySpan<byte> handshake, out string? name, out bool encrypted)
+    {
+        name = null;
+        encrypted = false;
+        if (handshake.IsEmpty)
+            return Outcome.NeedsMore;
+        if (handshake[0] != ClientHello)
+            return Outcome.NoName;
+        if (handshake.Length < 4)
+            return Outcome.NeedsMore;
+        int helloLength = handshake[1] << 16 | BinaryPrimitives.ReadUInt16BigEndian(handshake[2..]);
+        if (helloLength + 4 > MaxBytes)
+            return Outcome.NoName;
+        return FindInHello(handshake[4..], helloLength, out name, out encrypted);
+    }
+
+    /// <summary>A ClientHello from its version on, which its handshake header said is <paramref name="helloLength"/> bytes.</summary>
+    private static Outcome FindInHello(ReadOnlySpan<byte> hello, int helloLength, out string? name, out bool encrypted)
+    {
+        name = null;
+        encrypted = false;
         bool whole = hello.Length >= helloLength;
         if (whole)
             hello = hello[..helloLength];
@@ -99,18 +142,28 @@ internal sealed class TlsHello
         if (hello.Length > extensionsLength)
             hello = hello[..extensionsLength];
 
+        bool named = false;
         while (hello.Length >= 2)
         {
             int type = BinaryPrimitives.ReadUInt16BigEndian(hello);
             hello = hello[2..];
             if (!TryTake(ref hello, 2, out var extension))
-                return missing;
-            if (type != 0) // server_name
-                continue;
-            name = NameIn(extension);
-            return name is null ? Outcome.NoName : Outcome.Name;
+            {
+                if (!whole)
+                    return Outcome.NeedsMore;
+                break;
+            }
+            if (type == ServerName && !named)
+            {
+                name = NameIn(extension);
+                named = true;
+            }
+            else if (type == EncryptedClientHello)
+                encrypted = true;
         }
-        return missing;
+        if (!whole)
+            return Outcome.NeedsMore;
+        return name is null ? Outcome.NoName : Outcome.Name;
     }
 
     /// <summary>The host name in a server_name extension: a list of names, each with its kind, of which 0 is a host.</summary>

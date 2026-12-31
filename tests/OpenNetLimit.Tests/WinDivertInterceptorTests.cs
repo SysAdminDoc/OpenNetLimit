@@ -439,7 +439,8 @@ public class WinDivertInterceptorTests
     {
         long tick = 1_000;
         var flows = new FlowTracker(() => DateTime.UtcNow, () => tick);
-        var cache = new DnsDomainCache();
+        long dnsNow = 0;
+        var cache = new DnsDomainCache(() => dnsNow);
         var key = new FlowKey(TransportProtocol.Tcp, Pc, 50123, Server, 443);
         flows.RegisterFlow(key, 4242, "game", null);
         var connection = flows.LookupConnection(key)!;
@@ -450,6 +451,8 @@ public class WinDivertInterceptorTests
         cache.RecordMapping(Server, "other.example", TimeSpan.FromMinutes(1));
         Assert.Equal(["other.example"], flows.NamesOf(connection, cache, Server));
         cache.RecordMapping(Server, "other.example", TimeSpan.FromMinutes(-1));
+        // A name is kept an hour past a shorter TTL.
+        dnsNow += DnsDomainCache.KeptAtLeastMs;
 
         Assert.Null(flows.NamesOf(connection, cache, Server));
     }
@@ -459,7 +462,8 @@ public class WinDivertInterceptorTests
     {
         long tick = 1_000;
         var flows = new FlowTracker(() => DateTime.UtcNow, () => tick);
-        var cache = new DnsDomainCache();
+        long dnsNow = 0;
+        var cache = new DnsDomainCache(() => dnsNow);
         var key = new FlowKey(TransportProtocol.Tcp, Pc, 50123, Server, 443);
         IReadOnlyList<string>? Names() => flows.NamesOf(flows.LookupConnection(key)!, cache, Server);
         cache.RecordMapping(Server, "updates.example", TimeSpan.FromMinutes(1));
@@ -488,6 +492,8 @@ public class WinDivertInterceptorTests
         flows.RegisterFlow(key, 4242, "game", null);
         flows.Clear();
         cache.RecordMapping(Server, "other.example", TimeSpan.FromMinutes(-1));
+        // A name is kept an hour past a shorter TTL.
+        dnsNow += DnsDomainCache.KeptAtLeastMs;
         flows.RegisterFlow(key, 5353, "browser", null);
         Assert.Null(Names());
     }
@@ -497,7 +503,8 @@ public class WinDivertInterceptorTests
     {
         long tick = 1_000;
         var flows = new FlowTracker(() => DateTime.UtcNow, () => tick);
-        var cache = new DnsDomainCache();
+        long dnsNow = 0;
+        var cache = new DnsDomainCache(() => dnsNow);
         var key = new FlowKey(TransportProtocol.Tcp, Pc, 50123, Server, 443);
         flows.RegisterFlow(key, 4242, "game", null);
         tick += 60_000;
@@ -507,6 +514,8 @@ public class WinDivertInterceptorTests
         flows.RegisterFlow(key, 4242, "game", null);
         Assert.Equal(["other.example"], flows.NamesOf(flows.LookupConnection(key)!, cache, Server));
         cache.RecordMapping(Server, "other.example", TimeSpan.FromMinutes(-1));
+        // A name is kept an hour past a shorter TTL.
+        dnsNow += DnsDomainCache.KeptAtLeastMs;
 
         Assert.Null(flows.NamesOf(flows.LookupConnection(key)!, cache, Server));
     }
@@ -539,13 +548,16 @@ public class WinDivertInterceptorTests
     {
         long tick = 1_000;
         var flows = new FlowTracker(() => DateTime.UtcNow, () => tick);
-        var cache = new DnsDomainCache();
+        long dnsNow = 0;
+        var cache = new DnsDomainCache(() => dnsNow);
         var key = new FlowKey(TransportProtocol.Tcp, Pc, 50123, Server, 443);
         cache.RecordMapping(Server, "game.example", TimeSpan.FromMinutes(1));
         // System first: Windows can name the connection before it says whose it is.
         flows.RegisterFlow(key, 4, "System", null);
         Assert.Equal(["game.example"], flows.NamesOf(flows.LookupConnection(key)!, cache, Server));
         cache.RecordMapping(Server, "game.example", TimeSpan.FromMinutes(-1));
+        // A name is kept an hour past a shorter TTL.
+        dnsNow += DnsDomainCache.KeptAtLeastMs;
         flows.RegisterFlow(key, 4242, "game", null);
         Assert.Equal(["game.example"], flows.NamesOf(flows.LookupConnection(key)!, cache, Server));
 

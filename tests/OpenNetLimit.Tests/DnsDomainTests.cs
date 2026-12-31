@@ -56,6 +56,32 @@ public class DnsDomainTests
     }
 
     [Fact]
+    public void ANameWithAShortTtl_IsKeptAnHour_AsOneAHelloCanOverrule()
+    {
+        long now = 0;
+        var cache = new DnsDomainCache(() => now);
+        var ip = IPAddress.Parse("104.16.1.1");
+        var other = IPAddress.Parse("104.16.1.2");
+        cache.RecordMapping(ip, "shop.example.org", TimeSpan.FromSeconds(30));
+        cache.RecordMapping(other, "shop.example.org", TimeSpan.FromSeconds(30));
+        Assert.False(cache.IsShared(ip));
+
+        // An app that connects again from its own cache, ten minutes on.
+        now += 10 * 60 * 1000;
+        Assert.Equal("shop.example.org", cache.LookupDomain(ip));
+        Assert.True(cache.IsShared(ip));
+        // A newer lookup for another name replaces it at once, and isn't shared with it.
+        cache.RecordMapping(other, "www.example.com", TimeSpan.FromSeconds(30));
+        Assert.Equal(["www.example.com"], cache.LookupDomains(other));
+        Assert.False(cache.IsShared(other));
+
+        now = DnsDomainCache.KeptAtLeastMs;
+        Assert.Null(cache.LookupDomain(ip));
+        cache.PruneExpired();
+        Assert.Equal(1, cache.Count);
+    }
+
+    [Fact]
     public void DnsDomainCache_MultipleIPs_SameDomain()
     {
         var cache = new DnsDomainCache();

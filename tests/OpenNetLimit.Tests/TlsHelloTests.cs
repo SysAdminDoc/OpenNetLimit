@@ -16,8 +16,11 @@ public sealed class TlsHelloTests
     private static readonly IPAddress Server = IPAddress.Parse("203.0.113.9");
     private const uint FirstByte = uint.MaxValue - 300;
 
-    /// <summary>A ClientHello the size Chrome sends, with the name behind a 1.2 KB key share.</summary>
-    private static byte[] Hello(string host)
+    /// <summary>
+    /// A ClientHello the size Chrome sends, with the name behind a 1.2 KB key share, and an
+    /// Encrypted Client Hello extension before or after the name when asked for.
+    /// </summary>
+    internal static byte[] Hello(string host, bool? echFirst = null)
     {
         static byte[] Sized(int lengthBytes, params byte[][] parts)
         {
@@ -25,7 +28,9 @@ public sealed class TlsHelloTests
             return lengthBytes == 1 ? [(byte)body.Length, .. body] : [(byte)(body.Length >> 8), (byte)body.Length, .. body];
         }
         var serverName = Sized(2, [0], Sized(2, Encoding.ASCII.GetBytes(host)));
-        var extensions = Sized(2, [0, 51], Sized(2, new byte[1200]), [0, 0], Sized(2, serverName), [0, 16], Sized(2, new byte[14]));
+        byte[] ech = echFirst is null ? [] : [0xfe, 0x0d, .. Sized(2, new byte[200])];
+        var extensions = Sized(2, [0, 51], Sized(2, new byte[1200]), echFirst == true ? ech : [], [0, 0], Sized(2, serverName),
+            echFirst == false ? ech : [], [0, 16], Sized(2, new byte[14]));
         byte[] body = [3, 3, .. new byte[32], .. Sized(1, new byte[32]), .. Sized(2, new byte[32]), .. Sized(1, [0]), .. extensions];
         byte[] handshake = [1, 0, (byte)(body.Length >> 8), (byte)body.Length, .. body];
         return [0x16, 3, 1, .. Sized(2, handshake)];
@@ -92,6 +97,77 @@ public sealed class TlsHelloTests
         Assert.Equal("www.example.com", Assert.Single(open).RemoteHost);
         Assert.Equal([true, true], Sent(Hello("shop.example.org"), [0, Hello("shop.example.org").Length],
             lookedUp: "shop.example.org", out _, thenLookedUp: "www.example.com"));
+    }
+
+    [Fact]
+    public void AnAliasALookupWentThrough_BlocksOnlyAConnectionWhoseHelloSaysIt()
+    {
+        // gist.github.com is an alias of github.com, which has the address.
+        DnsRecord[] lookup = [new("gist.github.com", Server, TimeSpan.FromMinutes(1), IsAlias: true),
+            new("github.com", Server, TimeSpan.FromMinutes(1))];
+
+        // The handshake, then the hello in two pieces, then the same hello over QUIC, then a UDP
+        // datagram that isn't QUIC, all to the same address.
+        List<bool> Sent(string helloSays, out IReadOnlyList<OpenConnection> open)
+        {
+            var tcp = new FlowKey(TransportProtocol.Tcp, Pc, 50123, Server, 443);
+            var flows = new FlowTracker();
+            flows.RegisterFlow(tcp, 4242, "browser", null);
+            flows.RegisterFlow(new FlowKey(TransportProtocol.Udp, Pc, 50124, Server, 443), 4242, "browser", null);
+            flows.RegisterFlow(new FlowKey(TransportProtocol.Udp, Pc, 50125, Server, 443), 4242, "browser", null);
+            var rules = new RuleEngine();
+            rules.AddRule(new BandwidthRule { ProcessName = "browser", Action = RuleAction.Block, DnsDomainFilter = "gist.github.com" });
+            using var monitor = new TrafficMonitor(TimeSpan.FromSeconds(1), null, sampleOnTimer: false);
+            using var interceptor = new WinDivertInterceptor(flows, new ProcessRateLimiter(), rules, monitor,
+                new DriverPreflightTests.FakeDriverService(), new FakeServiceHosts());
+            interceptor.SendReset = (_, _) => { };
+            interceptor.DnsCache.RecordResponse(lookup);
+            var outbound = new WinDivertAddress { Layer = WinDivert.Layer.Network, Outbound = true };
+            var inbound = new WinDivertAddress { Layer = WinDivert.Layer.Network, Outbound = false };
+
+            var syn = WinDivertInterceptorTests.Ipv4Tcp(Pc, 50123, Server, 443, 0);
+            syn[33] = 0x02;
+            var synAck = WinDivertInterceptorTests.Ipv4Tcp(Server, 443, Pc, 50123, 0);
+            synAck[33] = 0x12;
+            var passed = new List<bool> { interceptor.ProcessNetworkPacket(syn, outbound), interceptor.ProcessNetworkPacket(synAck, inbound) };
+            var hello = Hello(helloSays);
+            foreach (var (from, to) in new[] { (0, 700), (700, hello.Length) })
+            {
+                var packet = WinDivertInterceptorTests.Ipv4Tcp(Pc, 50123, Server, 443, to - from);
+                BinaryPrimitives.WriteUInt32BigEndian(packet.AsSpan(24), unchecked(FirstByte + (uint)from));
+                hello.AsSpan(from, to - from).CopyTo(packet.AsSpan(40));
+                passed.Add(interceptor.ProcessNetworkPacket(packet, outbound));
+            }
+            var quic = QuicInitialTests.Initial(0, QuicInitialTests.Crypto(0, hello[5..]));
+            passed.Add(interceptor.ProcessNetworkPacket(WinDivertInterceptorTests.Ipv4Udp(Pc, 50124, Server, 443, quic), outbound));
+            passed.Add(interceptor.ProcessNetworkPacket(WinDivertInterceptorTests.Ipv4Udp(Pc, 50125, Server, 443, new byte[100]), outbound));
+            open = WinDivertInterceptor.OpenConnections(flows.GetActiveConnections(), interceptor.DnsCache);
+            return passed;
+        }
+
+        // The rule waits for the hello, and the one for the site the CNAME led to goes by, over QUIC too.
+        Assert.Equal([true, true, true, true, true, false], Sent("github.com", out var open));
+        Assert.Contains(open, connection => connection.RemoteHost == "github.com");
+        // The one for the alias is stopped at the hello. A datagram with no hello goes by the lookup's names.
+        Assert.Equal([true, true, true, false, false, false], Sent("gist.github.com", out _));
+    }
+
+    [Fact]
+    public void AnEncryptedHello_KeepsTheNameALookupGave_AndNamesOnlyWhatNoLookupNamed()
+    {
+        foreach (bool echFirst in new[] { true, false })
+        {
+            var hello = Hello("cloudflare-ech.com", echFirst);
+            // Two sites on one address, so the hello is read. Its outer name is the provider's, not the site's.
+            Assert.Equal([false, false], Sent(hello, [0, hello.Length], lookedUp: "shop.example.org", out var open,
+                thenLookedUp: "www.example.com"));
+            Assert.Equal("www.example.com", Assert.Single(open).RemoteHost);
+
+            // Chrome sends a dummy ECH extension with an ordinary hello, so with no lookup the name still counts.
+            var plain = Hello("www.example.com", echFirst);
+            Assert.Equal([false, false], Sent(plain, [0, plain.Length], lookedUp: null, out open));
+            Assert.Equal("www.example.com", Assert.Single(open).RemoteHost);
+        }
     }
 
     [Fact]

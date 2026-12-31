@@ -24,9 +24,12 @@
 - A rule profile named `pc-limit` can be deleted. The API answered with an error, and `onl` stopped
 - Turning Ask mode on, by hand or for a metered connection, no longer cuts connections that are already open, so a remote desktop session keeps going. An app's next new connection still asks
 - With **Follow the line's speed** on and only uploads limited, a big download no longer drags the upload limit down to its floor
-- A domain rule goes by the name a connection gives when several sites share one address, as many do behind a CDN
+- A domain rule goes by the name a connection gives when several sites share one address, as many do behind a CDN. A connection with Encrypted Client Hello keeps the name its lookup gave, since the name it sends can be its provider's (Cloudflare's is `cloudflare-ech.com`)
+- A domain rule now goes by the name an HTTP/3 (QUIC) connection asks for in its first packets, as it already did over TCP. A browser with secure DNS on, or a site on an address it shares with others, no longer slips past a domain rule or gets caught by another site's rule by switching to HTTP/3
+- A domain rule on an alias (CNAME), like `gist.github.com`, no longer covers the site the alias points to or the other sites on its address. A block there lets the connection open and stops it once the connection names its site
 - A data cap doesn't start over because the PC's clock was set ahead for a moment. If the clock stays ahead long enough to start a new period, putting it right takes that period back to the real one, keeping its use, so it no longer runs on for months
 - An Ask prompt goes away once no copy of its program is running, instead of waiting up to 30 minutes ahead of prompts for programs that are still trying. The program asks again the next time it connects
+- A domain rule keeps matching an app that connects again from its own DNS cache after the lookup's TTL ran out. Many CDN answers last a minute or less, so a looked-up name now counts for an hour unless a newer lookup replaces it, and an HTTPS connection then goes by the name it sends
 - A program that gets the process ID of a launcher's short-lived helper no longer picks up the launcher's rule
 - A launcher's data cap keeps what a helper it started had used once that helper gets a rule of its own, even after the helper closes. It used to drop out of the cap
 - When the service is set to start by hand or turned off, the status strip says so, and **Start service** sets it back to start with Windows in the same administrator prompt

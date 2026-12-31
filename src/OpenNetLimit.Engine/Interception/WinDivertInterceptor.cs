@@ -167,7 +167,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
                 LocalPort = c.FlowKey.LocalPort,
                 RemoteAddress = c.FlowKey.RemoteAddress.ToString(),
                 RemotePort = c.FlowKey.RemotePort,
-                RemoteHost = FlowTracker.TcpOf(c)?.HelloNames?[0] ?? dnsCache.LookupDomain(c.FlowKey.RemoteAddress),
+                RemoteHost = FlowTracker.HelloNamesOf(c)?[0] ?? dnsCache.LookupDomain(c.FlowKey.RemoteAddress),
                 BytesReceived = c.BytesReceived,
                 BytesSent = c.BytesSent,
                 EstablishedAt = c.EstablishedAt
@@ -947,11 +947,34 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
                     && !_dnsCache.IsShared(remoteAddr))
                 || hello.Read(segment, payloadData.Span, out asked))
                 tcp.Hello = null;
-            if (asked is not null)
+            // An encrypted hello may name only its provider, so a lookup's names stay; without one
+            // it's still the best there is.
+            if (asked is not null && !(hello.Encrypted && _dnsCache.LookupDomains(remoteAddr) is not null))
                 tcp.HelloNames = [asked];
+        }
+        // HTTP/3 sends the same hello in its first QUIC packets, on the same terms.
+        var quic = FlowTracker.QuicOf(connection);
+        if (quic?.Hello is { } initial && !payloadData.IsEmpty && connection.FlowKey == flowKey)
+        {
+            string? asked = null;
+            if (((_flowTracker as FlowTracker)?.NamesOf(connection, _dnsCache, remoteAddr) is not null
+                    && !_dnsCache.IsShared(remoteAddr))
+                || initial.Read(payloadData.Span, out asked))
+                quic.Hello = null;
+            if (asked is not null && !(initial.Encrypted && _dnsCache.LookupDomains(remoteAddr) is not null))
+                quic.HelloNames = [asked];
         }
         var (matchingRule, protection, resolvedDomain) = AttributionOf(connection, remoteAddr, remotePort, protocolStr,
             addr.Loopback, side);
+        // On an address several sites share, a rule that blocks a domain waits for the hello, which
+        // says which site the connection is for, and the handshake and a hello in several pieces go
+        // ahead meanwhile. One that sends no hello is judged by every name as soon as other data crosses.
+        // Over QUIC the server's first answers go by too, while the hello is still in pieces.
+        bool waitsForHello = matchingRule is { Action: RuleAction.Block, DnsDomainFilter: not null }
+            && ((tcp is { Hello: not null } && (payloadLength == 0 || connection.FlowKey == flowKey)) || quic is { Hello: not null })
+            && _dnsCache.IsShared(remoteAddr);
+        if (waitsForHello)
+            matchingRule = null;
         if (matchingRule is not null && protection == ProcessProtection.None && FlowTracker.IsFirstUnder(connection, matchingRule))
             (_ruleEngine as RuleEngine)?.CountMatch(matchingRule.Id);
         // Only one seen opening: the lookup for one that was open before the engine started went by unseen.
@@ -967,7 +990,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
                     side == TunnelAdapters.Side.PastALink);
         }
         bool blockedByRule = matchingRule?.Action == RuleAction.Block;
-        if (matchingRule is null && _askGate is { Enabled: true } askGate)
+        if (matchingRule is null && !waitsForHello && _askGate is { Enabled: true } askGate)
         {
             var verdict = askGate.Check(processId, processName, connection.ProcessPath, protection,
                 addr.Loopback, remoteAddr, remotePort, protocolStr, resolvedDomain,

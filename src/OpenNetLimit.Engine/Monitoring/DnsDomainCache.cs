@@ -11,6 +11,8 @@ public class DnsDomainCache
     /// <summary>The most names kept for one address: the name its address record has, then aliases.</summary>
     internal const int MaxNamesPerAddress = 8;
     private static readonly TimeSpan DefaultTtl = TimeSpan.FromMinutes(30);
+    /// <summary>How long a looked-up name is kept at least, past a shorter TTL.</summary>
+    internal const long KeptAtLeastMs = 60 * 60 * 1000;
     private int _pruning;
 
     /// <summary>The most lookups waiting for an answer at once.</summary>
@@ -109,8 +111,8 @@ public class DnsDomainCache
 
     public void RecordMapping(IPAddress ip, string domain, TimeSpan? ttl = null)
     {
-        var now = DateTime.UtcNow;
-        Store(ip, domain, [domain], now + (ttl ?? DefaultTtl), now);
+        long now = _nowMs();
+        Store(ip, domain, [domain], now + Ms(ttl ?? DefaultTtl), now);
 
         if (_ipToDomain.Count > MaxEntries)
             TrimToCapacity();
@@ -145,7 +147,7 @@ public class DnsDomainCache
             byAddress[record.Address] = entry;
         }
 
-        var now = DateTime.UtcNow;
+        long now = _nowMs();
         foreach (var (ip, (primary, ttl, aliases)) in byAddress)
         {
             // An alias with no address record of its own: the last alias stands in for it.
@@ -158,7 +160,7 @@ public class DnsDomainCache
                 if (!alias.Equals(domain, StringComparison.OrdinalIgnoreCase))
                     names.Add(alias);
             }
-            Store(ip, domain, [.. names], now + ttl, now);
+            Store(ip, domain, [.. names], now + Ms(ttl), now);
         }
 
         if (_ipToDomain.Count > MaxEntries)
@@ -168,28 +170,43 @@ public class DnsDomainCache
     /// <summary>
     /// Puts in what a lookup named an address. Many sites behind a CDN share one address, and the
     /// last lookup needn't be the one a connection was opened for, so the address counts as shared
-    /// once a lookup leaves out a name the one before gave it while that was still good.
+    /// once a lookup leaves out a name the one before gave it while that was still good. One that
+    /// came through aliases is shared from the start: the alias is one site and the name it led to
+    /// another, and a CDN's name is behind every site it carries. Names are
+    /// kept for <see cref="KeptAtLeastMs"/> however short their TTL: a CDN's answer often lasts a
+    /// minute or less, and an app that connects again from its own cache after that still goes by
+    /// the name it looked up. A newer lookup replaces them at once.
     /// </summary>
-    private void Store(IPAddress ip, string domain, string[] names, DateTime expiresAt, DateTime now)
+    private void Store(IPAddress ip, string domain, string[] names, long expiresAtMs, long now)
     {
-        bool shared = false;
-        if (_ipToDomain.TryGetValue(ip, out var earlier) && now < earlier.ExpiresAt)
+        bool shared = names.Length > 1;
+        if (_ipToDomain.TryGetValue(ip, out var earlier) && now < earlier.ExpiresAtMs)
         {
-            shared = earlier.Shared;
+            shared |= earlier.Shared;
             foreach (var name in earlier.Names)
                 shared |= !names.Contains(name, StringComparer.OrdinalIgnoreCase);
         }
-        _ipToDomain[ip] = new DomainEntry(domain, names, expiresAt, shared);
+        _ipToDomain[ip] = new DomainEntry(domain, names, expiresAtMs, Math.Max(expiresAtMs, now + KeptAtLeastMs), shared);
     }
 
-    /// <summary>Whether lookups gave <paramref name="ip"/> more than one name while each was good; see <see cref="Store"/>.</summary>
-    public bool IsShared(IPAddress ip) =>
-        _ipToDomain.TryGetValue(ip, out var entry) && entry.Shared && DateTime.UtcNow < entry.ExpiresAt;
+    private static long Ms(TimeSpan ttl) => (long)Math.Clamp(ttl.TotalMilliseconds, 0, long.MaxValue / 4);
+
+    /// <summary>
+    /// Whether lookups gave <paramref name="ip"/> more than one name while each was good (see
+    /// <see cref="Store"/>), or its names are past their TTL: another site can have the address by
+    /// then, so a connection's hello says more.
+    /// </summary>
+    public bool IsShared(IPAddress ip)
+    {
+        long now = _nowMs();
+        return _ipToDomain.TryGetValue(ip, out var entry) && now < entry.KeptUntilMs
+            && (entry.Shared || now >= entry.ExpiresAtMs);
+    }
 
     /// <summary>The name the address record for <paramref name="ip"/> has, or null when none is known.</summary>
     public string? LookupDomain(IPAddress ip)
     {
-        if (_ipToDomain.TryGetValue(ip, out var entry) && DateTime.UtcNow < entry.ExpiresAt)
+        if (_ipToDomain.TryGetValue(ip, out var entry) && _nowMs() < entry.KeptUntilMs)
             return entry.Domain;
         return null;
     }
@@ -200,17 +217,17 @@ public class DnsDomainCache
     /// </summary>
     public IReadOnlyList<string>? LookupDomains(IPAddress ip)
     {
-        if (_ipToDomain.TryGetValue(ip, out var entry) && DateTime.UtcNow < entry.ExpiresAt)
+        if (_ipToDomain.TryGetValue(ip, out var entry) && _nowMs() < entry.KeptUntilMs)
             return entry.Names;
         return null;
     }
 
     public void PruneExpired()
     {
-        var now = DateTime.UtcNow;
+        long now = _nowMs();
         foreach (var kvp in _ipToDomain)
         {
-            if (now >= kvp.Value.ExpiresAt)
+            if (now >= kvp.Value.KeptUntilMs)
                 _ipToDomain.TryRemove(kvp.Key, out _);
         }
     }
@@ -243,7 +260,7 @@ public class DnsDomainCache
 
     public int Count => _ipToDomain.Count;
 
-    private readonly record struct DomainEntry(string Domain, string[] Names, DateTime ExpiresAt, bool Shared);
+    private readonly record struct DomainEntry(string Domain, string[] Names, long ExpiresAtMs, long KeptUntilMs, bool Shared);
 
     private readonly record struct QueryKey(IPAddress Local, int LocalPort, IPAddress Server, ushort Id);
 
