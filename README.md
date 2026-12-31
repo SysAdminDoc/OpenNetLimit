@@ -169,7 +169,7 @@ History is kept for 90 days unless you change that in **Settings**. The hour-by-
 
 Some kernel anti-cheat systems, Riot Vanguard and Call of Duty's Ricochet among them, won't run while any packet driver is loaded. Right-click the tray icon and choose **Pause for games**. Filtering stops and the WinDivert driver unloads. A notification tells you when nothing from OpenNetLimit is left loaded. If another program has WinDivert open too, the notification names it, and the driver unloads on its own once that program closes. Choose **Resume** when you're done playing. If that other program is still holding the driver, it stays paused and tells you why. Both need the app running as administrator, the same as changing a rule.
 
-A pause ends when the service restarts. Check **Stay paused after restart** to keep it paused through reboots until you resume. Vanguard can still ask for a restart if it saw the driver before you paused. Turn on **Stay paused after restart** first, then restart Windows, and the driver won't load at all.
+The **Pause** button in the main window asks how long. **For 15 minutes** and **For 1 hour** resume by themselves, and the status line says when. **Until I resume** waits for you. A pause ends when the service restarts, a timed one too. Check **Stay paused after restart** to keep it paused through reboots until you resume. Vanguard can still ask for a restart if it saw the driver before you paused. Turn on **Stay paused after restart** first, then restart Windows, and the driver won't load at all.
 
 To skip the clicking, open **Settings** and list your games under **Pause while any of these programs runs**. Filtering then stops when one of them starts and comes back once the last one closes.
 
