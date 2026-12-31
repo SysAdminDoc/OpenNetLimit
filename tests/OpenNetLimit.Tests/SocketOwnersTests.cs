@@ -254,6 +254,28 @@ public class SocketOwnersTests
     }
 
     [Fact]
+    public void ASocketTwoProgramsShare_OrOneWhoseOwnerExitedSinceTheRead_NamesNoFlow()
+    {
+        var tracker = new FlowTracker();
+        var tables = new FakeTables();
+        tables.Sockets.Add(new OpenSocket(TransportProtocol.Udp, IPAddress.Any, 5353, 4242));
+        tables.Sockets.Add(new OpenSocket(TransportProtocol.Udp, IPAddress.Any, 5353, 4343));
+        tables.Sockets.Add(new OpenSocket(TransportProtocol.Udp, Local, 51000, 4444));
+        var owners = tables.Create(tracker);
+        owners.Refresh();
+        var quic = new FlowKey(TransportProtocol.Udp, Local, 51000, Remote, 443);
+
+        Assert.False(owners.TryAdopt(new FlowKey(TransportProtocol.Udp, Local, 5353, Remote, 5353), isOutbound: true));
+        // Windows can have given its ID to another program by now.
+        tables.Started[4444] = 2;
+        Assert.False(owners.TryAdopt(quic, isOutbound: true));
+        Assert.Empty(tracker.GetActiveConnections());
+
+        owners.Refresh();
+        Assert.True(owners.TryAdopt(quic, isOutbound: true));
+    }
+
+    [Fact]
     public void AFlowThatEndedOnASocketStillOpen_IsNotKept()
     {
         var tracker = new FlowTracker();

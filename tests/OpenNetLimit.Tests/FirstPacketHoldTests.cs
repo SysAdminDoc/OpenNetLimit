@@ -1,0 +1,91 @@
+using System.Net;
+using OpenNetLimit.Core.Models;
+using OpenNetLimit.Engine.Interception;
+using OpenNetLimit.Engine.Monitoring;
+using OpenNetLimit.Engine.RateLimiting;
+using OpenNetLimit.Engine.Rules;
+using Xunit;
+
+namespace OpenNetLimit.Tests;
+
+/// <summary>
+/// A flow's first packets used to go before anything said whose they were, so a blocked app's
+/// first datagram, or its SYN, got out.
+/// </summary>
+public sealed class FirstPacketHoldTests
+{
+    private static readonly IPAddress Pc = IPAddress.Parse("192.168.1.27");
+    private static readonly IPAddress Server = IPAddress.Parse("203.0.113.9");
+
+    [Theory]
+    [InlineData("rule")]
+    [InlineData("Ask mode")]
+    [InlineData("no one")]
+    public void AFirstDatagram_WaitsForItsFlowToBeNamed_ThenIsJudged(string namedAs)
+    {
+        var flows = new FlowTracker();
+        var rules = new RuleEngine();
+        var gate = new AskGate();
+        using var monitor = new TrafficMonitor(TimeSpan.FromSeconds(1), null, sampleOnTimer: false);
+        using var interceptor = new WinDivertInterceptor(flows, new ProcessRateLimiter(), rules, monitor,
+            new DriverPreflightTests.FakeDriverService(), new FakeServiceHosts(), gate);
+        if (namedAs == "Ask mode")
+            gate.SetEnabled(true);
+        else
+            rules.AddRule(new BandwidthRule { ProcessName = "game", Action = RuleAction.Block });
+        long now = 0;
+        interceptor.HoldFirstPackets(() => now);
+        var sent = new List<int>();
+        PacketBatchSender send = (_, addrs) => sent.Add(addrs.Length);
+
+        var flow = new FlowKey(TransportProtocol.Udp, Pc, 50123, Server, 3478);
+        var datagram = WinDivertInterceptorTests.Ipv4Udp(Pc, 50123, Server, 3478, new byte[100]);
+        var outbound = new WinDivertAddress { Layer = WinDivert.Layer.Network, Outbound = true };
+        Assert.False(interceptor.ProcessNetworkPacket(datagram, outbound));
+        now += FirstPacketHold.MaxWaitMs - 1;
+        Assert.Equal(0, interceptor.ReleaseHeld(send));
+        Assert.Empty(sent);
+
+        if (namedAs == "no one")
+        {
+            // A NAT's packets have no socket behind them, so they go once the wait is up, and
+            // the rest of the flow isn't held.
+            now++;
+            Assert.Equal(0, interceptor.ReleaseHeld(send));
+            Assert.Equal([1], sent);
+            Assert.True(interceptor.ProcessNetworkPacket(datagram, outbound));
+            return;
+        }
+
+        // The flow layer's report lands inside the wait.
+        flows.RegisterFlow(flow, 4242, "game", @"C:\Games\game.exe");
+        Assert.Equal(1, interceptor.ReleaseHeld(send));
+        Assert.Empty(sent);
+        Assert.Equal(namedAs == "rule" ? 1 : 0, interceptor.TotalBlocked);
+    }
+
+    [Fact]
+    public void AThousandUnknownFlowsASecond_ReadTheSocketTablesAtMostFourTimes()
+    {
+        long now = 0;
+        var hold = new FirstPacketHold(() => now);
+        var gone = new List<FirstPacketHold.Held>();
+        int reads = 0;
+        for (int i = 0; i < 1000; i++, now++)
+        {
+            var key = new FlowKey(TransportProtocol.Udp, Pc, (ushort)(20_000 + i), Server, 53);
+            Assert.True(hold.TryHold(key, new byte[60], default, opensFlow: true));
+            hold.TakeReleasable(_ => false, gone);
+            if (hold.TakeReadDue())
+            {
+                reads++;
+                hold.ReadNamed(false);
+            }
+        }
+
+        Assert.InRange(reads, 1, 4);
+        // Each went once its wait was up, and its flow isn't held again.
+        Assert.Equal(950, gone.Count);
+        Assert.False(hold.TryHold(gone[0].Key, new byte[60], default, opensFlow: true));
+    }
+}

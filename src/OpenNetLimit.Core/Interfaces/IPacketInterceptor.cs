@@ -24,4 +24,13 @@ public interface IPacketInterceptor : IDisposable
 
     /// <summary>Closes one open TCP connection. False when it isn't open.</summary>
     bool CloseConnection(OpenConnection connection) => false;
+
+    /// <summary>
+    /// The packet loop that spent too long on one batch, so its traffic now goes by unfiltered, or
+    /// null while every loop answers. It stays named until the engine is stopped.
+    /// </summary>
+    string? StalledLoop => null;
+
+    /// <summary>Whether the loop <see cref="StalledLoop"/> names is back, so the engine can be started again.</summary>
+    bool StalledLoopReturned => false;
 }

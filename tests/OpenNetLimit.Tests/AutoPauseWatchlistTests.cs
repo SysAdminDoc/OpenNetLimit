@@ -204,6 +204,67 @@ public sealed class AutoPauseWatchlistTests
     }
 
     [Fact]
+    public async Task ALoopThatStoppedAnswering_IsReportedByName_AndTheEngineStartsAgainOnceItsBack_Once()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"onl-stall-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        var boot = new BootSignal();
+        try
+        {
+            var interceptor = new FakeInterceptor();
+            var monitor = new TrafficMonitor();
+            using var worker = new EngineWorker(
+                interceptor,
+                new RuleEngine(),
+                new ProcessRateLimiter(),
+                new FlowTracker(),
+                monitor,
+                boot.RunPipe,
+                new BandwidthAlertTracker(monitor),
+                new PluginManager(new PluginOptions(), NullLogger<PluginManager>.Instance),
+                new ControlPlaneState(),
+                NullLogger<EngineWorker>.Instance,
+                dir,
+                () => true,
+                new DriverUnloader(new FakeDriverService { State = DriverServiceState.Running }),
+                autoPauseWatcher: new AutoPauseWatcher(() => new HashSet<string>()));
+            await worker.StartAsync(CancellationToken.None);
+            await boot.WaitAsync();
+            Assert.True(interceptor.IsRunning);
+            int starts = interceptor.StartCalls;
+
+            // Still stuck: its traffic goes by unfiltered, and it's said which loop.
+            interceptor.StalledLoop = "network loop";
+            await worker.EvaluateAutoPauseAsync(CancellationToken.None);
+            Assert.Contains("network loop", worker.GetDiagnosticInfo().EngineError);
+            Assert.Contains("network loop", File.ReadAllText(Path.Combine(dir, "last-error.txt")));
+            Assert.Equal(starts, interceptor.StartCalls);
+
+            interceptor.StalledLoopReturned = true;
+            await worker.EvaluateAutoPauseAsync(CancellationToken.None);
+            Assert.Equal(starts + 1, interceptor.StartCalls);
+            Assert.True(worker.GetDiagnosticInfo().Running);
+            Assert.Null(worker.GetDiagnosticInfo().EngineError);
+
+            // A second time, it stays off.
+            interceptor.StalledLoop = "forward loop";
+            interceptor.StalledLoopReturned = true;
+            await worker.EvaluateAutoPauseAsync(CancellationToken.None);
+            await worker.EvaluateAutoPauseAsync(CancellationToken.None);
+            Assert.Equal(starts + 1, interceptor.StartCalls);
+            var off = worker.GetDiagnosticInfo();
+            Assert.False(off.Running);
+            Assert.Contains("forward loop", off.EngineError);
+
+            await worker.StopAsync(CancellationToken.None);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
     public async Task ATimedPause_ResumesByItself_UnlessResumedFirst_AndHandsAGameOverToAutoPause()
     {
         var dir = Path.Combine(Path.GetTempPath(), $"onl-tp-{Guid.NewGuid():N}");
@@ -576,8 +637,13 @@ public sealed class AutoPauseWatchlistTests
         public Task StopAsync()
         {
             IsRunning = false;
+            StalledLoop = null;
+            StalledLoopReturned = false;
             return Task.CompletedTask;
         }
+
+        public string? StalledLoop { get; set; }
+        public bool StalledLoopReturned { get; set; }
 
         public IReadOnlyList<object> GetRecentConnectionLog(int maxCount) => [];
 

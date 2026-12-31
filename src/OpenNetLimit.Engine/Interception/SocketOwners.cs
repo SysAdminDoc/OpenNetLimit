@@ -123,15 +123,23 @@ internal sealed class SocketOwners
 
         var named = new Dictionary<uint, Owner>();
         var owners = new Dictionary<SocketKey, Owner>();
+        HashSet<SocketKey>? shared = null;
         foreach (var socket in _readSockets())
         {
             var key = new SocketKey(socket.Protocol, Normalize(socket.LocalAddress), socket.LocalPort);
-            if (owners.ContainsKey(key))
+            if (owners.TryGetValue(key, out var first))
+            {
+                // Two programs on one address and port: a packet can't say which of them it's for.
+                if (first.ProcessId != socket.ProcessId)
+                    (shared ??= []).Add(key);
                 continue;
+            }
             if (!named.TryGetValue(socket.ProcessId, out var owner))
                 named[socket.ProcessId] = owner = Name(socket.ProcessId, known, readAt);
             owners[key] = owner;
         }
+        foreach (var key in shared ?? [])
+            owners.Remove(key);
         _owners = owners;
 
         foreach (var (flowKey, adopted) in _adopted)
@@ -325,11 +333,14 @@ internal sealed class SocketOwners
         var ends = WinDivertInterceptor.PacketEndpoints.From(packetKey, isOutbound);
         if (!TryFindOwner(packetKey.Protocol, ends.LocalAddress, (ushort)ends.LocalPort, out var socket, out var owner))
             return false;
+        // The read can be 30 seconds old. An owner that has exited since can have left its ID
+        // to another program, so it's only taken while it still runs; the next read says who.
+        if (owner.StartedAt is { } started && _startedAt(owner.ProcessId) != started)
+            return false;
 
         var flowKey = new FlowKey(packetKey.Protocol, ends.LocalAddress, (ushort)ends.LocalPort,
             ends.RemoteAddress, (ushort)ends.RemotePort);
-        // Named as of the read, which can be 30 seconds old. When the process exited since and
-        // its ID went to another, the flow goes with it.
+        // Named as of the read.
         _flowTracker.RegisterFlow(flowKey, owner.ProcessId, owner.Identity.Name, owner.Identity.Path, owner.IdentifiedAt,
             owner.IdentifiedAtMs);
         _adopted[flowKey] = new AdoptedFlow(socket, owner.ProcessId, 0, _tickMs());

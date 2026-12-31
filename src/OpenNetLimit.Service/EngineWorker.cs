@@ -331,6 +331,9 @@ public class EngineWorker : BackgroundService
         if (!_prerequisitesMet || ct.IsCancellationRequested)
             return;
 
+        // A packet loop that stopped answering is reported, and the engine started again once it's back.
+        await _lifecycle.RecoverStalledEngineAsync(ct, _shutdown.Token);
+
         // A timed pause that ran out ends here, every 2 seconds like the rest, so it can't fight auto-pause.
         if (_lifecycle.TimedPauseEnded)
             await _lifecycle.EndTimedPauseAsync(_prerequisitesMet, _autoPauseWatcher.FindActiveTrigger(), ct, _shutdown.Token);

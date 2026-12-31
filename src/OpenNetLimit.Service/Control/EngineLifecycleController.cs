@@ -47,6 +47,12 @@ internal sealed class EngineLifecycleController
     private volatile bool _stopping;
     private bool _backgroundStarted;
 
+    /// <summary>The engine was started again once after a packet loop stopped answering; see <see cref="RecoverStalledEngineAsync"/>.</summary>
+    private volatile bool _restartedAfterStall;
+
+    /// <summary>The stalled loop already reported, so the 2-second check reports it once.</summary>
+    private volatile string? _stalledLoopSeen;
+
     /// <summary>When a status read last tried to remove the stay-paused marker, by the tick count; -1 before the first try.</summary>
     private long _lastStayPausedRetryMs = -1;
 
@@ -338,6 +344,60 @@ internal sealed class EngineLifecycleController
             _engineGate.Release();
         }
         return GetDiagnosticInfo();
+    }
+
+    /// <summary>
+    /// A packet loop that spent too long on one batch had its traffic let go past it, unfiltered
+    /// (see <see cref="IPacketInterceptor.StalledLoop"/>). Once that loop is back, the engine starts
+    /// again, once. One that stalls again after that leaves it off, saying why.
+    /// </summary>
+    public async Task RecoverStalledEngineAsync(CancellationToken cancellationToken, CancellationToken shutdownToken)
+    {
+        if (_interceptor.StalledLoop is not { } loop)
+            return;
+        bool again = _restartedAfterStall;
+        if (_stalledLoopSeen != loop)
+        {
+            _stalledLoopSeen = loop;
+            var problem = again
+                ? $"The packet engine's {loop} stopped answering again, so traffic goes by unfiltered. Restart the OpenNetLimit service."
+                : $"The packet engine's {loop} stopped answering, so traffic goes by unfiltered. It starts again once that loop is back.";
+            _engineError = problem;
+            _stateStore.RecordLastError("engine", problem);
+            _logger.LogError("{Problem}", problem);
+        }
+        if (!_interceptor.StalledLoopReturned)
+            return;
+
+        await _engineGate.WaitAsync(cancellationToken);
+        try
+        {
+            if (_stopping || _paused || _interceptor.StalledLoop is null)
+                return;
+            Interlocked.Increment(ref _engineChangeVersion);
+            try
+            {
+                await _interceptor.StopAsync();
+                _stalledLoopSeen = null;
+                if (again)
+                    return;
+                _restartedAfterStall = true;
+                if (await TryStartInterceptorAsync(shutdownToken))
+                {
+                    _engineError = null;
+                    _stateStore.ClearLastError("engine");
+                    _logger.LogInformation("Packet engine started again after {Loop} stopped answering", loop);
+                }
+            }
+            finally
+            {
+                Interlocked.Increment(ref _engineChangeVersion);
+            }
+        }
+        finally
+        {
+            _engineGate.Release();
+        }
     }
 
     /// <summary>

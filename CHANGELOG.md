@@ -4,6 +4,7 @@
 
 ### Added
 - `onl diagnose` says which mode the Windows Driver Policy is in, as Windows itself reports it: blocking drivers that don't meet its signing rules, only recording them, or not active. Windows tells only an administrator, so from a terminal that isn't elevated it prints a note instead
+- If the packet engine gets stuck on one batch of packets for 3 seconds, the PC's traffic goes past it unfiltered instead of waiting, and the app and `onl status` say so. The engine starts again once it's back. If it gets stuck a second time it stays off until the service restarts
 - Pause can last 15 minutes or an hour and then resume by itself. Pick it from the menu on **Pause**, or use `onl pause --for 15m` or `forMinutes` in the API. The status line says when it ends, and a restart before then resumes as any pause does. Setting the PC's clock doesn't stretch or shorten it
 - Data caps can be typed in MB or GB, which count in thousands as phone plans bill, or in MiB or GiB, with a decimal point or comma. The Rules list shows use in the cap's own unit, and a cap you leave alone keeps its exact value. Switching only the unit, say 10 GB to 10 GiB, changes the cap to match
 - While the service runs, the app warns when it won't start with Windows, so limits would stop after a restart, and **Start with Windows** sets it back in one administrator prompt. `onl status` prints the same note
@@ -31,6 +32,8 @@
 - An Ask prompt goes away once no copy of its program is running, instead of waiting up to 30 minutes ahead of prompts for programs that are still trying. The program asks again the next time it connects
 - A domain rule keeps matching an app that connects again from its own DNS cache after the lookup's TTL ran out. Many CDN answers last a minute or less, so a looked-up name now counts for an hour unless a newer lookup replaces it, and an HTTPS connection then goes by the name it sends
 - A program that gets the process ID of a launcher's short-lived helper no longer picks up the launcher's rule
+- A blocked app, or one Ask mode is holding, no longer gets its first UDP datagram or connection attempt out before OpenNetLimit knows whose it is. A new connection's first packet waits up to 50 ms for that, and one nothing owns, like what WSL or a VM sends through Windows' NAT, then goes on as before
+- A packet on a socket two programs share, or on one whose program closed since the last look, no longer counts as that program's
 - A launcher's data cap keeps what a helper it started had used once that helper gets a rule of its own, even after the helper closes. It used to drop out of the cap
 - When the service is set to start by hand or turned off, the status strip says so, and **Start service** sets it back to start with Windows in the same administrator prompt
 - **Restore** in Settings says when a file is larger than the 1 MB the service can restore, before reading it, instead of reporting a lost connection

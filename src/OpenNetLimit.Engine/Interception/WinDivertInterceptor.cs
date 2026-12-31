@@ -44,6 +44,14 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     private Timer? _socketRefreshTimer;
     private long _totalBlocked;
 
+    /// <summary>Held by the network loop while it handles a batch, and by whatever lets held first packets go.</summary>
+    private readonly object _networkGate = new();
+    private FirstPacketHold? _firstPackets;
+    private readonly AutoResetEvent _firstPacketsWake = new(false);
+    private Task? _firstPacketsTask;
+    /// <summary>Set while held packets are judged again, so they aren't held twice.</summary>
+    private bool _rejudging;
+
     // Each of these can come up for every packet or event, so each writes at most once a minute.
     private readonly ThrottledTrace _packetErrors = new(TimeSpan.FromMinutes(1));
     private readonly ThrottledTrace _flowErrors = new(TimeSpan.FromMinutes(1));
@@ -120,6 +128,20 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
 
     private volatile bool _isRunning;
     public bool IsRunning => _isRunning;
+
+    /// <summary>The network and forward loops' watches, new with each start; see <see cref="CheckLoops"/>.</summary>
+    private LoopWatch[] _loopWatches = [];
+    private Timer? _watchdog;
+
+    /// <summary>How often the watchdog looks at the loops.</summary>
+    private static readonly TimeSpan WatchdogPeriod = TimeSpan.FromMilliseconds(500);
+
+    /// <inheritdoc/>
+    public string? StalledLoop => Array.Find(_loopWatches, watch => watch.Stalled)?.Name;
+
+    /// <inheritdoc/>
+    public bool StalledLoopReturned =>
+        Array.Exists(_loopWatches, watch => watch.Stalled) && Array.TrueForAll(_loopWatches, watch => !watch.Stalled || watch.Returned);
 
     /// <inheritdoc/>
     public string? ForwardLayerError { get; private set; }
@@ -414,18 +436,30 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             TaskScheduler.Default);
 
         var networkHandle = _networkHandle;
+        var networkWatch = new LoopWatch("network loop");
+        var forwardWatch = _forwardHandle is null ? null : new LoopWatch("forward loop");
+        _loopWatches = forwardWatch is null ? [networkWatch] : [networkWatch, forwardWatch];
+        var hold = _firstPackets = new FirstPacketHold();
+        _firstPacketsTask = Task.Factory.StartNew(
+            () => FirstPacketLoop(hold, networkHandle, _cts.Token),
+            _cts.Token,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
         _networkTask = Task.Factory.StartNew(
-            () => PacketLoop(networkHandle, _scheduler, ProcessNetworkPacket, "NetworkLoop", _cts.Token),
+            () => PacketLoop(networkHandle, _scheduler, ProcessNetworkPacket, _networkGate, networkWatch, _cts.Token),
             _cts.Token,
             TaskCreationOptions.LongRunning,
             TaskScheduler.Default);
 
         if (_forwardHandle is { } forwardHandle)
             _forwardTask = Task.Factory.StartNew(
-                () => PacketLoop(forwardHandle, _forwardScheduler, ProcessForwardPacket, "ForwardLoop", _cts.Token),
+                () => PacketLoop(forwardHandle, _forwardScheduler, ProcessForwardPacket, new object(), forwardWatch!, _cts.Token),
                 _cts.Token,
                 TaskCreationOptions.LongRunning,
                 TaskScheduler.Default);
+
+        var watched = forwardWatch is null ? new[] { (networkWatch, networkHandle) } : [(networkWatch, networkHandle), (forwardWatch, _forwardHandle!)];
+        _watchdog = new Timer(_ => CheckLoops(watched), null, WatchdogPeriod, WatchdogPeriod);
 
         // The first read happens right away, after the flow handle is open, so every connection
         // is either reported by the flow layer or found in the tables. The service list is read
@@ -545,7 +579,18 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         await EndOfLoop(_networkTask).ConfigureAwait(false);
         await EndOfLoop(_forwardTask).ConfigureAwait(false);
         await EndOfLoop(_flowTask).ConfigureAwait(false);
+        // After the network loop, so nothing is held behind it, and before the handle closes,
+        // so what's held still goes.
+        _firstPacketsWake.Set();
+        await EndOfLoop(_firstPacketsTask).ConfigureAwait(false);
+        _firstPacketsTask = null;
+        _firstPackets = null;
         _forwardTask = null;
+        // Once its last look is done, so it never reaches a closed handle.
+        if (_watchdog is { } watchdog)
+            await watchdog.DisposeAsync().ConfigureAwait(false);
+        _watchdog = null;
+        _loopWatches = [];
 
         // Detached, not disposed, so a later start can attach the new handle.
         _scheduler.Detach();
@@ -591,6 +636,23 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         Trace.TraceError($"{name}: too many consecutive errors, stopping");
     }
 
+    /// <summary>
+    /// Lets a loop's traffic go past it once it has spent <see cref="LoopWatch.StallMs"/> on one
+    /// batch: its handle takes no more packets, so they go by unfiltered, while the other loop
+    /// carries on. The engine is started again only once the loop is back (<see cref="StalledLoopReturned"/>),
+    /// so a loop of this start never touches the handles of the next.
+    /// </summary>
+    private static void CheckLoops((LoopWatch Watch, WinDivert Handle)[] loops)
+    {
+        foreach (var (watch, handle) in loops)
+        {
+            if (!watch.CheckStalled())
+                continue;
+            ShutdownReceive(handle);
+            Trace.TraceError($"The {watch.Name} spent {LoopWatch.StallMs / 1000} seconds on one batch, so its traffic goes by unfiltered");
+        }
+    }
+
     private static void ShutdownReceive(WinDivert? handle)
     {
         try
@@ -628,6 +690,9 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
                         _flowErrors.Error($"Handling a flow event failed: {ex.Message}");
                     }
                 }
+                // One of them can name a flow whose first packets wait.
+                if (count > 0 && _firstPackets is { Count: > 0 })
+                    _firstPacketsWake.Set();
             }
             catch (Exception) when (ct.IsCancellationRequested || !_isRunning)
             {
@@ -676,16 +741,19 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
 
     /// <summary>
     /// Receives a handle's packets in batches, handles each, and sends on the ones that go now.
-    /// The network and forward layers each run one, with the pacer of their own handle.
+    /// The network and forward layers each run one, with the pacer of their own handle. Its
+    /// <paramref name="watch"/> sees how long each batch takes, and it ends once the watchdog let
+    /// its traffic go.
     /// </summary>
     private void PacketLoop(WinDivert handle, PacketScheduler scheduler,
-        Func<Memory<byte>, WinDivertAddress, bool> processPacket, string name, CancellationToken ct)
+        Func<Memory<byte>, WinDivertAddress, bool> processPacket, object gate, LoopWatch watch, CancellationToken ct)
     {
         var buffer = new byte[NetworkBufferBytes];
         var addrBuffer = new WinDivertAddress[NetworkBatchSize];
         PacketBatchSender send = (packets, addrs) => handle.SendEx(packets, addrs);
         Action<Exception> onPacketError = ex => OnPacketError(scheduler, ex);
         int consecutiveErrors = 0;
+        string name = watch.Name;
 
         while (!ct.IsCancellationRequested && _isRunning)
         {
@@ -699,15 +767,25 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
                 if (totalBytes <= 0 || totalPackets <= 0)
                     continue;
 
-                int lost = HandleBatch(buffer, totalBytes, addrBuffer, totalPackets, processPacket, onPacketError,
-                    send, scheduler, out var sendError);
-                if (lost > 0)
+                int lost;
+                Exception? sendError;
+                bool watched;
+                watch.Busy();
+                try
                 {
-                    scheduler.RecordDrops(lost);
-                    _sendFailures.Warn($"Reinjecting packets failed, {lost} or more lost: {sendError?.Message}");
+                    lock (gate)
+                        lost = HandleBatch(buffer, totalBytes, addrBuffer, totalPackets, processPacket, onPacketError,
+                            send, scheduler, out sendError);
                 }
+                finally
+                {
+                    watched = watch.Done();
+                }
+                ReportLost(scheduler, lost, sendError);
+                if (!watched)
+                    break;
             }
-            catch (Exception) when (ct.IsCancellationRequested || !_isRunning)
+            catch (Exception) when (ct.IsCancellationRequested || !_isRunning || watch.Stalled)
             {
                 break;
             }
@@ -724,6 +802,109 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             }
         }
     }
+
+    private void ReportLost(PacketScheduler scheduler, int lost, Exception? sendError)
+    {
+        if (lost <= 0)
+            return;
+        scheduler.RecordDrops(lost);
+        _sendFailures.Warn($"Reinjecting packets failed, {lost} or more lost: {sendError?.Message}");
+    }
+
+    /// <summary>
+    /// Lets held first packets go once something names their flow or their wait ends, and reads
+    /// the socket tables for them here, off the packet thread.
+    /// </summary>
+    private void FirstPacketLoop(FirstPacketHold hold, WinDivert handle, CancellationToken ct)
+    {
+        PacketBatchSender send = (packets, addrs) => handle.SendEx(packets, addrs);
+        while (!ct.IsCancellationRequested && _isRunning)
+        {
+            int wait;
+            lock (_networkGate)
+                wait = hold.MillisecondsUntilDue();
+            _firstPacketsWake.WaitOne(wait);
+            try
+            {
+                bool read;
+                lock (_networkGate)
+                {
+                    ReleaseHeldLocked(hold, send, all: false);
+                    read = hold.TakeReadDue();
+                }
+                if (!read)
+                    continue;
+                RefreshSocketOwners();
+                lock (_networkGate)
+                    hold.ReadNamed(ReleaseHeldLocked(hold, send, all: false) > 0);
+            }
+            catch (Exception ex)
+            {
+                _packetErrors.Error($"Letting held packets go failed: {ex.Message}");
+            }
+        }
+        // A stop judges what's still held as things stand, and lets go what passes.
+        try
+        {
+            lock (_networkGate)
+                ReleaseHeldLocked(hold, send, all: true);
+        }
+        catch (Exception ex)
+        {
+            _packetErrors.Error($"Letting held packets go failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>Starts holding first packets without the thread that lets them go, for tests to step.</summary>
+    internal void HoldFirstPackets(Func<long> nowMs) => _firstPackets = new FirstPacketHold(nowMs);
+
+    /// <summary>Judges the held packets that can go now and sends the ones that pass. Returns how many flows were named.</summary>
+    internal int ReleaseHeld(PacketBatchSender send, bool all = false)
+    {
+        lock (_networkGate)
+            return _firstPackets is { } hold ? ReleaseHeldLocked(hold, send, all) : 0;
+    }
+
+    private int ReleaseHeldLocked(FirstPacketHold hold, PacketBatchSender send, bool all)
+    {
+        var going = new List<FirstPacketHold.Held>();
+        int named = 0;
+        if (all)
+            hold.TakeAll(going);
+        else
+            named = hold.TakeReleasable(IsNamed, going);
+        if (going.Count == 0)
+            return named;
+
+        _rejudging = true;
+        try
+        {
+            foreach (var batch in going.Chunk(NetworkBatchSize))
+            {
+                var buffer = new byte[batch.Sum(held => held.Packet.Length)];
+                var addrs = new WinDivertAddress[batch.Length];
+                int at = 0;
+                for (int i = 0; i < batch.Length; i++)
+                {
+                    batch[i].Packet.CopyTo(buffer, at);
+                    at += batch[i].Packet.Length;
+                    addrs[i] = batch[i].Addr;
+                }
+                int lost = HandleBatch(buffer, buffer.Length, addrs, batch.Length, ProcessNetworkPacket,
+                    ex => OnPacketError(_scheduler, ex), send, _scheduler, out var sendError);
+                ReportLost(_scheduler, lost, sendError);
+            }
+        }
+        finally
+        {
+            _rejudging = false;
+        }
+        return named;
+    }
+
+    private bool IsNamed(FlowKey packetKey) =>
+        (_flowTracker.LookupConnection(packetKey) is { } connection && !FlowTracker.EndedQuiet(connection))
+        || _socketOwners.TryAdopt(packetKey, isOutbound: true);
 
     /// <summary>
     /// One received batch: each packet is handled, the ones that go now are reinjected together,
@@ -901,6 +1082,16 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             connection = _flowTracker.LookupConnection(flowKey);
         if (connection is null)
         {
+            // A flow's first packet can beat the flow layer's report of it and the socket table's
+            // last read, so it waits a moment for one of them to say whose it is.
+            if (_firstPackets is { } hold && !_rejudging && isOutbound && !addr.Loopback
+                && flowKey.Protocol is TransportProtocol.Tcp or TransportProtocol.Udp
+                && hold.TryHold(flowKey, packet.Span, addr, opensFlow: flowKey.Protocol == TransportProtocol.Udp
+                    || TcpSegment.Read(packet.Span, payloadLength).AsksToConnect))
+            {
+                _firstPacketsWake.Set();
+                return false;
+            }
             // What Windows' NAT translates for WSL or a VM comes back with no socket behind it.
             var unownedLine = UnownedLine(isOutbound, FlowIdOf(flowKey));
             var unowned = ChargeUnowned(_rateLimiter, _scheduler, endpoints.RemotePort, payloadLength, closesFlow,
@@ -1773,6 +1964,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             task.ConfigureAwait(false).GetAwaiter().GetResult();
         _cts?.Dispose();
         _etwDns.Dispose();
+        _firstPacketsWake.Dispose();
         _scheduler.Dispose();
         _forwardScheduler.Dispose();
     }
