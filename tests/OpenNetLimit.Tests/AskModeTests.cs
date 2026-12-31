@@ -110,6 +110,24 @@ public sealed class AskModeTests
     }
 
     [Fact]
+    public void APromptWhoseLastCopyExits_LeavesTheQueue_AndTheNextTryAsksAgain()
+    {
+        var flows = new FlowTracker();
+        var gate = NewGate(flows);
+        Check(gate);
+        Check(gate, pid: 101);
+        Check(gate, pid: 200, name: "other", path: @"C:\Tools\other.exe");
+
+        flows.ForgetProcess(100);
+        Assert.Equal(2, gate.Pending().Count);
+        flows.ForgetProcess(101);
+        Assert.Equal("other", Assert.Single(gate.Pending()).ProcessName);
+
+        Assert.Equal(AskGate.Verdict.HoldAndAsk, Check(gate, pid: 102));
+        Assert.Equal(2, gate.Pending().Count);
+    }
+
+    [Fact]
     public void AnAnswerToAPromptThatsGone_ChangesNothing()
     {
         var gate = NewGate();

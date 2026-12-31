@@ -25,6 +25,7 @@
 - Turning Ask mode on, by hand or for a metered connection, no longer cuts connections that are already open, so a remote desktop session keeps going. An app's next new connection still asks
 - With **Follow the line's speed** on and only uploads limited, a big download no longer drags the upload limit down to its floor
 - A domain rule goes by the name a connection gives when several sites share one address, as many do behind a CDN
+- An Ask prompt goes away once no copy of its program is running, instead of waiting up to 30 minutes ahead of prompts for programs that are still trying. The program asks again the next time it connects
 - A program that gets the process ID of a launcher's short-lived helper no longer picks up the launcher's rule
 - When the service is set to start by hand or turned off, the status strip says so, and **Start service** sets it back to start with Windows in the same administrator prompt
 - **Restore** in Settings says when a file is larger than the 1 MB the service can restore, before reading it, instead of reporting a lost connection

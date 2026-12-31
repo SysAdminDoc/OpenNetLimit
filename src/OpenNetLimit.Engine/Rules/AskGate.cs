@@ -353,10 +353,15 @@ public sealed class AskGate
         lock (_lock)
         {
             _allowedOnce.Remove(processId);
-            foreach (var prompt in _pending.Values)
+            foreach (var (key, prompt) in _pending.ToList())
             {
-                if (prompt.ProcessIds.Contains(processId))
-                    prompt.ProcessIds = prompt.ProcessIds.Where(id => id != processId).ToArray();
+                if (!prompt.ProcessIds.Contains(processId))
+                    continue;
+                prompt.ProcessIds = prompt.ProcessIds.Where(id => id != processId).ToArray();
+                // With no copy left running, nobody waits on the answer, and it would sit ahead of
+                // prompts for programs still trying. A new copy that tries asks again.
+                if (prompt.ProcessIds.Length == 0)
+                    _pending.Remove(key);
             }
         }
     }
