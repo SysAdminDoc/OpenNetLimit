@@ -14,11 +14,9 @@ public sealed class DataFolderAccessTests : IDisposable
     private static readonly SecurityIdentifier Users = new(WellKnownSidType.BuiltinUsersSid, null);
     private static readonly SecurityIdentifier Stranger = new("S-1-5-21-1-2-3-1001");
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "onl-access-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = PrivateTestFolder.Create("onl-access-");
     private readonly HashSet<string> _strangersFiles = new(StringComparer.OrdinalIgnoreCase);
     private string Folder => Path.Combine(_root, "OpenNetLimit");
-
-    public DataFolderAccessTests() => Directory.CreateDirectory(_root);
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 

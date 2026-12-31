@@ -19,7 +19,7 @@ namespace OpenNetLimit.Tests;
 
 public class PluginManagerTests : IDisposable
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), $"onl_plugins_{Guid.NewGuid()}");
+    private readonly string _dir = PrivateTestFolder.Create("onl_plugins_");
 
     [Fact]
     public void Reload_WhenDisabled_ReturnsEmpty()
