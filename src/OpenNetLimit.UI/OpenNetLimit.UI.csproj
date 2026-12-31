@@ -24,9 +24,9 @@
 
   <ItemGroup>
     <PackageReference Include="LiveChartsCore.SkiaSharpView.WPF" Version="2.2.0" />
-    <!-- LiveCharts asks for 3.119.2. 3.119.4 has newer copies of libexpat and libpng in it. -->
-    <PackageReference Include="SkiaSharp.HarfBuzz" Version="3.119.4" />
-    <PackageReference Include="SkiaSharp.Views.WPF" Version="3.119.4" />
+    <!-- LiveCharts asks for 3.119.2, which gets no more fixes. 4.159.0 has the current libexpat and libpng. -->
+    <PackageReference Include="SkiaSharp.HarfBuzz" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.Views.WPF" Version="4.159.0" />
   </ItemGroup>
 
   <ItemGroup>
