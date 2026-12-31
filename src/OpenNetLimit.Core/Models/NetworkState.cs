@@ -46,13 +46,17 @@ public sealed class NetworkState : IEquatable<NetworkState>
     /// </summary>
     public string[] InUse() => InUseNames is { Length: > 0 } inUse ? inUse : NetworkNames;
 
-    /// <summary>Whether one of the connected networks has the name, whatever its case and outer spaces.</summary>
+    /// <summary>
+    /// Whether a network the PC's traffic goes out on (<see cref="InUse"/>) has the name, whatever
+    /// its case and outer spaces. A hotspot that's connected beside Ethernet carries nothing, so
+    /// it doesn't make the PC metered, turn on its rules or switch profiles.
+    /// </summary>
     public bool IsOn(string? name)
     {
         if (string.IsNullOrWhiteSpace(name))
             return false;
         var wanted = name.AsSpan().Trim();
-        foreach (var network in NetworkNames)
+        foreach (var network in InUse())
         {
             if (network is not null && network.AsSpan().Trim().Equals(wanted, StringComparison.OrdinalIgnoreCase))
                 return true;

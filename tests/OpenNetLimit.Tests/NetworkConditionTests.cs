@@ -363,4 +363,39 @@ public sealed class NetworkConditionTests
         Assert.Equal(["Work VPN"], NlmNetworks.InUse([vpn]));
         Assert.Empty(NlmNetworks.InUse([]));
     }
+
+    [Fact]
+    public void OfTwoNetworksWithAGateway_OnlyTheOneWindowsSendsOnIsInUse_AndOnlyItsNameTurnsThingsOn()
+    {
+        Guid ethernet = Guid.NewGuid(), hotspot = Guid.NewGuid(), vpn = Guid.NewGuid(), second = Guid.NewGuid();
+        var v4 = System.Net.Sockets.AddressFamily.InterNetwork;
+        var v6 = System.Net.Sockets.AddressFamily.InterNetworkV6;
+        NlmNetworks.AdapterRoute Route(Guid adapter, long metric, bool tunnel = false,
+            System.Net.Sockets.AddressFamily? family = null) => new(adapter, family ?? v4, metric, tunnel);
+
+        Assert.Equal([ethernet], NlmNetworks.InUseAdapters([Route(hotspot, 55), Route(ethernet, 25)]));
+        // Ties are both in use, and each family picks its own.
+        Assert.Equal([ethernet, second], NlmNetworks.InUseAdapters([Route(ethernet, 25), Route(second, 25)]));
+        Assert.Equal([ethernet, hotspot], NlmNetworks.InUseAdapters([Route(ethernet, 25), Route(hotspot, 55, family: v6)]));
+        // A VPN that takes all traffic still goes out over the network under it.
+        Assert.Equal([vpn, ethernet], NlmNetworks.InUseAdapters([Route(hotspot, 55), Route(ethernet, 25), Route(vpn, 5, tunnel: true)]));
+
+        var listed = new NetworkState { NetworkNames = ["Network", "Phone hotspot"], InUseNames = ["Network"] };
+        var rule = new BandwidthRule { ProcessName = "steam", Action = RuleAction.Block, NetworkNames = ["Phone hotspot"] };
+        var profiles = new ProfilesState
+        {
+            Profiles = [ProfilesState.DefaultProfileName, "Travel"],
+            Automatic = true,
+            Triggers = new() { ["Travel"] = new ProfileTriggers { Networks = ["Phone hotspot"] } }
+        };
+        var metered = new MeteredNetworks { Names = ["Phone hotspot"] };
+        Assert.False(metered.ApplyTo(listed)!.Metered);
+        Assert.False(rule.AppliesOn(listed));
+        Assert.Null(profiles.FindTriggered(() => new HashSet<string>(), listed));
+        // An older service that doesn't say which is in use: every connected one counts.
+        var older = new NetworkState { NetworkNames = ["Network", "Phone hotspot"] };
+        Assert.True(metered.ApplyTo(older)!.Metered);
+        Assert.True(rule.AppliesOn(older));
+        Assert.Equal("Travel", profiles.FindTriggered(() => new HashSet<string>(), older)?.Profile);
+    }
 }

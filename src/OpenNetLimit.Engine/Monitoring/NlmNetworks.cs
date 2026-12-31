@@ -1,9 +1,12 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Net;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using OpenNetLimit.Core.Models;
+using OpenNetLimit.Engine.Interception;
 
 namespace OpenNetLimit.Engine.Monitoring;
 
@@ -28,7 +31,7 @@ internal static class NlmNetworks
         var manager = (INetworkListManager)new NetworkListManagerClass();
         try
         {
-            var connected = Connected(manager, AdaptersWithADefaultRoute());
+            var connected = Connected(manager, AdaptersInUse());
             return new NetworkState
             {
                 Metered = CostOrNone(manager) is { } cost && IsMetered(cost),
@@ -82,11 +85,74 @@ internal static class NlmNetworks
         return [.. chosen.Select(network => network.Name).Distinct(StringComparer.Ordinal)];
     }
 
+    /// <summary>A default route of an adapter, weighed as Windows weighs it, and whether the adapter is a VPN's tunnel.</summary>
+    internal readonly record struct AdapterRoute(Guid Adapter, AddressFamily Family, long Metric, bool Tunnel);
+
+    /// <summary>
+    /// The adapters traffic goes out on: in each address family, the one whose default route has
+    /// the lowest metric, which is the one Windows picks (ties kept). Ethernet and a hotspot can
+    /// both have a gateway, and only one of them carries anything. When the one picked is a VPN's
+    /// tunnel, the network under it carries the tunnel, so the lowest of the others is kept too.
+    /// </summary>
+    internal static HashSet<Guid> InUseAdapters(IEnumerable<AdapterRoute> routes)
+    {
+        var inUse = new HashSet<Guid>();
+        foreach (var family in routes.GroupBy(route => route.Family))
+        {
+            long best = family.Min(route => route.Metric);
+            var chosen = family.Where(route => route.Metric == best).ToList();
+            inUse.UnionWith(chosen.Select(route => route.Adapter));
+            var under = family.Where(route => !route.Tunnel).ToList();
+            if (chosen.Any(route => route.Tunnel) && under.Count > 0)
+            {
+                long lowest = under.Min(route => route.Metric);
+                inUse.UnionWith(under.Where(route => route.Metric == lowest).Select(route => route.Adapter));
+            }
+        }
+        return inUse;
+    }
+
+    /// <summary>
+    /// <see cref="InUseAdapters"/> from the routing table, or every adapter with a gateway when
+    /// the table can't be read.
+    /// </summary>
+    private static HashSet<Guid> AdaptersInUse()
+    {
+        try
+        {
+            var adapters = new Dictionary<(AddressFamily, uint), (Guid Id, bool Tunnel)>();
+            foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (adapter.OperationalStatus != OperationalStatus.Up || !Guid.TryParse(adapter.Id, out var id))
+                    continue;
+                bool tunnel = adapter.NetworkInterfaceType == NetworkInterfaceType.Ppp
+                    || TunnelAdapters.IsTunnel((int)adapter.NetworkInterfaceType, adapter.Description);
+                var properties = adapter.GetIPProperties();
+                if (adapter.Supports(NetworkInterfaceComponent.IPv4) && properties.GetIPv4Properties() is { } v4)
+                    adapters[(AddressFamily.InterNetwork, (uint)v4.Index)] = (id, tunnel);
+                if (adapter.Supports(NetworkInterfaceComponent.IPv6) && properties.GetIPv6Properties() is { } v6)
+                    adapters[(AddressFamily.InterNetworkV6, (uint)v6.Index)] = (id, tunnel);
+            }
+            var routes = new List<AdapterRoute>();
+            foreach (var route in RouteHops.ReadDefaultRoutes())
+            {
+                if (adapters.TryGetValue((route.Family, route.Index), out var adapter))
+                    routes.Add(new AdapterRoute(adapter.Id, route.Family, route.Metric, adapter.Tunnel));
+            }
+            return InUseAdapters(routes);
+        }
+        catch (Exception ex) when (ex is NetworkInformationException or Win32Exception)
+        {
+            Trace.TraceWarning($"The PC's routes couldn't be read, so every network with a gateway counts as in use: {ex.Message}");
+            return AdaptersWithAGateway();
+        }
+    }
+
     /// <summary>
     /// The adapters with a gateway, which is what a default route gives them. A gateway of
     /// 0.0.0.0 or :: is none.
     /// </summary>
-    private static HashSet<Guid> AdaptersWithADefaultRoute()
+    private static HashSet<Guid> AdaptersWithAGateway()
     {
         var routed = new HashSet<Guid>();
         try
@@ -123,7 +189,7 @@ internal static class NlmNetworks
                 {
                     var name = network.GetName();
                     if (!string.IsNullOrWhiteSpace(name))
-                        connected.Add(new ConnectedNetwork(name.Trim(), network.GetIsConnectedToInternet(), IsOnAny(network, routed)));
+                        connected.Add(new ConnectedNetwork(name.Trim(), network.GetIsConnectedToInternet(), IsInUse(network, name, routed)));
                 }
                 finally
                 {
@@ -136,6 +202,20 @@ internal static class NlmNetworks
             Marshal.ReleaseComObject(networks);
         }
         return connected;
+    }
+
+    /// <summary>Whether the network is on an adapter in use. One whose connections can't be read isn't, and the others still are.</summary>
+    private static bool IsInUse(INetwork network, string name, HashSet<Guid> adapters)
+    {
+        try
+        {
+            return IsOnAny(network, adapters);
+        }
+        catch (COMException ex)
+        {
+            Trace.TraceWarning($"The connections of network '{name}' couldn't be read, so it counts as not in use: {ex.Message}");
+            return false;
+        }
     }
 
     /// <summary>Whether one of the network's connections goes through one of <paramref name="adapters"/>.</summary>

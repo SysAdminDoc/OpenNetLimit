@@ -12,7 +12,7 @@
 ### Changed
 - OpenNetLimit looks for the driver file WinDivert names for the processor, `WinDivertARM64.sys` on ARM64 PCs, ready for WinDivert's first ARM64 release
 - Ask's offer for an updater that runs from a temp folder covers only that program, by its file name, instead of everything its publisher runs there
-- **Add current network**, **Treat this network as metered** and `onl metered add` take only the network your traffic goes out on, not a VPN or a Hyper-V switch beside it, and ask which one when several carry it. The status has them as `inUseNames`
+- **Add current network**, **Treat this network as metered** and `onl metered add` take only the network your traffic goes out on, not a VPN or a Hyper-V switch beside it, and ask which one when several carry it. Rules, the metered list and profiles go by that network too, so a hotspot that's connected beside Ethernet without carrying anything no longer makes the PC metered, turns on its rules or switches the profile. Of two networks with a gateway, the one Windows sends traffic over by route metric is the one in use. The status has them as `inUseNames`
 
 ### Security
 - The local API answers only requests addressed to it by its own name (127.0.0.1, localhost, [::1] or the address it was set up on), so a web page can't reach it by pointing its own name at this PC. Anything else gets 421 with nothing in it

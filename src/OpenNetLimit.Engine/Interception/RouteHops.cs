@@ -84,6 +84,80 @@ internal static class RouteHops
             : address;
     }
 
+    // The route's metric offset in MIB_IPFORWARD_ROW2. MIB_IPINTERFACE_ROW is 168 bytes, its
+    // family at byte 0, its index at 16 and its metric at 148; MIB_IPINTERFACE_TABLE's rows start at 8.
+    private const int RouteMetricOffset = 84;
+    private const int InterfaceRowSize = 168;
+    private const int InterfaceIndexOffset = 16;
+    private const int InterfaceMetricOffset = 148;
+
+    /// <summary>A default route: its family, its interface's index, and its metric with the interface's added, as Windows weighs it.</summary>
+    internal readonly record struct DefaultRoute(AddressFamily Family, uint Index, long Metric);
+
+    /// <summary>
+    /// Every default route (0.0.0.0/0 and ::/0), weighed as Windows weighs them to pick one: "the
+    /// summation of interface metric ... and the route metric offset". Throws when a table can't be read.
+    /// </summary>
+    public static List<DefaultRoute> ReadDefaultRoutes()
+    {
+        var interfaceMetrics = ReadInterfaceMetrics();
+        int error = GetIpForwardTable2(AfUnspec, out nint table);
+        if (error != 0)
+            throw new Win32Exception(error);
+        try
+        {
+            int count = Marshal.ReadInt32(table);
+            var rows = new byte[checked(count * RowSize)];
+            Marshal.Copy(table + RowsOffset, rows, 0, rows.Length);
+            var routes = new List<DefaultRoute>();
+            for (int i = 0; i < count; i++)
+            {
+                var row = rows.AsSpan(i * RowSize, RowSize);
+                ushort family = BinaryPrimitives.ReadUInt16LittleEndian(row[DestinationOffset..]);
+                if (row[PrefixLengthOffset] != 0 || family is not (AfInet or AfInet6))
+                    continue;
+                uint index = BinaryPrimitives.ReadUInt32LittleEndian(row[IndexOffset..]);
+                long metric = BinaryPrimitives.ReadUInt32LittleEndian(row[RouteMetricOffset..])
+                    + interfaceMetrics.GetValueOrDefault((family, index));
+                routes.Add(new DefaultRoute(family == AfInet ? AddressFamily.InterNetwork : AddressFamily.InterNetworkV6,
+                    index, metric));
+            }
+            return routes;
+        }
+        finally
+        {
+            FreeMibTable(table);
+        }
+    }
+
+    private static Dictionary<(ushort Family, uint Index), uint> ReadInterfaceMetrics()
+    {
+        int error = GetIpInterfaceTable(AfUnspec, out nint table);
+        if (error != 0)
+            throw new Win32Exception(error);
+        try
+        {
+            int count = Marshal.ReadInt32(table);
+            var rows = new byte[checked(count * InterfaceRowSize)];
+            Marshal.Copy(table + RowsOffset, rows, 0, rows.Length);
+            var metrics = new Dictionary<(ushort, uint), uint>();
+            for (int i = 0; i < count; i++)
+            {
+                var row = rows.AsSpan(i * InterfaceRowSize, InterfaceRowSize);
+                metrics[(BinaryPrimitives.ReadUInt16LittleEndian(row), BinaryPrimitives.ReadUInt32LittleEndian(row[InterfaceIndexOffset..]))] =
+                    BinaryPrimitives.ReadUInt32LittleEndian(row[InterfaceMetricOffset..]);
+            }
+            return metrics;
+        }
+        finally
+        {
+            FreeMibTable(table);
+        }
+    }
+
+    [DllImport("iphlpapi.dll")]
+    private static extern int GetIpInterfaceTable(ushort family, out nint table);
+
     [DllImport("iphlpapi.dll")]
     private static extern int GetIpForwardTable2(ushort family, out nint table);
 
