@@ -17,6 +17,7 @@
 
 ### Security
 - The local API answers only requests addressed to it by its own name (127.0.0.1, localhost, [::1] or the address it was set up on), so a web page can't reach it by pointing its own name at this PC. Anything else gets 421 with nothing in it
+- The local REST API can be turned off with `onl api off` or in **Settings**, and it stays off after restarts. The app and `onl` keep working over the local pipe, and `onl api on` starts it again without a restart
 - The charts' drawing library, SkiaSharp, is now 4.159.0, with the current libpng and libexpat. The 3.119 line it replaces gets no more fixes
 - When a service named OpenNetLimit already runs another program's file, setup and `Install-Service.ps1` stop and name that file instead of pointing the service at OpenNetLimit. Uninstalling leaves such a service alone
 

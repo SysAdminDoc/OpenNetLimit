@@ -31,6 +31,9 @@ public partial class SettingsDialog : Window
     /// <summary>Whether to check for new versions from now on, or null when that's as it was or can't be changed here.</summary>
     public bool? ResultUpdatesEnabled { get; private set; }
 
+    /// <summary>Whether the REST API is to be on from now on, or null when that's as it was or can't be changed here.</summary>
+    public bool? ResultRestApiOn { get; private set; }
+
     private static readonly int[] HourlyChoices = [30, 60, 90, 180, 365];
     private static readonly int[] DailyChoices = [90, 180, 365, 730, HistoryRetention.Keep];
 
@@ -40,6 +43,9 @@ public partial class SettingsDialog : Window
     private readonly NetworkState? _network;
     private readonly Func<string, Task<string?>>? _backUp;
     private readonly bool _updatesEnabled;
+
+    /// <summary>Whether the service said its REST API is on, or null when it didn't say.</summary>
+    private readonly bool? _restApiOn;
     private readonly bool _canChangeUpdates;
 
     /// <param name="meteredNetworks">The networks set as metered, or null when the service doesn't say.</param>
@@ -58,7 +64,8 @@ public partial class SettingsDialog : Window
         Func<string, Task<string?>>? backUp = null,
         bool canRestore = false,
         bool updatesEnabled = false,
-        bool canChangeUpdates = false)
+        bool canChangeUpdates = false,
+        bool canChangeRestApi = false)
     {
         LocalizationManager.ApplyFlowDirection(this);
         InitializeComponent();
@@ -133,6 +140,15 @@ public partial class SettingsDialog : Window
         RestoreButton.ToolTip = canRestore ? null : LocalizationManager.Text("Settings_AutoPauseReadOnly");
 
         PopulateIntegrationStatus(diagnostics);
+
+        // A service too old to say has no switch to set.
+        _restApiOn = diagnostics?.RestApiOn;
+        RestApiCheck.IsChecked = _restApiOn == true;
+        RestApiCheck.IsEnabled = canChangeRestApi && _restApiOn is not null && diagnostics is { RestApiOffByEnvironment: false };
+        if (diagnostics is { RestApiOffByEnvironment: true })
+            RestApiHintText.Text = LocalizationManager.Text("Settings_RestApiOffByEnvironment");
+        else if (!canChangeRestApi)
+            RestApiCheck.ToolTip = LocalizationManager.Text("Settings_AutoPauseReadOnly");
     }
 
     private async void OnBackUp(object sender, RoutedEventArgs e)
@@ -357,6 +373,9 @@ public partial class SettingsDialog : Window
             ResultCultureCode = language.Code;
         ResultUpdatesEnabled = _canChangeUpdates && UpdatesCheck.IsChecked == true != _updatesEnabled
             ? UpdatesCheck.IsChecked == true
+            : null;
+        ResultRestApiOn = RestApiCheck.IsEnabled && _restApiOn is { } wasOn && RestApiCheck.IsChecked == true != wasOn
+            ? RestApiCheck.IsChecked == true
             : null;
         if (_canEditAutoPause)
         {

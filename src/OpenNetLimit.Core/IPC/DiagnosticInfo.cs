@@ -81,6 +81,12 @@ public class DiagnosticInfo
     public string? GeoIpSource { get; set; }
     public bool ApiKeyConfigured { get; set; }
 
+    /// <summary>Whether the REST API listens. Null from a service too old to say, or one that can't turn it off.</summary>
+    public bool? RestApiOn { get; set; }
+
+    /// <summary>OPENNETLIMIT_API_DISABLED keeps the REST API off, so the switch can't turn it on.</summary>
+    public bool RestApiOffByEnvironment { get; set; }
+
     /// <summary>Days the history keeps an app's daily totals, or 0 when they're kept for good.</summary>
     public int StatsRetentionDays { get; set; } = HistoryRetention.Default.DailyDays;
 

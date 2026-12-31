@@ -469,6 +469,9 @@
   <data name="Settings_StatusUnavailable" xml:space="preserve"><value>서비스에 연결되지 않음</value></data>
   <data name="Settings_RetentionDays" xml:space="preserve"><value>{0}일</value></data>
   <data name="Settings_IntegrationsNote" xml:space="preserve"><value>이 항목들은 여기가 아니라 서비스에서 설정하므로 이 창에는 키가 표시되지 않습니다.</value></data>
+  <data name="Settings_RestApiOn" xml:space="preserve"><value>로컬 REST API(이 PC의 스크립트용)</value></data>
+  <data name="Settings_RestApiHint" xml:space="preserve"><value>앱과 onl에는 필요하지 않습니다. 끄면 다시 시작한 후에도 꺼진 상태로 유지됩니다.</value></data>
+  <data name="Settings_RestApiOffByEnvironment" xml:space="preserve"><value>서비스 환경의 OPENNETLIMIT_API_DISABLED 때문에 꺼진 상태로 유지됩니다.</value></data>
   <data name="AutoPause_PausedDetail" xml:space="preserve"><value>{0} 실행 중에는 자동으로 일시 중지됩니다.</value></data>
   <data name="AutoPause_Started_Title" xml:space="preserve"><value>게임을 위해 일시 중지됨</value></data>
   <data name="AutoPause_Started_Body" xml:space="preserve"><value>{0} 실행 중에는 필터링이 일시 중지되고 WinDivert가 언로드됩니다. {0} 종료 시 재개됩니다.</value></data>

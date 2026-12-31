@@ -847,7 +847,8 @@ public partial class MainWindow : Window
             var dialog = new SettingsDialog(currentPrefs, currentStartup, _viewModel.EngineDiagnostics, autoPause, canEditAutoPause,
                 history, canEditHistory, metered, canEditMetered: canEditHistory,
                 backUp: _viewModel.EngineDiagnostics is not null ? _viewModel.BackUpSetupAsync : null, canRestore: canEditHistory,
-                updatesEnabled: _viewModel.UpdatesEnabled, canChangeUpdates: _viewModel.CanToggleUpdates)
+                updatesEnabled: _viewModel.UpdatesEnabled, canChangeUpdates: _viewModel.CanToggleUpdates,
+                canChangeRestApi: canEditHistory)
             {
                 Owner = this
             };
@@ -895,6 +896,9 @@ public partial class MainWindow : Window
 
             if (dialog.ResultMeteredNetworks is { } updatedMetered)
                 await _viewModel.SaveMeteredNetworksAsync(updatedMetered);
+
+            if (dialog.ResultRestApiOn is { } restApiOn)
+                await _viewModel.SetRestApiAsync(restApiOn);
         }
         finally
         {

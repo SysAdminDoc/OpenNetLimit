@@ -221,6 +221,8 @@
                                 <TextBlock x:Name="ApiKeyStatusText" FontWeight="SemiBold" TextWrapping="Wrap"/>
                             </DockPanel>
                             <TextBlock Text="{loc:Loc Settings_IntegrationsNote}" Style="{StaticResource FieldHint}" Margin="0,10,0,0"/>
+                            <CheckBox x:Name="RestApiCheck" Content="{loc:Loc Settings_RestApiOn}" Margin="0,12,0,0"/>
+                            <TextBlock x:Name="RestApiHintText" Text="{loc:Loc Settings_RestApiHint}" Style="{StaticResource FieldHint}"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>

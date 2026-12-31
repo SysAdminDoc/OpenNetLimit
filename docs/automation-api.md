@@ -181,6 +181,15 @@ The service keeps it in the same Windows Credential Manager store, which only th
 
 `OPENNETLIMIT_VIRUSTOTAL_API_KEY` in the service's environment still works when no key is saved, and it's the less safe way, since every account on the PC can read it there. The service says so in its log and in the Windows Application event log each time it starts, and `onl diagnose` says it too, until the variable is gone.
 
+### Turning the API off
+
+```powershell
+./onl.exe api off
+./onl.exe api on
+```
+
+The API runs on HTTP.sys, the web server built into Windows, inside a service that controls the PC's network. If no script of yours uses it, `onl api off` stops the listener at once and keeps it off after restarts. Unchecking **Local REST API, for scripts on this PC** in Settings does the same. The app and `onl` go on over the named pipe, `onl status` included, whether or not `OPENNETLIMIT_API_KEY` is set. `onl api on` starts the listener again without a restart. Both need an Administrator terminal. While `OPENNETLIMIT_API_DISABLED` is set the API stays off whatever you choose, and Settings says so.
+
 ### Removing your data
 
 ```powershell
@@ -284,7 +293,7 @@ Invoke-RestMethod http://127.0.0.1:47719/api/v1/rules -Headers $headers
 | `OPENNETLIMIT_API_URLS` | Semicolon or comma separated listener prefixes. |
 | `OPENNETLIMIT_API_KEY` | Don't set it here. Every local user can read this value, so save the key with `onl api-key set` instead (see [The API key](#the-api-key)). A key saved that way wins over one here. |
 | `OPENNETLIMIT_ENABLE_REMOTE_API=1` | Permits a non-loopback listener when a key is also set. |
-| `OPENNETLIMIT_API_DISABLED=1` | Turns off the HTTP listener. |
+| `OPENNETLIMIT_API_DISABLED=1` | Turns off the HTTP listener, whatever `onl api on` saved. To turn it off without editing the service, use `onl api off` (see [Turning the API off](#turning-the-api-off)). |
 | `OPENNETLIMIT_VIRUSTOTAL_API_KEY` | Enables hash-only VirusTotal lookups. Files are not uploaded. Every account on the PC can read this value, so save the key with `onl virustotal-key set` instead (see [The VirusTotal key](#the-virustotal-key)). A key saved that way wins over one here. |
 | `OPENNETLIMIT_VIRUSTOTAL_DISABLED=1` | Turns VirusTotal lookups off, even with a key saved. |
 | `OPENNETLIMIT_VIRUSTOTAL_CACHE_HOURS` | VirusTotal cache duration. The default is 12 hours. |

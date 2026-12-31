@@ -722,6 +722,7 @@ public class PipeServer
             "RESUME" => Resume(ct),
             "SET_API_KEY" => Task.FromResult(SetKey(payload, "REST API key", _controlPlane.ApiKeys is { } keys ? keys.Set : null)),
             "CLEAR_API_KEY" => Task.FromResult(ClearKey("REST API key", _controlPlane.ApiKeys is { } keys ? keys.Clear : null)),
+            "SET_REST_API" => Task.FromResult(SetRestApi(payload)),
             "SET_VIRUSTOTAL_KEY" => Task.FromResult(SetKey(payload, "VirusTotal key", _controlPlane.VirusTotalKeys is { } keys ? keys.Set : null)),
             "CLEAR_VIRUSTOTAL_KEY" => Task.FromResult(ClearKey("VirusTotal key", _controlPlane.VirusTotalKeys is { } keys ? keys.Clear : null)),
             "PC_LIMIT" => Task.FromResult(JsonSerializer.Serialize(_controlPlane.GetPcLimit(), JsonOptions)),
@@ -844,6 +845,36 @@ public class PipeServer
     }
 
     private sealed record KeyRequest(string? Key);
+
+    /// <summary>Turns the REST API on or off, from now on and after restarts: <c>{"on": false}</c>.</summary>
+    private string SetRestApi(string payload)
+    {
+        if (_controlPlane.RestApi is not { } restApi)
+            return ErrorResponse("the REST API can't be turned on or off here");
+        bool? on;
+        try
+        {
+            on = JsonSerializer.Deserialize<RestApiRequest>(payload, JsonOptions)?.On;
+        }
+        catch (JsonException ex)
+        {
+            return ErrorResponse($"invalid JSON: {ex.Message}");
+        }
+        if (on is null)
+            return ErrorResponse("send {\"on\": true} or {\"on\": false}");
+        try
+        {
+            var message = restApi.Set(on.Value);
+            _logger.LogInformation("The REST API was turned {State} over the pipe", on.Value ? "on" : "off");
+            return JsonSerializer.Serialize(new { ok = true, on = restApi.On, message }, JsonOptions);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return ErrorResponse(ex.Message);
+        }
+    }
+
+    private sealed record RestApiRequest(bool? On);
 
     private string ExplainRules(string program) =>
         string.IsNullOrWhiteSpace(program)

@@ -30,6 +30,7 @@ public sealed class RestApiServer : BackgroundService
 
     private readonly RestApiRouter _router;
     private readonly RestApiOptions _options;
+    private readonly RestApiSwitch _switch;
     private readonly ILogger<RestApiServer> _logger;
     private readonly Func<RestClientLimits> _newClientLimits;
     private readonly Func<long> _tickMs;
@@ -48,18 +49,20 @@ public sealed class RestApiServer : BackgroundService
     /// </summary>
     internal int MaxClients { get; init; } = 4096;
 
-    public RestApiServer(RestApiRouter router, RestApiOptions options, ILogger<RestApiServer> logger)
+    public RestApiServer(RestApiRouter router, RestApiOptions options, ILogger<RestApiServer> logger, RestApiSwitch? apiSwitch = null)
         : this(router, options, logger, () => new RestClientLimits(), () => Environment.TickCount64,
-            RestClientLimits.RefillPeriod)
+            RestClientLimits.RefillPeriod, apiSwitch)
     {
     }
 
     /// <param name="refillEvery">How often a timer refills every client, null for none (tests call <see cref="RefillAll"/>).</param>
+    /// <param name="apiSwitch">Whether it's turned on; on for good when null.</param>
     internal RestApiServer(RestApiRouter router, RestApiOptions options, ILogger<RestApiServer> logger,
-        Func<RestClientLimits> newClientLimits, Func<long> tickMs, TimeSpan? refillEvery)
+        Func<RestClientLimits> newClientLimits, Func<long> tickMs, TimeSpan? refillEvery, RestApiSwitch? apiSwitch = null)
     {
         _router = router;
         _options = options;
+        _switch = apiSwitch ?? new RestApiSwitch(Path.Combine(Path.GetTempPath(), $"onl-api-on-{Guid.NewGuid():N}"), offByEnvironment: false);
         _logger = logger;
         _newClientLimits = newClientLimits;
         _tickMs = tickMs;
@@ -78,9 +81,38 @@ public sealed class RestApiServer : BackgroundService
             return;
         }
 
-        // Before listening, and kept while the service is stopped, so nobody else can listen there.
+        // Before listening, and kept while the service is stopped or the API is off, so nobody
+        // else can listen there.
         ReserveAddresses();
 
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            if (!_switch.On)
+                _logger.LogInformation("REST API is off. onl api on turns it back on");
+            try
+            {
+                await _switch.WhenOnAsync(stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            using var listening = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, _switch.WhileOn);
+            await ListenAsync(listening.Token);
+            // One that couldn't start tries again once it's turned off and on.
+            try
+            {
+                await Task.Delay(Timeout.Infinite, listening.Token);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+    }
+
+    /// <summary>Answers requests until <paramref name="stoppingToken"/> is cancelled, or until the listener can't start.</summary>
+    private async Task ListenAsync(CancellationToken stoppingToken)
+    {
         using var listener = new HttpListener();
         foreach (var url in _options.Urls)
             listener.Prefixes.Add(url);

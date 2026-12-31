@@ -470,6 +470,9 @@
   <data name="Settings_StatusUnavailable" xml:space="preserve"><value>服务未连接</value></data>
   <data name="Settings_RetentionDays" xml:space="preserve"><value>{0} 天</value></data>
   <data name="Settings_IntegrationsNote" xml:space="preserve"><value>这些需要在服务端设置，因此本窗口不会显示任何密钥。</value></data>
+  <data name="Settings_RestApiOn" xml:space="preserve"><value>本机 REST API，供本机脚本使用</value></data>
+  <data name="Settings_RestApiHint" xml:space="preserve"><value>本应用和 onl 不需要它。关闭后，重启也会保持关闭。</value></data>
+  <data name="Settings_RestApiOffByEnvironment" xml:space="preserve"><value>服务环境中的 OPENNETLIMIT_API_DISABLED 使其保持关闭。</value></data>
   <data name="AutoPause_PausedDetail" xml:space="preserve"><value>检测到 {0} 运行，已自动暂停。</value></data>
   <data name="AutoPause_Started_Title" xml:space="preserve"><value>已为游戏暂停</value></data>
   <data name="AutoPause_Started_Body" xml:space="preserve"><value>{0} 运行期间已暂停过滤并卸载 WinDivert，{0} 关闭后会恢复。</value></data>

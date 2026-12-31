@@ -125,6 +125,49 @@ internal static class ApiKeyCommand
         return 0;
     }
 
+    internal const string SwitchUsage = "Usage: onl api on | onl api off";
+
+    /// <summary>
+    /// <c>onl api on|off</c>: turns the REST API on or off, from now on and after restarts. Over the
+    /// pipe, so it works with the API off, and only from an administrator.
+    /// </summary>
+    internal static async Task<int> RunSwitchAsync(string[] args, TextWriter output, TextWriter error,
+        Func<string, CancellationToken, Task<(bool Succeeded, string Body)>> sendPipe, CancellationToken ct = default)
+    {
+        bool? on = args is [var verb] ? verb.ToLowerInvariant() switch { "on" => true, "off" => false, _ => null } : null;
+        if (on is null)
+        {
+            error.WriteLine(SwitchUsage);
+            return 1;
+        }
+
+        (bool Succeeded, string Body) reply;
+        try
+        {
+            reply = await sendPipe("SET_REST_API " + JsonSerializer.Serialize(new Dictionary<string, bool> { ["on"] = on.Value }), ct);
+        }
+        catch (Exception ex) when (LocalPipeTransport.IsUnreachable(ex))
+        {
+            error.WriteLine($"Error: couldn't reach the OpenNetLimit service on this PC. {ex.Message}");
+            return 1;
+        }
+        catch (NotTheServiceException ex)
+        {
+            error.WriteLine($"Error: {ex.Message}");
+            return 1;
+        }
+
+        if (!reply.Succeeded)
+        {
+            error.WriteLine(LocalPipeTransport.IsAdminRefusal(reply.Body)
+                ? "Turning the REST API on or off needs administrator rights. Run onl from an Administrator terminal."
+                : $"Error: {Field(reply.Body, "error") ?? reply.Body}");
+            return 1;
+        }
+        output.WriteLine(Field(reply.Body, "message") ?? "Done.");
+        return 0;
+    }
+
     /// <summary>32 random bytes as hex, which travels in a header as it is.</summary>
     internal static string NewKey() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
 

@@ -64,6 +64,7 @@ public static class Program
                 "pc-limit" => await HandlePcLimit(args[1..]),
                 "history" => await HandleHistory(args[1..]),
                 "api-key" => await ApiKeyCommand.RunAsync(args[1..], ApiKeyCommand.Terminal.FromConsole(), SendPipeAsync),
+                "api" => await ApiKeyCommand.RunSwitchAsync(args[1..], Console.Out, Console.Error, SendPipeAsync),
                 "virustotal-key" => await ApiKeyCommand.RunAsync(ApiKeyCommand.VirusTotal, args[1..], ApiKeyCommand.Terminal.FromConsole(), SendPipeAsync),
                 "data" => await DataCommand.RunAsync(args[1..], DataCommand.Target.ThisPc(), Console.Out, Console.Error, SendPipeAsync),
                 "update" => await UpdateCommand.RunAsync(args[1..]),
@@ -224,7 +225,7 @@ public static class Program
                 // bundle, and the bundle's warnings say why.
                 var reply = await LocalPipeTransport.SendAsync(
                     client, BaseUrl, LocalPipeTransport.CanFallbackToLocalPipe(BaseUrl, ApiKey),
-                    HttpMethod.Get, endpoint, null, SendPipeAsync, ct);
+                    HttpMethod.Get, endpoint, null, SendPipeAsync, ct, pipeWhenDown: LocalPipeTransport.CanReachLocalPipe(BaseUrl));
                 return reply.Succeeded ? reply.Body : throw new InvalidOperationException(reply.Body);
             });
 
@@ -1557,7 +1558,7 @@ public static class Program
         using var client = CreateClient();
         var reply = await LocalPipeTransport.SendAsync(
             client, BaseUrl, LocalPipeTransport.CanFallbackToLocalPipe(BaseUrl, ApiKey),
-            method, path, jsonBody, SendPipeAsync);
+            method, path, jsonBody, SendPipeAsync, pipeWhenDown: LocalPipeTransport.CanReachLocalPipe(BaseUrl));
         if (reply.Hint is not null)
             Console.Error.WriteLine(reply.Hint);
         return (reply.Succeeded, reply.Body);
@@ -1786,6 +1787,8 @@ public static class Program
                                               prompt. Needs an Administrator terminal
               api-key set --generate          Make a random key, save it and print it once
               api-key clear                   Remove the saved key
+              api on | off                    Turn the REST API on or off, after restarts too.
+                                              The app and onl go on over the local pipe
               virustotal-key set              Save your VirusTotal key the same way, for looking
                                               programs up by their hash
               virustotal-key clear            Remove the saved VirusTotal key

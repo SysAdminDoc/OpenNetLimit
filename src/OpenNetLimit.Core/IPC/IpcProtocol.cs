@@ -34,6 +34,8 @@ public static class IpcProtocol
         "SET_METERED_NETWORKS", "SET_PROFILE_PC_LIMIT", "RESTORE", "PREVIEW_RESTORE",
         // The REST API key lets a caller make every change above, so only administrators set it.
         "SET_API_KEY", "CLEAR_API_KEY",
+        // And turn the REST API on or off.
+        "SET_REST_API",
         // This one is an account's own at VirusTotal, with its own daily allowance.
         "SET_VIRUSTOTAL_KEY", "CLEAR_VIRUSTOTAL_KEY"
     };

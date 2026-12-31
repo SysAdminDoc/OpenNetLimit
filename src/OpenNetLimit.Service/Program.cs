@@ -69,6 +69,8 @@ builder.Services.AddSingleton<IPacketInterceptor>(services =>
 });
 builder.Services.AddSingleton<BandwidthAlertTracker>();
 builder.Services.AddSingleton(RestApiOptions.FromEnvironment());
+builder.Services.AddSingleton(services => new RestApiSwitch(Path.Combine(EngineWorker.DefaultDataDir, "api-off"),
+    offByEnvironment: !services.GetRequiredService<RestApiOptions>().Enabled));
 builder.Services.AddSingleton(VirusTotalOptions.FromEnvironment());
 builder.Services.AddSingleton(GeoIpOptions.FromEnvironment());
 builder.Services.AddSingleton(PluginOptions.FromEnvironment());
@@ -77,9 +79,11 @@ builder.Services.AddSingleton(services =>
     var rest = services.GetRequiredService<RestApiOptions>();
     var vt = services.GetRequiredService<VirusTotalOptions>();
     var geo = services.GetRequiredService<GeoIpOptions>();
+    var restSwitch = services.GetRequiredService<RestApiSwitch>();
     return new ControlPlaneState
     {
         ApiKeys = new ApiKeySettings(rest),
+        RestApi = restSwitch,
         VirusTotalKeys = new VirusTotalKeySettings(vt),
         MayLoadStateFile = dataFolder.MayLoad,
         IntegrationStatusStamper = diag =>
@@ -97,6 +101,8 @@ builder.Services.AddSingleton(services =>
                 diag.GeoIpSource = geo.Enabled ? "FreeIPAPI" : null;
             }
             diag.ApiKeyConfigured = !string.IsNullOrWhiteSpace(rest.ApiKey);
+            diag.RestApiOn = restSwitch.On;
+            diag.RestApiOffByEnvironment = restSwitch.OffByEnvironment;
         }
     };
 });

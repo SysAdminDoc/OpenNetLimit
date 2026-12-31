@@ -728,6 +728,16 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             ShowIfNotSaved(reply);
     }
 
+    /// <summary>Turns the REST API on or off, from now on and after restarts.</summary>
+    public async Task SetRestApiAsync(bool on)
+    {
+        var reply = await _client.SendCommandAsync("SET_REST_API " + JsonSerializer.Serialize(new { on }, JsonOptions));
+        if (reply is null)
+            ShowError(LocalizationManager.Text("Engine_ConnectionLost"));
+        else if (RulesViewModel.ErrorOf(reply) is { } error)
+            ShowError(error);
+    }
+
     private static MeteredNetworks? MeteredNetworksIn(string? reply)
     {
         if (reply is null || RulesViewModel.ErrorOf(reply) is not null)

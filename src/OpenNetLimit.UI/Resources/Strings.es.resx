@@ -469,6 +469,9 @@
   <data name="Settings_StatusUnavailable" xml:space="preserve"><value>Servicio sin conexión</value></data>
   <data name="Settings_RetentionDays" xml:space="preserve"><value>{0} días</value></data>
   <data name="Settings_IntegrationsNote" xml:space="preserve"><value>Se configuran en el servicio, no aquí, así que ninguna clave aparece en esta ventana.</value></data>
+  <data name="Settings_RestApiOn" xml:space="preserve"><value>API REST local, para scripts en este PC</value></data>
+  <data name="Settings_RestApiHint" xml:space="preserve"><value>La aplicación y onl no la necesitan. Si la desactivas, sigue desactivada tras reiniciar.</value></data>
+  <data name="Settings_RestApiOffByEnvironment" xml:space="preserve"><value>OPENNETLIMIT_API_DISABLED en el entorno del servicio la mantiene desactivada.</value></data>
   <data name="AutoPause_PausedDetail" xml:space="preserve"><value>Pausado automáticamente mientras se ejecuta {0}.</value></data>
   <data name="AutoPause_Started_Title" xml:space="preserve"><value>Pausa por un juego</value></data>
   <data name="AutoPause_Started_Body" xml:space="preserve"><value>El filtrado está en pausa y WinDivert está descargado mientras se ejecuta {0}. Se reanuda al cerrarse {0}.</value></data>

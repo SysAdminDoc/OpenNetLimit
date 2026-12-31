@@ -139,6 +139,9 @@ public sealed class ControlPlaneState
     /// <summary>Saves or removes the REST API key for <c>onl api-key</c>.</summary>
     public ApiKeySettings? ApiKeys { get; set; }
 
+    /// <summary>Turns the REST API on or off for <c>onl api</c> and Settings.</summary>
+    public RestApiSwitch? RestApi { get; set; }
+
     /// <summary>Saves or removes the VirusTotal key for <c>onl virustotal-key</c>.</summary>
     public VirusTotalKeySettings? VirusTotalKeys { get; set; }
 

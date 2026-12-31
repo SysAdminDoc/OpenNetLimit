@@ -50,6 +50,15 @@ internal static class LocalPipeTransport
         return IsThisPc(baseUrl);
     }
 
+    /// <summary>
+    /// Whether a request the REST API didn't answer at all may go over the pipe, key or not: the
+    /// API can be turned off (<c>onl api off</c>), and the pipe asks Windows who the caller is.
+    /// </summary>
+    public static bool CanReachLocalPipe(string baseUrl) => OperatingSystem.IsWindows() && IsThisPc(baseUrl);
+
+    internal const string ApiDownAdminHint =
+        "The REST API didn't answer, so this went over the local pipe, which takes changes only from an administrator. Run onl from an Administrator terminal, or turn the API back on with onl api on.";
+
     /// <summary>The service's address is on this PC, so its rules are about the programs here.</summary>
     internal static bool IsThisPc(string baseUrl) =>
         Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri)
@@ -74,8 +83,9 @@ internal static class LocalPipeTransport
     /// Sends the request to the REST API. When that's down, or turns the request down for want of
     /// an API key, and <paramref name="pipeAllowed"/> (the service is this PC's and no key is set,
     /// see <see cref="CanFallbackToLocalPipe"/>), the same request goes over the local pipe
-    /// instead, where Windows says whether the caller is an administrator. Throws an
-    /// <see cref="HttpRequestException"/> when neither answers.
+    /// instead, where Windows says whether the caller is an administrator. With a key set, only a
+    /// REST API that didn't answer at all sends it there, when <paramref name="pipeWhenDown"/>
+    /// (<see cref="CanReachLocalPipe"/>). Throws an <see cref="HttpRequestException"/> when neither answers.
     /// </summary>
     internal static async Task<FallbackReply> SendAsync(
         HttpClient client,
@@ -85,7 +95,8 @@ internal static class LocalPipeTransport
         string path,
         string? jsonBody,
         Func<string, CancellationToken, Task<(bool Succeeded, string Body)>> sendPipe,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool pipeWhenDown = false)
     {
         HttpStatusCode? refusal = null;
         string? restBody = null;
@@ -112,7 +123,7 @@ internal static class LocalPipeTransport
             httpError = new HttpRequestException("The OpenNetLimit service didn't answer in time.", ex);
         }
 
-        var command = pipeAllowed ? TryMapToPipeCommand(method, path, jsonBody) : null;
+        var command = pipeAllowed || (pipeWhenDown && restBody is null) ? TryMapToPipeCommand(method, path, jsonBody) : null;
         bool piped = command is not null;
         NotTheServiceException? impostor = null;
         if (command is not null)
@@ -120,7 +131,7 @@ internal static class LocalPipeTransport
             try
             {
                 var (ok, body) = await sendPipe(command, ct);
-                return new FallbackReply(ok, body, !ok && IsAdminRefusal(body) ? AdminHint : null);
+                return new FallbackReply(ok, body, !ok && IsAdminRefusal(body) ? (pipeAllowed ? AdminHint : ApiDownAdminHint) : null);
             }
             catch (Exception ex) when (IsUnreachable(ex))
             {
