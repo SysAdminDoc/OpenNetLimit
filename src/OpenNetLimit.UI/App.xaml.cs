@@ -29,6 +29,14 @@ public partial class App : System.Windows.Application
     {
         HookExceptionHandlers();
 
+        // Setup runs this as the user who started it, so the entry goes into their registry and not
+        // the one of the account it runs elevated as.
+        if (e.Args.Any(arg => arg.Equals(StartupRegistration.RegisterOption, StringComparison.OrdinalIgnoreCase)))
+        {
+            Shutdown(StartupRegistration.SetEnabled(true) ? 0 : 1);
+            return;
+        }
+
         EventManager.RegisterClassHandler(
             typeof(Window),
             FrameworkElement.LoadedEvent,
@@ -52,6 +60,13 @@ public partial class App : System.Windows.Application
 
         if (MarketingCapture.IsEnabled)
             System.Windows.Media.RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+        else if (SettingsCarry.FromArguments(e.Args) is { } carry)
+        {
+            // Restarted as administrator: before any setting is read.
+            carry.CopyInto(UiPaths.SettingsDirectory);
+            if (carry.OtherUser(WindowsIdentity.GetCurrent().User) is { } user)
+                StartupRegistration.UseRunKeyOf(user);
+        }
 
         LocalizationManager.ApplySavedCulture();
         if (MarketingCapture.IsEnabled)

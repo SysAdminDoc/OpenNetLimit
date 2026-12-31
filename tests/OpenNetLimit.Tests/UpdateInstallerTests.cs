@@ -38,7 +38,7 @@ public sealed class UpdateInstallerTests : IDisposable
     private string[] Downloads => Directory.Exists(_folder) ? Directory.GetFiles(_folder, "*", SearchOption.AllDirectories) : [];
 
     [Fact]
-    public async Task TheSetupGitHubHolds_IsDownloadedAndStartedAsAdministrator()
+    public async Task TheSetupGitHubHolds_IsDownloadedAndStartedAsTheUser_ForItToAskForAdministrator()
     {
         using var installer = Installer();
         using (var setup = await installer.DownloadAsync(Running, null, TestContext.Current.CancellationToken))
@@ -54,7 +54,9 @@ public sealed class UpdateInstallerTests : IDisposable
         }
 
         var started = Assert.Single(_started);
-        Assert.Equal((Assert.Single(Downloads), "runas", true), (started.FileName, started.Verb, started.UseShellExecute));
+        // Not "runas": setup runs the start-at-sign-in entry as the user who started it, which an
+        // elevated start leaves it no way to do.
+        Assert.Equal((Assert.Single(Downloads), "", true), (started.FileName, started.Verb, started.UseShellExecute));
         Assert.Equal(Setup, await File.ReadAllBytesAsync(started.FileName, TestContext.Current.CancellationToken));
     }
 

@@ -86,7 +86,7 @@ To turn the daily check off, clear **Check for new versions** in **Settings**. S
 2. Open OpenNetLimit from the Start menu, or leave the box at the end of setup ticked.
 3. Right-click an application in the traffic list to set or remove its limit.
 
-Changing limits and rules takes administrator rights. If the status bar says Read-only, select **Restart as administrator** next to it or at the top of the right-click menu.
+Changing limits and rules takes administrator rights. If the status bar says Read-only, select **Restart as administrator** next to it or at the top of the right-click menu. With Windows Administrator Protection on, the copy that opens runs as a separate hidden account, so it brings your language, theme and preferences along with it, and the start-at-sign-in switch still changes yours.
 
 The service runs with full control of the PC, so only administrators may change its files. Setup sees to that: a new or empty folder you pick, like `D:\Apps\OpenNetLimit`, is locked before anything is copied into it. If the folder already has files in it that other accounts can change, setup says so and you pick another one. The same goes when another account can rename or replace a folder above it, since that's enough to swap the whole install, and setup names the folder and the account.
 

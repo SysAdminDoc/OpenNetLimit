@@ -163,10 +163,11 @@ Type: filesandordirs; Name: "{commonpf}\OpenNetLimit Service"
 Name: "{group}\OpenNetLimit"; Filename: "{app}\OpenNetLimit.UI.exe"; WorkingDir: "{app}"
 Name: "{group}\{cm:UninstallProgram,OpenNetLimit}"; Filename: "{uninstallexe}"
 
-[Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "OpenNetLimit"; ValueData: """{app}\OpenNetLimit.UI.exe"" --minimized"; Flags: uninsdeletevalue; Tasks: startminimized
-
 [Run]
+; The app writes its own start-at-sign-in entry, as the user who started setup. Setup's own HKCU is
+; the elevated account's, which with Windows Administrator Protection on is a hidden one whose
+; entries never run. Uninstall removes it from every signed-in user (RemoveOwnStartupEntry).
+Filename: "{app}\OpenNetLimit.UI.exe"; Parameters: "--register-startup"; Flags: runasoriginaluser runhidden waituntilterminated; Tasks: startminimized
 Filename: "{app}\OpenNetLimit.UI.exe"; Description: "{cm:LaunchProgram,OpenNetLimit}"; Flags: nowait postinstall skipifsilent
 
 #include "FolderRights.iss"
@@ -352,15 +353,30 @@ begin
   end;
 end;
 
+{ Deletes the start-at-sign-in value under Key when it starts this copy, and leaves anything else. }
+procedure RemoveStartupValue(const RootKey: Integer; const Key, ExpectedExe: String);
+var
+  Existing: String;
+begin
+  if RegQueryStringValue(RootKey, Key, ServiceName, Existing) then
+    if Pos(ExpectedExe, LowerCase(Existing)) > 0 then
+      RegDeleteValue(RootKey, Key, ServiceName);
+end;
+
+{ The uninstaller's own HKCU, and every signed-in user's: with Windows Administrator Protection on,
+  an elevated process runs as a hidden account whose HKCU isn't the user's, and the app wrote the
+  entry as the user. }
 procedure RemoveOwnStartupEntry;
 var
-  Existing, ExpectedExe: String;
+  Users: TArrayOfString;
+  ExpectedExe: String;
+  I: Integer;
 begin
-  if not RegQueryStringValue(HKCU, RunKey, ServiceName, Existing) then
-    Exit;
   ExpectedExe := LowerCase(ExpandConstant('{app}\OpenNetLimit.UI.exe'));
-  if Pos(ExpectedExe, LowerCase(Existing)) > 0 then
-    RegDeleteValue(HKCU, RunKey, ServiceName);
+  RemoveStartupValue(HKCU, RunKey, ExpectedExe);
+  if RegGetSubkeyNames(HKU, '', Users) then
+    for I := 0 to GetArrayLength(Users) - 1 do
+      RemoveStartupValue(HKU, Users[I] + '\' + RunKey, ExpectedExe);
 end;
 
 { Registers the service, or points an existing one (an earlier install, or one set up with

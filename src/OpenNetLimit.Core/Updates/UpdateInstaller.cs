@@ -220,10 +220,15 @@ public sealed class CheckedSetup : IDisposable
     public Version Version { get; }
     public string Sha256 { get; }
 
-    /// <summary>Has <paramref name="start"/> run the setup as administrator, which Windows asks about.</summary>
+    /// <summary>
+    /// Has <paramref name="start"/> run the setup as the user, and the setup asks Windows for
+    /// administrator itself. One started already elevated can't run anything as the user, so the
+    /// start-at-sign-in entry would go into the registry of the account it was elevated to, which
+    /// with Administrator Protection on is a hidden one.
+    /// </summary>
     public void Start(Action<ProcessStartInfo> start)
     {
-        start(new ProcessStartInfo(_path) { UseShellExecute = true, Verb = "runas" });
+        start(new ProcessStartInfo(_path) { UseShellExecute = true });
         _started = true;
     }
 

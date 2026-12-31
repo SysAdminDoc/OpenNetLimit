@@ -23,6 +23,7 @@
 - When a service named OpenNetLimit already runs another program's file, setup and `Install-Service.ps1` stop and name that file instead of pointing the service at OpenNetLimit. Uninstalling leaves such a service alone
 
 ### Fixed
+- With Windows Administrator Protection on, **Restart as administrator** opens in your language and theme with your preferences instead of the defaults and the setup wizard, and turning start-at-sign-in on or off there changes your own sign-in. Setup's **Start minimized at sign-in** works there too, for a new install and an in-app update. It used to go into the hidden account Windows elevates to, so the app never started at your sign-in
 - A setup backup whose Ask mode or auto-pause section doesn't say whether it's on, or has a field the app doesn't know, is refused instead of quietly changing your protection
 - A rule profile named `pc-limit` can be deleted. The API answered with an error, and `onl` stopped
 - Turning Ask mode on, by hand or for a metered connection, no longer cuts connections that are already open, so a remote desktop session keeps going. An app's next new connection still asks

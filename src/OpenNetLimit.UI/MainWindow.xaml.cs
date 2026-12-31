@@ -393,7 +393,8 @@ public partial class MainWindow : Window
     private void OnRestartAsAdmin(object sender, RoutedEventArgs e)
     {
         var startInfo = UiPreferences.BuildElevationStartInfo(Environment.ProcessPath,
-            _viewModel.PowerWatchToHandOver?.ToArguments());
+            [.. _viewModel.PowerWatchToHandOver?.ToArguments() ?? [],
+             .. SettingsCarry.ArgumentsFor(UiPaths.SettingsDirectory, System.Security.Principal.WindowsIdentity.GetCurrent().User)]);
         if (startInfo is null)
             return;
         try

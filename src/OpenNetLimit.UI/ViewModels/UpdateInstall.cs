@@ -10,7 +10,7 @@ namespace OpenNetLimit.UI.ViewModels;
 
 /// <summary>
 /// What the Update button does: has <see cref="UpdateInstaller"/> download and check the setup, starts
-/// it as administrator, and says how that went.
+/// it (it asks for administrator itself), and says how that went.
 /// </summary>
 /// <param name="start">Starts a program.</param>
 internal sealed class UpdateInstall(UpdateInstaller installer, Action<ProcessStartInfo> start)

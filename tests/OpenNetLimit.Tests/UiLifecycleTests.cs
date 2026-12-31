@@ -123,6 +123,38 @@ public sealed class UiLifecycleTests : IDisposable
         Assert.False(StartupRegistration.IsEnabled(store));
     }
 
+    [Fact]
+    public void RestartingAsAdministrator_CarriesTheSettingsIntoAnotherProfileOnly_AndNeverWritesTheUsers()
+    {
+        var user = Path.Combine(_tempDir, "user");
+        var admin = Path.Combine(_tempDir, "hidden admin");
+        Directory.CreateDirectory(user);
+        foreach (var (name, text) in new[] { ("culture.txt", "es"), ("theme.txt", "Light"), ("setup-complete", ""),
+                     ("ui-preferences.json", """{"closeToTray":true}"""), ("update-check.json", "{}") })
+            File.WriteAllText(Path.Combine(user, name), text);
+        File.WriteAllBytes(Path.Combine(user, "theme.txt"), new byte[SettingsCarry.MaxFileBytes + 1]);
+        var sid = new System.Security.Principal.SecurityIdentifier("S-1-5-21-1-2-3-1001");
+        string[] Contents(string folder) => [.. Directory.GetFiles(folder).Order(StringComparer.Ordinal)
+            .Select(f => Path.GetFileName(f)! + "=" + Convert.ToHexString(File.ReadAllBytes(f)))];
+        var before = Contents(user);
+
+        string[] args = ["--minimized", .. SettingsCarry.ArgumentsFor(user, sid)];
+        var carry = Assert.IsType<SettingsCarry>(SettingsCarry.FromArguments(args));
+        Assert.Equal(3, carry.CopyInto(admin));
+
+        // The look and the first-run mark, not the update check's state nor a file far too big.
+        Assert.Equal(["culture.txt", "setup-complete", "ui-preferences.json"],
+            Directory.GetFiles(admin).Select(f => Path.GetFileName(f)!).Order(StringComparer.Ordinal).ToArray());
+        Assert.Equal("es", File.ReadAllText(Path.Combine(admin, "culture.txt")));
+        Assert.Equal(before, Contents(user));
+        Assert.Equal(sid, carry.OtherUser(new System.Security.Principal.SecurityIdentifier("S-1-5-21-1-2-3-1002")));
+        Assert.Null(carry.OtherUser(sid));
+
+        // Plain UAC: one profile, nothing to do.
+        Assert.Equal(0, carry.CopyInto(user + Path.DirectorySeparatorChar));
+        Assert.Null(SettingsCarry.FromArguments(["--settings-from", @"relative\folder"]));
+    }
+
     private sealed class InMemoryRunKeyStore : IRunKeyStore
     {
         private readonly Dictionary<string, string> _values = new(StringComparer.OrdinalIgnoreCase);

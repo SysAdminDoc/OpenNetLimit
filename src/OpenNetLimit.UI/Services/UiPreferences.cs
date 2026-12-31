@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Security.Principal;
 using System.Text.Json;
 using Microsoft.Win32;
 
@@ -219,15 +220,19 @@ public interface IRunKeyStore
     void DeleteValue(string name);
 }
 
-internal sealed class RegistryRunKeyStore : IRunKeyStore
+/// <summary>The Run key of the user this copy runs as, or of another signed-in user by SID.</summary>
+internal sealed class RegistryRunKeyStore(SecurityIdentifier? user = null) : IRunKeyStore
 {
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+    private RegistryKey Root => user is null ? Registry.CurrentUser : Registry.Users;
+    private string KeyPath => user is null ? RunKeyPath : user.Value + @"\" + RunKeyPath;
 
     public string? GetValue(string name)
     {
         if (!OperatingSystem.IsWindows())
             return null;
-        using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: false);
+        using var key = Root.OpenSubKey(KeyPath, writable: false);
         return key?.GetValue(name) as string;
     }
 
@@ -235,15 +240,25 @@ internal sealed class RegistryRunKeyStore : IRunKeyStore
     {
         if (!OperatingSystem.IsWindows())
             return;
-        using var key = Registry.CurrentUser.CreateSubKey(RunKeyPath, writable: true);
-        key?.SetValue(name, value, RegistryValueKind.String);
+        if (user is null)
+        {
+            using var own = Root.CreateSubKey(KeyPath, writable: true);
+            own.SetValue(name, value, RegistryValueKind.String);
+            return;
+        }
+        // Another user's hive is there only while they're signed in. Without it, making the path
+        // would make a stray key under HKEY_USERS.
+        using var hive = Root.OpenSubKey(user.Value, writable: true)
+            ?? throw new IOException($"The registry of {user} isn't loaded.");
+        using var key = hive.CreateSubKey(RunKeyPath, writable: true);
+        key.SetValue(name, value, RegistryValueKind.String);
     }
 
     public void DeleteValue(string name)
     {
         if (!OperatingSystem.IsWindows())
             return;
-        using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true);
+        using var key = Root.OpenSubKey(KeyPath, writable: true);
         key?.DeleteValue(name, throwOnMissingValue: false);
     }
 }
@@ -252,7 +267,17 @@ internal sealed class RegistryRunKeyStore : IRunKeyStore
 public static class StartupRegistration
 {
     public const string ValueName = "OpenNetLimit";
-    private static readonly IRunKeyStore DefaultStore = new RegistryRunKeyStore();
+
+    /// <summary>The option setup runs the app with, as the signed-in user, to turn the entry on and exit.</summary>
+    public const string RegisterOption = "--register-startup";
+
+    private static IRunKeyStore DefaultStore = new RegistryRunKeyStore();
+
+    /// <summary>
+    /// Writes the entry for <paramref name="user"/> from now on: the user who restarted the app as
+    /// administrator, when that made it another account (see <see cref="SettingsCarry"/>).
+    /// </summary>
+    internal static void UseRunKeyOf(SecurityIdentifier user) => DefaultStore = new RegistryRunKeyStore(user);
 
     public static bool IsEnabled(IRunKeyStore? store = null)
     {
