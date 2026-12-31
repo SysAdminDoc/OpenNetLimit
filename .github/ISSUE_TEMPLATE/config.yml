@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Report a security problem
+    url: https://github.com/SysAdminDoc/OpenNetLimit/security/advisories/new
+    about: Report a hole in the service, its pipe or local API, the installer or the updater privately, not as a public issue.
   - name: Antivirus or driver warnings
     url: https://github.com/SysAdminDoc/OpenNetLimit#driver-trust-note
     about: Why OpenNetLimit loads the WinDivert driver and what to check before you allow it.

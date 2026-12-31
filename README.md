@@ -100,6 +100,8 @@ From the ZIP instead: extract it to a permanent folder that no other account can
 
 OpenNetLimit loads the signed WinDivert kernel driver, so Windows requires administrator rights for the service. Microsoft Defender, Malwarebytes and Bitdefender have all flagged WinDivert. That's about what such a driver can do in any app, not about this one. [Security tools that flag the driver](docs/enterprise-driver-deployment.md#security-tools-that-flag-the-driver) has the names they show and the SHA-256 of the file to allow. Read the rest of those notes before approving the driver on a managed PC. If Windows is getting ready to block the driver, the app and `onl status` tell you while your limits still work, and [the same notes](docs/enterprise-driver-deployment.md#windows-plans-to-block-the-driver) say what to do. If antivirus quarantines `WinDivert64.sys`, the service won't start and its error names the folder the file belongs in. Restore it from quarantine, allow it, and restart the service.
 
+Found a security hole in the service, its pipe or local API, the installer or the updater? Report it privately under **Security** > [Report a vulnerability](https://github.com/SysAdminDoc/OpenNetLimit/security/advisories/new) instead of opening an issue. Fixes go into the latest release. A bug in the driver itself belongs with [WinDivert](https://github.com/basil00/WinDivert).
+
 ## Everyday use
 
 ### Limit an application
