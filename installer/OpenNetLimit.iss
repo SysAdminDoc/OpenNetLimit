@@ -87,6 +87,7 @@ english.DataRemove=Also remove my rules, history and saved keys
 english.DataUninstall=Uninstall
 english.DataLeft=Your rules and history couldn't be removed, or not all of them. What's left is in %1. You can delete that folder yourself.
 english.DataKeyLeft=Your rules and history are gone. If you saved an API key with onl api-key set or a VirusTotal key with onl virustotal-key set, it may still be on this PC. Only the service can remove it, and only while it runs. No other account can read it.
+english.ServiceOfAnother=This PC already has a service named %1, and it runs %2, a file that belongs to another program. Installing would make that service run OpenNetLimit instead, so nothing was changed.%n%nUninstall the other program first, then run setup again.
 spanish.TaskGroupAdditional=Opciones adicionales:
 spanish.TaskAddToPath=Agregar la CLI onl al PATH del sistema
 spanish.TaskStartMinimized=Iniciar OpenNetLimit minimizado al iniciar sesión
@@ -100,6 +101,7 @@ spanish.DataRemove=Eliminar también mis reglas, el historial y las claves guard
 spanish.DataUninstall=Desinstalar
 spanish.DataLeft=No se pudieron eliminar tus reglas y tu historial, o no del todo. Lo que queda está en %1. Puedes eliminar esa carpeta tú mismo.
 spanish.DataKeyLeft=Tus reglas y tu historial se eliminaron. Si guardaste una clave de API con onl api-key set o una clave de VirusTotal con onl virustotal-key set, puede que siga en este PC. Solo el servicio puede eliminarla, y solo mientras se ejecuta. Ninguna otra cuenta puede leerla.
+spanish.ServiceOfAnother=Este PC ya tiene un servicio llamado %1 que ejecuta %2, un archivo de otro programa. Instalar haría que ese servicio ejecutara OpenNetLimit en su lugar, así que no se cambió nada.%n%nDesinstala primero el otro programa y luego vuelve a ejecutar el instalador.
 chinesesimplified.TaskGroupAdditional=其他选项：
 chinesesimplified.TaskAddToPath=将 onl 命令行工具添加到系统 PATH
 chinesesimplified.TaskStartMinimized=登录时在托盘中最小化启动 OpenNetLimit
@@ -113,6 +115,7 @@ chinesesimplified.DataRemove=同时删除我的规则、历史和已保存的密
 chinesesimplified.DataUninstall=卸载
 chinesesimplified.DataLeft=你的规则和历史未能删除，或未能全部删除。剩余内容在 %1，你可以自行删除这个文件夹。
 chinesesimplified.DataKeyLeft=你的规则和历史已删除。如果你用 onl api-key set 保存过 API 密钥，或用 onl virustotal-key set 保存过 VirusTotal 密钥，它可能仍在本机上。只有服务能删除它，而且要在服务运行时。其他账户都无法读取它。
+chinesesimplified.ServiceOfAnother=本机已有名为 %1 的服务，它运行的 %2 属于其他程序。继续安装会让该服务改为运行 OpenNetLimit，因此没有做任何更改。%n%n请先卸载那个程序，然后重新运行安装程序。
 korean.TaskGroupAdditional=추가 옵션:
 korean.TaskAddToPath=onl 명령줄 도구를 시스템 PATH에 추가
 korean.TaskStartMinimized=로그인할 때 OpenNetLimit을 최소화하여 시작
@@ -126,6 +129,7 @@ korean.DataRemove=규칙, 기록, 저장된 키도 제거
 korean.DataUninstall=제거
 korean.DataLeft=규칙과 기록을 전부 또는 일부 제거하지 못했습니다. 남은 항목은 %1에 있으며, 이 폴더는 직접 삭제할 수 있습니다.
 korean.DataKeyLeft=규칙과 기록이 제거되었습니다. onl api-key set으로 API 키를, 또는 onl virustotal-key set으로 VirusTotal 키를 저장했다면 이 PC에 아직 남아 있을 수 있습니다. 이 키는 서비스만, 그것도 실행 중일 때만 제거할 수 있습니다. 다른 계정은 읽을 수 없습니다.
+korean.ServiceOfAnother=이 PC에는 이미 %1 서비스가 있으며, 이 서비스는 다른 프로그램의 파일인 %2을(를) 실행합니다. 설치하면 이 서비스가 대신 OpenNetLimit을 실행하게 되므로 아무것도 변경하지 않았습니다.%n%n먼저 다른 프로그램을 제거한 다음 설치 프로그램을 다시 실행하세요.
 
 ; The last thing the uninstaller says, with where to find what it kept.
 [Messages]
@@ -167,6 +171,7 @@ Filename: "{app}\OpenNetLimit.UI.exe"; Description: "{cm:LaunchProgram,OpenNetLi
 
 #include "FolderRights.iss"
 #include "UninstallData.iss"
+#include "ServiceFile.iss"
 
 [Code]
 const
@@ -207,25 +212,46 @@ var
 begin
   Result := '';
   if RegQueryStringValue(HKLM, 'SYSTEM\CurrentControlSet\Services\' + ServiceName, 'ImagePath', Image) then
-    Result := ExtractFileDir(RemoveQuotes(Trim(Image)));
+    Result := ExtractFileDir(ProgramOf(Image));
+end;
+
+{ The file the OpenNetLimit service runs, when it belongs to another program. A rewrite registers the
+  same name. }
+function ForeignServiceFile: String;
+var
+  Image: String;
+begin
+  Result := '';
+  if RegQueryStringValue(HKLM, 'SYSTEM\CurrentControlSet\Services\' + ServiceName, 'ImagePath', Image) then
+    Result := ForeignProgram(Image);
 end;
 
 { net stop waits until the service has stopped, so its files and the driver can be replaced. The
   driver is only stopped when its file is one of those. Another program's would refuse every new
-  start, this service's too, until that program closes. }
-procedure StopEngine;
+  start, this service's too, until that program closes. A service of the same name that another
+  program runs is left alone. }
+procedure StopEngine(const ServiceIsOurs: Boolean);
 begin
-  if ServiceExists then
+  if ServiceIsOurs and ServiceExists then
     RunHidden('net.exe', 'stop ' + ServiceName);
   if DriverIsFrom(ExpandConstant('{app}')) or DriverIsFrom(ExpandConstant('{commonpf}\OpenNetLimit Service'))
-    or DriverIsFrom(ServiceFolder) then
+    or (ServiceIsOurs and DriverIsFrom(ServiceFolder)) then
     RunHidden('sc.exe', 'stop WinDivert');
 end;
 
-{ Runs after the one in FolderRights.iss, and only when that found nothing wrong with the folder. }
+{ Runs after the one in FolderRights.iss, and only when that found nothing wrong with the folder.
+  Nothing has touched the service yet, so another program's is refused here. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Foreign: String;
 begin
-  StopEngine;
+  Foreign := ForeignServiceFile;
+  if Foreign <> '' then
+  begin
+    Result := FmtMessage(CustomMessage('ServiceOfAnother'), [ServiceName, Foreign]);
+    Exit;
+  end;
+  StopEngine(True);
   Result := '';
 end;
 
@@ -387,16 +413,24 @@ end;
 { Runs after the one in UninstallData.iss, which needs the service. Rules and history stay unless
   that one was asked to remove them. }
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Foreign: String;
 begin
   if CurUninstallStep = usUninstall then
   begin
     CloseAppEverywhere;
-    StopEngine;
-    if ServiceExists then
-      RunHidden('sc.exe', 'delete ' + ServiceName);
-    { The service reserved the REST API's address for itself. }
-    RunHidden('netsh.exe', 'http delete urlacl url=http://127.0.0.1:47719/');
-    RegDeleteKeyIncludingSubkeys(HKLM, 'SYSTEM\CurrentControlSet\Services\EventLog\Application\' + ServiceName);
+    Foreign := ForeignServiceFile;
+    StopEngine(Foreign = '');
+    if Foreign = '' then
+    begin
+      if ServiceExists then
+        RunHidden('sc.exe', 'delete ' + ServiceName);
+      { The service reserved the REST API's address for itself. }
+      RunHidden('netsh.exe', 'http delete urlacl url=http://127.0.0.1:47719/');
+      RegDeleteKeyIncludingSubkeys(HKLM, 'SYSTEM\CurrentControlSet\Services\EventLog\Application\' + ServiceName);
+    end
+    else
+      Log('Left the ' + ServiceName + ' service alone. It runs ' + Foreign + ', another program.');
     RemoveFromSystemPath(ExpandConstant('{app}'));
     RemoveOwnStartupEntry;
   end;

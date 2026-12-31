@@ -27,10 +27,26 @@ function Stop-DriverFrom([string[]] $Folders) {
     }
 }
 
+# The file a service named OpenNetLimit runs, when it belongs to another program: one that calls itself
+# something else, or has no version resource at all. Every OpenNetLimit.Service.exe so far calls itself
+# OpenNetLimit.Service. Nothing when the service is OpenNetLimit's, or its file is gone.
+function Get-ForeignProgram([string] $PathName) {
+    $file = if ($PathName -match '^\s*"([^"]+)"' -or $PathName -match '^\s*(.+?\.exe)') { $Matches[1] } else { $PathName.Trim() }
+    if (-not $file -or -not (Test-Path -LiteralPath $file -PathType Leaf)) { return '' }
+    if ([Diagnostics.FileVersionInfo]::GetVersionInfo($file).ProductName -in 'OpenNetLimit.Service', 'OpenNetLimit') { return '' }
+    return $file
+}
+
 $existing = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
 if ($null -eq $existing) {
     Write-Host 'OpenNetLimit is not installed.'
     exit 0
+}
+
+$foreign = Get-ForeignProgram (Get-CimInstance -ClassName Win32_Service -Filter "Name='$serviceName'").PathName
+if ($foreign) {
+    Write-Error "Nothing was removed. The $serviceName service on this PC runs $foreign, which is another program."
+    exit 1
 }
 
 if ($existing.Status -ne 'Stopped') {

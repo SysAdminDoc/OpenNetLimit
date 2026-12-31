@@ -70,6 +70,23 @@ function Get-OtherWriter([string] $Folder, [string] $Administrator) {
     }
 }
 
+# The file a service named OpenNetLimit runs, when it belongs to another program: one that calls itself
+# something else, or has no version resource at all. Every OpenNetLimit.Service.exe so far calls itself
+# OpenNetLimit.Service. Nothing when the service is OpenNetLimit's, or its file is gone.
+function Get-ForeignProgram([string] $PathName) {
+    $file = if ($PathName -match '^\s*"([^"]+)"' -or $PathName -match '^\s*(.+?\.exe)') { $Matches[1] } else { $PathName.Trim() }
+    if (-not $file -or -not (Test-Path -LiteralPath $file -PathType Leaf)) { return '' }
+    if ([Diagnostics.FileVersionInfo]::GetVersionInfo($file).ProductName -in 'OpenNetLimit.Service', 'OpenNetLimit') { return '' }
+    return $file
+}
+
+$foreign = Get-ForeignProgram (Get-CimInstance -ClassName Win32_Service -Filter "Name='$serviceName'").PathName
+if ($foreign) {
+    Write-Error ("Nothing was installed. The $serviceName service on this PC runs $foreign, which is another program. " +
+        "Uninstall that program first, then run this script again.")
+    exit 1
+}
+
 # The new service would start with files that someone else could have swapped before they were copied.
 $writer = Get-OtherWriter $source $identity.User.Value
 if ($writer) {

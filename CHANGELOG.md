@@ -16,6 +16,7 @@
 
 ### Security
 - The local API answers only requests addressed to it by its own name (127.0.0.1, localhost, [::1] or the address it was set up on), so a web page can't reach it by pointing its own name at this PC. Anything else gets 421 with nothing in it
+- When a service named OpenNetLimit already runs another program's file, setup and `Install-Service.ps1` stop and name that file instead of pointing the service at OpenNetLimit. Uninstalling leaves such a service alone
 
 ### Fixed
 - A setup backup whose Ask mode or auto-pause section doesn't say whether it's on, or has a field the app doesn't know, is refused instead of quietly changing your protection

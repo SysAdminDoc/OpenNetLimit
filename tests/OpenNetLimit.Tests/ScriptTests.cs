@@ -108,6 +108,41 @@ public sealed class ScriptTests : IDisposable
         Assert.InRange(commands.IndexOf("Get-OtherWriter", copy), copy, commands.IndexOf("New-Service"));
         foreach (var command in new[] { "Remove-Item", "Stop-Service", "Stop-DriverFrom", "Move-Folder", "Invoke-CimMethod", "Start-Service" })
             Assert.True(commands.IndexOf(command) > firstCheck, command);
+        // And whose service is there, before any of that.
+        Assert.InRange(commands.IndexOf("Get-ForeignProgram"), 0, firstCheck);
+    }
+
+    [Theory]
+    [MemberData(nameof(Shells))]
+    public void AServiceNamedOpenNetLimitThatRunsAnotherProgram_IsNamed_AndOursIsnt(string shell)
+    {
+        var (ours, other, unversioned) = ServiceFiles(_root);
+        string[] images = [$"\"{ours}\"", $"{ours} --service", $"\"{other}\" --service", unversioned, $"\"{Path.Combine(_root, "gone.exe")}\"", ""];
+
+        foreach (var script in new[] { "Install-Service.ps1", "Uninstall-Service.ps1" })
+        {
+            var answers = Run(shell, Functions(script) + "\n"
+                + string.Join("\n", images.Select(image => $"'=' + (Get-ForeignProgram '{image.Replace("'", "''")}')")));
+
+            Assert.Equal(["=", "=", "=" + other, "=" + unversioned, "=", "="], answers.Split('\n', StringSplitOptions.TrimEntries));
+        }
+    }
+
+    /// <summary>OpenNetLimit's service file in a folder with a quote in its name, another program's, and
+    /// one with no version resource at all.</summary>
+    internal static (string Ours, string Other, string Unversioned) ServiceFiles(string root)
+    {
+        string CopyAs(string built, string folder, string name)
+        {
+            var file = Path.Combine(Directory.CreateDirectory(Path.Combine(root, folder)).FullName, name);
+            File.Copy(Path.Combine(AppContext.BaseDirectory, built), file);
+            return file;
+        }
+
+        var unversioned = Path.Combine(Directory.CreateDirectory(Path.Combine(root, "no version")).FullName, "plain.exe");
+        File.WriteAllText(unversioned, "MZ");
+        return (CopyAs("OpenNetLimit.Service.dll", "it's ours", "OpenNetLimit.Service.exe"),
+            CopyAs("OpenNetLimit.Engine.dll", "other", "other.exe"), unversioned);
     }
 
     [Theory]

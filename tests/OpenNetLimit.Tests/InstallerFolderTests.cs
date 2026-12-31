@@ -197,6 +197,17 @@ public sealed class InstallerFolderTests(InstallerFolderTests.FolderSetup setup)
     }
 
     [Fact]
+    public void AServiceNamedOpenNetLimitThatRunsAnotherProgram_IsNamed_AndOursIsnt()
+    {
+        var (ours, other, unversioned) = ScriptTests.ServiceFiles(_root);
+        string[] images = [$"\"{ours}\"", $"{ours} --service", $"\"{other}\" --service", unversioned, $"\"{Path.Combine(_root, "gone.exe")}\""];
+
+        var answers = setup.Ask(images.Select(image => "service " + image));
+
+        Assert.Equal(["=", "=", "=" + other, "=" + unversioned, "="], answers);
+    }
+
+    [Fact]
     public void TheRealSetup_Compiles()
     {
         var files = Directory.CreateDirectory(Path.Combine(_root, "package")).FullName;
@@ -316,6 +327,7 @@ public sealed class InstallerFolderTests(InstallerFolderTests.FolderSetup setup)
                 [Files]
                 Source: "installed.txt"; DestDir: "{app}"; Flags: ignoreversion
                 #include "{{Path.Combine(RepoFiles.Root, "installer", "FolderRights.iss")}}"
+                #include "{{Path.Combine(RepoFiles.Root, "installer", "ServiceFile.iss")}}"
                 [Code]
                 { With questions, answers them and installs nothing. }
                 function InitializeSetup: Boolean;
@@ -339,6 +351,8 @@ public sealed class InstallerFolderTests(InstallerFolderTests.FolderSetup setup)
                     end
                     else if Pos('drive ', Lines[I]) = 1 then
                       Lines[I] := OtherWhoCanReplace(Value, True)
+                    else if Pos('service ', Lines[I]) = 1 then
+                      Lines[I] := '=' + ForeignProgram(Value)
                     else
                       Lines[I] := FolderProblem(Value);
                   end;
@@ -359,7 +373,8 @@ public sealed class InstallerFolderTests(InstallerFolderTests.FolderSetup setup)
             return output;
         }
 
-        /// <summary>One answer for each question: "rights (SDDL)", "drive (SDDL)" or "problem (folder)".</summary>
+        /// <summary>One answer for each question: "rights (SDDL)", "drive (SDDL)", "problem (folder)" or
+        /// "service (ImagePath)".</summary>
         public string[] Ask(IEnumerable<string> questions)
         {
             Assert.SkipWhen(_setup is null, InnoSetup.Missing);
