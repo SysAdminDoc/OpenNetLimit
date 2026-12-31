@@ -216,6 +216,12 @@ public sealed class AutoPauseWatchlistTests
             var controlPlane = new ControlPlaneState();
             var monitor = new TrafficMonitor();
             var now = new DateTime(2026, 12, 27, 12, 0, 0, DateTimeKind.Utc);
+            long tickMs = 0;
+            void Wait(TimeSpan time)
+            {
+                now += time;
+                tickMs += (long)time.TotalMilliseconds;
+            }
             using var worker = new EngineWorker(
                 interceptor,
                 new RuleEngine(),
@@ -230,7 +236,7 @@ public sealed class AutoPauseWatchlistTests
                 dir,
                 () => true,
                 new DriverUnloader(new FakeDriverService { State = DriverServiceState.Running }),
-                autoPauseWatcher: new AutoPauseWatcher(() => running)) { UtcNow = () => now };
+                autoPauseWatcher: new AutoPauseWatcher(() => running)) { UtcNow = () => now, TickMs = () => tickMs };
             await worker.StartAsync(CancellationToken.None);
             await boot.WaitAsync();
             await interceptor.StartAsync(CancellationToken.None);
@@ -241,10 +247,13 @@ public sealed class AutoPauseWatchlistTests
             Assert.True(paused.Paused);
             Assert.False(paused.StayPaused);
             Assert.Equal(now.AddMinutes(15), paused.PausedUntil);
-            now = now.AddMinutes(14);
+            Wait(TimeSpan.FromMinutes(14));
             await worker.EvaluateAutoPauseAsync(CancellationToken.None);
             Assert.True(worker.GetDiagnosticInfo().Paused);
-            now = now.AddMinutes(1);
+            // Setting the clock back an hour neither stretches the pause nor moves its end on the clock.
+            now = now.AddHours(-1);
+            Assert.Equal(now.AddMinutes(1), worker.GetDiagnosticInfo().PausedUntil);
+            Wait(TimeSpan.FromMinutes(1));
             await worker.EvaluateAutoPauseAsync(CancellationToken.None);
             var resumed = worker.GetDiagnosticInfo();
             Assert.True(resumed.Running);
@@ -255,7 +264,7 @@ public sealed class AutoPauseWatchlistTests
             await controlPlane.TimedPauseHandler!(TimeSpan.FromHours(1), CancellationToken.None);
             await worker.ResumeAsync(CancellationToken.None);
             await worker.PauseAsync(stayPaused: false, CancellationToken.None);
-            now = now.AddHours(2);
+            Wait(TimeSpan.FromHours(2));
             await worker.EvaluateAutoPauseAsync(CancellationToken.None);
             Assert.True(worker.GetDiagnosticInfo().Paused);
             Assert.Null(worker.GetDiagnosticInfo().PausedUntil);
@@ -265,7 +274,7 @@ public sealed class AutoPauseWatchlistTests
             // doesn't load under the game; it resumes once the game closes.
             await controlPlane.TimedPauseHandler!(TimeSpan.FromMinutes(15), CancellationToken.None);
             running.Add("cod");
-            now = now.AddMinutes(15);
+            Wait(TimeSpan.FromMinutes(15));
             await worker.EvaluateAutoPauseAsync(CancellationToken.None);
             var handedOver = worker.GetDiagnosticInfo();
             Assert.True(handedOver.Paused);

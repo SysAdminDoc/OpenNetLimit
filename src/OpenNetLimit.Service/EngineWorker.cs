@@ -85,11 +85,18 @@ public class EngineWorker : BackgroundService
         set => _lifecycle.StayPausedRetryEvery = value;
     }
 
-    /// <summary>The clock a timed pause runs on. Tests set their own.</summary>
+    /// <summary>The clock a timed pause's end is shown by. Tests set their own.</summary>
     internal Func<DateTime> UtcNow
     {
         get => _lifecycle.UtcNow;
         set => _lifecycle.UtcNow = value;
+    }
+
+    /// <summary>The tick count a timed pause runs on. Tests set their own.</summary>
+    internal Func<long> TickMs
+    {
+        get => _lifecycle.TickMs;
+        set => _lifecycle.TickMs = value;
     }
 
     /// <summary>Copies a file. Tests make it fail.</summary>

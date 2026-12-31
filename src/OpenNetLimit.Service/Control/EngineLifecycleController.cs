@@ -50,14 +50,24 @@ internal sealed class EngineLifecycleController
     /// <summary>When a status read last tried to remove the stay-paused marker, by the tick count; -1 before the first try.</summary>
     private long _lastStayPausedRetryMs = -1;
 
-    /// <summary>When a timed pause ends, in UTC ticks; 0 for none. Never saved, so a restart ends it like any pause.</summary>
-    private long _pausedUntilTicks;
+    /// <summary>
+    /// When a timed pause ends, by <see cref="TickMs"/>, so setting the clock doesn't stretch or
+    /// cut it; <see cref="NoTimedPause"/> for none. Never saved, so a restart ends it like any pause.
+    /// </summary>
+    private long _pausedUntilMs = NoTimedPause;
+    private const long NoTimedPause = long.MinValue;
 
     /// <summary>The longest timed pause, a day. Longer than that is what a pause until resumed is for.</summary>
     public const int MaxPauseMinutes = 24 * 60;
 
-    /// <summary>The clock a timed pause runs on. Tests set their own.</summary>
+    /// <summary>The clock a timed pause's end is shown by. Tests set their own.</summary>
     public Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
+
+    /// <summary>
+    /// The clock a timed pause runs on: the tick count, which keeps counting through sleep, so a
+    /// 15-minute pause still ends 15 minutes on. Tests set their own.
+    /// </summary>
+    public Func<long> TickMs { get; set; } = () => Environment.TickCount64;
 
     /// <summary>Shared lock instance exposed for concurrency tests that probe status reads mid-retry.</summary>
     internal object DriverReasonLock => _driverReasonLock;
@@ -96,12 +106,16 @@ internal sealed class EngineLifecycleController
 
     /// <summary>When the timed pause in force ends, or null for none.</summary>
     public DateTime? PausedUntil =>
-        Volatile.Read(ref _pausedUntilTicks) is var ticks and > 0 ? new DateTime(ticks, DateTimeKind.Utc) : null;
+        Volatile.Read(ref _pausedUntilMs) is var due and not NoTimedPause
+            ? UtcNow() + TimeSpan.FromMilliseconds(Math.Max(0, due - TickMs()))
+            : null;
 
     /// <summary>Whether a timed pause has run out and the engine is still paused.</summary>
-    public bool TimedPauseEnded => _paused && PausedUntil is { } until && UtcNow() >= until;
+    public bool TimedPauseEnded => _paused && Volatile.Read(ref _pausedUntilMs) is var due and not NoTimedPause
+        && TickMs() >= due;
 
-    private void SetPausedUntil(DateTime? until) => Volatile.Write(ref _pausedUntilTicks, until?.Ticks ?? 0);
+    private void SetPausedFor(TimeSpan? duration) =>
+        Volatile.Write(ref _pausedUntilMs, duration is { } wait ? TickMs() + (long)wait.TotalMilliseconds : NoTimedPause);
 
     /// <summary>Why a pause of <paramref name="minutes"/> can't be had, or null when it can.</summary>
     internal static string? TimedPauseProblem(int minutes, bool stayPaused) =>
@@ -164,7 +178,7 @@ internal sealed class EngineLifecycleController
                 _paused = true;
                 _autoPausedByProcess = null;
                 // A pause asked for replaces the one in force, timed or not.
-                SetPausedUntil(duration is { } wait ? UtcNow() + wait : null);
+                SetPausedFor(duration);
                 _engineError = null;
                 try
                 {
@@ -220,7 +234,7 @@ internal sealed class EngineLifecycleController
         {
             if (_stopping || !TimedPauseEnded)
                 return;
-            SetPausedUntil(null);
+            SetPausedFor(null);
             _autoPausedByProcess = watchedProgram;
             _logger.LogInformation("The timed pause ended while {Process} runs, so the engine stays paused until it closes", watchedProgram);
         }
@@ -265,7 +279,7 @@ internal sealed class EngineLifecycleController
 
             bool driverWasUnloaded = wasPaused && _driverUnloader.IsUnloaded();
             // Tried once, the timer is done: a resume that fails leaves a pause until resumed, with why.
-            SetPausedUntil(null);
+            SetPausedFor(null);
             lock (_driverReasonLock)
             {
                 if (wasPaused)
