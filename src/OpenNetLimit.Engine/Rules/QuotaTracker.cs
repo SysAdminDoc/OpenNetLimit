@@ -58,6 +58,22 @@ public class QuotaTracker
     private readonly Func<DateTime> _localNow;
 
     /// <summary>
+    /// The tick count that tells a clock someone set from time that passed, or null to trust the
+    /// clock. A clock set a month ahead ended the period and started one dated in the future,
+    /// which then lasted until the real date caught up with it.
+    /// </summary>
+    private readonly Func<long>? _clockCheckMs;
+
+    /// <summary>How far the clock may move from the tick count between two period checks.</summary>
+    internal static readonly TimeSpan ClockSlack = TimeSpan.FromMinutes(10);
+
+    /// <summary>The clock (UTC) and the tick count at the last period check. Only under <see cref="_updateLock"/>.</summary>
+    private (DateTime Utc, long TickMs)? _lastPeriodCheck;
+
+    /// <summary>Whether the last period check found the clock set. Only under <see cref="_updateLock"/>.</summary>
+    private bool _clockWasSet;
+
+    /// <summary>
     /// Quota states saved before the service restarted, waiting for the first update.
     /// Only read and written under <see cref="_updateLock"/>.
     /// </summary>
@@ -95,7 +111,8 @@ public class QuotaTracker
     public event Action<string, QuotaState>? OnQuotaExceeded;
 
     public QuotaTracker(IRuleEngine ruleEngine, ITrafficMonitor trafficMonitor, Func<string, string?>? publisherResolver = null)
-        : this(ruleEngine, trafficMonitor, () => Environment.TickCount64, () => DateTime.Now, publisherResolver)
+        : this(ruleEngine, trafficMonitor, () => Environment.TickCount64, () => DateTime.Now, publisherResolver,
+            clockCheckMs: () => Environment.TickCount64)
     {
     }
 
@@ -104,14 +121,16 @@ public class QuotaTracker
     {
     }
 
+    /// <param name="clockCheckMs">The tick count that tells a clock someone set from time that passed; null trusts the clock.</param>
     internal QuotaTracker(IRuleEngine ruleEngine, ITrafficMonitor trafficMonitor, Func<long> nowMs, Func<DateTime> localNow,
-        Func<string, string?>? publisherResolver = null)
+        Func<string, string?>? publisherResolver = null, Func<long>? clockCheckMs = null)
     {
         _ruleEngine = ruleEngine;
         _trafficMonitor = trafficMonitor;
         _nowMs = nowMs;
         _localNow = localNow;
         _publisherResolver = publisherResolver;
+        _clockCheckMs = clockCheckMs;
     }
 
     /// <summary>
@@ -266,7 +285,6 @@ public class QuotaTracker
 
         foreach (var rule in rules)
         {
-            long totalBytes = UsageOf(rule, processes, rule.TrafficScope);
             long stops = quotaStops.GetValueOrDefault(rule.Id);
 
             if (!_quotas.ContainsKey(rule.Id) && _removed.Remove(rule.Id, out var kept) && kept.IsFor(rule) && kept.Stops == stops)
@@ -277,11 +295,15 @@ public class QuotaTracker
             // app's earlier traffic can't be split by quota period, so it isn't charged.
             // At the first update, a quota saved before the restart carries on from what it had used.
             var state = _quotas.AddOrUpdate(rule.Id,
-                _ => (firstUpdate ? Restored(rule, stops, today) : null) ?? NewState(rule, firstUpdate ? 0 : totalBytes, stops, today),
-                (_, current) => current.IsFor(rule) && current.Stops == stops ? current : NewState(rule, totalBytes, stops, today));
+                _ => (firstUpdate ? Restored(rule, stops, today) : null) ?? NewState(rule, stops, today),
+                (_, current) => current.IsFor(rule) && current.Stops == stops ? current : NewState(rule, stops, today));
 
             lock (state)
             {
+                long totalBytes = UsageOf(rule, processes, rule.TrafficScope, state);
+                if (!firstUpdate && state.TotalAtLastUpdate is null)
+                    state.BaselineBytes = totalBytes;
+
                 bool raisedPastUsedUp = rule.Quota!.LimitBytes > state.UsedUpAtLimitBytes;
                 bool levelsChanged = rule.Quota.LimitBytes != state.LimitBytes
                     || rule.Quota.WarningPercent != state.WarningPercent;
@@ -294,6 +316,7 @@ public class QuotaTracker
                     state.TotalAtLastUpdate += moved;
                     state.Scope = rule.TrafficScope;
                 }
+                totalBytes += state.CarriedBytes;
                 // A cap counts only what the apps used while its rule applied: in its hours, on
                 // its network, in its profile. The service updates quotas each time the network
                 // changes and every second for a rule with hours, so the traffic since the last
@@ -469,16 +492,38 @@ public class QuotaTracker
     /// traffic with whatever else runs in it, so a quota on one counts all of it. A program that
     /// follows the rule of the one that started it counts from when it did.
     /// </summary>
-    private long UsageOf(BandwidthRule rule, IReadOnlyList<ProcessTrafficInfo> processes, TrafficScope scope)
+    private long UsageOf(BandwidthRule rule, IReadOnlyList<ProcessTrafficInfo> processes, TrafficScope scope,
+        QuotaState? state = null)
     {
-        return processes
-            .Where(p => rule.Covers(p.ProcessName, p.ProcessPath, p.Services, p.Head, PublisherOf))
-            .Sum(p => scope switch
+        Dictionary<(uint, DateTime), long>? helpers = null;
+        long total = 0, carried = 0;
+        foreach (var p in processes)
+        {
+            var head = p.Head;
+            if (!rule.Covers(p.ProcessName, p.ProcessPath, p.Services, head, PublisherOf))
+            {
+                // Only carry a helper we can still see. The monitor folds exited helpers into totals we already count.
+                if (state?.Helpers is { } previous && previous.TryGetValue((p.ProcessId, p.FirstSeenAt), out var used))
+                    carried += used;
+                continue;
+            }
+            long bytes = scope switch
             {
                 TrafficScope.Local => LocalOf(p),
                 TrafficScope.Internet => AllOf(p) - LocalOf(p),
                 _ => AllOf(p)
-            });
+            };
+            total = checked(total + bytes);
+            if (state is not null && head is not null && rule.IncludeChildren
+                && !rule.MatchesProcess(p.ProcessName, p.ProcessPath, p.Services, PublisherOf))
+                (helpers ??= [])[(p.ProcessId, p.FirstSeenAt)] = bytes;
+        }
+        if (state is not null)
+        {
+            state.CarriedBytes += carried;
+            state.Helpers = helpers;
+        }
+        return total;
 
         static long AllOf(ProcessTrafficInfo p) => p.TotalBytesReceived + p.TotalBytesSent - p.BytesBeforeHead;
         static long LocalOf(ProcessTrafficInfo p) =>
@@ -496,14 +541,13 @@ public class QuotaTracker
     private static string DisplayName(BandwidthRule rule) =>
         rule.ServiceName ?? rule.ProcessName ?? rule.ProcessPath ?? string.Empty;
 
-    private QuotaState NewState(BandwidthRule rule, long baselineBytes, long stops, DateOnly today) => new()
+    private QuotaState NewState(BandwidthRule rule, long stops, DateOnly today) => new()
     {
         RuleId = rule.Id,
         ProcessName = DisplayName(rule),
         ProcessPath = rule.ProcessPath,
         ServiceName = rule.ServiceName,
         PublisherFilter = rule.PublisherFilter,
-        BaselineBytes = baselineBytes,
         Scope = rule.TrafficScope,
         Period = rule.Quota!.Period,
         PeriodStart = rule.Quota.PeriodStartOn(today),
@@ -591,12 +635,42 @@ public class QuotaTracker
     /// <summary>
     /// Starts over every quota whose own period has ended, however late the check comes (the PC
     /// slept through the day it started over on). Returns how many did. A clock set back ends none.
+    /// A clock set since the last check, by more than the tick count says passed, ends none until
+    /// the check after agrees, so a moment's wrong clock costs nobody their use. A period started
+    /// once a set clock was agreed on, and dated after what the clock says now, goes back to the
+    /// period the clock is in, keeping its use: it began under a clock that was ahead.
     /// </summary>
     public int ResetEndedPeriods()
     {
         lock (_updateLock)
         {
             var today = Today();
+            if (_clockCheckMs is { } tickMs)
+            {
+                var check = (Utc: _localNow().ToUniversalTime(), TickMs: tickMs());
+                var last = _lastPeriodCheck;
+                _lastPeriodCheck = check;
+                if (last is { } previous && Math.Abs((check.Utc - previous.Utc).TotalMilliseconds
+                        - (check.TickMs - previous.TickMs)) > ClockSlack.TotalMilliseconds)
+                {
+                    _clockWasSet = true;
+                    return 0;
+                }
+                foreach (var state in _quotas.Values)
+                {
+                    lock (state)
+                    {
+                        var current = QuotaConfig.PeriodStartOn(state.Period, state.ResetDay, today);
+                        if (state.BeganOnASetClock && state.PeriodStart > current)
+                        {
+                            state.PeriodStart = current;
+                            state.BeganOnASetClock = false;
+                        }
+                    }
+                }
+            }
+            bool onASetClock = _clockWasSet;
+            _clockWasSet = false;
             bool Ended(QuotaState state) => HasEnded(state.Period, state.ResetDay, state.PeriodStart, today);
 
             // A removed rule's use belongs to the period that just ended. Put back later, it
@@ -622,14 +696,16 @@ public class QuotaTracker
                     _quotas.TryRemove(state.RuleId, out _);
                     continue;
                 }
-                long currentTotal = UsageOf(rule, processes, rule.TrafficScope);
-
                 lock (state)
                 {
+                    state.CarriedBytes = 0;
+                    state.Helpers = null;
+                    long currentTotal = UsageOf(rule, processes, rule.TrafficScope, state);
                     state.Scope = rule.TrafficScope;
                     state.BaselineBytes = currentTotal;
                     state.TotalAtLastUpdate = currentTotal;
                     state.PeriodStart = QuotaConfig.PeriodStartOn(state.Period, state.ResetDay, today);
+                    state.BeganOnASetClock = onASetClock;
                     state.UsedBytes = 0;
                     state.IsExceeded = false;
                     state.WarningNotified = false;
@@ -685,6 +761,15 @@ public class QuotaState
 
     /// <summary>What the apps had sent and received at the last update, or null before the first.</summary>
     internal long? TotalAtLastUpdate { get; set; }
+
+    /// <summary>Whether this period began at the first check that agreed with a clock someone had set.</summary>
+    internal bool BeganOnASetClock { get; set; }
+
+    /// <summary>What helpers used before they stopped following this rule.</summary>
+    internal long CarriedBytes { get; set; }
+
+    /// <summary>What each process counted only through its starter had used at the last update.</summary>
+    internal Dictionary<(uint ProcessId, DateTime FirstSeenAt), long>? Helpers { get; set; }
 
     /// <summary>The side of the network the use was counted on, as of the last update.</summary>
     internal TrafficScope Scope { get; set; }
