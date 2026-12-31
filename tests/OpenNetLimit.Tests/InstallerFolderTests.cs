@@ -21,7 +21,7 @@ public sealed class InstallerFolderTests(InstallerFolderTests.FolderSetup setup)
     private static readonly SecurityIdentifier Users = new(WellKnownSidType.BuiltinUsersSid, null);
     private static readonly SecurityIdentifier SignedIn = new(WellKnownSidType.AuthenticatedUserSid, null);
 
-    private readonly string _root = Directory.CreateTempSubdirectory("onl-setup-").FullName;
+    private readonly string _root = PrivateTestFolder.Create("onl-setup-");
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 

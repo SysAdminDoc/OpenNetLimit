@@ -19,7 +19,7 @@ public sealed class ScriptTests : IDisposable
     private static readonly SecurityIdentifier SignedIn = new(WellKnownSidType.AuthenticatedUserSid, null);
     private static readonly SecurityIdentifier CreatorOwner = new(WellKnownSidType.CreatorOwnerSid, null);
 
-    private readonly string _root = Directory.CreateTempSubdirectory("onl-scripts-").FullName;
+    private readonly string _root = PrivateTestFolder.Create("onl-scripts-");
     private string Service => Path.Combine(_root, "service");
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
