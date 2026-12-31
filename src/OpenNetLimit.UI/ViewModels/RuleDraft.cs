@@ -463,7 +463,8 @@ public sealed class RuleDraft
 
     /// <summary>
     /// Reads a data cap in <paramref name="unit"/>, with a point or a comma for decimals ("1,5" GB).
-    /// Text that still reads as <paramref name="originalBytes"/> in that unit keeps that exact value.
+    /// Text that still reads as <paramref name="originalBytes"/> in the unit the rule opened in
+    /// keeps that exact value. "10" moved from GB to GiB is a new cap.
     /// </summary>
     internal static bool TryCap(string text, CapUnit unit, long originalBytes, out long bytes)
     {
@@ -472,7 +473,7 @@ public sealed class RuleDraft
         if (trimmed.Length == 0)
             return true;
         var unitBytes = CapUnits.Bytes(unit);
-        if (originalBytes > 0 && trimmed == Units(originalBytes, unitBytes))
+        if (originalBytes > 0 && unit == CapUnits.Of(originalBytes) && trimmed == Units(originalBytes, unitBytes))
         {
             bytes = originalBytes;
             return true;

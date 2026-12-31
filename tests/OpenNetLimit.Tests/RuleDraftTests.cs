@@ -407,6 +407,21 @@ public sealed class RuleDraftTests
             ProcessName = "steam", HasQuota = true, QuotaAmount = "1.500", QuotaAction = QuotaAction.Block
         }.Build(null).ErrorKey);
     }
+
+    [Fact]
+    public void ACapMovedToAnotherUnit_WithTheSameNumber_IsANewCap()
+    {
+        var plan = new BandwidthRule { ProcessName = "steam", Quota = new QuotaConfig { LimitBytes = 10_000_000_000 } };
+        var draft = RuleDraft.From(plan);
+        draft.QuotaUnit = CapUnit.Gibibytes;
+
+        Assert.True(RuleDraft.TryCap("10", CapUnit.Gibibytes, 10_000_000_000, out var bytes));
+        Assert.Equal(10_737_418_240, bytes);
+        Assert.Equal(10_737_418_240, draft.Build(plan).Rule!.Quota!.LimitBytes);
+        // And back to GB before saving, it's the cap it was.
+        draft.QuotaUnit = CapUnit.Gigabytes;
+        Assert.Equal(10_000_000_000, draft.Build(plan).Rule!.Quota!.LimitBytes);
+    }
 }
 
 public sealed class AlertDraftTests
