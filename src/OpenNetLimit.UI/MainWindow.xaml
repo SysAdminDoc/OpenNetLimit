@@ -1109,6 +1109,14 @@
                                 <TextBlock x:Name="RulesPausedText" Text="{Binding EnginePausedText}" TextWrapping="Wrap" Margin="16,0,16,10"
                                            Visibility="{Binding IsEnginePaused, Converter={StaticResource BoolToVisibility}}"
                                            loc:Announce.Text="{Binding EnginePausedText}"/>
+                                <DockPanel Margin="16,0,8,10"
+                                           Visibility="{Binding SelectedRule.CanUpdatePublisher, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
+                                    <Button DockPanel.Dock="Right" Content="{loc:Loc Rules_UpdatePublisher}" Click="OnUpdatePublisher"
+                                            Style="{StaticResource ToolbarButton}" IsEnabled="{Binding CanEdit}"
+                                            ToolTipService.ShowOnDisabled="True" ToolTip="{Binding EditHint}"/>
+                                    <TextBlock Text="{Binding SelectedRule.StateDisplay}" VerticalAlignment="Center" Margin="0,0,12,0"
+                                               TextWrapping="Wrap" loc:Announce.Text="{Binding SelectedRule.StateDisplay}"/>
+                                </DockPanel>
                                 <DockPanel x:Name="MissingProgramsRow" Margin="16,0,8,10"
                                            Visibility="{Binding HasMissingPrograms, Converter={StaticResource BoolToVisibility}}">
                                     <Button DockPanel.Dock="Right" x:Name="RemoveMissingButton" Content="{loc:Loc Rules_RemoveMissing}"
@@ -1159,6 +1167,10 @@
                                                   ToolTip="{loc:Loc Action_RestartAsAdminHint}"/>
                                         <Separator Visibility="{Binding CanElevate, Converter={StaticResource BoolToVisibility}}"/>
                                         <MenuItem Header="{loc:Loc Rules_Edit}" Click="OnEditRule"
+                                                  IsEnabled="{Binding CanChangeSelectedRule}"
+                                                  ToolTipService.ShowOnDisabled="True" ToolTip="{Binding EditHint}"/>
+                                        <MenuItem Header="{loc:Loc Rules_UpdatePublisher}" Click="OnUpdatePublisher"
+                                                  Visibility="{Binding SelectedRule.CanUpdatePublisher, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"
                                                   IsEnabled="{Binding CanChangeSelectedRule}"
                                                   ToolTipService.ShowOnDisabled="True" ToolTip="{Binding EditHint}"/>
                                         <MenuItem Header="{Binding ToggleLabel}" Click="OnToggleRule"

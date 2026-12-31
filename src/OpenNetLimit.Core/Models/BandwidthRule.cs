@@ -185,6 +185,10 @@ public class BandwidthRule
     /// </summary>
     public string? PublisherFilter { get; set; }
 
+    /// <summary>The verified signer's organization, for spotting name changes only.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PublisherOrganization { get; set; }
+
     private DateTime? _activeFrom;
     private DateTime? _activeUntil;
 
@@ -610,6 +614,7 @@ public class BandwidthRule
         CountryFilter = CountryFilter?.ToArray(),
         DnsDomainFilter = DnsDomainFilter,
         PublisherFilter = PublisherFilter,
+        PublisherOrganization = PublisherOrganization,
         ActiveFrom = ActiveFrom,
         ActiveUntil = ActiveUntil,
         Schedule = Schedule is null ? null : new RuleSchedule

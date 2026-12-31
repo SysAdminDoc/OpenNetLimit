@@ -327,9 +327,9 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     /// Reloads everything. Returns what didn't load, or null. A list that didn't come keeps what
     /// it showed, so a failed read never looks like the service has no alerts.
     /// </summary>
-    private async Task<string?> ReloadAsync()
+    private async Task<string?> ReloadAsync(string? rulesReply = null)
     {
-        var rulesReply = await _send("RULES");
+        rulesReply ??= await _send("RULES");
         if (ReadList<BandwidthRule>(rulesReply) is not { } rules)
         {
             // The lists stay, but an empty one no longer claims there's nothing there.
@@ -436,6 +436,17 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         _undo = null;
         await ReloadAfterChangeAsync(LocalizationManager.Format(isNew ? "Rules_Added" : "Rules_Saved", RuleRow.TargetOf(rule)), reply);
         return null;
+    }
+
+    public async Task UpdatePublisherAsync()
+    {
+        if (!CanEdit || SelectedRule is not { NewPublisher: { } signer } row)
+            return;
+        var rule = row.Rule.Clone();
+        rule.PublisherFilter = signer.Name;
+        rule.PublisherOrganization = signer.Organization;
+        if (await SaveRuleAsync(rule, isNew: false) is { } error)
+            ShowError(error);
     }
 
     public async Task SetEnabledAsync(RuleRow row, bool enabled)
@@ -808,6 +819,20 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     private void SetMatches(string? rulesReply) =>
         _matches = (ReadList<RuleMatch>(rulesReply) ?? []).GroupBy(m => m.Id).ToDictionary(g => g.Key, g => g.First());
 
+    // A signature check started by the first RULES request finishes in the background.
+    internal async Task PollPublishersAsync()
+    {
+        var rules = _rules;
+        if (!rules.Any(r => !string.IsNullOrWhiteSpace(r.PublisherFilter)))
+            return;
+        // A rule might have been edited elsewhere. Only show a new signer with the rule it came with.
+        var reply = await _send("RULES");
+        if (rules == _rules && ReadList<RuleMatch>(reply) is { } matches
+            && matches.Any(m => m.CurrentSigner != _matches.GetValueOrDefault(m.Id)?.CurrentSigner)
+            && await ReloadAsync(reply) is { } error)
+            ShowError(error);
+    }
+
     /// <summary>
     /// Shows what the clock, the network or a data cap changed while the rules were on screen: one
     /// ran out, its hours began, or another one took over. Called on every poll.
@@ -815,25 +840,28 @@ public sealed class RulesViewModel : INotifyPropertyChanged
     internal void ShowRulesThatRanOut()
     {
         var states = StatesNow();
-        if (Rules.Any(row => row.StateDisplay != states[row.Rule.Id]))
+        if (Rules.Any(row => (row.StateDisplay, row.NewPublisher) != states[row.Rule.Id]))
             Rebuild();
     }
 
     /// <summary>The State column's words for each rule right now.</summary>
-    private Dictionary<Guid, string> StatesNow()
+    private Dictionary<Guid, (string Text, VerifiedSigner? NewPublisher)> StatesNow()
     {
-        var states = new Dictionary<Guid, string>(_rules.Count);
+        var states = new Dictionary<Guid, (string, VerifiedSigner?)>(_rules.Count);
         var usedUp = _quotas.Values.Where(q => q.IsExceeded).Select(q => q.RuleId).ToHashSet();
-        foreach (var standing in RuleStandings.Of(_rules, new RuleMoment(DateTime.UtcNow, Network, _activeProfile, usedUp)))
+        var now = new RuleMoment(DateTime.UtcNow, Network, _activeProfile, usedUp);
+        foreach (var standing in RuleStandings.Of(_rules, now, rule => _matches.GetValueOrDefault(rule.Id)?.CurrentSigner))
         {
             var state = standing.State == RuleState.Applies && !string.IsNullOrEmpty(standing.Rule.DnsDomainFilter)
                 && _matches.GetValueOrDefault(standing.Rule.Id) is { MatchedConnections: 0, UnnamedConnections: > 0 }
                     ? LocalizationManager.Text("Rules_NoNamesSeen")
                     : RuleRow.StateOf(standing, _rules.Find(r => r.Id == standing.OverriddenBy));
-            states[standing.Rule.Id] = !_missing.Contains(standing.Rule.Id) ? state
+            var text = !_missing.Contains(standing.Rule.Id) ? state
                 // One that's off says so too, since that's what the Turn on button goes by.
                 : standing.State is RuleState.Off or RuleState.Expired ? LocalizationManager.Format("Rules_StateProgramMissing", state)
                 : LocalizationManager.Text("Rules_ProgramMissing");
+            // A file that's gone has no new publisher to move to, whatever its last check said.
+            states[standing.Rule.Id] = (text, _missing.Contains(standing.Rule.Id) ? null : standing.NewPublisher);
         }
         return states;
     }
@@ -860,7 +888,8 @@ public sealed class RulesViewModel : INotifyPropertyChanged
         foreach (var rule in _rules
                      .OrderBy(r => RuleRow.TargetOf(r), StringComparer.CurrentCultureIgnoreCase)
                      .ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase))
-            Rules.Add(new RuleRow(rule, states[rule.Id], _quotas.GetValueOrDefault(rule.Id), _matches.GetValueOrDefault(rule.Id)));
+            Rules.Add(new RuleRow(rule, states[rule.Id].Text, _quotas.GetValueOrDefault(rule.Id), _matches.GetValueOrDefault(rule.Id))
+                { NewPublisher = states[rule.Id].NewPublisher });
 
         Alerts.Clear();
         foreach (var alert in _alerts.OrderBy(AlertRow.NameOf, StringComparer.CurrentCultureIgnoreCase))
@@ -1040,7 +1069,7 @@ public sealed class RulesViewModel : INotifyPropertyChanged
 
     /// <summary>The part of a RULES reply that says what each rule matched.</summary>
     internal sealed record RuleMatch(Guid Id, long MatchedConnections = 0, DateTime? LastMatchedAt = null,
-        long UnnamedConnections = 0);
+        long UnnamedConnections = 0, VerifiedSigner? CurrentSigner = null);
 
     /// <summary>A list that didn't load, with the reply as it came so the words follow the language.</summary>
     private sealed record FailedLoad(string? Reply)
@@ -1131,6 +1160,8 @@ public sealed class RuleRow
     public long MatchedConnections { get; }
     public string MatchedDisplay { get; }
     public string StateDisplay { get; }
+    internal VerifiedSigner? NewPublisher { get; init; }
+    public bool CanUpdatePublisher => NewPublisher is not null;
 
     /// <summary>The State column: On, what its used-up data cap does, or the first thing that keeps the rule from applying.</summary>
     internal static string StateOf(RuleStanding standing, BandwidthRule? overriddenBy) => standing.State switch
@@ -1151,7 +1182,9 @@ public sealed class RuleRow
             ProcessViewModel.FormatBytes(standing.Rule.Quota?.ThrottleBytesPerSecond ?? 0)),
         RuleState.Overridden => LocalizationManager.Format("Rules_OverriddenBy", overriddenBy is null ? string.Empty
             : overriddenBy.Name.Length > 0 ? overriddenBy.Name : RulesViewModel.ShortTarget(TargetOf(overriddenBy))),
-        // The other two need a program to look at, and a row has none.
+        RuleState.PublisherRenamed => LocalizationManager.Format("Rules_PublisherRenamed", standing.NewPublisher!.Name),
+        RuleState.PublisherRenameUnconfirmed => LocalizationManager.Format("Rules_PublisherUnconfirmed", standing.NewPublisher!.Name),
+        RuleState.OtherPublisher => LocalizationManager.Text("Rules_OtherPublisher"),
         _ => throw new ArgumentOutOfRangeException(nameof(standing), standing.State, null)
     };
 

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using OpenNetLimit.Core.IPC;
 using OpenNetLimit.Core.Models;
+using OpenNetLimit.Engine.Monitoring;
 using OpenNetLimit.Engine.Rules;
 using OpenNetLimit.Service.API;
 using OpenNetLimit.Service.Security;
@@ -19,6 +20,7 @@ public sealed class ControlPlaneState
     public string? HistoryProblem { get; set; }
 
     public QuotaTracker? QuotaTracker { get; set; }
+    internal AuthenticodeSignerCache? Signers { get; set; }
 
     /// <summary>
     /// Why changes to rules, alerts and the whole-PC limit are refused, or null when the service

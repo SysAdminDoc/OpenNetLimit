@@ -11,6 +11,7 @@ using OpenNetLimit.Service.API;
 using OpenNetLimit.Service.Control;
 using OpenNetLimit.Service.IPC;
 using OpenNetLimit.Service.Plugins;
+using OpenNetLimit.Service.Storage;
 using OpenNetLimit.UI.Services;
 using OpenNetLimit.UI.ViewModels;
 using Xunit;
@@ -195,11 +196,107 @@ public sealed class RuleStandingTests
 
         Assert.Equal(decides.Id, answer.DecidingRule);
         Assert.Equal(
-            new[] { RuleState.Applies, RuleState.Waiting, RuleState.OtherProgram, RuleState.OtherPublisher,
+            new[] { RuleState.Applies, RuleState.Waiting, RuleState.OtherProgram, RuleState.PublisherRenameUnconfirmed,
              RuleState.Applies, RuleState.Overridden, RuleState.OtherProgram },
             answer.Rules.Select(s => s.State));
         Assert.Equal(decides.Id, answer.Rules[5].OverriddenBy);
         Assert.Equal(WednesdayEvening.AddHours(2), answer.Rules[1].StartsAt);
+    }
+
+    [Theory]
+    [InlineData("Microsoft Corporation", RuleState.PublisherRenamed)]
+    [InlineData("Another company", RuleState.OtherPublisher)]
+    [InlineData(null, RuleState.PublisherRenameUnconfirmed)]
+    public void ANewSignerName_NeverMatchesAndOnlyTheSameOrganizationConfirmsTheChange(string? organization, RuleState expected)
+    {
+        const string path = @"C:\Defender\MsMpEng.exe";
+        var signer = new VerifiedSigner("Microsoft Windows", "Microsoft Corporation");
+        var rule = Limit(null, path);
+        rule.PublisherFilter = "Microsoft Windows Publisher";
+        rule.PublisherOrganization = organization;
+        var engine = new RuleEngine();
+        engine.AddRule(rule);
+        var backup = SetupBackup.Parse($$"""{"version":1,"rules":{{engine.ExportRules()}}}""");
+        var restored = new RuleEngine { PublisherResolver = _ => signer.Name };
+        restored.ImportRules(backup.Rules!.ToJsonString());
+        var rules = restored.GetAllRules();
+        Assert.Equal(organization, Assert.Single(rules).PublisherOrganization);
+
+        var answer = RuleStandings.Explain(rules, At(WednesdayEvening), "MsMpEng", path, signerResolver: _ => signer);
+        var standing = Assert.Single(answer.Rules);
+        Assert.Equal(expected, standing.State);
+        Assert.Equal(expected == RuleState.OtherPublisher ? null : signer, standing.NewPublisher);
+        Assert.Null(answer.DecidingRule);
+        Assert.Null(restored.FindMatchingRule("MsMpEng", path));
+        var text = RuleExplanationText.OfReply(JsonSerializer.Serialize(new[] { answer }, RestApiRouter.JsonOptions));
+        if (expected == RuleState.OtherPublisher)
+            Assert.DoesNotContain("Now signed as", text);
+        else
+            Assert.Contains("Now signed as Microsoft Windows", text);
+    }
+
+    [Fact]
+    public void ARuleThatsOff_SaysSoOverItsNewPublisher_AndAnotherPublisherDropsTheOldOrganization()
+    {
+        var signer = new VerifiedSigner("Microsoft Windows", "Microsoft Corporation");
+        var on = Limit(null, @"C:\Defender\MsMpEng.exe");
+        on.PublisherFilter = "Microsoft Windows Publisher";
+        on.PublisherOrganization = "Microsoft Corporation";
+        var off = on.Clone();
+        off.Id = Guid.NewGuid();
+        off.Enabled = false;
+
+        var standings = RuleStandings.Of([on, off], At(WednesdayEvening), _ => signer);
+        Assert.Equal([RuleState.PublisherRenamed, RuleState.Off], standings.Select(s => s.State));
+        Assert.Null(standings[1].NewPublisher);
+
+        // The file isn't there, so nothing verifies the organization of the publisher typed in.
+        using var monitor = new TrafficMonitor();
+        var edited = on.Clone();
+        edited.ProcessPath = Path.Combine(Path.GetTempPath(), $"onl-gone-{Guid.NewGuid():N}.exe");
+        edited.PublisherFilter = "Someone else";
+        ProgramRules.RememberPublisher(edited, on, monitor, new AuthenticodeSignerCache(_ => "Someone else"));
+        Assert.Null(edited.PublisherOrganization);
+        var kept = on.Clone();
+        ProgramRules.RememberPublisher(kept, on, monitor, new AuthenticodeSignerCache(_ => null));
+        Assert.Equal("Microsoft Corporation", kept.PublisherOrganization);
+    }
+
+    [Fact]
+    public async Task UpdatingThePublisher_SavesTheNewNameAndOrganizationOnlyWhenAsked()
+    {
+        var rule = Limit();
+        rule.PublisherFilter = "Old name";
+        var signer = new VerifiedSigner("New name", "Example, Inc.");
+        var options = RestApiRouter.JsonOptions;
+        var reply = JsonSerializer.Serialize(new[] { rule }, options);
+        BandwidthRule? saved = null;
+        var vm = new RulesViewModel(command =>
+        {
+            if (command.StartsWith("UPDATE_RULE ", StringComparison.Ordinal))
+            {
+                saved = JsonSerializer.Deserialize<BandwidthRule>(command["UPDATE_RULE ".Length..], options);
+                reply = JsonSerializer.Serialize(new[] { saved }, options);
+                return Task.FromResult<string?>("""{"ok":true}""");
+            }
+            return Task.FromResult<string?>(command == "RULES" ? reply : "[]");
+        }) { CanEdit = true };
+        await vm.RefreshAsync();
+        Assert.False(Assert.Single(vm.Rules).CanUpdatePublisher);
+        reply = JsonSerializer.Serialize(new[] { new { rule.Id, rule.ProcessName, rule.PublisherFilter, currentSigner = signer } }, options);
+        await vm.PollPublishersAsync();
+        var row = Assert.Single(vm.Rules);
+        Assert.Equal(LocalizationManager.Format("Rules_PublisherUnconfirmed", signer.Name), row.StateDisplay);
+        Assert.True(row.CanUpdatePublisher);
+        Assert.Null(saved);
+        vm.SelectedRule = row;
+        await vm.UpdatePublisherAsync();
+
+        Assert.NotNull(saved);
+        Assert.Equal(rule.Id, saved.Id);
+        Assert.Equal(signer.Name, saved.PublisherFilter);
+        Assert.Equal(signer.Organization, saved.PublisherOrganization);
+        Assert.False(Assert.Single(vm.Rules).CanUpdatePublisher);
     }
 
     /// <summary>

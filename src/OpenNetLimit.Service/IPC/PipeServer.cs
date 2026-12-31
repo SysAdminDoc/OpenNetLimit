@@ -693,7 +693,7 @@ public class PipeServer
         return action switch
         {
             "SNAPSHOT" => Task.FromResult(JsonSerializer.Serialize(_trafficMonitor.TakeSnapshot(), JsonOptions)),
-            "RULES" => Task.FromResult(JsonSerializer.Serialize(RuleList.Of(_ruleEngine, JsonOptions), JsonOptions)),
+            "RULES" => Task.FromResult(JsonSerializer.Serialize(RuleList.Of(_ruleEngine, JsonOptions, _trafficMonitor, _controlPlane), JsonOptions)),
             "EXPLAIN_RULES" => Task.FromResult(ExplainRules(payload)),
             "PROCESSES" => Task.FromResult(JsonSerializer.Serialize(_trafficMonitor.GetAllProcesses(), JsonOptions)),
             "STATUS" => Task.FromResult(GetStatusResponse()),
@@ -1160,6 +1160,7 @@ public class PipeServer
             var rule = JsonSerializer.Deserialize<BandwidthRule>(payload, JsonOptions);
             if (rule is null) return ErrorResponse("invalid rule");
 
+            ProgramRules.RememberPublisher(rule, null, _trafficMonitor, _controlPlane.Signers);
             _ruleEngine.AddRule(rule);
             return JsonSerializer.Serialize(new { ok = true, id = rule.Id }, JsonOptions);
         }
@@ -1199,7 +1200,11 @@ public class PipeServer
             if (rule is null) return ErrorResponse("invalid rule");
 
             // A rule deleted since the client read it stays deleted. Adding one back is ADD_RULE's
-            // job, and IMPORT_RULES still puts back the rules a file holds.
+            // job, and IMPORT_RULES still puts back the rules a file holds. Checked before any
+            // signature is.
+            if (_ruleEngine.GetRule(rule.Id) is not { } previous)
+                return ErrorResponse(IpcProtocol.RuleNotFound);
+            ProgramRules.RememberPublisher(rule, previous, _trafficMonitor, _controlPlane.Signers);
             if (!_ruleEngine.TryUpdateRule(rule))
                 return ErrorResponse(IpcProtocol.RuleNotFound);
             return JsonSerializer.Serialize(new { ok = true, id = rule.Id }, JsonOptions);

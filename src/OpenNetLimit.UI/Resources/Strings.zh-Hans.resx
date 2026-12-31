@@ -552,6 +552,10 @@
   <data name="Rules_NotMetered" xml:space="preserve"><value>非按流量计费</value></data>
   <data name="Rules_NeedsServiceName" xml:space="preserve"><value>需填写服务名</value></data>
   <data name="Rules_OverriddenBy" xml:space="preserve"><value>已被 {0} 取代</value></data>
+  <data name="Rules_PublisherRenamed" xml:space="preserve"><value>现以 {0} 的名义签名</value></data>
+  <data name="Rules_PublisherUnconfirmed" xml:space="preserve"><value>现以 {0} 的名义签名（更名尚未确认）</value></data>
+  <data name="Rules_OtherPublisher" xml:space="preserve"><value>其他发布者</value></data>
+  <data name="Rules_UpdatePublisher" xml:space="preserve"><value>更新发布者</value></data>
   <data name="Rules_SelectRowHint" xml:space="preserve"><value>请先选择一条规则。</value></data>
   <data name="Alerts_SelectRowHint" xml:space="preserve"><value>请先选择一条告警。</value></data>
   <data name="ConnLog_CopyHint" xml:space="preserve"><value>复制已选行；未选择时复制所有可见行</value></data>

@@ -96,7 +96,7 @@ public sealed class RestApiRouter
             "/api/v1/processes" when method == "GET" =>
                 RestApiResponse.Json(200, _trafficMonitor.GetAllProcesses(), JsonOptions),
             "/api/v1/rules" when method == "GET" =>
-                RestApiResponse.Json(200, RuleList.Of(_ruleEngine, JsonOptions), JsonOptions),
+                RestApiResponse.Json(200, RuleList.Of(_ruleEngine, JsonOptions, _trafficMonitor, _controlPlane), JsonOptions),
             "/api/v1/rules" when method == "POST" =>
                 AddRule(request.Body),
             "/api/v1/rules/explain" when method == "GET" =>
@@ -267,6 +267,7 @@ public sealed class RestApiRouter
             if (rule is null)
                 return RestApiResponse.Error(400, "invalid rule", JsonOptions);
 
+            ProgramRules.RememberPublisher(rule, null, _trafficMonitor, _controlPlane.Signers);
             _ruleEngine.AddRule(rule);
             return RestApiResponse.Json(201, new { ok = true, id = rule.Id }, JsonOptions);
         }
@@ -581,7 +582,11 @@ public sealed class RestApiRouter
                 return RestApiResponse.Error(400, "invalid rule", JsonOptions);
 
             rule.Id = id;
-            // A rule deleted since the caller read it stays deleted, as over the pipe.
+            // A rule deleted since the caller read it stays deleted, as over the pipe. Checked before
+            // any signature is.
+            if (_ruleEngine.GetRule(id) is not { } previous)
+                return RestApiResponse.Error(404, IpcProtocol.RuleNotFound, JsonOptions);
+            ProgramRules.RememberPublisher(rule, previous, _trafficMonitor, _controlPlane.Signers);
             if (!_ruleEngine.TryUpdateRule(rule))
                 return RestApiResponse.Error(404, IpcProtocol.RuleNotFound, JsonOptions);
             return RestApiResponse.Json(200, new { ok = true, id }, JsonOptions);
@@ -702,7 +707,7 @@ public sealed class RestApiRouter
         var rule = _ruleEngine.GetRule(id);
         return rule is null
             ? RestApiResponse.Error(404, IpcProtocol.RuleNotFound, JsonOptions)
-            : RestApiResponse.Json(200, RuleList.Of(_ruleEngine, rule, JsonOptions), JsonOptions);
+            : RestApiResponse.Json(200, RuleList.Of(_ruleEngine, rule, JsonOptions, _trafficMonitor.GetAllProcesses, _controlPlane), JsonOptions);
     }
 
     private RestApiResponse GetHourlyStats(IReadOnlyDictionary<string, string> query)

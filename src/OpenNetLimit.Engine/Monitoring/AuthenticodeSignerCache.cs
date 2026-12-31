@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography.X509Certificates;
+using OpenNetLimit.Core.Models;
 using OpenNetLimit.Core.Security;
 
 namespace OpenNetLimit.Engine.Monitoring;
@@ -19,7 +20,7 @@ public sealed class AuthenticodeSignerCache
     private const int MaxConcurrentVerifications = 32;
     private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(5);
 
-    private readonly Func<string, string?> _verifyFile;
+    private readonly Func<string, VerifiedSigner?> _verifyFile;
     private readonly Func<DateTime> _utcNow;
     private readonly ConcurrentDictionary<string, CacheEntry> _cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, byte> _inFlight = new(StringComparer.OrdinalIgnoreCase);
@@ -32,16 +33,17 @@ public sealed class AuthenticodeSignerCache
     /// </summary>
     public event Action<string, string?>? PublisherVerified;
 
-    private readonly record struct CacheEntry(string? Publisher, long Length, long LastWriteUtcTicks, DateTime CheckedAtUtc, long Generation);
+    private readonly record struct CacheEntry(VerifiedSigner? Signer, long Length, long LastWriteUtcTicks, DateTime CheckedAtUtc, long Generation);
 
     public AuthenticodeSignerCache()
-        : this(VerifyWindowsAuthenticodePublisher, () => DateTime.UtcNow)
     {
+        _verifyFile = VerifyWindowsAuthenticodePublisher;
+        _utcNow = () => DateTime.UtcNow;
     }
 
     internal AuthenticodeSignerCache(Func<string, string?> verifyFile, Func<DateTime>? utcNow = null)
     {
-        _verifyFile = verifyFile;
+        _verifyFile = path => verifyFile(path) is { } name ? new VerifiedSigner(name, null) : null;
         _utcNow = utcNow ?? (() => DateTime.UtcNow);
     }
 
@@ -50,7 +52,9 @@ public sealed class AuthenticodeSignerCache
     /// expiry, schedules a deduplicated background verification and returns the cached publisher
     /// (or <c>null</c> until verified, failing closed for publisher-constrained rules).
     /// </summary>
-    public string? GetCachedPublisher(string? processPath)
+    public string? GetCachedPublisher(string? processPath) => GetCachedSigner(processPath)?.Name;
+
+    public VerifiedSigner? GetCachedSigner(string? processPath)
     {
         if (!TryNormalizeLocalPath(processPath, out var path))
             return null;
@@ -60,7 +64,7 @@ public sealed class AuthenticodeSignerCache
         {
             if (now - entry.CheckedAtUtc >= CacheTtl)
                 ScheduleBackgroundVerify(path);
-            return entry.Publisher;
+            return entry.Signer;
         }
 
         ScheduleBackgroundVerify(path);
@@ -79,7 +83,9 @@ public sealed class AuthenticodeSignerCache
     /// the verified Authenticode publisher name, or <c>null</c> if unsigned, untrusted, unreadable,
     /// or on a non-local/network path. Intended for background workers and tests, not packet threads.
     /// </summary>
-    public string? GetVerifiedPublisher(string? processPath)
+    public string? GetVerifiedPublisher(string? processPath) => GetVerifiedSigner(processPath)?.Name;
+
+    public VerifiedSigner? GetVerifiedSigner(string? processPath)
     {
         if (!TryNormalizeLocalPath(processPath, out var path))
             return null;
@@ -99,10 +105,10 @@ public sealed class AuthenticodeSignerCache
             && cached.LastWriteUtcTicks == lastWriteTicks
             && now - cached.CheckedAtUtc < CacheTtl)
         {
-            return cached.Publisher;
+            return cached.Signer;
         }
 
-        string? publisher;
+        VerifiedSigner? publisher;
         try
         {
             publisher = _verifyFile(safePath);
@@ -160,11 +166,11 @@ public sealed class AuthenticodeSignerCache
         if (stored.Generation == entry.Generation)
         {
             bool changed = !hadPrevious
-                ? entry.Publisher is not null
-                : !string.Equals(previous.Publisher, entry.Publisher, StringComparison.OrdinalIgnoreCase);
+                ? entry.Signer is not null
+                : !string.Equals(previous.Signer?.Name, entry.Signer?.Name, StringComparison.OrdinalIgnoreCase);
             if (changed)
             {
-                try { PublisherVerified?.Invoke(path, entry.Publisher); }
+                try { PublisherVerified?.Invoke(path, entry.Signer?.Name); }
                 catch { /* Subscribers must not break signer verification. */ }
             }
         }
@@ -217,7 +223,7 @@ public sealed class AuthenticodeSignerCache
         }
     }
 
-    internal static string? VerifyWindowsAuthenticodePublisher(string filePath)
+    internal static VerifiedSigner? VerifyWindowsAuthenticodePublisher(string filePath)
     {
         if (!OperatingSystem.IsWindows())
             return null;
@@ -232,10 +238,29 @@ public sealed class AuthenticodeSignerCache
 #pragma warning restore SYSLIB0057
             using var cert2 = new X509Certificate2(cert);
             var publisher = cert2.GetNameInfo(X509NameType.SimpleName, forIssuer: false);
-            return string.IsNullOrWhiteSpace(publisher) ? null : publisher.Trim();
+            if (string.IsNullOrWhiteSpace(publisher))
+                return null;
+            return new VerifiedSigner(publisher.Trim(), OrganizationOf(cert2.SubjectName));
         }
         catch
         {
+            return null;
+        }
+    }
+
+    private static string? OrganizationOf(X500DistinguishedName subject)
+    {
+        try
+        {
+            // Read O from the encoded subject. An organization can itself contain commas.
+            var organization = subject.EnumerateRelativeDistinguishedNames()
+                .FirstOrDefault(rdn => !rdn.HasMultipleElements && rdn.GetSingleElementType().Value == "2.5.4.10")
+                ?.GetSingleElementValue()?.Trim();
+            return string.IsNullOrEmpty(organization) ? null : organization;
+        }
+        catch (System.Security.Cryptography.CryptographicException)
+        {
+            // An unreadable organization doesn't invalidate the verified publisher name.
             return null;
         }
     }

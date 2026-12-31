@@ -182,6 +182,7 @@ public class EngineWorker : BackgroundService
         _alertTracker = alertTracker;
         _pluginManager = pluginManager;
         _controlPlane = controlPlane;
+        _controlPlane.Signers = signerCache;
         _logger = logger;
         _isAdmin = isAdmin;
         _autoPauseWatcher = autoPauseWatcher ?? new AutoPauseWatcher();
@@ -799,6 +800,10 @@ public class EngineWorker : BackgroundService
             if (_controlPlane.ChangesRefused is { } refused)
                 throw new InvalidOperationException(refused);
             var rule = AskRules.RuleFor(prompt, answer);
+            // The saved path may be a wildcard. The prompt still has the file it came from.
+            if (!string.IsNullOrWhiteSpace(rule.PublisherFilter) && _signerCache?.GetVerifiedSigner(prompt.ProcessPath) is { } signer
+                && rule.MatchesPublisher(signer.Name))
+                rule.PublisherOrganization = signer.Organization;
             _ruleEngine.AddRule(rule);
             foreach (var ranOut in _ruleEngine.GetAllRules().Where(older => AskRules.Replaces(rule, older)).ToList())
                 _ruleEngine.RemoveRule(ranOut.Id);

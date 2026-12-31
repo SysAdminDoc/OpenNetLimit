@@ -64,6 +64,8 @@ public partial class MainWindow : Window
         if (!MarketingCapture.IsEnabled)
             InitializeTrayIcon();
         StateChanged += OnStateChanged;
+        // The Rules tab's publisher check is for someone looking at it, not a window in the tray.
+        IsVisibleChanged += (_, _) => _viewModel.IsRulesTabActive = IsVisible && RulesTab.IsSelected;
         Closing += OnClosing;
         Closed += OnClosed;
     }
@@ -959,6 +961,7 @@ public partial class MainWindow : Window
         if (e.Source is not System.Windows.Controls.TabControl)
             return;
         _viewModel.IsConnectionLogActive = ConnectionLogTab.IsSelected;
+        _viewModel.IsRulesTabActive = IsVisible && RulesTab.IsSelected;
         ReloadOpenTab();
     }
 
@@ -1087,6 +1090,8 @@ public partial class MainWindow : Window
             Owner = this
         }.ShowDialog();
     }
+
+    private async void OnUpdatePublisher(object sender, RoutedEventArgs e) => await Rules.UpdatePublisherAsync();
 
     private async void OnToggleRule(object sender, RoutedEventArgs e)
     {

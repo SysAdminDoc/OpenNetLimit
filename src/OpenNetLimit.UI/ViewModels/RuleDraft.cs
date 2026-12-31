@@ -326,6 +326,8 @@ public sealed class RuleDraft
         rule.CountryFilter = countryCodes;
 
         var publisherText = PublisherFilter.Trim();
+        if (publisherText.Length == 0 || !rule.MatchesPublisher(publisherText))
+            rule.PublisherOrganization = null;
         rule.PublisherFilter = publisherText.Length == 0 ? null : publisherText;
 
         if (Action == RuleAction.Limit)

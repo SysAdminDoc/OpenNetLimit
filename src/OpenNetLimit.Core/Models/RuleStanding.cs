@@ -34,8 +34,13 @@ public enum RuleState
     /// Its data cap is used up, so what it's on gets the cap's slowdown at most, whatever its place
     /// among the rules. A rule with lower speeds can still hold it further down.
     /// </summary>
-    DataCapSlows
+    DataCapSlows,
+    PublisherRenamed,
+    PublisherRenameUnconfirmed
 }
+
+/// <summary>The name and organization from one verified leaf certificate.</summary>
+public sealed record VerifiedSigner(string Name, string? Organization);
 
 /// <summary>What rules apply by at one moment.</summary>
 /// <param name="UsedUpCaps">The ids of the rules whose data cap is used up.</param>
@@ -46,9 +51,17 @@ public sealed record RuleMoment(DateTime UtcNow, NetworkState? Network, string? 
 /// <param name="OverriddenBy">The id of the rule that decides instead.</param>
 public sealed record RuleStanding(
     BandwidthRule Rule,
-    [property: JsonConverter(typeof(JsonStringEnumConverter<RuleState>))] RuleState State,
+    [property: JsonPropertyName("state"), JsonConverter(typeof(JsonStringEnumConverter<RuleState>))] RuleState BaseState,
     DateTime? StartsAt = null,
-    Guid? OverriddenBy = null);
+    Guid? OverriddenBy = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VerifiedSigner? NewPublisher = null)
+{
+    // Older clients still read OtherPublisher and ignore the extra detail.
+    [JsonIgnore]
+    public RuleState State => NewPublisher is null ? BaseState
+        : string.IsNullOrWhiteSpace(Rule.PublisherOrganization) ? RuleState.PublisherRenameUnconfirmed
+        : RuleState.PublisherRenamed;
+}
 
 /// <summary>Which rule decides what happens to a program, and why each other one doesn't.</summary>
 /// <param name="IsProtected">Windows needs the process, so no rule touches it whatever the list says.</param>
@@ -73,25 +86,51 @@ public sealed record RuleExplanation(
 public static class RuleStandings
 {
     /// <summary>
-    /// Every rule's standing by what it says alone, with no program running to look at. Overridden
-    /// means one other rule takes in everything this one could cover.
+    /// The Rules list, including any current signer the service found for a rule. Overridden means
+    /// one other rule takes in everything this one could cover. A rule that's off, has expired or
+    /// needs a service's name says that before what its program is signed as, since the Turn on
+    /// button goes by Off.
     /// </summary>
-    public static IReadOnlyList<RuleStanding> Of(IReadOnlyList<BandwidthRule> rules, RuleMoment now) =>
-        Judge(rules, now, _ => null,
+    public static IReadOnlyList<RuleStanding> Of(IReadOnlyList<BandwidthRule> rules, RuleMoment now,
+        Func<BandwidthRule, VerifiedSigner?>? currentSigner = null) =>
+        Judge(rules, now, rule => currentSigner is not null
+            && rule.StateAt(now.UtcNow, now.Network, now.ActiveProfile) is not (RuleState.Off or RuleState.Expired)
+            && !rule.TargetsServiceHost()
+            && currentSigner(rule) is { } signer && !rule.MatchesPublisher(signer.Name)
+                ? PublisherMiss(rule, signer) : null,
             (rule, other) => rule.CoversProgramsOf(other), (rule, other) => rule.CouldShareAProgramWith(other));
 
     /// <summary>Every rule's standing for one program, and the rule that decides.</summary>
     /// <param name="head">The process whose rule it follows because that one started it, null when none.</param>
     public static RuleExplanation Explain(IReadOnlyList<BandwidthRule> rules, RuleMoment now, string processName,
         string? processPath, IReadOnlyList<string>? services = null, bool isProtected = false,
-        Func<string, string?>? publisherResolver = null, FamilyHead? head = null)
+        Func<string, string?>? publisherResolver = null, FamilyHead? head = null,
+        Func<string, VerifiedSigner?>? signerResolver = null)
     {
-        var standings = Judge(rules, now,
-            rule => rule.Covers(processName, processPath, services, head, publisherResolver) ? null
-                : rule.MatchesProcessIgnoringPublisher(processName, processPath, services)
-                    || (head is not null && rule.IncludeChildren && rule.MatchesProcessIgnoringPublisher(head.Name, head.Path))
-                    ? RuleState.OtherPublisher
-                : RuleState.OtherProgram,
+        RuleStanding? Miss(BandwidthRule rule)
+        {
+            // Keep the certificates Covers checked, on the program and its parent. When one of them
+            // is the same organization's new name, that's the one to tell about.
+            var signers = new List<VerifiedSigner>(2);
+            string? Publisher(string path)
+            {
+                var current = signerResolver is not null ? signerResolver(path)
+                    : publisherResolver?.Invoke(path) is { } name ? new VerifiedSigner(name, null) : null;
+                if (current is not null)
+                    signers.Add(current);
+                return current?.Name;
+            }
+
+            if (rule.Covers(processName, processPath, services, head, Publisher))
+                return null;
+            if (!rule.MatchesProcessIgnoringPublisher(processName, processPath, services)
+                && !(head is not null && rule.IncludeChildren && rule.MatchesProcessIgnoringPublisher(head.Name, head.Path)))
+                return new RuleStanding(rule, RuleState.OtherProgram);
+            var misses = signers.Select(signer => PublisherMiss(rule, signer)).ToList();
+            return misses.Find(miss => miss.NewPublisher is not null) ?? misses.FirstOrDefault() ?? PublisherMiss(rule, null);
+        }
+
+        var standings = Judge(rules, now, Miss,
             // Every rule left is on this program.
             (_, _) => true, (_, _) => true);
         var deciding = standings.Find(s => s.State == RuleState.Applies && !s.Rule.HasConnectionFilters)?.Rule;
@@ -99,6 +138,14 @@ public static class RuleStandings
         if (cap is not null && (deciding is null || InForce.HoldsLower(cap, deciding)))
             deciding = cap;
         return new RuleExplanation(processName, processPath, services, isProtected, deciding?.Id, standings, StartedBy: head?.Name);
+    }
+
+    private static RuleStanding PublisherMiss(BandwidthRule rule, VerifiedSigner? signer)
+    {
+        bool rename = !string.IsNullOrWhiteSpace(signer?.Name)
+            && (string.IsNullOrWhiteSpace(rule.PublisherOrganization)
+                || rule.PublisherOrganization.Trim().Equals(signer.Organization?.Trim(), StringComparison.OrdinalIgnoreCase));
+        return new RuleStanding(rule, RuleState.OtherPublisher, NewPublisher: rename ? signer : null);
     }
 
     /// <summary>
@@ -117,24 +164,29 @@ public static class RuleStandings
     /// <param name="coversPrograms">Whether the first rule reaches every program the second one does.</param>
     /// <param name="sharesPrograms">Whether some program could be under both rules.</param>
     private static List<RuleStanding> Judge(IReadOnlyList<BandwidthRule> rules, RuleMoment now,
-        Func<BandwidthRule, RuleState?> missesProgram, Func<BandwidthRule, BandwidthRule, bool> coversPrograms,
+        Func<BandwidthRule, RuleStanding?> missesProgram, Func<BandwidthRule, BandwidthRule, bool> coversPrograms,
         Func<BandwidthRule, BandwidthRule, bool> sharesPrograms)
     {
-        var states = new List<RuleState>(rules.Count);
+        var standings = new List<RuleStanding>(rules.Count);
         foreach (var rule in rules)
         {
-            var state = missesProgram(rule) ?? rule.StateAt(now.UtcNow, now.Network, now.ActiveProfile);
-            states.Add(state == RuleState.Applies && rule.TargetsServiceHost() ? RuleState.NeedsServiceName : state);
+            if (missesProgram(rule) is { } miss)
+            {
+                standings.Add(miss);
+                continue;
+            }
+            var state = rule.StateAt(now.UtcNow, now.Network, now.ActiveProfile);
+            if (state == RuleState.Applies && rule.TargetsServiceHost())
+                state = RuleState.NeedsServiceName;
+            standings.Add(new RuleStanding(rule, state, state == RuleState.Waiting ? rule.NextStart(now.UtcNow) : null));
         }
 
-        var inForce = new InForce([.. rules.Where((_, i) => states[i] == RuleState.Applies)], now.UsedUpCaps,
+        var inForce = new InForce([.. standings.Where(s => s.State == RuleState.Applies).Select(s => s.Rule)], now.UsedUpCaps,
             coversPrograms, sharesPrograms);
-        var standings = new List<RuleStanding>(rules.Count);
-        foreach (var (rule, state) in rules.Zip(states))
+        for (int i = 0; i < standings.Count; i++)
         {
-            standings.Add(state == RuleState.Applies
-                ? inForce.StandingOf(rule)
-                : new RuleStanding(rule, state, state == RuleState.Waiting ? rule.NextStart(now.UtcNow) : null));
+            if (standings[i].State == RuleState.Applies)
+                standings[i] = inForce.StandingOf(standings[i].Rule);
         }
         return standings;
     }

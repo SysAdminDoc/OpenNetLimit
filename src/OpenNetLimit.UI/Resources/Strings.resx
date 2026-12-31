@@ -551,6 +551,10 @@
   <data name="Rules_NotMetered" xml:space="preserve"><value>Not metered</value></data>
   <data name="Rules_NeedsServiceName" xml:space="preserve"><value>Needs a service name</value></data>
   <data name="Rules_OverriddenBy" xml:space="preserve"><value>Overridden by {0}</value></data>
+  <data name="Rules_PublisherRenamed" xml:space="preserve"><value>Now signed as {0}</value></data>
+  <data name="Rules_PublisherUnconfirmed" xml:space="preserve"><value>Now signed as {0} (name change unconfirmed)</value></data>
+  <data name="Rules_OtherPublisher" xml:space="preserve"><value>Other publisher</value></data>
+  <data name="Rules_UpdatePublisher" xml:space="preserve"><value>Update publisher</value></data>
   <data name="Rules_SelectRowHint" xml:space="preserve"><value>Select a rule first.</value></data>
   <data name="Alerts_SelectRowHint" xml:space="preserve"><value>Select an alert first.</value></data>
   <data name="ConnLog_CopyHint" xml:space="preserve"><value>Copies the selected rows, or every row showing when none are selected</value></data>

@@ -551,6 +551,10 @@
   <data name="Rules_NotMetered" xml:space="preserve"><value>No es de uso medido</value></data>
   <data name="Rules_NeedsServiceName" xml:space="preserve"><value>Falta el nombre del servicio</value></data>
   <data name="Rules_OverriddenBy" xml:space="preserve"><value>Anulada por {0}</value></data>
+  <data name="Rules_PublisherRenamed" xml:space="preserve"><value>Ahora firma como {0}</value></data>
+  <data name="Rules_PublisherUnconfirmed" xml:space="preserve"><value>Ahora firma como {0} (cambio de nombre sin confirmar)</value></data>
+  <data name="Rules_OtherPublisher" xml:space="preserve"><value>Otro editor</value></data>
+  <data name="Rules_UpdatePublisher" xml:space="preserve"><value>Actualizar editor</value></data>
   <data name="Rules_SelectRowHint" xml:space="preserve"><value>Selecciona primero una regla.</value></data>
   <data name="Alerts_SelectRowHint" xml:space="preserve"><value>Selecciona primero una alerta.</value></data>
   <data name="ConnLog_CopyHint" xml:space="preserve"><value>Copia las filas seleccionadas, o todas las visibles si no hay ninguna</value></data>

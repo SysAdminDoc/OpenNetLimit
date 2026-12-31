@@ -82,6 +82,8 @@ internal static class RuleExplanationText
         RuleState.Overridden => standing.OverriddenBy is { } winner && names.TryGetValue(winner, out var name)
             ? $"Overridden by {name}"
             : "Overridden",
+        RuleState.PublisherRenamed => $"Now signed as {standing.NewPublisher!.Name}",
+        RuleState.PublisherRenameUnconfirmed => $"Now signed as {standing.NewPublisher!.Name} (name change unconfirmed)",
         RuleState.OtherPublisher => $"Not signed by {standing.Rule.PublisherFilter}, or not checked yet",
         RuleState.OtherProgram => $"For another copy, {standing.Rule.ProcessPath}",
         _ => standing.State.ToString()

@@ -1349,6 +1349,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     public HistoryViewModel HistoryViewModel { get; }
     public ConnectionLogViewModel ConnectionLogViewModel { get; }
     public bool IsConnectionLogActive { get; set; }
+    public bool IsRulesTabActive { get; set; }
 
     // Forwarded AskMode properties/events so existing XAML bindings and code-behind stay unchanged.
     public bool AskModeEnabled => AskMode.AskModeEnabled;
@@ -1711,7 +1712,11 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
             OnPcLimitChanged(_pcLimitCard.ReportReply(await _client.SendCommandAsync("PC_LIMIT")));
             UpdateTrayTooltip();
             if (poll % QuotaPollEvery == 1)
+            {
                 await PollQuotasAsync();
+                if (IsRulesTabActive)
+                    await RulesViewModel.PollPublishersAsync();
+            }
             if (poll % QuotaPollEvery == 1
                 || (diagnostics is not null && (!string.Equals(diagnostics.ActiveProfile, ActiveProfile, StringComparison.OrdinalIgnoreCase)
                     || diagnostics.ProfileChoice != _profilesSnapshot.Choice)))
