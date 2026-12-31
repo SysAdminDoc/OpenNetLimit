@@ -317,7 +317,7 @@ public class TrafficMonitorTests
     }
 
     [Fact]
-    public void ALatePacketNamedBeforeTheIdWentToAnotherProcess_GoesWithTheOldOne()
+    public void ALatePacketOnASocketWhoseProgramClosedSinceTheRead_IsntItsAnymore_AndTheIdsNewProgramGetsItsOwn()
     {
         var flows = new FlowTracker(() => _now, () => 0);
         var local = Flow(1).LocalAddress;
@@ -326,6 +326,7 @@ public class TrafficMonitorTests
         var sockets = new List<OpenSocket> { new(TransportProtocol.Tcp, local, 1, 200) };
         var owners = new SocketOwners(flows, () => sockets.ToList(), processId => new ProcessIdentity(names[processId], null),
             processId => started[processId], utcNow: () => _now);
+        var readAt = _now;
         owners.Refresh();
         using var monitor = Held(flows: flows);
 
@@ -336,11 +337,12 @@ public class TrafficMonitorTests
         _startedAt[200] = _now;
         _running[200] = new FakeProcess();
         _now += TimeSpan.FromSeconds(1);
-        // A late packet on svchost's connection, before the socket tables are read again. It's
-        // the first the monitor hears of the ID, after chrome started.
-        Assert.True(owners.TryAdopt(Flow(1), isOutbound: true));
-        var late = flows.LookupConnection(Flow(1))!;
-        monitor.RecordBytes(200, late.ProcessName, 100, isUpload: false, late.ProcessPath, late.IdentifiedAt);
+        // A packet on svchost's old port, before the socket tables are read again. The port can be
+        // another program's by now, so the read's dead owner doesn't claim it.
+        Assert.False(owners.TryAdopt(Flow(1), isOutbound: true));
+        Assert.Null(flows.LookupConnection(Flow(1)));
+        // Bytes named svchost by that read still don't count for chrome, which started after it.
+        monitor.RecordBytes(200, "svchost", 100, isUpload: false, null, readAt);
         // Chrome opens a connection of its own, found by the next read.
         sockets[0] = new OpenSocket(TransportProtocol.Tcp, local, 2, 200);
         owners.Refresh();
