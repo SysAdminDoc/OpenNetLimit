@@ -238,6 +238,10 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             // only one side of the network waits for the next one to tell.
             if (!tcp.Seen && rule is not null && rule.TrafficScope != TrafficScope.All)
                 continue;
+            // A domain block on an address several sites share waits for the hello, as its packets do.
+            if (rule is { Action: RuleAction.Block, DnsDomainFilter: not null } && tcp.Hello is not null
+                && _dnsCache.IsShared(flow.RemoteAddress))
+                continue;
             if (Drops(protection, rule, _rateLimiter.IsBlocked(connection.ProcessId)))
                 Close(flow, tcp);
         }
@@ -1138,9 +1142,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
                     && !_dnsCache.IsShared(remoteAddr))
                 || hello.Read(segment, payloadData.Span, out asked))
                 tcp.Hello = null;
-            // An encrypted hello may name only its provider, so a lookup's names stay; without one
-            // it's still the best there is.
-            if (asked is not null && !(hello.Encrypted && _dnsCache.LookupDomains(remoteAddr) is not null))
+            if (asked is not null && !KeepsLookupNames(hello.Encrypted, asked, _dnsCache.LookupDomains(remoteAddr)))
                 tcp.HelloNames = [asked];
         }
         // HTTP/3 sends the same hello in its first QUIC packets, on the same terms.
@@ -1152,7 +1154,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
                     && !_dnsCache.IsShared(remoteAddr))
                 || initial.Read(payloadData.Span, out asked))
                 quic.Hello = null;
-            if (asked is not null && !(initial.Encrypted && _dnsCache.LookupDomains(remoteAddr) is not null))
+            if (asked is not null && !KeepsLookupNames(initial.Encrypted, asked, _dnsCache.LookupDomains(remoteAddr)))
                 quic.HelloNames = [asked];
         }
         var (matchingRule, protection, resolvedDomain) = AttributionOf(connection, remoteAddr, remotePort, protocolStr,
@@ -1407,6 +1409,24 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
 
     private static PacketLine UnownedLine(bool isOutbound, int flow) =>
         new(UnownedTrafficId, Guid.Empty, isOutbound, flow);
+
+    /// <summary>
+    /// Whether a hello's name gives way to what a lookup named. An encrypted hello may carry only its
+    /// provider's name, which no lookup for the site gave, so the lookup's names stay. Chrome, Edge and
+    /// Firefox put a dummy ECH extension in every ordinary hello, whose name is the real one and so one
+    /// the lookup gave: that name counts. With no lookup the hello's name is still the best there is.
+    /// </summary>
+    private static bool KeepsLookupNames(bool encrypted, string asked, IReadOnlyList<string>? looked)
+    {
+        if (!encrypted || looked is null)
+            return false;
+        foreach (var name in looked)
+        {
+            if (string.Equals(name, asked, StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+        return true;
+    }
 
     /// <summary>Whether a rule limits speed in this direction.</summary>
     private static bool CapsDirection(BandwidthRule rule, bool isOutbound) =>

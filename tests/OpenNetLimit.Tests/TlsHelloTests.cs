@@ -108,7 +108,7 @@ public sealed class TlsHelloTests
 
         // The handshake, then the hello in two pieces, then the same hello over QUIC, then a UDP
         // datagram that isn't QUIC, all to the same address.
-        List<bool> Sent(string helloSays, out IReadOnlyList<OpenConnection> open)
+        List<bool> Sent(string helloSays, bool? echFirst, out IReadOnlyList<OpenConnection> open)
         {
             var tcp = new FlowKey(TransportProtocol.Tcp, Pc, 50123, Server, 443);
             var flows = new FlowTracker();
@@ -130,7 +130,7 @@ public sealed class TlsHelloTests
             var synAck = WinDivertInterceptorTests.Ipv4Tcp(Server, 443, Pc, 50123, 0);
             synAck[33] = 0x12;
             var passed = new List<bool> { interceptor.ProcessNetworkPacket(syn, outbound), interceptor.ProcessNetworkPacket(synAck, inbound) };
-            var hello = Hello(helloSays);
+            var hello = Hello(helloSays, echFirst);
             foreach (var (from, to) in new[] { (0, 700), (700, hello.Length) })
             {
                 var packet = WinDivertInterceptorTests.Ipv4Tcp(Pc, 50123, Server, 443, to - from);
@@ -145,11 +145,42 @@ public sealed class TlsHelloTests
             return passed;
         }
 
-        // The rule waits for the hello, and the one for the site the CNAME led to goes by, over QUIC too.
-        Assert.Equal([true, true, true, true, true, false], Sent("github.com", out var open));
-        Assert.Contains(open, connection => connection.RemoteHost == "github.com");
-        // The one for the alias is stopped at the hello. A datagram with no hello goes by the lookup's names.
-        Assert.Equal([true, true, true, false, false, false], Sent("gist.github.com", out _));
+        // Browsers put a dummy ECH extension in an ordinary hello, and its name still tells the two apart.
+        foreach (bool? echFirst in new bool?[] { null, false })
+        {
+            // The rule waits for the hello, and the one for the site the CNAME led to goes by, over QUIC too.
+            Assert.Equal([true, true, true, true, true, false], Sent("github.com", echFirst, out var open));
+            Assert.Contains(open, connection => connection.RemoteHost == "github.com");
+            // The one for the alias is stopped at the hello. A datagram with no hello goes by the lookup's names.
+            Assert.Equal([true, true, true, false, false, false], Sent("gist.github.com", echFirst, out _));
+        }
+    }
+
+    [Fact]
+    public void TheSweepThatClosesBlockedConnections_WaitsForTheHelloOnASharedAddress()
+    {
+        DnsRecord[] lookup = [new("gist.github.com", Server, TimeSpan.FromMinutes(1), IsAlias: true),
+            new("github.com", Server, TimeSpan.FromMinutes(1))];
+        var flows = new FlowTracker();
+        flows.RegisterFlow(new FlowKey(TransportProtocol.Tcp, Pc, 50123, Server, 443), 4242, "browser", null);
+        var rules = new RuleEngine();
+        rules.AddRule(new BandwidthRule { ProcessName = "browser", Action = RuleAction.Block, DnsDomainFilter = "gist.github.com" });
+        using var monitor = new TrafficMonitor(TimeSpan.FromSeconds(1), null, sampleOnTimer: false);
+        using var interceptor = new WinDivertInterceptor(flows, new ProcessRateLimiter(), rules, monitor,
+            new DriverPreflightTests.FakeDriverService(), new FakeServiceHosts());
+        int resets = 0;
+        interceptor.SendReset = (_, addrs) => resets += addrs.Length;
+        interceptor.DnsCache.RecordResponse(lookup);
+        var syn = WinDivertInterceptorTests.Ipv4Tcp(Pc, 50123, Server, 443, 0);
+        syn[33] = 0x02;
+        var synAck = WinDivertInterceptorTests.Ipv4Tcp(Server, 443, Pc, 50123, 0);
+        synAck[33] = 0x12;
+        Assert.True(interceptor.ProcessNetworkPacket(syn, new WinDivertAddress { Layer = WinDivert.Layer.Network, Outbound = true }));
+        Assert.True(interceptor.ProcessNetworkPacket(synAck, new WinDivertAddress { Layer = WinDivert.Layer.Network, Outbound = false }));
+
+        // Set up, with its hello still to come: it may be for github.com, which the rule leaves alone.
+        interceptor.CloseBlockedConnections();
+        Assert.Equal(0, resets);
     }
 
     [Fact]
