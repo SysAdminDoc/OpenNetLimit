@@ -677,6 +677,8 @@ internal sealed class EngineLifecycleController
         {
             await _interceptor.StartAsync(stoppingToken);
             _engineStarted = true;
+            // New loops, so a stall from here on is a new one, reported even after a pause ended the last.
+            _stalledLoopSeen = null;
             _logger.LogInformation("Packet interceptor started");
             if (_interceptor is WinDivertInterceptor winDivert)
             {

@@ -265,6 +265,56 @@ public sealed class AutoPauseWatchlistTests
     }
 
     [Fact]
+    public async Task ALoopThatStallsAgainAfterAPauseAndResume_IsReportedAgain()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"onl-stall-pause-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        var boot = new BootSignal();
+        try
+        {
+            var interceptor = new FakeInterceptor();
+            var monitor = new TrafficMonitor();
+            using var worker = new EngineWorker(
+                interceptor,
+                new RuleEngine(),
+                new ProcessRateLimiter(),
+                new FlowTracker(),
+                monitor,
+                boot.RunPipe,
+                new BandwidthAlertTracker(monitor),
+                new PluginManager(new PluginOptions(), NullLogger<PluginManager>.Instance),
+                new ControlPlaneState(),
+                NullLogger<EngineWorker>.Instance,
+                dir,
+                () => true,
+                new DriverUnloader(new FakeDriverService { State = DriverServiceState.Running }),
+                autoPauseWatcher: new AutoPauseWatcher(() => new HashSet<string>()));
+            await worker.StartAsync(CancellationToken.None);
+            await boot.WaitAsync();
+
+            interceptor.StalledLoop = "network loop";
+            await worker.EvaluateAutoPauseAsync(CancellationToken.None);
+            Assert.Contains("network loop", worker.GetDiagnosticInfo().EngineError);
+
+            // Paused before the loop came back, which clears the error, then resumed.
+            await worker.PauseAsync(stayPaused: false, CancellationToken.None);
+            await worker.ResumeAsync(CancellationToken.None);
+            Assert.True(interceptor.IsRunning);
+            Assert.Null(worker.GetDiagnosticInfo().EngineError);
+
+            interceptor.StalledLoop = "network loop";
+            await worker.EvaluateAutoPauseAsync(CancellationToken.None);
+            Assert.Contains("network loop", worker.GetDiagnosticInfo().EngineError);
+
+            await worker.StopAsync(CancellationToken.None);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
     public async Task ATimedPause_ResumesByItself_UnlessResumedFirst_AndHandsAGameOverToAutoPause()
     {
         var dir = Path.Combine(Path.GetTempPath(), $"onl-tp-{Guid.NewGuid():N}");
