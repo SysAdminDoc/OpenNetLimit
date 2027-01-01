@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.4.0 (2027-01-01)
 
 ### Added
 - When a publisher rule's program is now signed under another name by the same organization, as Windows Defender went from "Microsoft Windows Publisher" to "Microsoft Windows", **Rules** and `onl rules explain` show the new name and **Update publisher** moves the rule to it. A rule made before this version can't tell whether it's the same organization, so it says the change is unconfirmed. Until you update it, the rule still matches only the old name
-- `onl diagnose` says which mode the Windows Driver Policy is in, as Windows itself reports it: blocking drivers that don't meet its signing rules, only recording them, or not active. Windows tells only an administrator, so from a terminal that isn't elevated it prints a note instead
+- `onl diagnose` says whether the Windows Driver Policy is blocking drivers that don't meet its signing rules, only recording them, or not active, as Windows itself reports it. Windows tells only an administrator, so from a terminal that isn't elevated it prints a note instead
 - If the packet engine gets stuck on one batch of packets for 3 seconds, the PC's traffic goes past it unfiltered instead of waiting, and the app and `onl status` say so. The engine starts again once it's back. If it gets stuck a second time it stays off until the service restarts
 - Pause can last 15 minutes or an hour and then resume by itself. Pick it from the menu on **Pause**, or use `onl pause --for 15m` or `forMinutes` in the API. The status line says when it ends, and a restart before then resumes as any pause does. Setting the PC's clock doesn't stretch or shorten it
 - Data caps can be typed in MB or GB, which count in thousands as phone plans bill, or in MiB or GiB, with a decimal point or comma. The Rules list shows use in the cap's own unit, and a cap you leave alone keeps its exact value. Switching only the unit, say 10 GB to 10 GiB, changes the cap to match
@@ -24,7 +24,7 @@
 
 ### Fixed
 - With Windows Administrator Protection on, **Restart as administrator** opens in your language and theme with your preferences instead of the defaults and the setup wizard, and turning start-at-sign-in on or off there changes your own sign-in. Setup's **Start minimized at sign-in** works there too, for a new install and an in-app update. It used to go into the hidden account Windows elevates to, so the app never started at your sign-in
-- A setup backup whose Ask mode or auto-pause section doesn't say whether it's on, or has a field the app doesn't know, is refused instead of quietly changing your protection
+- A setup backup whose Ask mode or auto-pause section doesn't say whether it's on, or has a field the app doesn't know, is refused instead of changing your protection without saying so
 - A rule profile named `pc-limit` can be deleted. The API answered with an error, and `onl` stopped
 - Turning Ask mode on, by hand or for a metered connection, no longer cuts connections that are already open, so a remote desktop session keeps going. An app's next new connection still asks
 - With **Follow the line's speed** on and only uploads limited, a big download no longer drags the upload limit down to its floor
