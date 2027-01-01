@@ -276,48 +276,34 @@ public class RuleEngineTests
         Assert.True(new BandwidthRule { ProcessName = "curl", ProcessPath = @"C:\Tools\curl.exe" }.MatchesProcess("curl", null));
     }
 
+    // Noon on a Monday in local time, so these don't depend on when the suite runs: on the wall
+    // clock a 00:00 to 23:59 window is shut for the day's last minute, and today can turn into
+    // tomorrow between reading the day and checking the rule.
+    private static readonly DateTime MondayNoon = new(2027, 1, 4, 12, 0, 0, DateTimeKind.Local);
+
     [Fact]
     public void Schedule_TimeWindow_InsideIsActive()
     {
-        var rule = new BandwidthRule
+        var schedule = new RuleSchedule
         {
-            ProcessName = "chrome",
-            Schedule = new RuleSchedule
-            {
-                StartTime = new TimeOnly(0, 0),
-                EndTime = new TimeOnly(23, 59)
-            }
+            StartTime = new TimeOnly(0, 0),
+            EndTime = new TimeOnly(23, 59)
         };
-        Assert.True(rule.IsActiveNow());
+        Assert.True(schedule.IsActiveAt(MondayNoon));
     }
 
     [Fact]
     public void Schedule_DayOfWeek_TodayIsActive()
     {
-        var rule = new BandwidthRule
-        {
-            ProcessName = "chrome",
-            Schedule = new RuleSchedule
-            {
-                ActiveDays = [DateTime.Now.DayOfWeek]
-            }
-        };
-        Assert.True(rule.IsActiveNow());
+        var schedule = new RuleSchedule { ActiveDays = [DayOfWeek.Monday] };
+        Assert.True(schedule.IsActiveAt(MondayNoon));
     }
 
     [Fact]
     public void Schedule_WrongDay_IsInactive()
     {
-        var wrongDay = (DayOfWeek)(((int)DateTime.Now.DayOfWeek + 1) % 7);
-        var rule = new BandwidthRule
-        {
-            ProcessName = "chrome",
-            Schedule = new RuleSchedule
-            {
-                ActiveDays = [wrongDay]
-            }
-        };
-        Assert.False(rule.IsActiveNow());
+        var schedule = new RuleSchedule { ActiveDays = [DayOfWeek.Tuesday] };
+        Assert.False(schedule.IsActiveAt(MondayNoon));
     }
 
     [Fact]
