@@ -1663,6 +1663,40 @@ public class QuotaTrackerTests
         Assert.Equal(1, tracker.ResetEndedPeriods());
     }
 
+    [Fact]
+    public void AClockAheadAtARestart_StartsTheNewPeriod_AndPuttingItRightBringsBackTheOldOnesUse()
+    {
+        var day = Day("2026-12-31 20:00");
+        long tickMs = 0;
+        var ruleEngine = new RuleEngine();
+        var rule = MonthlyRule(1);
+        ruleEngine.AddRule(rule);
+        var monitor = new TrafficMonitor();
+        monitor.RecordBytes(1, "curl", 600, false);
+        var before = new QuotaTracker(ruleEngine, monitor, () => tickMs, () => day, clockCheckMs: () => tickMs);
+        before.Update();
+        var saved = before.SaveStates();
+
+        // Started again with the clock five hours ahead, so December looks over.
+        day = Day("2027-01-01 01:00");
+        var restarted = new QuotaTracker(ruleEngine, new TrafficMonitor(), () => tickMs, () => day, clockCheckMs: () => tickMs);
+        restarted.Restore(saved);
+        restarted.Update();
+        Assert.Equal(0, restarted.GetQuotaState(rule.Id)!.UsedBytes);
+        Assert.Equal(0, restarted.ResetEndedPeriods());
+
+        // Put right: December comes back with what it had used.
+        tickMs += 60_000;
+        day = Day("2026-12-31 20:01");
+        Assert.Equal(0, restarted.ResetEndedPeriods());
+        tickMs += 60_000;
+        day += TimeSpan.FromMinutes(1);
+        Assert.Equal(0, restarted.ResetEndedPeriods());
+        restarted.Update();
+        Assert.Equal(600, restarted.GetQuotaState(rule.Id)!.UsedBytes);
+        Assert.Equal(new DateOnly(2026, 12, 1), restarted.SaveStates().Single().PeriodStart);
+    }
+
     /// <summary>
     /// A cap that had used <paramref name="used"/> bytes of its 1000 in the month before its reset day
     /// moved from the 1st to <paramref name="newDay"/> on 2026-12-24.

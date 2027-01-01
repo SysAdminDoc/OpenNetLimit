@@ -427,9 +427,20 @@ public class QuotaTracker
     private QuotaState? Restored(BandwidthRule rule, long stops, DateOnly today)
     {
         if (!_saved.TryGetValue(rule.Id, out var saved) || saved.ProcessName is null || saved.UsedBytes < 0
-            || saved.Period != rule.Quota!.Period
-            || saved.PeriodStart != QuotaConfig.PeriodStartOn(saved.Period, saved.ResetDay, today))
+            || saved.Period != rule.Quota!.Period)
             return null;
+        if (saved.PeriodStart != QuotaConfig.PeriodStartOn(saved.Period, saved.ResetDay, today))
+        {
+            // Ended while the service was off, by a clock that may only be ahead, which no check
+            // can tell yet. The new period starts as on any restart and keeps the old one's use
+            // in case the clock goes back to it (see ResetEndedPeriods).
+            if (_clockCheckMs is null || saved.PeriodStart > QuotaConfig.PeriodStartOn(saved.Period, saved.ResetDay, today))
+                return null;
+            var fresh = NewState(rule, stops, today);
+            fresh.BeganOnASetClock = true;
+            fresh.EndedAtRestart = saved;
+            return fresh.IsFor(rule) ? fresh : null;
+        }
 
         // Its use so far goes below zero in the baseline, so it adds to what's counted from the restart.
         var state = new QuotaState
@@ -663,8 +674,23 @@ public class QuotaTracker
                         var current = QuotaConfig.PeriodStartOn(state.Period, state.ResetDay, today);
                         if (state.BeganOnASetClock && state.PeriodStart > current)
                         {
+                            // A period a restart ended gets its use back.
+                            if (state.EndedAtRestart is { } before && before.PeriodStart == current)
+                            {
+                                state.BaselineBytes -= before.UsedBytes;
+                                state.UsedBytes += before.UsedBytes;
+                                state.CountingSince = before.CountingSince;
+                                if (before.IsExceeded && !state.IsExceeded)
+                                {
+                                    state.IsExceeded = true;
+                                    state.UsedUpAtLimitBytes = before.UsedUpAtLimitBytes;
+                                }
+                                state.WarningNotified |= before.WarningNotified;
+                                state.ExceededNotified |= before.ExceededNotified;
+                            }
                             state.PeriodStart = current;
                             state.BeganOnASetClock = false;
+                            state.EndedAtRestart = null;
                         }
                     }
                 }
@@ -706,6 +732,7 @@ public class QuotaTracker
                     state.TotalAtLastUpdate = currentTotal;
                     state.PeriodStart = QuotaConfig.PeriodStartOn(state.Period, state.ResetDay, today);
                     state.BeganOnASetClock = onASetClock;
+                    state.EndedAtRestart = null;
                     state.UsedBytes = 0;
                     state.IsExceeded = false;
                     state.WarningNotified = false;
@@ -764,6 +791,9 @@ public class QuotaState
 
     /// <summary>Whether this period began at the first check that agreed with a clock someone had set.</summary>
     internal bool BeganOnASetClock { get; set; }
+
+    /// <summary>The saved period a restart found ended, kept until the clock is checked.</summary>
+    internal SavedQuota? EndedAtRestart { get; set; }
 
     /// <summary>What helpers used before they stopped following this rule.</summary>
     internal long CarriedBytes { get; set; }
