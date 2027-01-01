@@ -1084,6 +1084,13 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         var connection = _flowTracker.LookupConnection(flowKey);
         if ((connection is null || FlowTracker.EndedQuiet(connection)) && _socketOwners.TryAdopt(flowKey, isOutbound))
             connection = _flowTracker.LookupConnection(flowKey);
+        // Named while its first packet still waits: this one goes after it, not ahead of it.
+        if (connection is not null && _firstPackets is { } waiting && !_rejudging && waiting.IsHolding(flowKey)
+            && waiting.TryHold(flowKey, packet.Span, addr, opensFlow: false))
+        {
+            _firstPacketsWake.Set();
+            return false;
+        }
         if (connection is null)
         {
             // A flow's first packet can beat the flow layer's report of it and the socket table's

@@ -45,6 +45,9 @@ internal sealed class FirstPacketHold
     /// <summary>How many packets wait, readable from any thread.</summary>
     public int Count => _count;
 
+    /// <summary>Whether a packet of this flow waits here.</summary>
+    public bool IsHolding(in FlowKey key) => _heldPerFlow.ContainsKey(key);
+
     /// <summary>
     /// Holds the packet when it opens a flow, or follows one that's held so it can't leave first.
     /// False when it isn't one, its flow was found unknown before, or the hold is full.

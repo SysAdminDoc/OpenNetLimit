@@ -65,6 +65,32 @@ public sealed class FirstPacketHoldTests
     }
 
     [Fact]
+    public void ADatagramAfterItsFlowWasNamed_StillWaitsBehindTheHeldFirstOne()
+    {
+        var flows = new FlowTracker();
+        using var monitor = new TrafficMonitor(TimeSpan.FromSeconds(1), null, sampleOnTimer: false);
+        using var interceptor = new WinDivertInterceptor(flows, new ProcessRateLimiter(), new RuleEngine(), monitor,
+            new DriverPreflightTests.FakeDriverService(), new FakeServiceHosts());
+        long now = 0;
+        interceptor.HoldFirstPackets(() => now);
+        int sent = 0;
+        PacketBatchSender send = (_, addrs) => sent += addrs.Length;
+
+        var flow = new FlowKey(TransportProtocol.Udp, Pc, 50123, Server, 3478);
+        var datagram = WinDivertInterceptorTests.Ipv4Udp(Pc, 50123, Server, 3478, new byte[100]);
+        var outbound = new WinDivertAddress { Layer = WinDivert.Layer.Network, Outbound = true };
+        Assert.False(interceptor.ProcessNetworkPacket(datagram, outbound));
+
+        // The flow layer names it before the hold lets the first one go.
+        flows.RegisterFlow(flow, 4242, "game", @"C:\Games\game.exe");
+        Assert.False(interceptor.ProcessNetworkPacket(datagram, outbound));
+        Assert.Equal(0, sent);
+        Assert.Equal(1, interceptor.ReleaseHeld(send));
+        Assert.Equal(2, sent);
+        Assert.True(interceptor.ProcessNetworkPacket(datagram, outbound));
+    }
+
+    [Fact]
     public void AThousandUnknownFlowsASecond_ReadTheSocketTablesAtMostFourTimes()
     {
         long now = 0;
