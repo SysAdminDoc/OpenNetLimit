@@ -16,14 +16,16 @@ public sealed partial class QuicInitialTests
     /// A client Initial numbered <paramref name="number"/> holding <paramref name="frames"/>, with a
     /// 4-byte packet number, protected as RFC 9001 sections 5.3 and 5.4 say with Appendix A.1's keys.
     /// </summary>
-    internal static byte[] Initial(uint number, byte[] frames, uint version = 1)
+    /// <param name="sentTo">The destination ID in the header, by default the one the keys came from.</param>
+    internal static byte[] Initial(uint number, byte[] frames, uint version = 1, byte[]? sentTo = null)
     {
+        sentTo ??= ConnectionId;
         // The header protection sample needs 16 bytes past the packet number's first 4.
         if (frames.Length < 16)
             frames = [.. frames, .. new byte[16 - frames.Length]];
         int length = 4 + frames.Length + 16;
         byte[] header = [0xc3, (byte)(version >> 24), (byte)(version >> 16), (byte)(version >> 8), (byte)version,
-            (byte)ConnectionId.Length, .. ConnectionId, 0, 0, (byte)(0x40 | length >> 8), (byte)length,
+            (byte)sentTo.Length, .. sentTo, 0, 0, (byte)(0x40 | length >> 8), (byte)length,
             (byte)(number >> 24), (byte)(number >> 16), (byte)(number >> 8), (byte)number];
         int numberAt = header.Length - 4;
         var nonce = (byte[])Iv.Clone();
@@ -80,5 +82,18 @@ public sealed partial class QuicInitialTests
         changed[^1] ^= 1;
         Assert.True(new QuicInitial().Read(changed, out name));
         Assert.Null(name);
+    }
+
+    [Fact]
+    public void AnInitialSentToTheIdTheServerGave_OpensWithTheFirstInitialsKeys()
+    {
+        var hello = TlsHelloTests.Hello("www.example.com")[5..];
+        int half = hello.Length / 2;
+        var reader = new QuicInitial();
+
+        Assert.False(reader.Read(Initial(0, Crypto(0, hello[..half])), out var name));
+        // The rest goes to the ID the server's reply chose, under the same keys.
+        Assert.True(reader.Read(Initial(1, Crypto(half, hello[half..]), sentTo: Convert.FromHexString("0a0b0c0d")), out name));
+        Assert.Equal("www.example.com", name);
     }
 }

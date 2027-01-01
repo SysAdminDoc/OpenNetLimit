@@ -123,9 +123,26 @@ internal sealed class QuicInitial
         // The sample starts 4 bytes past where the packet number does, whatever its length.
         if (packet.Length < numberAt + 4 + SampleBytes)
             return false;
-        if (_keys is not { } keys || !connectionId.SequenceEqual(keys.ConnectionId))
-            _keys = keys = KeysFor(connectionId);
+        // The keys come from the client's first Initial and stay when the server's reply gives it
+        // another destination ID (RFC 9001 section 5.2). Only a Retry changes them, so a new ID
+        // tries the kept keys first.
+        if (_keys is { } kept)
+        {
+            if (TryOpenWith(kept, packet, numberAt, out var frames))
+                return TakeFrames(frames);
+            if (connectionId.SequenceEqual(kept.ConnectionId))
+                return false;
+        }
+        var keys = KeysFor(connectionId);
+        if (!TryOpenWith(keys, packet, numberAt, out var opened))
+            return false;
+        _keys = keys;
+        return TakeFrames(opened);
+    }
 
+    private static bool TryOpenWith(Keys keys, ReadOnlySpan<byte> packet, int numberAt, out byte[] frames)
+    {
+        frames = [];
         Span<byte> mask = stackalloc byte[SampleBytes];
         using (var aes = Aes.Create())
         {
@@ -151,17 +168,18 @@ internal sealed class QuicInitial
         for (int i = 0; i < 8; i++)
             nonce[NonceBytes - 1 - i] ^= (byte)(number >> 8 * i);
 
-        byte[] frames = new byte[packet.Length - payloadAt - TagBytes];
+        var opened = new byte[packet.Length - payloadAt - TagBytes];
         try
         {
             using var gcm = new AesGcm(keys.Key, TagBytes);
-            gcm.Decrypt(nonce, packet.Slice(payloadAt, frames.Length), packet[^TagBytes..], frames, header);
+            gcm.Decrypt(nonce, packet.Slice(payloadAt, opened.Length), packet[^TagBytes..], opened, header);
         }
         catch (CryptographicException)
         {
             return false;
         }
-        return TakeFrames(frames);
+        frames = opened;
+        return true;
     }
 
     /// <summary>
