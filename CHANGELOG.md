@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- A domain rule on an address several sites share tells them apart by the site name again in Chrome, Edge and Firefox. Those browsers put a dummy encrypted-hello extension in every connection, and that made the app fall back to every name the lookup gave, so a block on `gist.github.com` also cut `github.com`.
+- The half-minute check that closes blocked connections waits for a connection's site name on a shared address, as its packets do, so it doesn't close a connection to another site there.
+- HTTP/3 connections keep their site name when the browser sends the rest of its hello after the server's first reply.
+- If the packet engine gets stuck again after a pause and resume, the app and `onl status` say so. Before, a second stall of the same part of the engine went unreported.
+- A data cap keeps its use across a restart on a clock that's ahead, as on a PC that also runs Linux and keeps the hardware clock in UTC. The new period starts, and once the clock is put right the old period comes back with what it had used.
+- A flow's first packet, held until the app behind it is known, no longer leaves after the packets that follow it.
+- Importing rules from a file no longer carries the file's publisher organization, which could confirm a publisher's new name that the PC never checked. A rule brought back over itself, as in a restore, keeps the one it had.
+
 ## 1.4.0 (2027-01-01)
 
 ### Added
