@@ -130,11 +130,16 @@ internal sealed class FirstPacketHold
 
     /// <summary>
     /// Whether the socket tables should be read now: a packet was held since the last read began,
-    /// and that read is old enough. One read in a while does for any number of unknown flows.
+    /// one still waits, and that read is old enough. One read in a while does for any number of
+    /// unknown flows. With nothing left waiting (the flow layer named a UDP flow first) a read
+    /// would name nothing and hold off the next one, so an app's SYN right after its datagram got
+    /// no read in its wait and went out.
     /// </summary>
     public bool TakeReadDue()
     {
         long now = _nowMs();
+        if (_held.Count == 0)
+            _heldSinceRead = false;
         if (!_heldSinceRead || now - _lastReadMs < (_lastReadNamed ? ReadAgainAfterNamingMs : ReadEveryMs))
             return false;
         _lastReadMs = now;

@@ -88,4 +88,25 @@ public sealed class FirstPacketHoldTests
         Assert.Equal(950, gone.Count);
         Assert.False(hold.TryHold(gone[0].Key, new byte[60], default, opensFlow: true));
     }
+
+    [Fact]
+    public void ADatagramTheFlowLayerNamed_SpendsNoRead_SoTheAppsSynRightAfterGetsOneInItsWait()
+    {
+        long now = 1_000;
+        var hold = new FirstPacketHold(() => now);
+        var gone = new List<FirstPacketHold.Held>();
+        var datagram = new FlowKey(TransportProtocol.Udp, Pc, 50123, Server, 47811);
+        var syn = new FlowKey(TransportProtocol.Tcp, Pc, 50124, Server, 47812);
+
+        // The interceptor's loop: let go what's named, then read the tables if a read is due.
+        Assert.True(hold.TryHold(datagram, new byte[60], default, opensFlow: true));
+        Assert.Equal(1, hold.TakeReleasable(key => key == datagram, gone));
+        if (hold.TakeReadDue())
+            hold.ReadNamed(false);
+
+        // The same app's SYN 140 ms later: only a table read names a TCP flow before it's set up.
+        now += 140;
+        Assert.True(hold.TryHold(syn, new byte[60], default, opensFlow: true));
+        Assert.True(hold.TakeReadDue());
+    }
 }
