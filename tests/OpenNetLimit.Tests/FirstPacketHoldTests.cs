@@ -90,6 +90,88 @@ public sealed class FirstPacketHoldTests
         Assert.True(interceptor.ProcessNetworkPacket(datagram, outbound));
     }
 
+    /// <summary>An outgoing SYN, which the packet builder otherwise marks as data.</summary>
+    private static byte[] Syn(ushort localPort)
+    {
+        var packet = WinDivertInterceptorTests.Ipv4Tcp(Pc, localPort, Server, 443, 0);
+        packet[20 + 13] = 0x02;
+        return packet;
+    }
+
+    /// <summary>The socket layer's report of a connect() by this test's own process, so it's named for real.</summary>
+    private static WinDivertAddress Connect(ushort localPort) => new()
+    {
+        Layer = WinDivert.Layer.Socket,
+        Event = WinDivert.Event.SocketConnect,
+        Timestamp = System.Diagnostics.Stopwatch.GetTimestamp(),
+        Socket = new WinDivertDataSocket
+        {
+            ProcessId = (uint)Environment.ProcessId,
+            LocalAddr = IPv6Addr.Parse("::ffff:" + Pc),
+            LocalPort = localPort,
+            RemoteAddr = IPv6Addr.Parse("::ffff:" + Server),
+            RemotePort = 443,
+            Protocol = 6
+        }
+    };
+
+    /// <summary>What Windows' NAT sends for WSL or a VM: new flows no socket here owns, none of them due yet.</summary>
+    private static void Flood(WinDivertInterceptor interceptor, int flows)
+    {
+        var outbound = new WinDivertAddress { Layer = WinDivert.Layer.Network, Outbound = true };
+        for (int i = 0; i < flows; i++)
+            interceptor.ProcessNetworkPacket(
+                WinDivertInterceptorTests.Ipv4Udp(Pc, (ushort)(30_000 + i), Server, 47000, new byte[40]), outbound);
+    }
+
+    [Fact]
+    public void UnderANatFlood_ABlockedAppsSyn_IsDroppedOnItsConnectReport_WithNoTableRead()
+    {
+        var rules = new RuleEngine();
+        rules.AddRule(new BandwidthRule
+        {
+            ProcessName = System.Diagnostics.Process.GetCurrentProcess().ProcessName,
+            Action = RuleAction.Block
+        });
+        using var monitor = new TrafficMonitor(TimeSpan.FromSeconds(1), null, sampleOnTimer: false);
+        using var interceptor = new WinDivertInterceptor(new FlowTracker(), new ProcessRateLimiter(), rules, monitor,
+            new DriverPreflightTests.FakeDriverService(), new FakeServiceHosts());
+        long now = 0;
+        interceptor.HoldFirstPackets(() => now);
+        var outbound = new WinDivertAddress { Layer = WinDivert.Layer.Network, Outbound = true };
+
+        // The flood fills the hold, so a SYN nothing has named goes straight out.
+        Flood(interceptor, FirstPacketHold.MaxPackets);
+        Assert.True(interceptor.ProcessNetworkPacket(Syn(50200), outbound));
+
+        // With the connect() reported, the next one is judged as it arrives. Nothing here reads
+        // the socket tables: that's the first-packet thread's job, and it isn't running.
+        interceptor.HandleFlowEvent(Connect(50201));
+        Assert.False(interceptor.ProcessNetworkPacket(Syn(50201), outbound));
+        Assert.Equal(1, interceptor.TotalBlocked);
+    }
+
+    [Fact]
+    public void AnAllowedAppsHeldSyn_GoesWhenItsConnectReportLands_AheadOfTheFloodsWait()
+    {
+        using var monitor = new TrafficMonitor(TimeSpan.FromSeconds(1), null, sampleOnTimer: false);
+        using var interceptor = new WinDivertInterceptor(new FlowTracker(), new ProcessRateLimiter(), new RuleEngine(),
+            monitor, new DriverPreflightTests.FakeDriverService(), new FakeServiceHosts());
+        long now = 0;
+        interceptor.HoldFirstPackets(() => now);
+        var sent = new List<int>();
+        PacketBatchSender send = (_, addrs) => sent.Add(addrs.Length);
+        var outbound = new WinDivertAddress { Layer = WinDivert.Layer.Network, Outbound = true };
+
+        Flood(interceptor, 100);
+        // The SYN can beat its report, which comes from another thread.
+        Assert.False(interceptor.ProcessNetworkPacket(Syn(50202), outbound));
+        interceptor.HandleFlowEvent(Connect(50202));
+
+        Assert.Equal(1, interceptor.ReleaseHeld(send));
+        Assert.Equal([1], sent);
+    }
+
     [Fact]
     public void AThousandUnknownFlowsASecond_ReadTheSocketTablesAtMostFourTimes()
     {

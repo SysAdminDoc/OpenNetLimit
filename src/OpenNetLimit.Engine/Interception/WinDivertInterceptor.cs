@@ -93,6 +93,19 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     private const string FlowFilter = "true";
 
     /// <summary>
+    /// Watched, never blocked: a socket handle that blocks holds every new connection on the PC
+    /// while its loop waits. The socket layer requires only RecvOnly.
+    /// </summary>
+    internal const WinDivert.Flag SocketLayerFlags = WinDivert.Flag.Sniff | WinDivert.Flag.RecvOnly;
+
+    /// <summary>
+    /// Windows authorizes an outgoing connection before its first packet goes, and the socket layer
+    /// reports that with the process. The flow layer reports TCP only once it's set up, so without
+    /// this a SYN was named only by a table read. Loopback is left to the flow layer, as it isn't held.
+    /// </summary>
+    internal const string SocketFilter = "event == CONNECT and not loopback and (tcp or udp)";
+
+    /// <summary>
     /// What packets no process owns are charged as: what the PC routes or translates for WSL, a
     /// VM or another device, and what nothing here can read. No process has this ID, since
     /// Windows hands out multiples of four.
@@ -120,11 +133,13 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     private WinDivert? _networkHandle;
     private WinDivert? _forwardHandle;
     private WinDivert? _flowHandle;
+    private WinDivert? _socketHandle;
     private CancellationTokenSource? _cts;
     private readonly DriverPreflight _preflight;
     private Task? _networkTask;
     private Task? _forwardTask;
     private Task? _flowTask;
+    private Task? _socketTask;
 
     private volatile bool _isRunning;
     public bool IsRunning => _isRunning;
@@ -415,6 +430,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             _networkHandle.QueueLength = NetworkQueueLength;
             _networkHandle.QueueSize = NetworkQueueBytes;
             _forwardHandle = TryOpenForwardHandle();
+            _socketHandle = TryOpenSocketHandle();
         }
         catch
         {
@@ -422,6 +438,8 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             _opened = false;
             _flowHandle?.Dispose();
             _flowHandle = null;
+            _socketHandle?.Dispose();
+            _socketHandle = null;
             _networkHandle?.Dispose();
             _networkHandle = null;
             _forwardHandle?.Dispose();
@@ -433,11 +451,18 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         if (_forwardHandle is not null)
             _forwardScheduler.SetHandle(_forwardHandle);
 
+        var flowHandle = _flowHandle!;
         _flowTask = Task.Factory.StartNew(
-            () => FlowLoop(_cts.Token),
+            () => EventLoop(flowHandle, "FlowLoop", givesUpAll: true, _cts.Token),
             _cts.Token,
             TaskCreationOptions.LongRunning,
             TaskScheduler.Default);
+        if (_socketHandle is { } socketHandle)
+            _socketTask = Task.Factory.StartNew(
+                () => EventLoop(socketHandle, "SocketLoop", givesUpAll: false, _cts.Token),
+                _cts.Token,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default);
 
         var networkHandle = _networkHandle;
         var networkWatch = new LoopWatch("network loop");
@@ -521,6 +546,23 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         }
     }
 
+    /// <summary>
+    /// The socket layer, which names a connection as the app opens it. Without it a SYN is named
+    /// by the socket tables, as before, so a failure costs only how soon.
+    /// </summary>
+    private static WinDivert? TryOpenSocketHandle()
+    {
+        try
+        {
+            return OpenHandle(SocketFilter, WinDivert.Layer.Socket, SocketLayerFlags);
+        }
+        catch (Exception ex) when (ex is WinDivertOpenException or WinDivertException)
+        {
+            Trace.TraceWarning($"Opening WinDivert's socket layer failed, so new connections are named by the socket tables alone: {ex.Message}");
+            return null;
+        }
+    }
+
     private static WinDivert OpenHandle(string filter, WinDivert.Layer layer, WinDivert.Flag flags)
     {
         try
@@ -579,10 +621,13 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         ShutdownReceive(_networkHandle);
         ShutdownReceive(_forwardHandle);
         ShutdownReceive(_flowHandle);
+        ShutdownReceive(_socketHandle);
 
         await EndOfLoop(_networkTask).ConfigureAwait(false);
         await EndOfLoop(_forwardTask).ConfigureAwait(false);
         await EndOfLoop(_flowTask).ConfigureAwait(false);
+        await EndOfLoop(_socketTask).ConfigureAwait(false);
+        _socketTask = null;
         // After the network loop, so nothing is held behind it, and before the handle closes,
         // so what's held still goes.
         _firstPacketsWake.Set();
@@ -602,9 +647,11 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         _networkHandle?.Dispose();
         _forwardHandle?.Dispose();
         _flowHandle?.Dispose();
+        _socketHandle?.Dispose();
         _networkHandle = null;
         _forwardHandle = null;
         _flowHandle = null;
+        _socketHandle = null;
         _socketOwners.EndAll();
 
         _isRunning = false;
@@ -637,6 +684,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         ShutdownReceive(_networkHandle);
         ShutdownReceive(_forwardHandle);
         ShutdownReceive(_flowHandle);
+        ShutdownReceive(_socketHandle);
         Trace.TraceError($"{name}: too many consecutive errors, stopping");
     }
 
@@ -669,7 +717,11 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         }
     }
 
-    private void FlowLoop(CancellationToken ct)
+    /// <summary>
+    /// Reads the flow or the socket layer's events. The flow loop giving up stops the engine, as
+    /// before; the socket loop only ends, since the tables still name what it would have.
+    /// </summary>
+    private void EventLoop(WinDivert handle, string name, bool givesUpAll, CancellationToken ct)
     {
         var addrBuffer = new WinDivertAddress[FlowBatchSize];
         int consecutiveErrors = 0;
@@ -678,7 +730,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         {
             try
             {
-                var (_, addrCount) = _flowHandle!.RecvEx(Span<byte>.Empty, addrBuffer);
+                var (_, addrCount) = handle.RecvEx(Span<byte>.Empty, addrBuffer);
                 consecutiveErrors = 0;
 
                 int count = Math.Min((int)addrCount, addrBuffer.Length);
@@ -705,10 +757,13 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             catch (Exception ex)
             {
                 consecutiveErrors++;
-                Trace.TraceError($"FlowLoop error ({consecutiveErrors}): {ex.Message}");
+                Trace.TraceError($"{name} error ({consecutiveErrors}): {ex.Message}");
                 if (consecutiveErrors >= 10)
                 {
-                    GiveUp("FlowLoop");
+                    if (givesUpAll)
+                        GiveUp(name);
+                    else
+                        Trace.TraceError($"{name}: too many consecutive errors, so new connections are named by the socket tables alone");
                     break;
                 }
                 Thread.Sleep(Math.Min(consecutiveErrors * 100, 1000));
@@ -716,8 +771,17 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
         }
     }
 
-    private void HandleFlowEvent(in WinDivertAddress addr)
+    internal void HandleFlowEvent(in WinDivertAddress addr)
     {
+        if (addr.Event == WinDivert.Event.SocketConnect)
+        {
+            // Logged as established by the flow layer once it is.
+            var connectKey = FlowAddress.ToFlowKey(addr.Socket);
+            if (connectKey.LocalPort != 0 && !connectKey.LocalAddress.Equals(IPAddress.Any)
+                && !connectKey.LocalAddress.Equals(IPAddress.IPv6Any))
+                _socketOwners.RegisterEstablished(connectKey, addr.Socket.ProcessId, addr.Timestamp, out _, out _);
+            return;
+        }
         var flowData = addr.Flow;
         var flowKey = FlowAddress.ToFlowKey(flowData);
 

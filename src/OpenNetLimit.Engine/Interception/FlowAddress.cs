@@ -39,4 +39,12 @@ internal static class FlowAddress
         flow.LocalPort,
         ToIPAddress(flow.RemoteAddr),
         flow.RemotePort);
+
+    /// <summary>A socket event's endpoints, which the socket layer gives in the flow layer's shape.</summary>
+    public static FlowKey ToFlowKey(in WinDivertDataSocket socket) => new(
+        ToProtocol(socket.Protocol),
+        ToIPAddress(socket.LocalAddr),
+        socket.LocalPort,
+        ToIPAddress(socket.RemoteAddr),
+        socket.RemotePort);
 }
