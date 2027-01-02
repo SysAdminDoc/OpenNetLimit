@@ -123,6 +123,9 @@ builder.Services.AddWindowsService(options =>
 {
     options.ServiceName = "OpenNetLimit";
 });
+// Registered after AddWindowsService's, so this one is the lifetime the host takes.
+if (Microsoft.Extensions.Hosting.WindowsServices.WindowsServiceHelpers.IsWindowsService())
+    builder.Services.AddSingleton<IHostLifetime, ServiceHostLifetime>();
 
 var host = builder.Build();
 System.Diagnostics.Trace.Listeners.Add(new LoggerTraceListener(

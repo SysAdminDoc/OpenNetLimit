@@ -1077,6 +1077,20 @@ public sealed class EngineWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task AServiceStop_UnloadsTheDriverTheEngineHadOpen()
+    {
+        // People stop the service before a game that won't run while WinDivert is loaded.
+        _driver.Then(DriverServiceState.Running, DriverServiceState.Stopped);
+        var interceptor = new FakeInterceptor();
+        using var worker = CreateWorker(interceptor, isAdmin: true);
+        await StartAndWaitForBootAsync(worker);
+
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.Equal(1, _driver.StopRequests);
+    }
+
+    [Fact]
     public async Task Pause_StopsTheEngineAndUnloadsTheDriver_AndResumeStartsItAgain()
     {
         _driver.Then(DriverServiceState.Running, DriverServiceState.Stopped);
@@ -1322,13 +1336,15 @@ public sealed class EngineWorkerTests : IDisposable
 
         await ResumeBeforeTheBootStartAsync(worker);
         var status = _controlPlane.GetDiagnostics();
+        // Counted before the service stop, which unloads the driver of an engine that's running.
+        int stopsByTheBootStart = _driver.StopRequests;
         await worker.StopAsync(CancellationToken.None);
 
         Assert.True(status.Running);
         Assert.False(status.Paused);
         Assert.True(status.StayPaused);
         Assert.Equal(1, interceptor.StartCount);
-        Assert.Equal(0, _driver.StopRequests);
+        Assert.Equal(0, stopsByTheBootStart);
     }
 
     [Fact]

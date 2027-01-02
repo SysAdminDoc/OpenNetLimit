@@ -537,7 +537,12 @@ internal sealed class EngineLifecycleController
         return GetDiagnosticInfo();
     }
 
-    public async Task ShutdownAsync(Func<Task> stopBackgroundWork, Action saveState)
+    /// <param name="unloadDriver">
+    /// Whether the driver goes with the engine, as a pause takes it. People stop the service before a
+    /// game that won't run beside it. Not when Windows is shutting down, which unloads it anyway, so
+    /// the 2 second wait would only hold up the restart.
+    /// </param>
+    public async Task ShutdownAsync(Func<Task> stopBackgroundWork, Action saveState, bool unloadDriver)
     {
         _stopping = true;
         await _engineGate.WaitAsync(CancellationToken.None);
@@ -545,6 +550,8 @@ internal sealed class EngineLifecycleController
         {
             await stopBackgroundWork();
 
+            // Only a driver this engine had open. Paused, it's already gone or another program's.
+            bool wasRunning = _interceptor.IsRunning;
             try
             {
                 await _interceptor.StopAsync();
@@ -555,6 +562,9 @@ internal sealed class EngineLifecycleController
             }
 
             saveState();
+            // After the save, so a slow stop can't cost it. The stop's own token is cancelled by now.
+            if (unloadDriver && wasRunning)
+                UnloadDriver(CancellationToken.None);
         }
         finally
         {

@@ -969,7 +969,7 @@ public class EngineWorker : BackgroundService
                 SaveQuotas();
             }
             _maintenance.FlushAndDisposeStatsDb();
-        });
+        }, unloadDriver: !ServiceHostLifetime.WindowsShuttingDown);
         _logger.LogInformation("OpenNetLimit engine stopped");
     }
 
