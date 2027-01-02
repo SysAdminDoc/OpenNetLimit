@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- `onl status` and `GET /api/v1/status` say which version the service runs, as `serviceVersion`, and `onl status` adds a note when that isn't the version of `onl` itself, as after an update that couldn't restart the service. `onl --version` prints the version of `onl` without asking the service.
+
 ### Fixed
 - A domain rule on an address several sites share tells them apart by the site name again in Chrome, Edge and Firefox. Those browsers put a dummy encrypted-hello extension in every connection, and that made the app fall back to every name the lookup gave, so a block on `gist.github.com` also cut `github.com`.
 - The half-minute check that closes blocked connections waits for a connection's site name on a shared address, as its packets do, so it doesn't close a connection to another site there.

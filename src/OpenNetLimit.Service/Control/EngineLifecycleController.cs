@@ -537,6 +537,9 @@ internal sealed class EngineLifecycleController
         return GetDiagnosticInfo();
     }
 
+    /// <summary>This service's version, as the status gives it, such as 1.4.1.</summary>
+    private static readonly string? ServiceVersion = typeof(EngineLifecycleController).Assembly.GetName().Version?.ToString(3);
+
     /// <param name="unloadDriver">
     /// Whether the driver goes with the engine, as a pause takes it. People stop the service before a
     /// game that won't run beside it. Not when Windows is shutting down, which unloads it anyway, so
@@ -607,6 +610,7 @@ internal sealed class EngineLifecycleController
         var activeProfile = _ruleEngine.ActiveProfile;
         return new DiagnosticInfo
         {
+            ServiceVersion = ServiceVersion,
             Running = running,
             EngineError = engineError,
             Paused = paused,

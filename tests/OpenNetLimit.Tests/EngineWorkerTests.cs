@@ -1077,6 +1077,18 @@ public sealed class EngineWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task Status_SaysWhichVersionTheServiceRuns()
+    {
+        using var worker = CreateWorker(new FakeInterceptor(), isAdmin: true);
+        await StartAndWaitForBootAsync(worker);
+        var status = _controlPlane.GetDiagnostics();
+        await worker.StopAsync(CancellationToken.None);
+
+        // Every assembly takes its version from Directory.Build.props.
+        Assert.Equal(typeof(DiagnosticInfo).Assembly.GetName().Version!.ToString(3), status.ServiceVersion);
+    }
+
+    [Fact]
     public async Task AServiceStop_UnloadsTheDriverTheEngineHadOpen()
     {
         // People stop the service before a game that won't run while WinDivert is loaded.

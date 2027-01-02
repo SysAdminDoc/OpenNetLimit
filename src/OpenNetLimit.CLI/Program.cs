@@ -29,6 +29,13 @@ public static class Program
             return 1;
         }
 
+        // Before anything that reads the service's address, so it works with no service at all.
+        if (args.Length == 1 && args[0].ToLowerInvariant() is "--version" or "version")
+        {
+            Console.WriteLine($"OpenNetLimit v{Version}");
+            return 0;
+        }
+
         if (WordsOfPlainCommand(args) is { } words && CommandOptions.Parse(args[words..], Console.Error) is null)
             return 1;
 
@@ -141,6 +148,7 @@ public static class Program
         NotePlannedDriverBlock(body, Console.Error);
         NoteMeteredByUser(body, Console.Error);
         NotePausedUntil(body, Console.Error);
+        NoteOtherVersion(body, Version, Console.Error);
         // The services looked through are this PC's, so a status read from another PC gets no such note.
         if (!LocalPipeTransport.IsThisPc(BaseUrl))
             return 0;
@@ -154,6 +162,22 @@ public static class Program
             Console.Error.WriteLine($"Note: couldn't check for other programs that slow apps down: {ex.Message}");
         }
         return 0;
+    }
+
+    /// <summary>This onl's version, such as 1.4.1.</summary>
+    internal static readonly string Version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "unknown";
+
+    /// <summary>
+    /// Says when the service runs another version than this onl, as when an update replaced the
+    /// files but the service wasn't restarted. Nothing from a service too old to say its version.
+    /// </summary>
+    internal static void NoteOtherVersion(string statusJson, string onlVersion, TextWriter error)
+    {
+        if (TryParseStatus(statusJson, TextWriter.Null, out var status)
+            && status.TryGetProperty("serviceVersion", out var version) && version.ValueKind == JsonValueKind.String
+            && version.GetString() is { } service && service != onlVersion)
+            error.WriteLine($"Note: the service runs {service} and this onl is {onlVersion}. After an update, restart the "
+                + "service (`sc.exe stop OpenNetLimit`, then `sc.exe start OpenNetLimit` in an administrator prompt) so it runs the new one.");
     }
 
     /// <summary>Says when the connection counts as metered because the user said so, on stderr like the driver's note.</summary>
@@ -1646,6 +1670,7 @@ public static class Program
             Usage: onl <command> [options]
 
             Commands:
+              --version                       This onl's version (works without the service)
               status                          Service status and diagnostics
               snapshot                        Current per-process traffic snapshot
               processes                       Tracked processes

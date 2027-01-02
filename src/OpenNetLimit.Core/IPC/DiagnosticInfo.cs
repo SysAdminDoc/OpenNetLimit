@@ -5,6 +5,13 @@ namespace OpenNetLimit.Core.IPC;
 public class DiagnosticInfo
 {
     public int ProtocolVersion { get; set; } = IpcProtocol.ProtocolVersion;
+
+    /// <summary>
+    /// The service's version, such as 1.4.1. Only the service sets it, with no default here, so a
+    /// status from a service too old to send it reads as null and not as the reader's own version.
+    /// </summary>
+    public string? ServiceVersion { get; set; }
+
     public bool Running { get; set; }
 
     /// <summary>Why the packet engine isn't running, when the service knows. Null when it's healthy.</summary>
