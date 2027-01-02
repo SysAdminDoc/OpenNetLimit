@@ -720,6 +720,9 @@ internal sealed class EngineLifecycleController
                     _logger.LogInformation("ETW DNS attribution active (Microsoft-Windows-DNS-Client Events 3006/3008)");
                 else if (winDivert.EtwDns.DegradedReason is { } etwReason)
                     _logger.LogWarning("ETW DNS attribution degraded: {Reason}", etwReason);
+                // Its failure to open is logged where it happens.
+                if (winDivert.SocketLayerOpen)
+                    _logger.LogInformation("Socket-layer connect reports active, so new connections are named before their first packet");
             }
             CheckWinDivertDriverSignature();
             _driverBlockWatch.EngineStarted();

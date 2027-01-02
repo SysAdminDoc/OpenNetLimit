@@ -145,6 +145,9 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     public bool IsRunning => _isRunning;
     public bool HasDriverOpen => _opened;
 
+    /// <summary>Whether the socket layer's connect reports are read. When it won't open, why is in the log.</summary>
+    public bool SocketLayerOpen => _socketHandle is not null;
+
     /// <summary>The network and forward loops' watches, new with each start; see <see cref="CheckLoops"/>.</summary>
     private LoopWatch[] _loopWatches = [];
     private Timer? _watchdog;
