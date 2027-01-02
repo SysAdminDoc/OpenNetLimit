@@ -587,7 +587,7 @@ internal sealed class EngineLifecycleController
         var holders = _driverUnloader.OtherHolders();
         if (holders.Count > 0)
         {
-            _logger.LogInformation("The WinDivert driver stays loaded, since {Programs} still have it open",
+            _logger.LogInformation("The WinDivert driver stays loaded while other programs have it open: {Programs}",
                 string.Join(", ", holders.Select(holder => holder.Name).Distinct(StringComparer.OrdinalIgnoreCase)));
             return;
         }
