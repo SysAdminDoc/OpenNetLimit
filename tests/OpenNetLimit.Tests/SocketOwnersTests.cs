@@ -507,6 +507,33 @@ public class SocketOwnersTests
     }
 
     [Fact]
+    public void AConnectionTheSocketLayerReported_EndsWhenItsSocketCloses_UnlessTheFlowLayerSawItSetUp()
+    {
+        var now = new DateTime(2026, 11, 15, 12, 0, 0, DateTimeKind.Utc);
+        long tick = 0;
+        var tracker = new FlowTracker(() => now, () => tick);
+        var sockets = new List<OpenSocket>();
+        var owners = new SocketOwners(tracker, () => sockets.ToList(), _ => new ProcessIdentity("browser", null),
+            _ => 1, utcNow: () => now, tickMs: () => tick);
+
+        // Its SYN was blocked, so the flow layer never reports it. A read just after the report can miss its socket.
+        owners.RegisterConnect(Https, 4242, Stopwatch.GetTimestamp());
+        owners.Refresh();
+        Assert.True(tracker.LookupConnection(Https) is { IsActive: true });
+        // The app gave up and closed it.
+        tick += 3_000;
+        owners.Refresh();
+        Assert.False(tracker.LookupConnection(Https) is { IsActive: true });
+
+        // One the flow layer reported set up ends with its report of the end, as any other.
+        owners.RegisterConnect(Https, 4242, Stopwatch.GetTimestamp());
+        owners.Established(Https);
+        tick += 3_000;
+        owners.Refresh();
+        Assert.True(tracker.LookupConnection(Https) is { IsActive: true });
+    }
+
+    [Fact]
     public void AnOwnerNamedBeforeTheClockWentBack_IsForgottenByTheTickCount()
     {
         var now = new DateTime(2026, 11, 15, 12, 0, 0, DateTimeKind.Utc);

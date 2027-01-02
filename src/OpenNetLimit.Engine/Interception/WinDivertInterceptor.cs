@@ -779,7 +779,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
             var connectKey = FlowAddress.ToFlowKey(addr.Socket);
             if (connectKey.LocalPort != 0 && !connectKey.LocalAddress.Equals(IPAddress.Any)
                 && !connectKey.LocalAddress.Equals(IPAddress.IPv6Any))
-                _socketOwners.RegisterEstablished(connectKey, addr.Socket.ProcessId, addr.Timestamp, out _, out _);
+                _socketOwners.RegisterConnect(connectKey, addr.Socket.ProcessId, addr.Timestamp);
             return;
         }
         var flowData = addr.Flow;
@@ -787,6 +787,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
 
         if (addr.Event == WinDivert.Event.FlowEstablished)
         {
+            _socketOwners.Established(flowKey);
             if (!_socketOwners.RegisterEstablished(flowKey, flowData.ProcessId, addr.Timestamp,
                     out var processId, out var identity))
                 return;

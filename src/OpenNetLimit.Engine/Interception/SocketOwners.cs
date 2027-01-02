@@ -54,9 +54,17 @@ internal sealed class SocketOwners
     /// </summary>
     internal static readonly TimeSpan QuietFlowEndsAfter = TimeSpan.FromMinutes(10);
 
+    /// <summary>
+    /// How long a connection the socket layer reported is kept with no socket in the tables: a read
+    /// that started as the app called <c>connect()</c> can come before its socket.
+    /// </summary>
+    internal static readonly TimeSpan ConnectingSocketGrace = TimeSpan.FromSeconds(2);
+
     /// <param name="Moved">The bytes the flow had moved when a read last saw it move.</param>
     /// <param name="MovedAtMs">The tick count of that read.</param>
-    private readonly record struct AdoptedFlow(SocketKey Socket, uint ProcessId, long Moved, long MovedAtMs);
+    /// <param name="Connecting">Registered from the socket layer's report, with its handshake still to come.</param>
+    private readonly record struct AdoptedFlow(SocketKey Socket, uint ProcessId, long Moved, long MovedAtMs,
+        bool Connecting = false);
 
     private readonly ConcurrentDictionary<FlowKey, AdoptedFlow> _adopted = new();
     private readonly object _refreshLock = new();
@@ -167,6 +175,10 @@ internal sealed class SocketOwners
                     _adopted.TryRemove(KeyValuePair.Create(flowKey, adopted));
                     continue;
                 }
+            }
+            else if (adopted.Connecting && TimeSpan.FromMilliseconds(readAt.TickMs - adopted.MovedAtMs) < ConnectingSocketGrace)
+            {
+                continue;
             }
             _flowTracker.UnregisterFlow(flowKey);
             _adopted.TryRemove(KeyValuePair.Create(flowKey, adopted));
@@ -297,6 +309,29 @@ internal sealed class SocketOwners
         identity = _identify(processId);
         _flowTracker.RegisterFlow(flowKey, processId, identity.Name, identity.Path, identifiedAt.Utc, identifiedAt.TickMs);
         return true;
+    }
+
+    /// <summary>
+    /// Registers a connection the socket layer saw an app start, before its first packet. The flow
+    /// layer reports a TCP connection only once its handshake completes, and never one that doesn't
+    /// (blocked, refused or timed out), so until <see cref="Established"/> it's kept like an adopted
+    /// one, and the first read that finds its socket closed ends it. A UDP flow is reported at its
+    /// first packet, dropped or not, and ends with the flow layer's report as before.
+    /// </summary>
+    public void RegisterConnect(in FlowKey flowKey, uint reportedProcessId, long eventTimestamp)
+    {
+        if (!RegisterEstablished(flowKey, reportedProcessId, eventTimestamp, out uint processId, out _)
+            || flowKey.Protocol != TransportProtocol.Tcp)
+            return;
+        var socket = new SocketKey(flowKey.Protocol, Normalize(flowKey.LocalAddress), flowKey.LocalPort);
+        _adopted[flowKey] = new AdoptedFlow(socket, processId, 0, _tickMs(), Connecting: true);
+    }
+
+    /// <summary>The flow layer reported the connection set up, so it reports the end too.</summary>
+    public void Established(in FlowKey flowKey)
+    {
+        if (_adopted.TryGetValue(flowKey, out var adopted) && adopted.Connecting)
+            _adopted.TryRemove(KeyValuePair.Create(flowKey, adopted));
     }
 
     /// <summary>
