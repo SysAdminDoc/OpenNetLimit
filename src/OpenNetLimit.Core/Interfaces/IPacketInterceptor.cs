@@ -7,6 +7,13 @@ public interface IPacketInterceptor : IDisposable
     Task StartAsync(CancellationToken cancellationToken);
     Task StopAsync();
     bool IsRunning { get; }
+
+    /// <summary>
+    /// Whether the engine still has the driver open: while it runs, and after a loop gave up, whose
+    /// handles stay open until <see cref="StopAsync"/>.
+    /// </summary>
+    bool HasDriverOpen => IsRunning;
+
     long TotalBlocked { get; }
     long TotalDelayed { get; }
     long TotalDropped { get; }

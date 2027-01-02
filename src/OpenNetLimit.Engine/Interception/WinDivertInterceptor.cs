@@ -143,6 +143,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
 
     private volatile bool _isRunning;
     public bool IsRunning => _isRunning;
+    public bool HasDriverOpen => _opened;
 
     /// <summary>The network and forward loops' watches, new with each start; see <see cref="CheckLoops"/>.</summary>
     private LoopWatch[] _loopWatches = [];

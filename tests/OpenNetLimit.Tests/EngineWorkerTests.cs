@@ -1103,6 +1103,36 @@ public sealed class EngineWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task AServiceStop_AfterALoopGaveUp_StillUnloadsTheDriver()
+    {
+        _driver.Then(DriverServiceState.Running, DriverServiceState.Stopped);
+        var interceptor = new FakeInterceptor();
+        using var worker = CreateWorker(interceptor, isAdmin: true);
+        await StartAndWaitForBootAsync(worker);
+        // The engine no longer runs, and its handles stay open until the stop closes them.
+        interceptor.DriverOpen = true;
+        interceptor.IsRunning = false;
+
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.Equal(1, _driver.StopRequests);
+    }
+
+    [Fact]
+    public async Task AServiceStop_LeavesTheDriverLoaded_WhileAnotherProgramHasItOpen()
+    {
+        // The stop would stay pending and refuse every new open, the next start's too, until it closes.
+        _driver.Then(DriverServiceState.Running, DriverServiceState.Stopped);
+        using var worker = CreateWorker(new FakeInterceptor(), isAdmin: true);
+        await StartAndWaitForBootAsync(worker);
+        _programsUsingWinDivert = ["netdump.exe"];
+
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.Equal(0, _driver.StopRequests);
+    }
+
+    [Fact]
     public async Task Pause_StopsTheEngineAndUnloadsTheDriver_AndResumeStartsItAgain()
     {
         _driver.Then(DriverServiceState.Running, DriverServiceState.Stopped);
@@ -2444,6 +2474,10 @@ public sealed class EngineWorkerTests : IDisposable
             }
             set => _isRunning = value;
         }
+
+        /// <summary>Set, it says whether the handles are open apart from running, as after a loop gave up.</summary>
+        public bool? DriverOpen { get; set; }
+        public bool HasDriverOpen => DriverOpen ?? _isRunning;
         public long TotalBlocked => 0;
         public long TotalDelayed => 0;
         public long TotalDropped => 0;

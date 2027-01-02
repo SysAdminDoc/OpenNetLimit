@@ -553,8 +553,9 @@ internal sealed class EngineLifecycleController
         {
             await stopBackgroundWork();
 
-            // Only a driver this engine had open. Paused, it's already gone or another program's.
-            bool wasRunning = _interceptor.IsRunning;
+            // Only a driver this engine had open, a loop that gave up included. Paused, it's already
+            // gone or another program's.
+            bool hadDriver = _interceptor.HasDriverOpen;
             try
             {
                 await _interceptor.StopAsync();
@@ -565,14 +566,33 @@ internal sealed class EngineLifecycleController
             }
 
             saveState();
-            // After the save, so a slow stop can't cost it. The stop's own token is cancelled by now.
-            if (unloadDriver && wasRunning)
-                UnloadDriver(CancellationToken.None);
+            // After the save, so a slow stop can't cost it.
+            if (unloadDriver && hadDriver)
+                UnloadUnlessHeld();
         }
         finally
         {
             _engineGate.Release();
         }
+    }
+
+    /// <summary>
+    /// The service stop's unload. While another program holds the driver, a stop would stay pending
+    /// and refuse every new open, this service's next start too (an upgrade's), until that program
+    /// closes it, so the driver stays loaded then, as the installer leaves it. A pause unloads it
+    /// anyway: the player asked for it gone, and is told who holds it.
+    /// </summary>
+    private void UnloadUnlessHeld()
+    {
+        var holders = _driverUnloader.OtherHolders();
+        if (holders.Count > 0)
+        {
+            _logger.LogInformation("The WinDivert driver stays loaded, since {Programs} still have it open",
+                string.Join(", ", holders.Select(holder => holder.Name).Distinct(StringComparer.OrdinalIgnoreCase)));
+            return;
+        }
+        // The stop's own token is cancelled by now.
+        UnloadDriver(CancellationToken.None);
     }
 
     public DiagnosticInfo GetDiagnosticInfo()

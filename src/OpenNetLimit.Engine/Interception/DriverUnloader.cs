@@ -82,6 +82,12 @@ public sealed class DriverUnloader
         return StillLoaded(state, problem, NamesOf(SafeHolders()));
     }
 
+    /// <summary>
+    /// The other running programs with WinDivert loaded. A stop while one holds the driver stays
+    /// pending, and every new open fails until that program closes it.
+    /// </summary>
+    public IReadOnlyList<DriverHolder> OtherHolders() => SafeHolders();
+
     /// <summary>Whether the driver is unloaded now. A stop left pending finishes on its own.</summary>
     public bool IsUnloaded() => IsUnloaded(TryQueryState(out _));
 
