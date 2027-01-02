@@ -674,14 +674,6 @@ public class RuleEngine : IRuleEngine
             }
             if (checkOnly)
                 return;
-            // Only a signature the service checked names a publisher's organization, so a file's own
-            // would confirm a rename nobody verified. The rule it carries back over keeps the one it had.
-            foreach (var rule in rules)
-            {
-                var existing = _rules.Find(r => r.Id == rule.Id) ?? RemovedLately(rule.Id);
-                rule.PublisherOrganization = existing is not null && !string.IsNullOrWhiteSpace(rule.PublisherFilter)
-                    && rule.MatchesPublisher(existing.PublisherFilter) ? existing.PublisherOrganization : null;
-            }
             changed = rules.Count > 0 || (replace && _rules.Count > 0);
             // A replacing import sets the whole order, so nothing removed earlier takes its old
             // place among the new rules.

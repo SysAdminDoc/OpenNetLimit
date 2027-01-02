@@ -321,26 +321,6 @@ public class RuleEngineTests
     }
 
     [Fact]
-    public void ImportRules_KeepsOnlyAPublisherOrganizationTheRuleAlreadyHadHere()
-    {
-        var engine = new RuleEngine();
-        engine.AddRule(new BandwidthRule
-        {
-            ProcessName = "MsMpEng.exe", PublisherFilter = "Microsoft Windows Publisher", PublisherOrganization = "Microsoft Corporation",
-        });
-        var exported = engine.ExportRules();
-
-        // Carried back over itself, as a backup restored on the same PC.
-        engine.ImportRules(exported, replace: true);
-        Assert.Equal("Microsoft Corporation", Assert.Single(engine.GetAllRules()).PublisherOrganization);
-
-        // A new rule's organization came from the file, not a signature this PC checked.
-        var other = new RuleEngine();
-        other.ImportRules(exported);
-        Assert.Null(Assert.Single(other.GetAllRules()).PublisherOrganization);
-    }
-
-    [Fact]
     public void ImportRules_ReadsEnumNamesAndStillSavesNumbers()
     {
         var engine = new RuleEngine();
