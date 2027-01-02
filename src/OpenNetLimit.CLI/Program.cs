@@ -148,9 +148,10 @@ public static class Program
         NotePlannedDriverBlock(body, Console.Error);
         NoteMeteredByUser(body, Console.Error);
         NotePausedUntil(body, Console.Error);
-        NoteOtherVersion(body, Version, Console.Error);
+        bool thisPc = LocalPipeTransport.IsThisPc(BaseUrl);
+        NoteOtherVersion(body, Version, Console.Error, thisPc);
         // The services looked through are this PC's, so a status read from another PC gets no such note.
-        if (!LocalPipeTransport.IsThisPc(BaseUrl))
+        if (!thisPc)
             return 0;
         NoteStartType(ServiceStartValue.Read("OpenNetLimit"), Console.Error);
         try
@@ -169,15 +170,30 @@ public static class Program
 
     /// <summary>
     /// Says when the service runs another version than this onl, as when an update replaced the
-    /// files but the service wasn't restarted. Nothing from a service too old to say its version.
+    /// files but the service wasn't restarted. A service that sends no version is older than any
+    /// onl that reads one. The restart is advised only for this PC's service: the one at another
+    /// address isn't the one those commands reach. <c>net stop</c> waits for the stop, and
+    /// <c>sc stop</c> doesn't, so a start right after it finds the service still stopping.
     /// </summary>
-    internal static void NoteOtherVersion(string statusJson, string onlVersion, TextWriter error)
+    internal static void NoteOtherVersion(string statusJson, string onlVersion, TextWriter error, bool thisPc = true)
     {
-        if (TryParseStatus(statusJson, TextWriter.Null, out var status)
-            && status.TryGetProperty("serviceVersion", out var version) && version.ValueKind == JsonValueKind.String
-            && version.GetString() is { } service && service != onlVersion)
-            error.WriteLine($"Note: the service runs {service} and this onl is {onlVersion}. After an update, restart the "
-                + "service (`sc.exe stop OpenNetLimit`, then `sc.exe start OpenNetLimit` in an administrator prompt) so it runs the new one.");
+        if (!TryParseStatus(statusJson, TextWriter.Null, out var status) || !status.TryGetProperty("running", out _))
+            return;
+        string? service = status.TryGetProperty("serviceVersion", out var version) && version.ValueKind == JsonValueKind.String
+            ? version.GetString()
+            : null;
+        if (service == onlVersion)
+            return;
+        bool serviceIsOlder = service is null
+            || (System.Version.TryParse(service, out var serviceNumber) && System.Version.TryParse(onlVersion, out var onlNumber)
+                && serviceNumber < onlNumber);
+        string line = $"Note: the service runs {service ?? "an older version"} and this onl is {onlVersion}.";
+        if (!serviceIsOlder)
+            line += " Use the onl that came with the service.";
+        else if (thisPc)
+            line += " After an update, restart the service (`net stop OpenNetLimit`, then `net start OpenNetLimit` in an "
+                + "administrator prompt) so it runs the new one.";
+        error.WriteLine(line);
     }
 
     /// <summary>Says when the connection counts as metered because the user said so, on stderr like the driver's note.</summary>

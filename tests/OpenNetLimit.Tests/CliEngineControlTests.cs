@@ -134,13 +134,16 @@ public sealed class CliEngineControlTests
     public async Task Status_FromAServiceOnAnotherVersion_SaysSo_AndVersionNeedsNoService()
     {
         Cli.NoteOtherVersion("""{"serviceVersion":"1.4.1","running":true}""", "1.4.1", _error);
-        // A service too old to say its version.
-        Cli.NoteOtherVersion("""{"running":true}""", "1.4.1", _error);
         Assert.Empty(_error.ToString());
 
         Cli.NoteOtherVersion("""{"serviceVersion":"1.3.1","running":true}""", "1.4.1", _error);
-
         Assert.StartsWith("Note: the service runs 1.3.1 and this onl is 1.4.1.", _error.ToString());
+        Assert.Contains("`net stop OpenNetLimit`, then `net start OpenNetLimit`", _error.ToString());
+
+        // A service too old to say its version, at another address, so the restart here wouldn't reach it.
+        _error.GetStringBuilder().Clear();
+        Cli.NoteOtherVersion("""{"running":true}""", "1.4.1", _error, thisPc: false);
+        Assert.Equal("Note: the service runs an older version and this onl is 1.4.1.", _error.ToString().TrimEnd());
         // No service runs here, and a command onl doesn't know exits 1.
         Assert.Equal(0, await Cli.Main(["--version"]));
     }
