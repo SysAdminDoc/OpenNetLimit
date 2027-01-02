@@ -13,6 +13,9 @@
 - A blocked app's first attempt to connect is stopped even while WSL or a VM opens hundreds of connections a second. The engine now learns which app opened a connection as Windows approves it, before its first packet goes, instead of waiting for the next look at the connection tables.
 - Stopping the service from Services or with `sc stop OpenNetLimit` takes the WinDivert driver out of memory too, as **Pause for games** does. Before, it stayed loaded until the next restart. When Windows itself is shutting down the service leaves that to Windows, so a restart takes no longer.
 
+### Changed
+- THIRD-PARTY-NOTICES.txt listed the Native.WinDivert package as MIT. It's published under WinDivert's own LGPL-3.0 or GPL-2.0 license, which the notice now says.
+
 ## 1.4.0 (2027-01-01)
 
 ### Added

@@ -31,7 +31,9 @@ Copyright (c) gdlol
 https://github.com/gdlol/Native.WinDivert
 NuGet: https://www.nuget.org/packages/Native.WinDivert/
 
-Licensed under the MIT License.
+The package is published under WinDivert's own license, above (its license
+file is the one in licenses/WinDivert.txt), and its repository states no
+license of its own.
 
 NuGet packaging of WinDivert native binaries (WinDivert.dll, WinDivert64.sys).
 
