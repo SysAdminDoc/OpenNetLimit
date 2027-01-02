@@ -761,9 +761,15 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
                 if (consecutiveErrors >= 10)
                 {
                     if (givesUpAll)
+                    {
                         GiveUp(name);
+                    }
                     else
+                    {
+                        // Nothing reads it now, so the driver stops queuing its events.
+                        ShutdownReceive(handle);
                         Trace.TraceError($"{name}: too many consecutive errors, so new connections are named by the socket tables alone");
+                    }
                     break;
                 }
                 Thread.Sleep(Math.Min(consecutiveErrors * 100, 1000));
