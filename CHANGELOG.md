@@ -10,7 +10,7 @@
 - The half-minute check that closes blocked connections waits for a connection's site name on a shared address, as its packets do, so it doesn't close a connection to another site there.
 - HTTP/3 connections keep their site name when the browser sends the rest of its hello after the server's first reply.
 - If the packet engine gets stuck again after a pause and resume, the app and `onl status` say so. Before, a second stall of the same part of the engine went unreported.
-- A data cap keeps its use across a restart on a clock that's ahead, as on a PC that also runs Linux and keeps the hardware clock in UTC. The new period starts, and once the clock is put right the old period comes back with what it had used.
+- A data cap keeps its use across a restart on a clock that's ahead, as on a PC that also runs Linux and keeps the hardware clock in UTC. The new period starts, and once the clock is put right the old period comes back with what it had used. A restart on a clock that's behind, as the same PC has east of Greenwich, carries on with the period it was in instead of starting the cap over.
 - A flow's first packet, held until the app behind it is known, no longer leaves after the packets that follow it.
 - Importing rules from a file no longer carries the file's publisher organization, which could confirm a publisher's new name that the PC never checked. A rule brought back over itself, as in a restore, keeps the one it had.
 - A blocked app's first attempt to connect is now stopped in most cases even while WSL or a VM opens hundreds of connections a second. The engine learns which app opened a connection from Windows' report of the connect, which normally comes before its first packet, instead of waiting for the next look at the connection tables.

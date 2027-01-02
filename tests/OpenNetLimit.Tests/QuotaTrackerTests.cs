@@ -1697,6 +1697,40 @@ public class QuotaTrackerTests
         Assert.Equal(new DateOnly(2026, 12, 1), restarted.SaveStates().Single().PeriodStart);
     }
 
+    [Fact]
+    public void AClockBehindAtARestart_KeepsThePeriodAndItsUse()
+    {
+        var day = Day("2027-01-01 03:00");
+        long tickMs = 0;
+        var ruleEngine = new RuleEngine();
+        var rule = MonthlyRule(1);
+        ruleEngine.AddRule(rule);
+        var monitor = new TrafficMonitor();
+        monitor.RecordBytes(1, "curl", 600, false);
+        var before = new QuotaTracker(ruleEngine, monitor, () => tickMs, () => day, clockCheckMs: () => tickMs);
+        before.Update();
+        var saved = before.SaveStates();
+
+        // Back from Linux, which left the hardware clock on UTC: eight hours behind in Beijing, so still December.
+        day = Day("2026-12-31 19:00");
+        var restarted = new QuotaTracker(ruleEngine, new TrafficMonitor(), () => tickMs, () => day, clockCheckMs: () => tickMs);
+        restarted.Restore(saved);
+        restarted.Update();
+        Assert.Equal(600, restarted.GetQuotaState(rule.Id)!.UsedBytes);
+        Assert.Equal(0, restarted.ResetEndedPeriods());
+
+        // The clock syncs. January goes on with what it had used.
+        tickMs += 60_000;
+        day = Day("2027-01-01 03:05");
+        Assert.Equal(0, restarted.ResetEndedPeriods());
+        tickMs += 60_000;
+        day += TimeSpan.FromMinutes(1);
+        Assert.Equal(0, restarted.ResetEndedPeriods());
+        restarted.Update();
+        Assert.Equal(600, restarted.GetQuotaState(rule.Id)!.UsedBytes);
+        Assert.Equal(new DateOnly(2027, 1, 1), restarted.SaveStates().Single().PeriodStart);
+    }
+
     /// <summary>
     /// A cap that had used <paramref name="used"/> bytes of its 1000 in the month before its reset day
     /// moved from the 1st to <paramref name="newDay"/> on 2026-12-24.

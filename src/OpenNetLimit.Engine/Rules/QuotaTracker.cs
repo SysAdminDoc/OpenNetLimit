@@ -429,18 +429,22 @@ public class QuotaTracker
         if (!_saved.TryGetValue(rule.Id, out var saved) || saved.ProcessName is null || saved.UsedBytes < 0
             || saved.Period != rule.Quota!.Period)
             return null;
-        if (saved.PeriodStart != QuotaConfig.PeriodStartOn(saved.Period, saved.ResetDay, today))
+        var periodNow = QuotaConfig.PeriodStartOn(saved.Period, saved.ResetDay, today);
+        if (saved.PeriodStart != periodNow && _clockCheckMs is null)
+            return null;
+        if (saved.PeriodStart < periodNow)
         {
             // Ended while the service was off, by a clock that may only be ahead, which no check
             // can tell yet. The new period starts as on any restart and keeps the old one's use
             // in case the clock goes back to it (see ResetEndedPeriods).
-            if (_clockCheckMs is null || saved.PeriodStart > QuotaConfig.PeriodStartOn(saved.Period, saved.ResetDay, today))
-                return null;
             var fresh = NewState(rule, stops, today);
             fresh.BeganOnASetClock = true;
             fresh.EndedAtRestart = saved;
             return fresh.IsFor(rule) ? fresh : null;
         }
+        // Dated after today, the period is one a clock now behind was in: Linux keeps the hardware
+        // clock in UTC, which Windows east of Greenwich reads as hours earlier until it syncs. A
+        // running service ends no period on a clock set back, so the restart carries on with it too.
 
         // Its use so far goes below zero in the baseline, so it adds to what's counted from the restart.
         var state = new QuotaState
