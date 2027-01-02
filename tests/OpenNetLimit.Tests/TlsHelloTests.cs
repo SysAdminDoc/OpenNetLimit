@@ -37,8 +37,9 @@ public sealed class TlsHelloTests
     }
 
     /// <summary>What a rule on <c>*.example.com</c> lets through of the app's data, sent in these pieces.</summary>
+    /// <param name="lookedUpBy">The program that made the lookups. The browser is 4242; 0 means not known.</param>
     private static List<bool> Sent(byte[] data, int[] cuts, string? lookedUp, out IReadOnlyList<OpenConnection> open,
-        string? thenLookedUp = null)
+        string? thenLookedUp = null, uint lookedUpBy = 0)
     {
         var flow = new FlowKey(TransportProtocol.Tcp, Pc, 50123, Server, 443);
         var flows = new FlowTracker();
@@ -50,9 +51,9 @@ public sealed class TlsHelloTests
             new DriverPreflightTests.FakeDriverService(), new FakeServiceHosts());
         interceptor.SendReset = (_, _) => { };
         if (lookedUp is not null)
-            interceptor.DnsCache.RecordMapping(Server, lookedUp, TimeSpan.FromMinutes(1));
+            interceptor.DnsCache.RecordMapping(Server, lookedUp, TimeSpan.FromMinutes(1), lookedUpBy);
         if (thenLookedUp is not null)
-            interceptor.DnsCache.RecordMapping(Server, thenLookedUp, TimeSpan.FromMinutes(1));
+            interceptor.DnsCache.RecordMapping(Server, thenLookedUp, TimeSpan.FromMinutes(1), lookedUpBy);
 
         var passed = new List<bool>();
         for (int i = 0; i + 1 < cuts.Length; i++)
@@ -199,6 +200,22 @@ public sealed class TlsHelloTests
             Assert.Equal([false, false], Sent(plain, [0, plain.Length], lookedUp: null, out open));
             Assert.Equal("www.example.com", Assert.Single(open).RemoteHost);
         }
+    }
+
+    [Fact]
+    public void AnEncryptedHello_GoesByItsOwnName_WhenAnotherProgramMadeTheLookup()
+    {
+        // With secure DNS on the browser's lookups go unseen, so the last one for a shared address can be
+        // another program's, for other sites. The dummy ECH extension doesn't make those names the connection's.
+        var hello = Hello("www.example.com", echFirst: false);
+        Assert.Equal([false, false], Sent(hello, [0, hello.Length], lookedUp: "shop.example.org", out var open,
+            thenLookedUp: "news.example.org", lookedUpBy: 777));
+        Assert.Equal("www.example.com", Assert.Single(open).RemoteHost);
+
+        // The browser's own lookup still has the say over a provider's name.
+        var outer = Hello("cloudflare-ech.com", echFirst: false);
+        Assert.Equal([true, true], Sent(outer, [0, outer.Length], lookedUp: "shop.example.org", out _,
+            thenLookedUp: "news.example.org", lookedUpBy: 4242));
     }
 
     [Fact]

@@ -313,7 +313,8 @@ internal readonly record struct EtwSessionStartResult(bool Started, uint ErrorCo
 }
 
 /// <param name="version">Which of the event's layouts <paramref name="userData"/> has.</param>
-internal delegate void EtwRawEventHandler(ushort eventId, byte version, ReadOnlySpan<byte> userData);
+/// <param name="processId">The process that raised the event. A DNS Client lookup's is the program that asked.</param>
+internal delegate void EtwRawEventHandler(ushort eventId, byte version, uint processId, ReadOnlySpan<byte> userData);
 
 /// <summary>What a session listens to.</summary>
 /// <param name="Keyword">The kinds of event the provider sends, 0 for all of them.</param>
@@ -405,7 +406,7 @@ public sealed class EtwDnsWatcher : IDisposable
             try
             {
                 session = _sessionFactory();
-                var result = session.Start((eventId, _, userData) => HandleEvent(eventId, userData));
+                var result = session.Start((eventId, _, processId, userData) => HandleEvent(eventId, userData, processId));
                 if (result.Started)
                 {
                     _session = session;
@@ -455,7 +456,8 @@ public sealed class EtwDnsWatcher : IDisposable
         }
     }
 
-    internal void HandleEvent(ushort eventId, ReadOnlySpan<byte> userData)
+    /// <param name="processId">The program that made the lookup, or 0 when that isn't known.</param>
+    internal void HandleEvent(ushort eventId, ReadOnlySpan<byte> userData, uint processId = 0)
     {
         if (eventId == EtwDnsParser.EventIdQueryInitiated)
         {
@@ -473,7 +475,7 @@ public sealed class EtwDnsWatcher : IDisposable
             if (records.Count == 0)
                 return;
 
-            _dnsCache.RecordResponse(records);
+            _dnsCache.RecordResponse(records, processId);
             Interlocked.Add(ref _mappingsRecorded, records.Count);
         }
     }
@@ -634,7 +636,7 @@ internal sealed class WindowsEtwSession : IEtwSession
                 return;
 
             var data = new ReadOnlySpan<byte>((void*)record.UserData, record.UserDataLength);
-            _onEvent?.Invoke(described.Id, described.Version, data);
+            _onEvent?.Invoke(described.Id, described.Version, record.EventHeader.ProcessId, data);
         }
         catch
         {

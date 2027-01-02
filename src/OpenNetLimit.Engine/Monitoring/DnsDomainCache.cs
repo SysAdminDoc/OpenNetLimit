@@ -109,10 +109,11 @@ public class DnsDomainCache
         }
     }
 
-    public void RecordMapping(IPAddress ip, string domain, TimeSpan? ttl = null)
+    /// <param name="processId">The program that made the lookup, or 0 when that isn't known.</param>
+    public void RecordMapping(IPAddress ip, string domain, TimeSpan? ttl = null, uint processId = 0)
     {
         long now = _nowMs();
-        Store(ip, domain, [domain], now + Ms(ttl ?? DefaultTtl), now);
+        Store(ip, domain, [domain], now + Ms(ttl ?? DefaultTtl), now, processId);
 
         if (_ipToDomain.Count > MaxEntries)
             TrimToCapacity();
@@ -124,7 +125,8 @@ public class DnsDomainCache
     /// all with the aliases (CNAMEs) that led to it, which <see cref="LookupDomains"/> returns.
     /// One write per address, however many aliases the response had.
     /// </summary>
-    public void RecordResponse(IReadOnlyList<DnsRecord> records)
+    /// <param name="processId">The program that made the lookup, or 0 when that isn't known.</param>
+    public void RecordResponse(IReadOnlyList<DnsRecord> records, uint processId = 0)
     {
         if (records.Count == 0)
             return;
@@ -160,7 +162,7 @@ public class DnsDomainCache
                 if (!alias.Equals(domain, StringComparison.OrdinalIgnoreCase))
                     names.Add(alias);
             }
-            Store(ip, domain, [.. names], now + Ms(ttl), now);
+            Store(ip, domain, [.. names], now + Ms(ttl), now, processId);
         }
 
         if (_ipToDomain.Count > MaxEntries)
@@ -177,7 +179,7 @@ public class DnsDomainCache
     /// minute or less, and an app that connects again from its own cache after that still goes by
     /// the name it looked up. A newer lookup replaces them at once.
     /// </summary>
-    private void Store(IPAddress ip, string domain, string[] names, long expiresAtMs, long now)
+    private void Store(IPAddress ip, string domain, string[] names, long expiresAtMs, long now, uint processId)
     {
         bool shared = names.Length > 1;
         if (_ipToDomain.TryGetValue(ip, out var earlier) && now < earlier.ExpiresAtMs)
@@ -186,7 +188,8 @@ public class DnsDomainCache
             foreach (var name in earlier.Names)
                 shared |= !names.Contains(name, StringComparer.OrdinalIgnoreCase);
         }
-        _ipToDomain[ip] = new DomainEntry(domain, names, expiresAtMs, Math.Max(expiresAtMs, now + KeptAtLeastMs), shared);
+        _ipToDomain[ip] = new DomainEntry(domain, names, expiresAtMs, Math.Max(expiresAtMs, now + KeptAtLeastMs), shared,
+            processId);
     }
 
     private static long Ms(TimeSpan ttl) => (long)Math.Clamp(ttl.TotalMilliseconds, 0, long.MaxValue / 4);
@@ -215,10 +218,17 @@ public class DnsDomainCache
     /// Every name <paramref name="ip"/> was looked up by, <see cref="LookupDomain"/>'s first and
     /// then the aliases that led to it, at most <see cref="MaxNamesPerAddress"/>. Null when none is known.
     /// </summary>
-    public IReadOnlyList<string>? LookupDomains(IPAddress ip)
+    public IReadOnlyList<string>? LookupDomains(IPAddress ip) => LookupDomains(ip, out _);
+
+    /// <summary><see cref="LookupDomains(IPAddress)"/>, and the program whose lookup gave them (0 when not known).</summary>
+    public IReadOnlyList<string>? LookupDomains(IPAddress ip, out uint lookedUpBy)
     {
+        lookedUpBy = 0;
         if (_ipToDomain.TryGetValue(ip, out var entry) && _nowMs() < entry.KeptUntilMs)
+        {
+            lookedUpBy = entry.LookedUpBy;
             return entry.Names;
+        }
         return null;
     }
 
@@ -260,7 +270,9 @@ public class DnsDomainCache
 
     public int Count => _ipToDomain.Count;
 
-    private readonly record struct DomainEntry(string Domain, string[] Names, long ExpiresAtMs, long KeptUntilMs, bool Shared);
+    /// <param name="LookedUpBy">The program whose lookup gave the names, or 0 when that isn't known.</param>
+    private readonly record struct DomainEntry(string Domain, string[] Names, long ExpiresAtMs, long KeptUntilMs, bool Shared,
+        uint LookedUpBy);
 
     private readonly record struct QueryKey(IPAddress Local, int LocalPort, IPAddress Server, ushort Id);
 

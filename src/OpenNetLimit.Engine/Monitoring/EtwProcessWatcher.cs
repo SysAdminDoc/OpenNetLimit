@@ -33,7 +33,7 @@ internal sealed class EtwProcessWatcher(Func<IEtwSession> sessionFactory, Action
         try
         {
             session = sessionFactory();
-            var result = session.Start(HandleEvent);
+            var result = session.Start((eventId, version, _, userData) => HandleEvent(eventId, version, userData));
             if (result.Started)
             {
                 _session = session;

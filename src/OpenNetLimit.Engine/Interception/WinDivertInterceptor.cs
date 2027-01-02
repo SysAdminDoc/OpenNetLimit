@@ -1213,7 +1213,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
                     && !_dnsCache.IsShared(remoteAddr))
                 || hello.Read(segment, payloadData.Span, out asked))
                 tcp.Hello = null;
-            if (asked is not null && !KeepsLookupNames(hello.Encrypted, asked, _dnsCache.LookupDomains(remoteAddr)))
+            if (asked is not null && !KeepsLookupNames(hello.Encrypted, asked, connection.ProcessId, remoteAddr))
                 tcp.HelloNames = [asked];
         }
         // HTTP/3 sends the same hello in its first QUIC packets, on the same terms.
@@ -1225,7 +1225,7 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
                     && !_dnsCache.IsShared(remoteAddr))
                 || initial.Read(payloadData.Span, out asked))
                 quic.Hello = null;
-            if (asked is not null && !KeepsLookupNames(initial.Encrypted, asked, _dnsCache.LookupDomains(remoteAddr)))
+            if (asked is not null && !KeepsLookupNames(initial.Encrypted, asked, connection.ProcessId, remoteAddr))
                 quic.HelloNames = [asked];
         }
         var (matchingRule, protection, resolvedDomain) = AttributionOf(connection, remoteAddr, remotePort, protocolStr,
@@ -1485,11 +1485,14 @@ public sealed class WinDivertInterceptor : IPacketInterceptor
     /// Whether a hello's name gives way to what a lookup named. An encrypted hello may carry only its
     /// provider's name, which no lookup for the site gave, so the lookup's names stay. Chrome, Edge and
     /// Firefox put a dummy ECH extension in every ordinary hello, whose name is the real one and so one
-    /// the lookup gave: that name counts. With no lookup the hello's name is still the best there is.
+    /// the lookup gave: that name counts. With no lookup the hello's name is still the best there is,
+    /// and so it is when the last lookup was another program's: a browser with secure DNS on looks
+    /// its names up privately, and another program's lookup of the address was for another site.
     /// </summary>
-    private static bool KeepsLookupNames(bool encrypted, string asked, IReadOnlyList<string>? looked)
+    private bool KeepsLookupNames(bool encrypted, string asked, uint processId, IPAddress remote)
     {
-        if (!encrypted || looked is null)
+        if (!encrypted || _dnsCache.LookupDomains(remote, out uint lookedUpBy) is not { } looked
+            || (lookedUpBy != 0 && lookedUpBy != processId))
             return false;
         foreach (var name in looked)
         {

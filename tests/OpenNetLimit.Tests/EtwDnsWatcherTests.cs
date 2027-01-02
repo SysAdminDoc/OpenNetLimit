@@ -319,7 +319,7 @@ public sealed class EtwDnsWatcherTests
             return startResult;
         }
 
-        public void Emit(ushort eventId, ReadOnlySpan<byte> userData, byte version = 0) => _handler?.Invoke(eventId, version, userData);
+        public void Emit(ushort eventId, ReadOnlySpan<byte> userData, byte version = 0) => _handler?.Invoke(eventId, version, 0, userData);
 
         public void Stop() => Stopped = true;
 
